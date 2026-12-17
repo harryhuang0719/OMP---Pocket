@@ -16,6 +16,10 @@ A late output scan no longer interrupts the final review tap. Pocket still check
 
 Scrolling up now keeps your place when an update arrives before the browser reports the scroll. Tap Latest to follow the conversation again.
 
+平板全屏旋转时，即使屏幕尺寸比窗口更新得晚，输入框也能保持在键盘上方。
+
+Full-screen tablet rotation now handles late screen measurements without losing the keyboard position.
+
 ## 1.5.1 · 中英文切换 / English and Chinese
 
 点会话标题或「…」，在顶部的「语言」选 **自动、中文、English**。首次配对页也有这三个选项。自动跟随浏览器，iPhone、iPad 和不同浏览器分别保存选择。

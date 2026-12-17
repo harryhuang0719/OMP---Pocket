@@ -588,19 +588,20 @@ export function viewport(opts: {
     });
     const phoneEdge =
       phone && keyFocus ? handset.measure(w, reported.height, view, raw.top + raw.bottom) : undefined;
-    const fullTablet =
+    const tabletFrame =
       native &&
       !floating &&
       !canUsePanel &&
       !win.viewport?.segments?.[1] &&
       Math.min(w, layout) >= 720 &&
       Math.abs(w - layout) > 5 &&
-      Math.abs(reported.width - w) <= 3 &&
-      Math.abs(reported.height - layout) <= 3;
-    // On a turn iPadOS commits the new width while the old height still
-    // describes the other axis. Do not drop the previous usable keyboard edge
-    // during that one square frame. A real floating window always resets it.
-    if (!fullTablet && (floating || Math.abs(w - layout) > 5)) tablet.reset();
+      Math.abs(reported.width - w) <= 3;
+    const fullTablet = tabletFrame && Math.abs(reported.height - layout) <= 3;
+    // Layout can turn before the screen dimensions do. Keep the prior sample
+    // through a square layout or a lagging square display on an exact axis swap.
+    // Never infer an edge from that transient frame or carry it into a split window.
+    const waitingForScreen = tabletFrame && Math.abs(reported.height - w) <= 3 && tablet.turningTo(w, layout);
+    if (!fullTablet && !waitingForScreen && (floating || Math.abs(w - layout) > 5)) tablet.reset();
     const padEdge = fullTablet && keyFocus ? tablet.measure(w, layout, view, performance.now()) : undefined;
     const keyboard = winBox.keyboard || !!phoneEdge || !!padEdge;
     const statusOutside = tall && !canPaint && !!(portraitFit?.head || (keyboard && reservedTop));
