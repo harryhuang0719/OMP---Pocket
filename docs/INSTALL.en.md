@@ -17,6 +17,8 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
+Use Finder to open the ZIP. From Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. If macOS `unzip` garbles filenames, extract again into a fresh directory.
+
 In the GitHub repository, select **Code → Download ZIP**. Unzip it. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
 
 Press **⌘ Space**, search for **Terminal** and run these lines one at a time. Return to the same folder whenever you open a new window.

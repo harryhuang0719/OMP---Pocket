@@ -3702,19 +3702,24 @@ class VmChecks(unittest.TestCase):
             'import { resolve } from "node:path";\n'
             'const root = resolve(import.meta.dir, "..");\n'
             'const page = await Bun.file(resolve(root, "web/page.txt")).text();\n'
+            'if ((await Bun.file(resolve(root, "LICENSE")).text()) !== "test notice") throw Error("missing notice");\n'
             'await Bun.write(resolve(root, "OMP-Pocket.html"), "<p>" + page + "</p>");\n'
         )
         (repo / "package.json").write_text("{}\n")
         (repo / "tsconfig.json").write_text("{}\n")
+        (repo / "LICENSE").write_text("test notice")
         (repo / "OMP-Pocket.html").write_text("<p>v1</p>")
 
         def git(*a):
             return subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout
 
         git("init", "-q")
-        git("add", "web", "src", "scripts", "package.json", "tsconfig.json", "OMP-Pocket.html")
+        git("add", "web", "src", "scripts", "package.json", "tsconfig.json", "LICENSE", "OMP-Pocket.html")
         git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "a")
         self.assertEqual(checks.demo_fresh(repo), (True, "9 字节，逐字节相同"))
+        (repo / "LICENSE").unlink()
+        self.assertEqual(checks.demo_fresh(repo), (False, "复建离线演示缺少 LICENSE"))
+        (repo / "LICENSE").write_text("test notice")
         (repo / "web/page.txt").write_text("v2")  # 改了源码却没重新生成
         self.assertEqual(
             checks.demo_fresh(repo), (False, "提交的 OMP-Pocket.html 与 web/ 现在的源码不符：执行 bun run demo 并提交")

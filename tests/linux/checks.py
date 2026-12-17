@@ -211,7 +211,11 @@ def demo_fresh(root: Path, timeout: float = 180) -> tuple[bool, str]:
         work.mkdir()
         for part in ("web", "src", "scripts"):
             shutil.copytree(root / part, work / part, symlinks=True)
-        for part in ("package.json", "tsconfig.json"):
+        # The self-hosted browser bundle includes this project's MIT notice as
+        # well as the icon and dependency notices in web/ and node_modules/.
+        for part in ("package.json", "tsconfig.json", "LICENSE"):
+            if not (root / part).is_file():
+                return False, "复建离线演示缺少 " + part
             shutil.copy2(root / part, work / part)
         if (root / "node_modules").is_dir():
             (work / "node_modules").symlink_to(root / "node_modules")

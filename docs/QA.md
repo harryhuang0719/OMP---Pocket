@@ -12,6 +12,8 @@
 
 ## 运行测试
 
+在一台主机上一次跑一轮完整的浏览器和终端测试。`lab-smoke` 会比较同一用户在测试前后的固定应答器进程，另一轮 `tests/preview.ts` 恰好启动时也会被计入。如果看到多出进程，先核实归属，不要批量停止 OMP。
+
 以下命令从 Git 工作副本根目录执行。`bun run public:check` 检查 Git 暂存区，不能在解压后的目录执行。只拿到源码包时，改用 `python3 -I -B scripts/check-public.py --zip /path/to/source.zip`。Linux 的全量脚本在 Mac 宿主检查 Git 索引，在 Ubuntu 客机复验打包规则、双语界面和两条离线演示。
 
 先按[贡献指南](../CONTRIBUTING.md)安装 Node.js 和 Playwright 浏览器。在 Mac 项目目录中，现有依赖可以直接使用。重新安装依赖时使用锁文件。WebKit 也可以通过 POCKET_WEBKIT 传入 Playwright 对应版本的 pw_run.sh。
