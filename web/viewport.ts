@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { rightTools } from "./rail.ts";
 import {
   displayArea,
@@ -113,7 +114,7 @@ export function viewport(opts: {
       button.setAttribute("aria-pressed", String(button.dataset.material === effective));
       button.disabled = reduce.matches;
     }
-    $("glassLabel").textContent = reduce.matches ? "跟随系统" : "玻璃";
+    $("glassLabel").textContent = reduce.matches ? msg("跟随系统") : msg("玻璃");
   }
   for (const button of material.querySelectorAll("button")) {
     button.onclick = () => {
@@ -178,7 +179,7 @@ export function viewport(opts: {
     body.classList.toggle("type-mode", shown);
     body.classList.toggle("inline-keys", inline);
     $("miniKeys").setAttribute("aria-expanded", String(!inline));
-    $("miniKeys").setAttribute("aria-label", inline ? "展开快捷栏" : "精简快捷栏");
+    $("miniKeys").setAttribute("aria-label", inline ? msg("展开快捷栏") : msg("精简快捷栏"));
   }
   const navi = navigator as Navigator & { devicePosture?: EventTarget };
   const win = window as Window & { viewport?: { segments?: Rect[] } };
@@ -557,7 +558,7 @@ export function viewport(opts: {
     body.classList.toggle("hold-window", miss && !canPaint && (attempted || raise));
     fitOption.hidden = !miss || canPaint;
     fitOption.setAttribute("aria-checked", String(stretch));
-    const optionLabel = stretch ? "横屏贴顶" : "试用横屏贴顶";
+    const optionLabel = stretch ? msg("横屏贴顶") : msg("试用横屏贴顶");
     if (fitOption.firstElementChild?.textContent !== optionLabel)
       fitOption.querySelector("span")!.textContent = optionLabel;
     body.style.setProperty("--fit-gap", miss ? extra + "px" : "0px");
@@ -755,7 +756,7 @@ export function viewport(opts: {
       title.tabIndex = -1;
     } else if (!title.hasAttribute("role")) {
       title.setAttribute("role", "button");
-      title.setAttribute("aria-label", "查看会话详情");
+      title.setAttribute("aria-label", msg("查看会话详情"));
       title.tabIndex = 0;
     }
     shell.classList.toggle("in-ribbon", systemEdge);
@@ -842,18 +843,18 @@ export function viewport(opts: {
     if (overlay && !ref.contains(document.activeElement)) $("refClose").focus({ preventScroll: true });
     if (!keyboard && available >= 315) keyboardPreference = "auto";
     const mode = stacked
-      ? "上下折叠"
+      ? msg("上下折叠")
       : align
-        ? "书本折叠"
+        ? msg("书本折叠")
         : side
-          ? "分栏预览"
+          ? msg("分栏预览")
           : peek
-            ? "上下预览"
+            ? msg("上下预览")
             : overlay
-              ? "全屏预览"
+              ? msg("全屏预览")
               : hasRail()
-                ? "会话侧栏"
-                : "单栏";
+                ? msg("会话侧栏")
+                : msg("单栏");
     if (native && !keyboard) {
       const step = w + "×" + h + (guard ? " (−" + guard + ")" : "");
       if (lastFrames.at(-1) !== step) {
@@ -862,57 +863,64 @@ export function viewport(opts: {
       }
     }
     $("viewInfo").textContent =
-      w + " × " + h + " · " + mode + (native ? " · Web App" : "") + (typing ? " · 输入" : "") + " · 1.5.0";
+      w +
+      " × " +
+      h +
+      " · " +
+      mode +
+      (native ? " · Web App" : "") +
+      (typing ? msg(" · 输入") : "") +
+      " · 1.5.1";
     $("viewInfo").title =
-      "屏幕 " +
+      msg("屏幕 ") +
       reported.width +
       " × " +
       reported.height +
       " · " +
-      (dark.matches ? "深色" : "浅色") +
-      "\n安全区 " +
+      (dark.matches ? msg("深色") : msg("浅色")) +
+      msg("\n安全区 ") +
       [raw.top, raw.right, raw.bottom, raw.left].join("/") +
       " · " +
       (cover
         ? coldCover
-          ? "外屏右栏（启动校准）"
-          : "外屏右栏"
+          ? msg("外屏右栏（启动校准）")
+          : msg("外屏右栏")
         : floating
-          ? "浮动窗口"
+          ? msg("浮动窗口")
           : systemEdge
-            ? "右侧状态栏"
+            ? msg("右侧状态栏")
             : dockTools
-              ? "侧边操作"
-              : "顶栏") +
-      "\n布局 " +
+              ? msg("侧边操作")
+              : msg("顶栏")) +
+      msg("\n布局 ") +
       layout +
-      " · 可视 " +
+      msg(" · 可视 ") +
       view +
       " + " +
       top +
       " · " +
-      (repair ? (repair.known ? "键盘复位" : "键盘估算") : winBox.source) +
+      (repair ? (repair.known ? msg("键盘复位") : msg("键盘估算")) : winBox.source) +
       "\nVH " +
       largeH +
       " · DVH " +
       cssH +
-      " · 目标 " +
+      msg(" · 目标 ") +
       ((canUsePanel && physical.get(w)) || "-") +
       " · " +
       (statusOutside
-        ? "系统顶部 " + (portraitFit?.head || reservedTop) + "px"
+        ? msg("系统顶部 ") + (portraitFit?.head || reservedTop) + "px"
         : returned
           ? canPaint
-            ? "已铺满"
+            ? msg("已铺满")
             : tall
-              ? "系统底部 " + extra + "px"
+              ? msg("系统底部 ") + extra + "px"
               : raise
-                ? "贴顶 " + extra + "px"
+                ? msg("贴顶 ") + extra + "px"
                 : attempted
-                  ? "系统保留 " + extra + "px"
-                  : "重测中"
-          : "正常") +
-      (lastFrames.length > 1 ? "\n窗口  " + lastFrames.join(" → ") : "");
+                  ? msg("系统保留 ") + extra + "px"
+                  : msg("重测中")
+          : msg("正常")) +
+      (lastFrames.length > 1 ? msg("\n窗口  ") + lastFrames.join(" → ") : "");
     hadWidth = w;
     hadHeight = h;
     opts.reflow();

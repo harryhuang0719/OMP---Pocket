@@ -18,6 +18,7 @@ bun run check
 bun run format:check
 bun run setup:test
 bun run readme:test
+bun run language:test
 bun run public:test
 ```
 

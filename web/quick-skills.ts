@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { $, el, glyph } from "./render.ts";
 import { skillRows } from "./skills.ts";
 import type { Organize } from "../src/shared.ts";
@@ -13,19 +14,19 @@ export function groupedSkills(
   search?: import("../src/shared.ts").PrivateSearch,
 ) {
   const rows = skillRows(names, query, [...favorites, ...preferred, ...recent], search);
-  if (query.trim()) return [{ label: "搜索结果", rows }];
+  if (query.trim()) return [{ label: msg("搜索结果"), rows }];
   const saved = new Set(favorites),
     project = new Set(preferred),
     used = new Set(recent);
   return [
-    { label: "已收藏", rows: rows.filter((r) => saved.has(r.name)) },
-    { label: "项目常用", rows: rows.filter((r) => !saved.has(r.name) && project.has(r.name)) },
+    { label: msg("已收藏"), rows: rows.filter((r) => saved.has(r.name)) },
+    { label: msg("项目常用"), rows: rows.filter((r) => !saved.has(r.name) && project.has(r.name)) },
     {
-      label: "最近使用",
+      label: msg("最近使用"),
       rows: rows.filter((r) => !saved.has(r.name) && !project.has(r.name) && used.has(r.name)),
     },
     {
-      label: saved.size || used.size || project.size ? "其他技能" : "全部技能",
+      label: saved.size || used.size || project.size ? msg("其他技能") : msg("全部技能"),
       rows: rows.filter((r) => !saved.has(r.name) && !project.has(r.name) && !used.has(r.name)),
     },
   ].filter((group) => group.rows.length);
@@ -77,7 +78,7 @@ export function quickSkills(o: {
     notice();
     sort.hidden = true;
     sort.setAttribute("aria-pressed", "false");
-    sort.textContent = "排序";
+    sort.textContent = msg("排序");
     dialog.classList.remove("sorting");
   }
   function close() {
@@ -93,7 +94,7 @@ export function quickSkills(o: {
   async function change(edit: Organize, name: string, selector: string, t: number) {
     if (!valid(t) || saving) return;
     if (edit.kind === "favorite" && edit.value && o.favorites().length >= 32)
-      return notice("已收藏 32 个技能，请先取消一个收藏。");
+      return notice(msg("已收藏 32 个技能，请先取消一个收藏。"));
     saving = true;
     notice();
     list.setAttribute("aria-busy", "true");
@@ -106,7 +107,7 @@ export function quickSkills(o: {
     }
     if (!valid(t)) return update();
     draw();
-    if (!ok) notice("保存失败，请重新打开面板后再试。");
+    if (!ok) notice(msg("保存失败，请重新打开面板后再试。"));
     if (document.activeElement !== filter) {
       const row = Array.from(list.querySelectorAll<HTMLElement>(".quick-row")).find(
         (r) => r.dataset.name === name,
@@ -139,7 +140,7 @@ export function quickSkills(o: {
     if (existing.length < 2) editing = false;
     const query = filter.value.trim();
     sort.hidden = !!query || existing.length < 2;
-    sort.textContent = editing ? "完成" : "排序";
+    sort.textContent = editing ? msg("完成") : msg("排序");
     sort.setAttribute("aria-pressed", String(editing));
     dialog.classList.toggle("sorting", editing);
     const fragment = document.createDocumentFragment();
@@ -162,7 +163,7 @@ export function quickSkills(o: {
           for (const up of [true, false]) {
             const neighbor = existing[i + (up ? -1 : 1)];
             const cls = up ? "move-up" : "move-down";
-            const key = control((up ? "上移 " : "下移 ") + name, up ? "up" : "down", cls);
+            const key = control((up ? msg("上移 ") : msg("下移 ")) + name, up ? "up" : "down", cls);
             key.disabled = !neighbor;
             key.onclick = () => {
               if (neighbor && editing)
@@ -178,7 +179,7 @@ export function quickSkills(o: {
         } else {
           const item = el("button", "quick-pick");
           item.type = "button";
-          item.setAttribute("aria-label", "填入技能 " + name);
+          item.setAttribute("aria-label", msg("填入技能 ") + name);
           item.append(title);
           item.onclick = () => {
             if (!valid(t) || !names.includes(name)) return;
@@ -186,7 +187,11 @@ export function quickSkills(o: {
             if (error) notice(error);
           };
           const selected = favorites.includes(name);
-          const star = control((selected ? "取消收藏 " : "收藏 ") + name, "favorIcon", "skill-star");
+          const star = control(
+            (selected ? msg("取消收藏 ") : msg("收藏 ")) + name,
+            "favorIcon",
+            "skill-star",
+          );
           star.setAttribute("aria-pressed", String(selected));
           star.onclick = () =>
             void change({ kind: "favorite", skill: name, value: !selected }, name, ".skill-star", t);
@@ -197,8 +202,8 @@ export function quickSkills(o: {
       fragment.append(section);
     }
     if (!fragment.childElementCount) {
-      const label = el("div", "quick-empty", query ? "没有匹配的技能" : "Mac 暂未报告可用技能");
-      const reset = el("button", "", query ? "清空搜索" : "重试");
+      const label = el("div", "quick-empty", query ? msg("没有匹配的技能") : msg("Mac 暂未报告可用技能"));
+      const reset = el("button", "", query ? msg("清空搜索") : msg("重试"));
       reset.type = "button";
       reset.onclick = () => (query ? search("") : void load());
       label.append(reset);
@@ -218,7 +223,7 @@ export function quickSkills(o: {
     loaded = false;
     list.replaceChildren();
     sort.hidden = true;
-    notice("正在读取技能…");
+    notice(msg("正在读取技能…"));
     try {
       const result = await o.load(owner, refresh);
       if (!valid(t)) return;
@@ -229,8 +234,8 @@ export function quickSkills(o: {
       draw();
     } catch {
       if (!valid(t)) return;
-      notice("未能读取技能，请检查与 Mac 的连接。");
-      const retry = el("button", "quick-retry", "重试");
+      notice(msg("未能读取技能，请检查与 Mac 的连接。"));
+      const retry = el("button", "quick-retry", msg("重试"));
       retry.type = "button";
       retry.onclick = () => void load();
       list.append(retry);

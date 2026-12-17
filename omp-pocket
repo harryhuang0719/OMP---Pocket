@@ -5,5 +5,8 @@ for python in /opt/homebrew/bin/python3 /usr/local/bin/python3; do
     exec "$python" -I "${0:A:h}/scripts/pocket.py" "$@"
   fi
 done
-print -u2 "请先安装 Homebrew 的 Python。在 Mac 终端执行 brew install python"
+case "${OMP_POCKET_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-zh}}}}" in
+  zh*|cmn*|yue*) print -u2 "请先安装 Homebrew 的 Python。在 Mac 终端执行 brew install python" ;;
+  *) print -u2 "Install Homebrew Python first. In Terminal, run brew install python." ;;
+esac
 exit 1

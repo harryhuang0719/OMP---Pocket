@@ -2,11 +2,31 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 1.5.1 · 中英文切换 / English and Chinese
+
+点会话标题或「…」，在顶部的「语言」选 **自动、中文、English**。首次配对页也有这三个选项。自动跟随浏览器，iPhone、iPad 和不同浏览器分别保存选择。
+
+- 切换时保留会话、草稿、光标、设备编号和批注位置。斜杠命令的写法不变。输入的内容、模型回复、文件名和代码保留原文。
+- 任务、文件预览、改稿验收、技能列表和系统通知提供中英文。通知沿用状态摘要，不带聊天内容。
+- Mac 菜单栏有独立的「语言」菜单。安装向导和命令行提示跟随终端环境，也可用 `OMP_POCKET_LANG=en` 或 `OMP_POCKET_LANG=zh` 指定。
+- 从 1.5.0 更新时，先处理未发消息和附件，按[更新步骤](RESTORE.md#更新与回退)更新 Mac 端，从原主屏幕图标进入，点会话标题 → 底部刷新。无需重新配对。菜单栏 App 需要单独重建。
+
+[语言设置](INSTALL.md#切换语言) · [中文首页](../README.md) · [离线演示](../OMP-Pocket.html)
+
+Tap the session title or the three dots, then choose **Auto**, **中文** or **English** under Language. The same control is available before pairing. Auto follows the browser. Each device can keep its own choice.
+
+- Switch in place without changing the session, draft, cursor, device code or comment anchors. Commands keep their names. Your input, model replies, file names and code stay in their original language.
+- Tasks, file previews, revision review, skills and notifications now support both languages. Alerts still contain only status information.
+- The Mac menu bar has its own Language submenu. Setup and Terminal prompts follow your shell locale. Set `OMP_POCKET_LANG=en` or `OMP_POCKET_LANG=zh` to override it.
+- Upgrading from 1.5.0? Save unsent work and [update the Mac host](INSTALL.en.md#update-or-stop). Launch your existing Home Screen icon, tap the session title and reload from the bottom. No new pairing is required. Rebuild the optional menu bar app separately.
+
+[Language settings](INSTALL.en.md#language) · [English README](../README.en.md) · [Quick guide](../Open%20Pocket.html)
+
 ## 当前源码 · Source snapshot
 
-这份源码基于 1.5.0 的 Mac 版本。安装包不含个人站点、工具授权或历史记录。新装时请使用自己的域名、Access 应用和隧道。第三方服务按各自的权限设置接入。
+当前版本在 Mac 上运行。安装包不含个人站点、工具授权或历史记录。新装时请使用自己的域名、Access 应用和隧道。第三方服务按各自的权限设置接入。
 
-This source snapshot is based on the Mac version of 1.5.0. Configure your own domain, Access application and tunnel. You'll need your own accounts for external tools. The version history below describes product milestones. It doesn't promise a separate public download for every version.
+This version runs on a Mac. Configure your own domain, Access application and tunnel. You'll need your own accounts for external tools. The version history below describes product milestones. It doesn't promise a separate public download for every version.
 
 - [离线演示](../OMP-Pocket.html)和中英文首页共用同一份样表。解压后从本机打开即可试用。The offline demo uses the same spreadsheet as the [English walkthrough](../README.en.md).
 - 新安装默认使用独立工作区。启用 Mac 历史和原生新建需要分别确认。Existing installations are protected from accidental setup. History discovery and native session creation are separate opt-ins.

@@ -95,6 +95,8 @@ coverage/
 /docs/showcase/*
 !/docs/showcase/cover-zh.webp
 !/docs/showcase/cover-en.webp
+!/docs/showcase/settings-en.webp
+!/docs/showcase/settings-zh.webp
 !/docs/showcase/code-zh.webp
 !/docs/showcase/code-en.webp
 !/docs/showcase/table-zh.webp

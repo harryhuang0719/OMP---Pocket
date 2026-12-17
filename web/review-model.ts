@@ -1,3 +1,5 @@
+import { locationLabel } from "./quote.ts";
+import { localizedLabels, msg, isEnglish } from "./locale.ts";
 import type { Delivery } from "../src/transfer.ts";
 import { quoteExcerpt, type Highlight, type ReadingPlace } from "./quote.ts";
 export type Evidence = {
@@ -47,11 +49,11 @@ export function combine(notes: Annotation[]) {
   // Compress excerpts before asking the author to shorten actual instructions.
   // Never cut an instruction, page, filename or cell reference.
   const compose = (limit: number) => {
-    const lines = ["请按以下批注修改，保留原文件。引文只用于定位。"];
+    const lines = [msg("请按以下批注修改，保留原文件。引文只用于定位。")];
     for (const group of grouped(notes)) {
-      lines.push("\n【" + sourceLabel(group[0].file) + "】");
+      lines.push((isEnglish() ? "\n[" : "\n【") + sourceLabel(group[0].file) + (isEnglish() ? "]" : "】"));
       for (const n of group) {
-        lines.push("• " + n.mark.where);
+        lines.push("• " + locationLabel(n.mark.where, n.file.name));
         if (limit > 0 && n.mark.excerpt?.trim()) {
           const cut = n.mark.excerpt.slice(0, limit).replace(/[\ud800-\udbff]$/u, "");
           lines.push(
@@ -61,7 +63,7 @@ export function combine(notes: Annotation[]) {
         lines.push(n.text);
       }
     }
-    return lines.join("\n") + "\n\n请把新版放回成果目录，逐条说明改了什么，并列出新版文件名。";
+    return lines.join("\n") + msg("\n\n请把新版放回成果目录，逐条说明改了什么，并列出新版文件名。");
   };
   for (const size of [180, 80, 32]) {
     const draft = compose(size);
@@ -69,12 +71,12 @@ export function combine(notes: Annotation[]) {
   }
   return compose(0);
 }
-export const stateText: Record<Version, string> = {
+export const stateText: Record<Version, string> = localizedLabels({
   current: "",
   missing: "未找到原件",
   changed: "文件已更新",
   unchecked: "待核对",
-};
+});
 
 export function sameVersion(a: Delivery, b: Delivery) {
   return sameLocation(a, b) && (a.key === b.key || (!!a.revision && a.revision === b.revision));

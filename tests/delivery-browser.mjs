@@ -30,6 +30,7 @@ async function mac(cmd) {
 }
 async function sign(size, add = false) {
   const ctx = await browser.newContext({
+    locale: "zh-CN",
     viewport: size,
     hasTouch: true,
     isMobile: true,

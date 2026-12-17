@@ -1,0 +1,513 @@
+:root {
+  --bg: #10141b;
+  --panel: #171d27;
+  --text: #e1e7f0;
+  --muted: #a7b4c6;
+  --line: #28303d;
+  --accent: #ffe669;
+  --blue: #afceff;
+  --gold: #f3c477;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px/1.66 ui-monospace,
+    Menlo,
+    Consolas,
+    "PingFang SC",
+    monospace;
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  max-width: 1070px;
+  margin: 0 auto;
+  padding: 0 35px;
+}
+h1,
+h2,
+p,
+figure {
+  margin: 0;
+}
+h1,
+h2 {
+  font-weight: 590;
+}
+nav,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+nav {
+  padding: 21px 0 17px;
+  border-bottom: 1px solid var(--line);
+}
+nav strong {
+  font-size: 19px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  letter-spacing: -0.65px;
+}
+nav em {
+  font-style: normal;
+  color: var(--accent);
+  margin-left: -4px;
+}
+a {
+  color: var(--blue);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.wait {
+  font-size: 12px;
+  color: var(--muted);
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 228px;
+  gap: 59px;
+  align-items: center;
+  padding: 26px 0;
+}
+h1 {
+  font-size: clamp(23px, 3.2vw, 32px);
+  line-height: 1.4;
+  letter-spacing: -0.8px;
+  margin: 0 0 8px;
+}
+p {
+  color: var(--muted);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-size: 15px;
+}
+h2 {
+  font-size: 15px;
+  margin: 21px 0 5px;
+}
+h2 span,
+.terminal span {
+  color: var(--accent);
+}
+.terminal {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 9px 0 4px;
+  padding: 5px 9px;
+  background: var(--panel);
+  border-left: 2px solid var(--accent);
+  font-size: 14px;
+}
+code {
+  font: inherit;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+p code {
+  font:
+    14px ui-monospace,
+    Menlo,
+    monospace;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  color: var(--blue);
+  background: transparent;
+  border: none;
+  margin-left: auto;
+  min-width: 54px;
+  min-height: 44px;
+  font-size: 13px;
+  padding: 4px 7px;
+}
+button:hover {
+  background: var(--line);
+}
+.terminal code {
+  color: var(--text);
+}
+figure {
+  text-align: center;
+}
+figure img {
+  width: 199px;
+  height: auto;
+  display: block;
+  image-rendering: pixelated;
+  margin: 0 auto 10px;
+}
+figcaption strong {
+  font-size: 14px;
+  font-weight: 560;
+}
+figcaption span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 5px;
+}
+section {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+section h2 {
+  margin: 0 0 12px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 44px;
+}
+.grid div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 29px;
+}
+.grid div span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.grid div code {
+  min-width: 129px;
+}
+.warning {
+  display: flex;
+  gap: 18px;
+  padding: 13px 0;
+  align-items: baseline;
+}
+.warning b {
+  color: var(--gold);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.warning p {
+  font-size: 14px;
+}
+footer {
+  font-size: 13px;
+  padding: 12px 0 20px;
+  border-top: 1px solid var(--line);
+}
+footer div {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+footer small {
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 860px) {
+  main {
+    gap: 26px;
+  }
+  .grid {
+    column-gap: 20px;
+  }
+  .grid div code {
+    min-width: 105px;
+  }
+}
+@media (max-width: 730px) {
+  body {
+    padding: 0 19px;
+  }
+  nav {
+    padding: 15px 0;
+  }
+  main {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 22px 0;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .grid div code {
+    min-width: 115px;
+  }
+  figure img {
+    width: 150px;
+  }
+  p {
+    font-size: 14px;
+  }
+  .terminal code {
+    font-size: 12px;
+  }
+  .terminal {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .warning {
+    display: block;
+  }
+  .warning p {
+    margin-top: 6px;
+  }
+  footer {
+    row-gap: 10px;
+  }
+  nav strong {
+    font-size: 17px;
+  }
+  button {
+    font-size: 12px;
+    min-width: 47px;
+  }
+  .wait {
+    font-size: 11px;
+  }
+}
+
+#walk {
+  padding: 20px 0 22px;
+}
+.shots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+  gap: 34px;
+  align-items: center;
+}
+.shots h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.keyChoice {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+  margin: 6px 0 14px;
+  flex-wrap: wrap;
+}
+.keyChoice button {
+  margin: 0;
+  padding: 0 0 3px;
+  position: relative;
+  min-width: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.keyChoice button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.keyChoice button[aria-pressed="true"]::after {
+  content: "";
+  height: 2px;
+  background: var(--accent);
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+}
+.keyChoice button:hover {
+  color: var(--text);
+  background: transparent;
+}
+#how {
+  min-height: 7em;
+  line-height: 1.72;
+}
+#how strong {
+  color: var(--text);
+  font-weight: 575;
+}
+#openShot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 272px;
+}
+#picture {
+  display: block;
+  max-height: 280px;
+  max-width: 100%;
+  width: auto;
+  outline: 1px solid var(--line);
+}
+#walk small {
+  display: block;
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
+  margin-top: 10px;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding: 4px 0;
+}
+summary {
+  cursor: pointer;
+  color: var(--blue);
+  min-height: 44px;
+  align-content: center;
+  font-size: 14px;
+}
+details p {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.terminal code {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .shots {
+    gap: 20px;
+  }
+  .keyChoice {
+    gap: 13px;
+  }
+}
+@media (max-width: 730px) {
+  .shots {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  #openShot {
+    min-height: 0;
+  }
+  #picture {
+    max-height: unset;
+  }
+  #how {
+    min-height: 0;
+  }
+  .grid div code {
+    min-width: 120px;
+  }
+  .keyChoice {
+    gap: clamp(9px, 4vw, 22px);
+  }
+  .keyChoice button {
+    font-size: 13px;
+  }
+  figure {
+    display: none;
+  }
+  nav a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #fafafa;
+    --panel: #e9eff7;
+    --text: #151619;
+    --muted: #4d5260;
+    --line: #cdd7e5;
+    --accent: #625511;
+    --blue: #295177;
+    --gold: #78400d;
+  }
+}
+#picture {
+  border-radius: 14px;
+  outline: 0;
+  box-shadow: 0 5px 23px #05193022;
+}
+.keyChoice {
+  gap: 15px;
+}
+#openShot {
+  min-height: 260px;
+}
+#how {
+  min-height: 6.6em;
+}
+#how strong {
+  color: var(--text);
+}
+#walk .shots {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+#walk .shots > div {
+  min-width: 0;
+}
+.terminal {
+  border: 0;
+  border-radius: 13px;
+  padding: 0 10px 0 14px;
+}
+.terminal span {
+  font-weight: 600;
+}
+.terminal button {
+  border-radius: 11px;
+}
+main h2 {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+#walk .shots h2,
+.keyChoice,
+#walk p {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+@media (max-width: 730px) {
+  #walk .shots {
+    grid-template-columns: 1fr;
+  }
+  .keyChoice {
+    gap: 6px;
+    justify-content: space-between;
+  }
+  #how {
+    min-height: 0;
+  }
+  #openShot {
+    min-height: 0;
+  }
+  #picture {
+    max-height: 350px;
+  }
+}
+#walk .keyChoice {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0 2px;
+}
+#walk .keyChoice button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#walk .keyChoice button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 399px) {
+  #walk .keyChoice button {
+    font-size: 12px;
+  }
+}
+nav strong {
+  margin-inline-end: auto;
+}
+html:lang(en) main p {
+  max-width: 67ch;
+}

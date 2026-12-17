@@ -14,6 +14,7 @@ for (const [name, impl] of Object.entries({ webkit, chromium })) {
   try {
     async function exercise(old) {
       const ctx = await browser.newContext({
+        locale: "zh-CN",
         viewport: { width: 951, height: 669 },
         screen: { width: 951, height: 669 },
         hasTouch: true,

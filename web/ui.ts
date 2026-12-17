@@ -1,3 +1,15 @@
+import { testRoomLine, testRoomLabel } from "./system-copy.ts";
+import {
+  localizedLabels,
+  quantity,
+  msg,
+  installLanguage,
+  gateText,
+  onLanguageChange,
+  uiLocale,
+  uiLabel,
+  isEnglish,
+} from "./locale.ts";
 import { turns } from "./queue.ts";
 import { maxHeld } from "../src/turns.ts";
 import { scrollback } from "./scrollback.ts";
@@ -71,7 +83,7 @@ export type Catalog = {
   activity?: Activity[];
   client?: Peer;
 };
-export const errors: Record<string, string> = {
+export const errors: Record<string, string> = localizedLabels({
   view: "当前会话只读。",
   shortcut: "命令名只用字母、数字和短横线，且不能与内置命令重名。",
   library: "Mac 无法写入设置，请核对数据目录权限。",
@@ -136,7 +148,7 @@ export const errors: Record<string, string> = {
   picker: "Mac 会话目录暂不可用。已保留原记录。",
   lease: "无法核对 Mac 写入状态，请稍后再试。",
   mismatch: "主机状态已变化，操作已停止。",
-};
+});
 const roomKind = (r: Room) => r.info?.kind ?? (r.lab ? "lab" : "share");
 const compactNumber = (n: number) =>
   n >= 1000000
@@ -146,22 +158,22 @@ const compactNumber = (n: number) =>
       : String(n);
 const state = (r: Room) =>
   r.waiting
-    ? "待处理"
+    ? msg("待处理")
     : r.background
-      ? "后台运行"
+      ? msg("后台运行")
       : r.stopping
-        ? "停止中"
+        ? msg("停止中")
         : r.tool
-          ? (r.info?.executing ?? "工具运行中")
+          ? (r.info?.executing ?? msg("工具运行中"))
           : r.working
-            ? "运行中"
+            ? msg("运行中")
             : r.queue?.paused
-              ? "队列暂停"
+              ? msg("队列暂停")
               : r.queue?.items.length
-                ? "待发 " + r.queue.items.length + " 条"
+                ? msg("待发 ") + r.queue.items.length + msg(" 条")
                 : r.pending
-                  ? "待回执"
-                  : "就绪";
+                  ? msg("待回执")
+                  : msg("就绪");
 const stamp = (r: Room) => r.info?.short ?? r.id.slice(0, 8);
 export function createUI(
   send: (q: Send) => Promise<CmdReply | void>,
@@ -172,6 +184,7 @@ export function createUI(
     throw Error("unavailable");
   },
 ) {
+  installLanguage();
   const feed = $("feed"),
     input = $<HTMLTextAreaElement>("input"),
     info = $<HTMLDialogElement>("info"),
@@ -254,7 +267,7 @@ export function createUI(
   const book = () => catalog.library ?? sandboxLibrary;
   async function manage(change: Organize) {
     if (!center.allowed() || offline) {
-      toast(offline ? "请先重新连接。" : errors.observer);
+      toast(offline ? msg("请先重新连接。") : errors.observer);
       return false;
     }
     try {
@@ -308,7 +321,7 @@ export function createUI(
       render();
       return true;
     } catch (e) {
-      toast(errors[errorCode(e)] ?? "未能保存，请重新连接后核对。");
+      toast(errors[errorCode(e)] ?? msg("未能保存，请重新连接后核对。"));
       return false;
     }
   }
@@ -381,7 +394,7 @@ export function createUI(
     const pos = !pinned ? readAnchor(feed) : undefined;
     document.documentElement.style.setProperty("--fs", font + "px");
     $("fontSize").textContent = font + "px";
-    $("fontSize").setAttribute("aria-label", "当前 " + font + " 像素，点按恢复 12 像素");
+    $("fontSize").setAttribute("aria-label", msg("当前 ") + font + msg(" 像素，点按恢复 12 像素"));
     $<HTMLButtonElement>("larger").disabled = font === 18;
     $<HTMLButtonElement>("smaller").disabled = font === 11;
     $("timeBtn").setAttribute("aria-pressed", String(document.body.classList.contains("times")));
@@ -478,10 +491,11 @@ export function createUI(
       submitted.has(selected);
     if (s?.saved) {
       $<HTMLButtonElement>("restore").disabled = !!input.value;
-      $("restore").textContent = input.value ? "请先处理现有草稿" : "放回输入框";
+      $("restore").textContent = input.value ? msg("请先处理现有草稿") : msg("放回输入框");
     }
     if (!$("recover").hidden)
-      $<HTMLButtonElement>("recoverUse").disabled = !!input.value && $("recoverUse").textContent === "恢复";
+      $<HTMLButtonElement>("recoverUse").disabled =
+        !!input.value && $("recoverUse").textContent === msg("恢复");
     document.body.classList.toggle("drafting", !!input.value);
     const height = $("workspace").getBoundingClientRect().height || innerHeight;
     const base = $("composer").parentElement?.parentElement?.getBoundingClientRect().height || 105;
@@ -494,7 +508,7 @@ export function createUI(
     pinned = true;
     feed.scrollTop = feed.scrollHeight;
     $("jump").hidden = true;
-    $("jumpLabel").textContent = "最新";
+    $("jumpLabel").textContent = msg("最新");
   }
   function drawer(open: boolean) {
     $("drawer").classList.toggle("open", open);
@@ -649,8 +663,8 @@ export function createUI(
   function fillSkill(name: string, before?: () => void) {
     if (!canBrowse()) return errors.view;
     const value = skillCompletion(name, input.value, book().search);
-    if (value === undefined) return "保留了原命令。请先处理输入框中的内容。";
-    if (value.length > input.maxLength) return "草稿过长，请缩短后再选择技能。";
+    if (value === undefined) return msg("保留了原命令。请先处理输入框中的内容。");
+    if (value.length > input.maxLength) return msg("草稿过长，请缩短后再选择技能。");
     before?.();
     closeSkills();
     rememberSkill(name);
@@ -734,9 +748,9 @@ export function createUI(
   };
   async function browseSkills(raw: string, filter: string, preserve: boolean) {
     if (!center.allowed()) return center.open();
-    if (offline) return toast("正在重连 Mac，请稍后重试。");
+    if (offline) return toast(msg("正在重连 Mac，请稍后重试。"));
     if (!canBrowse()) return toast(errors.view);
-    if (filter.length > 80 || /[\r\n]/.test(filter)) return toast("请输入 80 字以内的单行关键词。");
+    if (filter.length > 80 || /[\r\n]/.test(filter)) return toast(msg("请输入 80 字以内的单行关键词。"));
     $("toast").hidden = true;
     const room = selected;
     if (!preserve) {
@@ -746,7 +760,7 @@ export function createUI(
     beforePanel();
     const target = $("clientOut"),
       head = line({ id: "local", role: "command", at: Date.now(), text: raw });
-    const pending = el("p", "directory-wait", "正在读取技能…");
+    const pending = el("p", "directory-wait", msg("正在读取技能…"));
     pending.setAttribute("role", "status");
     target.replaceChildren(head, pending);
     pin();
@@ -792,8 +806,8 @@ export function createUI(
       if (pinned) pin();
     } catch (e) {
       if (!pending.isConnected || selected !== room) return;
-      pending.textContent = errors[errorCode(e)] || "未能读取技能。";
-      const retry = el("button", "retry-skills", "重试");
+      pending.textContent = errors[errorCode(e)] || msg("未能读取技能。");
+      const retry = el("button", "retry-skills", msg("重试"));
       retry.type = "button";
       retry.onclick = () => void browseSkills(raw, filter, true);
       pending.append(retry);
@@ -854,13 +868,15 @@ export function createUI(
     keep: () => layout.keep(),
   });
   function visibleRows() {
-    return older.rows(current()).filter((r) => !cleared.get(selected)?.has(r.id));
+    const selectedRoom = current();
+    const rows = older.rows(selectedRoom).filter((r) => !cleared.get(selected)?.has(r.id));
+    return selectedRoom?.lab && isEnglish() ? rows.map(testRoomLine) : rows;
   }
   function jumpRow(row: { id: string }) {
     const n = Array.from($("entries").querySelectorAll<HTMLElement>(".line[data-row]")).find(
       (item) => item.dataset.row === row.id,
     );
-    if (!n) return toast("该内容已不在当前可见记录中");
+    if (!n) return toast(msg("该内容已不在当前可见记录中"));
     revealMatch(n);
     pinned = false;
     feed.scrollTop += n.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8;
@@ -880,7 +896,7 @@ export function createUI(
     if (ref.startsWith("w:")) return void command("/resume " + ref.slice(2), true);
     const entry = catalog.desktop?.find((r) => "m:" + r.key === ref);
     if (entry) return openMacRecord(entry);
-    toast("会话当前不可接续，请刷新列表。");
+    toast(msg("会话当前不可接续，请刷新列表。"));
   }
   const refs = reference({
     choose,
@@ -898,12 +914,18 @@ export function createUI(
     insert: (text) => {
       if (!current() || current()?.access !== "control" || offline || !center.allowed()) return;
       const draft = input.value;
-      if (draft.includes(text)) return toast("内容已在草稿里。");
+      if (draft.includes(text)) return toast(msg("内容已在草稿里。"));
       if (/^\s*[/／!$^]/.test(draft) && !skillDraft(draft, book().search))
-        return toast("请先处理输入框里的命令。");
+        return toast(msg("请先处理输入框里的命令。"));
       const v = draft + (draft ? "\n" : "") + text;
-      if (v.length > input.maxLength) return toast("草稿太长，请先缩短。");
-      editorUI.fill(v + (text.startsWith("【引用") && v.length < input.maxLength ? "\n" : ""), false);
+      if (v.length > input.maxLength) return toast(msg("草稿太长，请先缩短。"));
+      editorUI.fill(
+        v +
+          ((text.startsWith("【引用") || text.startsWith("[Quote")) && v.length < input.maxLength
+            ? "\n"
+            : ""),
+        false,
+      );
     },
     allowed: () => center.allowed() && !offline,
     catalog: () => catalog,
@@ -935,7 +957,7 @@ export function createUI(
   }
   const dateFor = (n: number) =>
     n
-      ? new Intl.DateTimeFormat("zh-CN", {
+      ? new Intl.DateTimeFormat(uiLocale(), {
           month: "2-digit",
           day: "2-digit",
           hour: "2-digit",
@@ -976,7 +998,7 @@ export function createUI(
     $("filterBar").hidden =
       !browseMac && rooms.length + (catalog.archive ?? []).filter((i) => !i.active).length < 2;
     if (reset || $("filterBar").hidden) filter.value = "";
-    filter.placeholder = browseMac ? "名称、项目或编号" : "搜索会话";
+    filter.placeholder = browseMac ? msg("名称、项目或编号") : msg("搜索会话");
     if (reset) $("roomScroll").scrollTop = 0;
     $("dockMac").hidden = !catalog.desktop;
     $("dockCopy").hidden = !!catalog.desktop;
@@ -991,7 +1013,7 @@ export function createUI(
       await send({ op: "command", room: selected, tx: crypto.randomUUID(), line: "/mac" });
       if (onlyManaged) void loadUsage();
     } catch {
-      toast("Mac 列表刷新失败。");
+      toast(msg("Mac 列表刷新失败。"));
     } finally {
       fetchingMac = false;
       btn.disabled = false;
@@ -1026,9 +1048,9 @@ export function createUI(
     pendingKey = record.key;
     pendingToken = "";
     $("historyName").textContent = record.alias;
-    $("historyProject").textContent = record.project + " · 历史预览";
+    $("historyProject").textContent = record.project + msg(" · 历史预览");
     const list = $("historyLines");
-    list.replaceChildren(el("p", "waiting-list", "正在读取最近的对话…"));
+    list.replaceChildren(el("p", "waiting-list", msg("正在读取最近的对话…")));
     proceed.disabled = true;
     peek.showModal();
     $("dismissHistory").focus({ preventScroll: true });
@@ -1047,12 +1069,14 @@ export function createUI(
         return line;
       });
       list.replaceChildren(...rows);
-      if (!rows.length) list.append(el("p", "waiting-list", "暂无可预览的文字。"));
+      if (!rows.length) list.append(el("p", "waiting-list", msg("暂无可预览的文字。")));
       list.scrollTop = list.scrollHeight;
       proceed.disabled = false;
     } catch (e) {
       if (peek.open && pendingKey === record.key)
-        list.replaceChildren(el("p", "waiting-list", errors[errorCode(e)] || "记录状态变化，请刷新列表。"));
+        list.replaceChildren(
+          el("p", "waiting-list", errors[errorCode(e)] || msg("记录状态变化，请刷新列表。")),
+        );
     }
   }
   $("dismissHistory").onclick = () => peek.close();
@@ -1080,7 +1104,7 @@ export function createUI(
     if (!canStart || (!room && !token)) return;
     const b = el("button", "quickExit" + (token ? " park" : ""));
     b.type = "button";
-    b.title = token ? "关闭 Pocket 后台窗口" : "退出这条会话";
+    b.title = token ? msg("关闭 Pocket 后台窗口") : msg("退出这条会话");
     b.setAttribute("aria-label", b.title + " · " + alias);
     b.append(glyph("x"));
     b.onclick = () => {
@@ -1101,7 +1125,7 @@ export function createUI(
     if (item.state === "missing") return toast(errors.macMissing);
     if (item.state === "unverified") {
       void refreshMac();
-      return toast("刚才未能核对写入状态。正在刷新，请确认后再选。");
+      return toast(msg("刚才未能核对写入状态。正在刷新，请确认后再选。"));
     }
     if (item.state === "held") {
       if ($("drawer").classList.contains("open")) drawer(false);
@@ -1170,7 +1194,7 @@ export function createUI(
       desktopRows();
       filterList();
     } catch {
-      if (gen === usageRequest && onlyManaged) toast("暂时无法核对后台状态，请刷新。");
+      if (gen === usageRequest && onlyManaged) toast(msg("暂时无法核对后台状态，请刷新。"));
     }
   }
   $("managedOnly").onclick = () => {
@@ -1207,18 +1231,18 @@ export function createUI(
     ];
     const live = all.filter((i) => i.state === "live" || i.state === "view").length;
     $("macCount").textContent = String(live);
-    $("macCount").title = "在线（含 Pocket 后台），不含历史记录";
-    $("macCount").setAttribute("aria-label", live + " 条在线会话");
+    $("macCount").title = msg("在线（含 Pocket 后台），不含历史记录");
+    $("macCount").setAttribute("aria-label", quantity(live, " 条在线会话"));
     const managed = all.filter((row) => !!row.windowId);
     if (!managed.length) onlyManaged = false;
     $("managedOnly").hidden = !managed.length;
     $("managedOnly").setAttribute("aria-pressed", String(onlyManaged));
-    $("managedOnly").title = onlyManaged ? "显示全部 Mac 会话" : "仅看由 Pocket 启动的窗口";
+    $("managedOnly").title = onlyManaged ? msg("显示全部 Mac 会话") : msg("仅看由 Pocket 启动的窗口");
     $("managedCount").textContent = String(managed.length);
     const history = all.filter((row) => row.state === "saved" || row.state === "missing").length;
     const other = all.length - live - history;
     $("macSummary").textContent =
-      live + " 在线 · " + history + " 历史" + (other ? " · " + other + " 待核对" : "");
+      live + msg(" 在线 · ") + history + msg(" 历史") + (other ? " · " + other + msg(" 待核对") : "");
     const list = (onlyManaged ? managed : all).map((entry) => {
       const b = el("button", "room mac-record");
       const active = connected.find((r) => r.info?.macKey === entry.key);
@@ -1233,7 +1257,7 @@ export function createUI(
             ? "#" + entry.key
             : dateFor(entry.last)
           : entry.windowId
-            ? "Pocket 后台"
+            ? msg("Pocket 后台")
             : desktopState[entry.state];
       meta.textContent = stamp + (entry.alias.startsWith(entry.project + " ·") ? "" : " · " + entry.project);
       label.append(el("b", "", displayTitle(book().marks["m:" + entry.key], entry.alias)), meta);
@@ -1241,19 +1265,24 @@ export function createUI(
         const row = usage.get(entry.windowId)!;
         const state = active?.waiting ? "waiting" : active?.working ? "busy" : row.state;
         const text = {
-          busy: "运行中",
-          waiting: "待处理",
-          attached: "Mac 已接入",
-          active: "当前使用",
-          protected: "保留中",
-          idle: "空闲 " + Math.floor(row.idleMs / 60000) + "分" + Math.floor((row.idleMs / 1000) % 60) + "秒",
+          busy: msg("运行中"),
+          waiting: msg("待处理"),
+          attached: msg("Mac 已接入"),
+          active: msg("当前使用"),
+          protected: msg("保留中"),
+          idle:
+            msg("空闲 ") +
+            Math.floor(row.idleMs / 60000) +
+            msg("分") +
+            Math.floor((row.idleMs / 1000) % 60) +
+            msg("秒"),
         }[state];
         const hint = el(
           "span",
           "room-detail resource-use",
           text + (row.memoryMB ? " · " + row.memoryMB + " MB" : ""),
         );
-        hint.title = "上次刷新时，OMP 主进程的驻留内存";
+        hint.title = msg("上次刷新时，OMP 主进程的驻留内存");
         label.append(hint);
       }
       b.append(
@@ -1277,7 +1306,7 @@ export function createUI(
       return cell;
     });
     $("desktopRows").replaceChildren(...list);
-    if (!list.length) $("desktopRows").append(el("p", "waiting-list", "暂无 Mac 记录"));
+    if (!list.length) $("desktopRows").append(el("p", "waiting-list", msg("暂无 Mac 记录")));
   }
   filter.oninput = filterList;
   filter.onkeydown = (e) => {
@@ -1310,15 +1339,15 @@ export function createUI(
         button.setAttribute("aria-current", String(r.id === selected));
         const source =
           r.access === "view"
-            ? "只读"
+            ? msg("只读")
             : r.lab
-              ? "测试"
+              ? msg("测试")
               : r.info?.windowId
-                ? "后台"
+                ? msg("后台")
                 : roomKind(r) === "share"
                   ? "Mac"
                   : "";
-        const label = el("b", "", displayTitle(book().marks[roomRef(r)], r.alias));
+        const label = el("b", "", displayTitle(book().marks[roomRef(r)], testRoomLabel(r)));
         const status = el("span", "room-detail");
         status.append(
           el("span", "room-origin", source),
@@ -1335,7 +1364,7 @@ export function createUI(
         button.append(dot, txt);
         button.setAttribute(
           "aria-label",
-          [r.alias, source, state(r), stamp(r), unread.has(r.id) ? "有新消息" : ""]
+          [r.alias, source, state(r), stamp(r), unread.has(r.id) ? msg("有新消息") : ""]
             .filter(Boolean)
             .join(" · "),
         );
@@ -1346,7 +1375,7 @@ export function createUI(
         return row;
       });
     $("rooms").replaceChildren(...list);
-    if (!list.length) $("rooms").append(el("p", "waiting-list", "暂无在线会话"));
+    if (!list.length) $("rooms").append(el("p", "waiting-list", msg("暂无在线会话")));
     const archived =
       catalog.archive
         ?.filter((r) => !r.active && !book().marks["w:" + r.short]?.archived)
@@ -1369,17 +1398,17 @@ export function createUI(
     );
     const waiting = rooms.filter((r) => r.waiting && r.id !== selected).length;
     const label = waiting
-      ? waiting + " 待处理"
+      ? waiting + msg(" 待处理")
       : finished.size
-        ? finished.size + " 已结束"
+        ? finished.size + msg(" 已结束")
         : unread.size
-          ? unread.size + " 条新消息"
+          ? unread.size + msg(" 条新消息")
           : "";
     $("unread").hidden = !label;
     const button = $("recentOpen");
     button.querySelector("i")!.hidden = !label;
-    button.querySelector("span")!.textContent = label || "最近";
-    button.title = label ? "最近会话 · " + label : "最近会话";
+    button.querySelector("span")!.textContent = label || msg("最近");
+    button.title = label ? msg("最近会话 · ") + label : msg("最近会话");
     button.setAttribute("aria-label", button.title);
     if ($("activityStatus").textContent !== label) $("activityStatus").textContent = label;
     const title = (label ? label + " · " : "") + "OMP Pocket";
@@ -1408,7 +1437,7 @@ export function createUI(
     }
     const seconds = Math.max(0, Math.floor((Date.now() - ts.start) / 1000));
     state.textContent =
-      (ts.steps ? ts.steps + " 次工具 · " : "") +
+      (ts.steps ? quantity(ts.steps, " 次工具 · ") : "") +
       (seconds >= 60 ? Math.floor(seconds / 60) + "m " : "") +
       (seconds % 60) +
       "s";
@@ -1423,10 +1452,10 @@ export function createUI(
       read = !center.allowed() || s?.access === "view";
     const canAdd = center.allowed() && canStart && !offline && !startLock;
     const native = !!catalog.nativeNew;
-    const make = native ? "新建 Mac 原生会话" : "新建隔离工作会话";
-    $("newLabel").textContent = native ? "新建 Mac 会话" : "新建会话";
-    $("newHint").textContent = native ? "本机技能和 MCP · 沿用 Mac 权限" : "独立目录 · YOLO";
-    $("newSideLabel").textContent = native ? "新建 Mac" : "新建";
+    const make = native ? msg("新建 Mac 原生会话") : msg("新建隔离工作会话");
+    $("newLabel").textContent = native ? msg("新建 Mac 会话") : msg("新建会话");
+    $("newHint").textContent = native ? msg("本机技能和 MCP · 沿用 Mac 权限") : msg("独立目录 · YOLO");
+    $("newSideLabel").textContent = native ? msg("新建 Mac") : msg("新建");
     $("startIsolated").hidden = $("isolatedInfo").hidden = !native;
     $("quickInfo").hidden = $("dockSkills").hidden = $("skillsInfo").hidden = !canBrowse();
     if (offline || !center.allowed()) {
@@ -1453,12 +1482,18 @@ export function createUI(
       $(id).setAttribute("aria-label", make);
       $(id).title = make;
     }
-    $("name").textContent = s ? displayTitle(book().marks[roomRef(s)], s.alias) : "OMP Pocket";
+    $("name").textContent = s ? displayTitle(book().marks[roomRef(s)], testRoomLabel(s)) : "OMP Pocket";
     $("macDot").className = offline ? "offline" : "";
     $("workspace").dataset.kind = kind;
-    $("hostState").textContent = offline ? "重连中" : s ? state(s) : "Mac 在线";
+    $("hostState").textContent = offline ? msg("重连中") : s ? state(s) : msg("Mac 在线");
     $("hostState").title = $("hostState").textContent || "";
-    $("source").textContent = demo ? "离线演示" : offline ? "Mac 离线" : lab ? "隔离测试" : "Mac 在线";
+    $("source").textContent = demo
+      ? msg("离线演示")
+      : offline
+        ? msg("Mac 离线")
+        : lab
+          ? msg("隔离测试")
+          : msg("Mac 在线");
     $("promptPath").textContent = "";
     $("promptPath").hidden = true;
     $("shortId").textContent = s ? "#" + stamp(s) : "";
@@ -1467,12 +1502,12 @@ export function createUI(
     $("mode").textContent = !s
       ? ""
       : read
-        ? "只读"
+        ? msg("只读")
         : s.lab
           ? "LAB · YOLO"
           : s.info?.yolo || (demo && kind === "workspace")
             ? native
-              ? "隔离 · YOLO"
+              ? msg("隔离 · YOLO")
               : "YOLO"
             : "MAC";
     $("mode").className = read
@@ -1482,7 +1517,7 @@ export function createUI(
         : s?.info?.yolo || (demo && kind === "workspace")
           ? "yolo"
           : "inherited";
-    $("mode").title = kind === "share" ? "执行权限跟随 Mac 原会话" : "当前会话权限";
+    $("mode").title = kind === "share" ? msg("执行权限跟随 Mac 原会话") : msg("当前会话权限");
     const badge = $("mode"),
       shortMode = badge.textContent?.split(" · ");
     badge.classList.toggle("long-mode", !!shortMode && shortMode.length > 1);
@@ -1504,47 +1539,52 @@ export function createUI(
     $("steer").setAttribute("aria-pressed", String(immediate));
     $<HTMLButtonElement>("stop").disabled = !!s?.stopping || submitted.has(selected);
     input.placeholder = offline
-      ? "离线 · 草稿保留"
+      ? msg("离线 · 草稿保留")
       : startLock
-        ? "正在打开会话…"
+        ? msg("正在打开会话…")
         : !s
-          ? "/new 或 /command"
+          ? msg("/new 或 /command")
           : read
-            ? "只读 · /command"
+            ? msg("只读 · /command")
             : s.waiting
               ? s.question && center.allowed()
                 ? s.question.sent
-                  ? "等待 Mac 确认"
-                  : "请点击上方回答"
-                : "等待 Mac 处理"
+                  ? msg("等待 Mac 确认")
+                  : msg("请点击上方回答")
+                : msg("等待 Mac 处理")
               : sending(s)
-                ? "等待原会话确认"
+                ? msg("等待原会话确认")
                 : canQueueMore(s) && !immediate
-                  ? (s.queue?.paused ? "加入暂停队列" : "加入队列") +
+                  ? (s.queue?.paused ? msg("加入暂停队列") : msg("加入队列")) +
                     " · " +
                     s.queue?.items.length +
                     "/" +
                     maxHeld
                   : s.working
                     ? immediate
-                      ? "补充当前任务"
-                      : "输入下一轮消息"
-                    : "消息或 / 命令";
+                      ? msg("补充当前任务")
+                      : msg("输入下一轮消息")
+                    : msg("消息或 / 命令");
     $("receipt").hidden = !s?.lab || !proof;
-    $("receipt").textContent = proof ? "文件已核验 · " + proof : "";
-    $("probe").textContent = proof ? "再次写入" : "测试 YOLO 写入";
+    $("receipt").textContent = proof ? msg("文件已核验 · ") + proof : "";
+    $("probe").textContent = proof ? msg("再次写入") : msg("测试 YOLO 写入");
     $("model").textContent = s?.info?.model || (!s ? "" : s.lab ? "echo-test" : "Mac");
     $("effort").textContent = s?.info?.effort || "";
     if (s?.info?.window) {
       const n = s.info.tokens ?? 0;
       $("usage").textContent = compactNumber(n) + "/" + compactNumber(s.info.window);
-      $("usage").title = "上下文 " + n.toLocaleString() + " / " + s.info.window.toLocaleString() + " tokens";
+      $("usage").title =
+        msg("上下文 ") +
+        n.toLocaleString(uiLocale()) +
+        " / " +
+        s.info.window.toLocaleString(uiLocale()) +
+        " tokens";
     } else $("usage").textContent = "";
     $("usageKey").hidden = !s?.info?.window;
     const load = s?.info?.window ? Math.min(100, (100 * (s?.info?.tokens ?? 0)) / s.info.window) : 0;
     $("meter").style.width = String(Math.max(2, load)) + "%";
     $("meter").className = load >= 88 ? "hot" : load >= 70 ? "warm" : "";
-    $("modelKey").title = s?.info?.model || "命令列表";
+    $("modelKey").title = s?.info?.model || msg("命令列表");
     // The physical status strip accepts paint, but the system receives its taps.
     // Keep this a text-only readout. The actual buttons stay below the strip.
     $("stripSource").textContent = $("source").textContent;
@@ -1552,15 +1592,19 @@ export function createUI(
     $("stripEffort").textContent = $("effort").textContent;
     $("stripUsage").textContent = $("usage").textContent;
     $("deviceStrip").style.setProperty("--progress", Math.max(2, load) + "%");
-    $("hint").textContent = demo ? "演示" : s?.info?.lastMs ? (s.info.lastMs / 1000).toFixed(1) + "s" : "";
+    $("hint").textContent = demo
+      ? msg("演示")
+      : s?.info?.lastMs
+        ? (s.info.lastMs / 1000).toFixed(1) + "s"
+        : "";
     queueUI.sync();
     const canAnswer = inquiry.sync();
     const banner = offline
-      ? "网络中断，正在重连。草稿保留在本页。"
+      ? msg("网络中断，正在重连。草稿保留在本页。")
       : s?.waiting && !canAnswer
         ? s.info?.macKey
-          ? "请在 Mac 原窗口处理。后台会话可用 omp-pocket mac 查看。"
-          : "原会话等待交互，请在 Mac 处理。"
+          ? msg("请在 Mac 原窗口处理。后台会话可用 omp-pocket mac 查看。")
+          : msg("原会话等待交互，请在 Mac 处理。")
         : "";
     $("banner").hidden = !banner;
     $("banner").textContent = banner;
@@ -1574,24 +1618,24 @@ export function createUI(
     const emptyHelp = $("empty").querySelector("p")!;
     emptyTitle.textContent = s
       ? cleared.has(s.id)
-        ? "已清屏"
+        ? msg("已清屏")
         : kind === "share"
-          ? "已接入 Mac"
+          ? msg("已接入 Mac")
           : ""
       : canStart
         ? ""
-        : "暂无共享会话";
+        : msg("暂无共享会话");
     emptyTitle.hidden = !emptyTitle.textContent;
     emptyHelp.textContent = s?.info?.macKey
       ? s.access === "view"
-        ? "此 Mac 会话只读。"
-        : "输入任务，或用 /skills 查看本机技能。"
+        ? msg("此 Mac 会话只读。")
+        : msg("输入任务，或用 /skills 查看本机技能。")
       : kind === "share"
-        ? "仅显示接入后的消息。"
+        ? msg("仅显示接入后的消息。")
         : s?.info?.kind === "workspace" && !demo
-          ? "隔离工作区 · 不加载 Mac 技能。交接用 /handoff。"
+          ? msg("隔离工作区 · 不加载 Mac 技能。交接用 /handoff。")
           : !s && !canStart
-            ? "请从 Mac 主动分享。"
+            ? msg("请从 Mac 主动分享。")
             : "";
     emptyHelp.hidden = !emptyHelp.textContent;
     const key = JSON.stringify(rows.map((r) => r.id));
@@ -1618,14 +1662,14 @@ export function createUI(
     drawTimer();
     $("progress").hidden = !s?.working || s.waiting || offline;
     $("progress").querySelector("span")!.textContent = s?.stopping
-      ? "正在停止…"
+      ? msg("正在停止…")
       : s?.background
-        ? "Mac 后台运行中 · " + s.background + " 项"
+        ? msg("Mac 后台运行中 · ") + quantity(s.background, " 项")
         : s?.tool
-          ? "执行 " + (s.info?.executing || "工具") + " …"
+          ? msg("执行 ") + (s.info?.executing || msg("工具")) + " …"
           : stream
-            ? "正在生成回复"
-            : "OMP 正在处理…";
+            ? msg("正在生成回复")
+            : msg("OMP 正在处理…");
     const p = s?.pending,
       pk = (p ? p.id + p.status : "") + (s?.queue && !read ? "q" + s.queue.revision : "");
     if (lastPending !== pk) {
@@ -1634,20 +1678,21 @@ export function createUI(
         $("pending").append(
           line(
             { role: "phone", id: p.id, text: p.text, at: p.at },
-            p.status === "queued" ? "排队中" : p.status === "unknown" ? "待核对" : "发送中",
+            p.status === "queued" ? msg("排队中") : p.status === "unknown" ? msg("待核对") : msg("发送中"),
           ),
         );
       if (s?.queue && !read) $("pending").append(queueUI.peek(s));
       lastPending = pk;
     }
     $("pending").hidden = !p?.text && !(s?.queue && !read);
-    const notice = notices.get(selected) || s?.notice || "";
+    const statusCode = notices.get(selected);
+    const notice = statusCode ? errors[statusCode] : uiLabel(s?.notice || "");
     $("notice").hidden = !notice;
     $("notice").textContent = notice;
     const saved = s?.saved;
     $("saved").hidden = !saved || restored.has(saved.id);
     $("savedText").textContent = saved
-      ? (saved.uncertain ? "送达待核对 · " : "已撤下，未发送 · ") + saved.text
+      ? (saved.uncertain ? msg("送达待核对 · ") : msg("已撤下，未发送 · ")) + saved.text
       : "";
     $("restore").hidden = !!saved?.uncertain;
     center.sync();
@@ -1669,7 +1714,7 @@ export function createUI(
         }
       }
       if (
-        notices.get(r.id) === errors.uncertain &&
+        notices.get(r.id) === "uncertain" &&
         r.rows.some((x) => x.receipt && x.receipt === uncertain.get(r.id))
       ) {
         notices.delete(r.id);
@@ -1678,7 +1723,7 @@ export function createUI(
       const id = r.rows.at(-1)?.id || "";
       if (latest.has(r.id) && latest.get(r.id) !== id && id) {
         if (r.id !== selected) unread.add(r.id);
-        else if (!pinned) $("jumpLabel").textContent = "新消息";
+        else if (!pinned) $("jumpLabel").textContent = msg("新消息");
       }
       // Save only transitions. A snapshot loaded on entry must never be
       // mistaken for a newly completed task, even on a reconnect.
@@ -1768,7 +1813,7 @@ export function createUI(
     if (!center.allowed()) return center.open();
     const s = current();
     if (!s) {
-      toast("请用 /new 新建会话或输入 /resume");
+      toast(msg("请用 /new 新建会话或输入 /resume"));
       return;
     }
     if (s.access !== "control") {
@@ -1776,11 +1821,11 @@ export function createUI(
       return;
     }
     if (offline || submitted.has(s.id) || startLock) return;
-    if (s.background && action !== "followUp") return toast("后台任务请在 Mac 的原生 OMP 中处理。");
+    if (s.background && action !== "followUp") return toast(msg("后台任务请在 Mac 的原生 OMP 中处理。"));
     if (action !== "stop" && files.has(s.id)) {
       if (s.working || s.waiting || s.stopping || s.pending || s.queue || action !== "followUp")
-        return toast("请等当前任务结束后发送附件。");
-      if (/^\s*[/／!$^]/.test(text)) return toast("附件只能随普通消息或技能任务发送。");
+        return toast(msg("请等当前任务结束后发送附件。"));
+      if (/^\s*[/／!$^]/.test(text)) return toast(msg("附件只能随普通消息或技能任务发送。"));
       const id = s.id;
       submitted.add(id);
       notices.delete(id);
@@ -1797,7 +1842,7 @@ export function createUI(
         }
       } catch (e) {
         const code = errorCode(e);
-        if (rooms.some((r) => r.id === id)) notices.set(id, errors[code] || errors.uncertain);
+        if (rooms.some((r) => r.id === id)) notices.set(id, Object.hasOwn(errors, code) ? code : "uncertain");
       } finally {
         submitted.delete(id);
         if (!$("shell").hidden) render();
@@ -1810,11 +1855,11 @@ export function createUI(
         toast(
           s.waiting
             ? s.question
-              ? "请先处理上方的问题。"
-              : "请先在 Mac 上完成待处理操作。"
+              ? msg("请先处理上方的问题。")
+              : msg("请先在 Mac 上完成待处理操作。")
             : s.pending
-              ? "已有排队消息，请等回执或先撤回。"
-              : "正在停止本轮，草稿已保留。",
+              ? msg("已有排队消息，请等回执或先撤回。")
+              : msg("正在停止本轮，草稿已保留。"),
         );
       return;
     }
@@ -1852,7 +1897,7 @@ export function createUI(
         } else vault.acknowledge(s, tx);
       }
       if (!observed) {
-        notices.set(s.id, errors[code] || errors.uncertain);
+        notices.set(s.id, Object.hasOwn(errors, code) ? code : "uncertain");
         if (code !== "uncertain" && code !== "closed" && raw && !drafts.get(s.id)) {
           drafts.set(s.id, raw);
           void vault.write(s, raw);
@@ -1883,14 +1928,14 @@ export function createUI(
     // The optional spelling only opens the panel when no shortcut matched.
     if (c && !c.spec && c.name === "inbox" && !c.args) c = parseLine("/tasks");
     if (!c?.spec) {
-      message("未知命令。输入 /command 查看命令表。", true, raw);
+      message(msg("未知命令。输入 /command 查看命令表。"), true, raw);
       return;
     }
     const { name, args } = c,
       s = current(),
       room = selected;
     if (["close", "handoff", "clear", "disconnect"].includes(name) && files.has(selected))
-      return toast("请先发送或移除草稿附件。");
+      return toast(msg("请先发送或移除草稿附件。"));
     if (name === "close" && !args && s?.info?.macKey && s.info.windowId) {
       if (!center.allowed()) return center.open();
       if (!preserve) {
@@ -1904,8 +1949,8 @@ export function createUI(
       if (!s || s.lab || (!demo && s.info?.kind !== "share")) {
         message(
           catalog.nativeNew
-            ? "此会话保持隔离。用 ＋ 或 /new 新建 Mac 会话，再发送技能任务。"
-            : "当前会话未加载 Mac 技能。请用 /mac 接入可写的原生 OMP 后重试。",
+            ? msg("此会话保持隔离。用 ＋ 或 /new 新建 Mac 会话，再发送技能任务。")
+            : msg("当前会话未加载 Mac 技能。请用 /mac 接入可写的原生 OMP 后重试。"),
           true,
           raw,
         );
@@ -1918,15 +1963,15 @@ export function createUI(
         editorUI.fill("/" + name + " ", name === "skill");
         return;
       }
-      if (!req) return toast("请输入技能名称，用 /skills 查看。");
+      if (!req) return toast(msg("请输入技能名称，用 /skills 查看。"));
       if (!req.task) {
         editorUI.fill("/skill " + req.skill + " ", false);
         return;
       }
-      if (req.text.length > 2000) return toast("技能任务过长，请缩短后发送。");
+      if (req.text.length > 2000) return toast(msg("技能任务过长，请缩短后发送。"));
       if (demo) {
         if (!preserve) enter();
-        message("离线演示 · " + req.skill + "，没有调用本机工具。", false, raw);
+        message(msg("离线演示 · ") + req.skill + msg("，没有调用本机工具。"), false, raw);
         return;
       }
       rememberSkill(req.skill);
@@ -1942,10 +1987,10 @@ export function createUI(
       if (!preserve) enter();
       message(
         demo
-          ? "演示模式不会访问本机技能。"
+          ? msg("演示模式不会访问本机技能。")
           : catalog.nativeNew
-            ? "此会话保持隔离。用 ＋ 或 /new 新建 Mac 会话，或用 /mac 接续。"
-            : "当前会话未加载 Mac 技能和 MCP。用 /mac 接入原生 OMP 后再试。",
+            ? msg("此会话保持隔离。用 ＋ 或 /new 新建 Mac 会话，或用 /mac 接续。")
+            : msg("当前会话未加载 Mac 技能和 MCP。用 /mac 接入原生 OMP 后再试。"),
         false,
         raw,
       );
@@ -1957,7 +2002,7 @@ export function createUI(
     }
     if (name === "shortcut") {
       if (!center.allowed()) return center.open();
-      if (!canBrowse()) return toast("请先进入可控制的 Mac 原生会话。");
+      if (!canBrowse()) return toast(msg("请先进入可控制的 Mac 原生会话。"));
       if (!preserve) enter();
       return void shortMenu.open();
     }
@@ -1968,14 +2013,14 @@ export function createUI(
       return;
     }
     if (name === "accept") {
-      if (args) return toast("输入 /accept 打开改稿验收。");
+      if (args) return toast(msg("输入 /accept 打开改稿验收。"));
       if (!preserve) enter();
       beforePanel();
       refs.review.accept();
       return;
     }
     if (name === "review") {
-      if (args) return toast("输入 /review 打开文件批注。");
+      if (args) return toast(msg("输入 /review 打开文件批注。"));
       if (!preserve) enter();
       beforePanel();
       refs.review.open();
@@ -1989,9 +2034,9 @@ export function createUI(
     if (name === "recent" || name === "focus" || name === "changes") {
       if (!preserve) enter();
       if (name === "recent") switcher.show(args);
-      if (name === "focus") toast(layout.toggleFocus() ? "专注模式已打开" : "已恢复常规布局");
+      if (name === "focus") toast(layout.toggleFocus() ? msg("专注模式已打开") : msg("已恢复常规布局"));
       if (name === "changes") {
-        if (!s) return toast("请先选择会话");
+        if (!s) return toast(msg("请先选择会话"));
         refs.codes(/^[/／]diff(?:\s|$)/i.test(raw.trim()) ? "diff" : "all");
       }
       return;
@@ -2037,10 +2082,10 @@ export function createUI(
       const rows = history();
       if (!preserve) enter();
       editorUI.show(
-        "历史",
-        rows.map((t) => ({ name: t.slice(0, 65), desc: "填入", value: t, kind: "fill", long: true })),
+        msg("历史"),
+        rows.map((t) => ({ name: t.slice(0, 65), desc: msg("填入"), value: t, kind: "fill", long: true })),
         true,
-        "暂无历史输入",
+        msg("暂无历史输入"),
       );
       return;
     }
@@ -2064,17 +2109,17 @@ export function createUI(
       const relay = catalog.relay;
       message(
         relay
-          ? "在目标 Mac 终端的 OMP 内执行\n/collab " +
+          ? msg("在目标 Mac 终端的 OMP 内执行\n/collab ") +
               relay +
-              "\n只读分享  /collab view " +
+              msg("\n只读分享  /collab view ") +
               relay +
-              "\n停止分享  /collab stop\n点击下方复制，再在 Mac 粘贴。"
-          : "在 Mac 的 OMP 中使用本机分享地址。离线或测试界面不会接管电脑。",
+              msg("\n停止分享  /collab stop\n点击下方复制，再在 Mac 粘贴。")
+          : msg("在 Mac 的 OMP 中使用本机分享地址。离线或测试界面不会接管电脑。"),
         false,
         "/attach",
       );
       if (relay) {
-        const btn = el("button", "copyShare", "复制分享命令");
+        const btn = el("button", "copyShare", msg("复制分享命令"));
         btn.onclick = () => copy("/collab " + relay);
         $("clientOut").append(btn);
         pin();
@@ -2085,11 +2130,11 @@ export function createUI(
       if (name === "font") {
         const next = Number(args);
         if (args && (!Number.isInteger(next) || next < 11 || next > 18)) {
-          toast("字号范围为 11 到 18");
+          toast(msg("字号范围为 11 到 18"));
           return;
         }
         if (args) font = next;
-        toast("字号 " + font + "px");
+        toast(msg("字号 ") + font + "px");
       } else document.body.classList.toggle(name === "time" ? "times" : "wrap");
       if (!preserve) enter();
       prefs(name === "font" && !!args);
@@ -2111,11 +2156,11 @@ export function createUI(
         return;
       }
       if (!args) {
-        toast("请在命令后输入消息");
+        toast(msg("请在命令后输入消息"));
         return;
       }
       if (/^[/／]/.test(args)) {
-        toast("命令不能排成普通消息");
+        toast(msg("命令不能排成普通消息"));
         return;
       }
       await deliver(name === "queue" ? "followUp" : "steer", args);
@@ -2149,7 +2194,7 @@ export function createUI(
       }
     }
     if (!s && !["new", "isolated", "resume", "lab", "mac"].includes(name)) {
-      toast("先选择会话，或执行 /new");
+      toast(msg("先选择会话，或执行 /new"));
       return;
     }
     if (name === "proof" || name === "slow") {
@@ -2170,7 +2215,7 @@ export function createUI(
             s.info?.model,
             s.info?.effort,
             s.info?.window ? (s.info.tokens || 0) + " / " + s.info.window + " tokens" : "",
-            s.lab ? "write · 隔离测试" : "Mac 共享",
+            s.lab ? msg("write · 隔离测试") : msg("Mac 共享"),
           ]
             .filter(Boolean)
             .join("\n"),
@@ -2195,12 +2240,12 @@ export function createUI(
     startLock = start;
     message(
       name === "close"
-        ? "正在退出会话…"
+        ? msg("正在退出会话…")
         : name === "mac"
-          ? "正在接入 Mac…"
+          ? msg("正在接入 Mac…")
           : start
-            ? "正在切换会话…"
-            : "执行中…",
+            ? msg("正在切换会话…")
+            : msg("执行中…"),
       false,
       raw,
     );
@@ -2219,7 +2264,7 @@ export function createUI(
           // Retire this exact grant immediately. A tap arriving before the next
           // poll must never reselect an already detached guest.
           rooms = rooms.filter((r) => r.id !== room);
-          toast("已退出当前会话");
+          toast(msg("已退出当前会话"));
         }
         focused = result.select;
         if (!focused || rooms.some((r) => r.id === focused)) {
@@ -2334,10 +2379,10 @@ export function createUI(
       const options = ids.flatMap((key) => {
         const cmd = parseLine("/" + key)?.spec;
         return cmd
-          ? [{ name: "/" + cmd.name, value: "/" + cmd.name, desc: cmd.desc, kind: "run" as const }]
+          ? [{ name: "/" + cmd.name, value: "/" + cmd.name, desc: uiLabel(cmd.desc), kind: "run" as const }]
           : [];
       });
-      editorUI.show("保留草稿", options, true);
+      editorUI.show(msg("保留草稿"), options, true);
     } else editorUI.list(input.value.trim().slice(1), true);
     resize();
   };
@@ -2409,7 +2454,7 @@ export function createUI(
   feed.onscroll = () => {
     if (layout.changing()) return;
     pinned = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 38;
-    if (pinned) $("jumpLabel").textContent = "最新";
+    if (pinned) $("jumpLabel").textContent = msg("最新");
     layout.keep();
     $("jump").hidden = pinned;
   };
@@ -2444,8 +2489,9 @@ export function createUI(
   };
   function beginHandoff() {
     const s = current();
-    if (!s || s.info?.kind !== "workspace" || demo || !daily) return toast("仅手机新建的工作会话可以交接。");
-    if (input.value.trim() || files.has(selected)) return toast("请先处理输入框中的草稿。");
+    if (!s || s.info?.kind !== "workspace" || demo || !daily)
+      return toast(msg("仅手机新建的工作会话可以交接。"));
+    if (input.value.trim() || files.has(selected)) return toast(msg("请先处理输入框中的草稿。"));
     if (s.working || s.waiting || s.pending || s.queue || s.stopping || submitted.has(s.id))
       return toast(errors.busy);
     if (info.open) info.close();
@@ -2453,13 +2499,13 @@ export function createUI(
     editorUI.dismiss();
     const short = stamp(s),
       resume = "/resume " + short;
-    $("handoffTitle").textContent = "交给 Mac 继续";
-    $("handoffText").textContent = "暂停「" + s.alias + "」的手机控制，记录和文件保留。";
+    $("handoffTitle").textContent = msg("交给 Mac 继续");
+    $("handoffText").textContent = msg("暂停「") + s.alias + msg("」的手机控制，记录和文件保留。");
     $("handoffCode").querySelector("code")!.textContent = resume;
     $("handoffCode").onclick = () => void copy(resume);
     const confirm = $<HTMLButtonElement>("confirmHandoff");
     confirm.disabled = false;
-    confirm.textContent = "交给 Mac";
+    confirm.textContent = msg("交给 Mac");
     confirm.onclick = async () => {
       if (current()?.id !== s.id || input.value.trim() || offline || startLock || submitted.has(s.id))
         return handoff.close();
@@ -2470,13 +2516,13 @@ export function createUI(
         const reply = await send({ op: "command", room: s.id, tx: crypto.randomUUID(), line: "/handoff" });
         if (reply?.status !== "handoff") throw Error("unknown");
         if (!handoff.open) return;
-        $("handoffTitle").textContent = "可以在 Mac 继续";
-        $("handoffText").textContent = "「" + s.alias + "」已保存，点按复制命令。";
-        confirm.textContent = "完成";
+        $("handoffTitle").textContent = msg("可以在 Mac 继续");
+        $("handoffText").textContent = (isEnglish() ? "“" : "「") + s.alias + msg("」已保存，点按复制命令。");
+        confirm.textContent = msg("完成");
         confirm.onclick = () => handoff.close();
       } catch (e) {
         $("handoffText").textContent = errors[errorCode(e)] || errors.uncertain;
-        confirm.textContent = "返回";
+        confirm.textContent = msg("返回");
         confirm.onclick = () => handoff.close();
       } finally {
         confirm.disabled = false;
@@ -2506,44 +2552,48 @@ export function createUI(
       return false;
     }
     const blocked = !center.allowed()
-      ? "请先接手控制。"
+      ? msg("请先接手控制。")
       : offline
-        ? "连接恢复后再操作。"
+        ? msg("连接恢复后再操作。")
         : closingId &&
             ((closingId === selected ? input.value : drafts.get(closingId))?.trim() || files.has(closingId))
-          ? "输入框中还有未发送的草稿，请先处理。"
+          ? msg("输入框中还有未发送的草稿，请先处理。")
           : room?.waiting
             ? room.question
-              ? "请先回答当前问题，再关闭会话。"
-              : "请先在 Mac 处理待确认事项。"
+              ? msg("请先回答当前问题，再关闭会话。")
+              : msg("请先在 Mac 处理待确认事项。")
             : room?.working || room?.stopping || room?.tool || room?.background
-              ? "任务仍在运行，结束后可退出。切换会话不会中断任务。"
+              ? msg("任务仍在运行，结束后可退出。切换会话不会中断任务。")
               : room?.queue
-                ? "请先处理待发队列。"
+                ? msg("请先处理待发队列。")
                 : room?.pending || startLock || submitted.has(closingId)
-                  ? "请等待当前操作完成。"
+                  ? msg("请等待当前操作完成。")
                   : "";
     const detail = parking
-      ? "关闭此会话和 Pocket 启动的 Mac 后台窗口。历史和文件保留，可稍后继续。"
+      ? msg("关闭此会话和 Pocket 启动的 Mac 后台窗口。历史和文件保留，可稍后继续。")
       : demo
-        ? "只退出这条演示会话。刷新演示可恢复。"
+        ? msg("只退出这条演示会话。刷新演示可恢复。")
         : room?.lab
-          ? "这将结束临时测试，其他会话不受影响。"
+          ? msg("这将结束临时测试，其他会话不受影响。")
           : room && roomKind(room) === "share"
-            ? "仅退出手机端，Mac 上的 OMP 继续运行。"
-            : "聊天记录和工作文件会保留，以后可用 /resume 恢复。";
+            ? msg("仅退出手机端，Mac 上的 OMP 继续运行。")
+            : msg("聊天记录和工作文件会保留，以后可用 /resume 恢复。");
     $("leaveTitle").textContent = parking
-      ? "关闭后台窗口"
+      ? msg("关闭后台窗口")
       : closingId === selected
-        ? "退出当前会话"
-        : "退出会话";
-    $("leaveText").textContent = "「" + (room?.alias ?? parking?.alias ?? "") + "」" + (blocked || detail);
+        ? msg("退出当前会话")
+        : msg("退出会话");
+    $("leaveText").textContent =
+      (isEnglish() ? "“" : "「") +
+      (room?.alias ?? parking?.alias ?? "") +
+      (isEnglish() ? "” — " : "」") +
+      (blocked || detail);
     if (room && refs.review.holds(room.id))
-      $("leaveText").textContent += " 退出后需重新打开原会话才能继续批注。";
+      $("leaveText").textContent += msg(" 退出后需重新打开原会话才能继续批注。");
     $("detachOnly").hidden = !room || !parking || !!blocked;
     confirmLeave.disabled = !!blocked;
-    confirmLeave.textContent = parking ? "关闭后台" : "确认退出";
-    $("cancelLeave").textContent = blocked ? "返回" : "取消";
+    confirmLeave.textContent = parking ? msg("关闭后台") : msg("确认退出");
+    $("cancelLeave").textContent = blocked ? msg("返回") : msg("取消");
     return !blocked;
   }
   function beginExit(room?: Room, host?: typeof parking) {
@@ -2597,7 +2647,13 @@ export function createUI(
         rooms = rooms.filter((r) => r.id !== id);
         if (selected === id) choose("");
       }
-      toast(park ? "后台窗口已关闭，历史已保留" : detach ? "手机已断开，后台暂时保留" : "已退出会话");
+      toast(
+        park
+          ? msg("后台窗口已关闭，历史已保留")
+          : detach
+            ? msg("手机已断开，后台暂时保留")
+            : msg("已退出会话"),
+      );
     } catch (e) {
       toast(errors[errorCode(e)] || errors.uncertain);
     } finally {
@@ -2611,53 +2667,59 @@ export function createUI(
   }
   confirmLeave.onclick = () => void finishExit();
   $("detachOnly").onclick = () => void finishExit(true);
-  $("openInfo").onclick = () => {
+  function paintInfo() {
     const r = current();
-    editorUI.dismiss();
     $("exitRoom").hidden = !r || !canStart;
     $("exitLabel").textContent = r?.info?.windowId
-      ? "关闭会话和后台"
+      ? msg("关闭会话和后台")
       : r?.info?.kind === "share"
-        ? "仅断开手机"
-        : "退出当前会话";
+        ? msg("仅断开手机")
+        : msg("退出当前会话");
     $("handoffRow").hidden = demo || !daily || r?.info?.kind !== "workspace" || r.access !== "control";
-    $("infoName").textContent = r ? displayTitle(book().marks[roomRef(r)], r.alias) : "还未选择会话";
+    $("infoName").textContent = r
+      ? displayTitle(book().marks[roomRef(r)], testRoomLabel(r))
+      : msg("还未选择会话");
     $("infoPath").textContent =
       r?.info?.project ||
       r?.info?.path ||
-      (r?.lab ? "测试临时目录" : r ? "由 Mac 管理" : "~/Workspaces/OMP-Pocket");
-    $("infoTitle").textContent = r?.info?.short ? "/session #" + r.info.short : "终端设置";
+      (r?.lab ? msg("测试临时目录") : r ? msg("由 Mac 管理") : "~/Workspaces/OMP-Pocket");
+    $("infoTitle").textContent = r?.info?.short ? "/session #" + r.info.short : msg("终端设置");
     $("infoMode").textContent =
       r?.access === "view"
-        ? "只读"
+        ? msg("只读")
         : demo && r?.info?.kind !== "share"
-          ? "YOLO 演示"
+          ? msg("YOLO 演示")
           : r?.lab
-            ? "YOLO · 测试目录"
+            ? msg("YOLO · 测试目录")
             : r?.info?.kind === "workspace"
-              ? "YOLO · 隔离工作区"
-              : "跟随 Mac 原会话";
+              ? msg("YOLO · 隔离工作区")
+              : msg("跟随 Mac 原会话");
     $("infoTime").textContent = demo
-      ? "本次演示"
+      ? msg("本次演示")
       : r
-        ? new Date(r.expires).toLocaleString("zh-CN", { hour12: false })
-        : "当前设备有效期内";
+        ? new Date(r.expires).toLocaleString(uiLocale(), { hour12: false })
+        : msg("当前设备有效期内");
     $("explain").textContent = demo
-      ? "本地演示，未连接 Mac。"
+      ? msg("本地演示，未连接 Mac。")
       : r?.lab
-        ? "固定回复，写入临时目录。"
+        ? msg("固定回复，写入临时目录。")
         : r?.info?.kind === "workspace"
-          ? "仅开放工作区工具，不加载 Mac 技能和 MCP。"
+          ? msg("仅开放工作区工具，不加载 Mac 技能和 MCP。")
           : r?.info?.macKey
-            ? "技能与工具使用原生 OMP。审批请回 Mac 处理。"
+            ? msg("技能与工具使用原生 OMP。审批请回 Mac 处理。")
             : r
-              ? "仅显示接入后的消息。"
+              ? msg("仅显示接入后的消息。")
               : "";
     $("explain").hidden = !$("explain").textContent;
-    $("trust").textContent = demo ? "" : "断开后 Mac 任务仍会继续。";
+    $("trust").textContent = demo ? "" : msg("断开后 Mac 任务仍会继续。");
     $("trust").hidden = demo;
-    $("signout").textContent = demo ? "重置演示" : "断开此设备";
+    $("signout").textContent = demo ? msg("重置演示") : msg("断开此设备");
+  }
+  $("openInfo").onclick = () => {
+    editorUI.dismiss();
+    paintInfo();
     info.showModal();
+    $("configuration").scrollTop = 0;
   };
   $("fontSize").onclick = () => {
     font = defaultFont;
@@ -2692,7 +2754,7 @@ export function createUI(
       startLock
     ) {
       info.close();
-      toast("请先处理未发送的草稿或等待回执。");
+      toast(msg("请先处理未发送的草稿或等待回执。"));
       return;
     }
     location.reload();
@@ -2731,6 +2793,24 @@ export function createUI(
       editorUI.fill("/");
     }
   });
+  onLanguageChange(() => {
+    if ($("shell").hidden) return;
+    const anchor = pinned ? undefined : readAnchor(feed);
+    if (info.open) {
+      paintInfo();
+      const panel = $("configuration");
+      if (panel.scrollTop < 24) panel.scrollTop = 0;
+    }
+    $("clientOut").querySelector<ReturnType<typeof directoryView>>(".directory")?.refreshLabels();
+    lastList = lastRows = lastPending = lastStream = "";
+    $("entries").replaceChildren();
+    $("stream").replaceChildren();
+    prefs();
+    render();
+    layout.measure();
+    if (anchor) restoreAnchor(feed, anchor);
+    else if (pinned) pin();
+  });
   layout.measure();
   prefs();
   return {
@@ -2744,7 +2824,7 @@ export function createUI(
         if (!opened) center.link(id);
       });
     },
-    clear(text: string, retry = false) {
+    clear(text: () => string, retry = false) {
       center.reset();
       directory.clear();
       shortMenu.close();
@@ -2794,7 +2874,7 @@ export function createUI(
       editorUI.dismiss();
       $("shell").hidden = true;
       $("gate").hidden = false;
-      $("gateText").textContent = text;
+      gateText($("gateText"), text);
       $("retry").hidden = !retry;
       $("binding").hidden = true;
       $("keepPairing").hidden = true;

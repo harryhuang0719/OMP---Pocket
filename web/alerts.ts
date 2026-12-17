@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { $ } from "./render.ts";
 import type { Auxiliary, Peer } from "./center.ts";
 
@@ -18,21 +19,21 @@ export function homeScreenStep(): string {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
     (/Macintosh/.test(ua) && /Mobile\//.test(ua));
   if (!ipad && !/iPhone|iPod/i.test(ua)) return "";
-  const share = ipad ? "分享 → 查看更多" : "共享";
-  return "在 Safari 点「" + share + " → 添加到主屏幕」。\n开启「作为网页 App 打开」后添加。";
+  const share = ipad ? msg("分享 → 查看更多") : msg("共享");
+  return msg("在 Safari 点「") + share + msg(" → 添加到主屏幕」。\n开启「作为网页 App 打开」后添加。");
 }
 function capability() {
   const step = homeScreenStep();
-  if (step) return step + "再从新图标输入 /notify 开启通知。";
+  if (step) return step + msg("再从新图标输入 /notify 开启通知。");
   if (
     !isSecureContext ||
     !("Notification" in window) ||
     !("serviceWorker" in navigator) ||
     !("PushManager" in window)
   )
-    return "此浏览器暂不支持系统推送。任务中心仍会显示进度。";
+    return msg("此浏览器暂不支持系统推送。任务中心仍会显示进度。");
   if (Notification.permission === "denied")
-    return "通知已被系统关闭。请在系统设置里允许 OMP Pocket 发送通知。";
+    return msg("通知已被系统关闭。请在系统设置里允许 OMP Pocket 发送通知。");
   return "";
 }
 export function alerts(
@@ -45,7 +46,7 @@ export function alerts(
   let busy = false;
   function paint() {
     const current = peer()?.push,
-      problem = current ? capability() : "此处仅预览。请连接 Mac 再启用系统通知。";
+      problem = current ? capability() : msg("此处仅预览。请连接 Mac 再启用系统通知。");
     const active = current?.mode ?? "off";
     const blocked =
       active !== "off" && (!("Notification" in window) || Notification.permission !== "granted");
@@ -56,11 +57,11 @@ export function alerts(
     test.hidden = active === "off" || !!problem || blocked;
     test.disabled = busy;
     $("pushDetail").textContent = busy
-      ? "正在连接推送服务…"
+      ? msg("正在连接推送服务…")
       : problem ||
         (current?.failed || blocked
-          ? "此设备的通知需要重新开启。点选上方通知模式重试。"
-          : "仅在 Pocket 退到后台后推送。锁屏只显示状态，不含会话标题、命令、正文和文件名。");
+          ? msg("此设备的通知需要重新开启。点选上方通知模式重试。")
+          : msg("仅在 Pocket 退到后台后推送。锁屏只显示状态，不含会话标题、命令、正文和文件名。"));
   }
   async function configure(mode: "off" | "important" | "all") {
     const current = peer()?.push;
@@ -79,7 +80,7 @@ export function alerts(
         }
         current.mode = mode;
         current.failed = false;
-        message("已关闭此设备的系统通知。");
+        message(msg("已关闭此设备的系统通知。"));
         return;
       }
       if (capability()) throw Error("unsupported");
@@ -106,12 +107,12 @@ export function alerts(
       await send({ op: "push", mode, subscription: sub.toJSON() });
       current.mode = mode;
       current.failed = false;
-      message("已开启，可以发送一条测试通知。");
+      message(msg("已开启，可以发送一条测试通知。"));
     } catch (e) {
       message(
         e instanceof Error && e.message === "permission"
-          ? "未获通知权限，应用内提醒仍可用。"
-          : "设置未确认。请检查系统权限与网络，再试一次。",
+          ? msg("未获通知权限，应用内提醒仍可用。")
+          : msg("设置未确认。请检查系统权限与网络，再试一次。"),
       );
     } finally {
       busy = false;
@@ -125,12 +126,12 @@ export function alerts(
     paint();
     try {
       await send({ op: "pushTest" });
-      message("推送服务已接收。请查看系统通知中心。");
+      message(msg("推送服务已接收。请查看系统通知中心。"));
     } catch (e) {
       message(
         e instanceof Error && e.message === "pushWait"
-          ? "请间隔 10 秒再试。"
-          : "发送未确认。请重新开启通知再试。",
+          ? msg("请间隔 10 秒再试。")
+          : msg("发送未确认。请重新开启通知再试。"),
       );
     } finally {
       busy = false;

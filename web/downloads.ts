@@ -1,3 +1,4 @@
+import { msg, uiLocale } from "./locale.ts";
 import { $, el, glyph } from "./render.ts";
 import { canDecode } from "./pixels.ts";
 import type { Auxiliary } from "./center.ts";
@@ -91,18 +92,18 @@ export function downloads(
   }
   function unavailable() {
     return !room()
-      ? "先选择一个工作会话。"
+      ? msg("先选择一个工作会话。")
       : !allowed()
-        ? "请先在本机接手控制。"
+        ? msg("请先在本机接手控制。")
         : room()?.access !== "control" || room()?.lab
-          ? "仅可从能操作的正式会话取回文件。"
+          ? msg("仅可从能操作的正式会话取回文件。")
           : "";
   }
   const valid = (id: number) => id === generation && room()?.id === owner && !unavailable();
   function watch() {
     if (owner && (owner !== room()?.id || unavailable())) {
       clear();
-      hint.textContent = "会话或权限已变化，请刷新。";
+      hint.textContent = msg("会话或权限已变化，请刷新。");
     }
   }
   async function receive(item: Delivery) {
@@ -117,7 +118,7 @@ export function downloads(
       status,
       progress,
       value,
-      button("取消", () => void list()),
+      button(msg("取消"), () => void list()),
     );
     box.replaceChildren(group);
     note("");
@@ -138,7 +139,7 @@ export function downloads(
       const mime = file.type;
       url = URL.createObjectURL(file);
       const actions = el("div", "getActions");
-      const save = el("a", "getPrimary", "保存文件");
+      const save = el("a", "getPrimary", msg("保存文件"));
       save.href = url;
       save.download = item.name;
       save.rel = "noopener noreferrer";
@@ -149,16 +150,16 @@ export function downloads(
         pic.alt = item.name;
         group.append(pic);
       }
-      actions.append(button("分栏预览", () => preview(item, file)));
+      actions.append(button(msg("分栏预览"), () => preview(item, file)));
       actions.append(save);
       if (navigator.canShare?.({ files: [file] })) {
         actions.append(
-          button("分享", async () => {
+          button(msg("分享"), async () => {
             try {
               await navigator.share({ files: [file] });
             } catch (e) {
               if (valid(id) && (!(e instanceof Error) || e.name !== "AbortError"))
-                note("此设备无法直接分享，请先保存。");
+                note(msg("此设备无法直接分享，请先保存。"));
             }
           }),
         );
@@ -166,14 +167,14 @@ export function downloads(
       group.replaceChildren(
         ...Array.from(group.querySelectorAll("img")),
         status,
-        el("small", "", units(file.size) + " · 校验通过"),
+        el("small", "", units(file.size) + msg(" · 校验通过")),
         actions,
-        button("返回列表", () => void list()),
+        button(msg("返回列表"), () => void list()),
       );
     } catch {
       if (valid(id)) {
-        box.replaceChildren(button("重新加载", () => void list()));
-        note("文件可能已变化或连接中断。请重新选择。");
+        box.replaceChildren(button(msg("重新加载"), () => void list()));
+        note(msg("文件可能已变化或连接中断。请重新选择。"));
       }
     }
   }
@@ -188,11 +189,11 @@ export function downloads(
     }
     hint.textContent =
       r.info?.kind === "workspace"
-        ? "工作区根目录和 Pocket-Out · 单个文件最多 48 MB"
-        : "当前项目的 Pocket-Out 文件夹 · 单个文件最多 48 MB";
+        ? msg("工作区根目录和 Pocket-Out · 单个文件最多 48 MB")
+        : msg("当前项目的 Pocket-Out 文件夹 · 单个文件最多 48 MB");
     const id = generation;
     owner = r.id;
-    box.textContent = "正在读取文件列表…";
+    box.textContent = msg("正在读取文件列表…");
     try {
       const result = await send({ op: "files", room: r.id });
       if (!valid(id)) return;
@@ -201,7 +202,7 @@ export function downloads(
         const row = button("", () => void receive(f));
         row.className = "getFile";
         const content = el("span", "");
-        const date = new Date(f.modified).toLocaleString("zh-CN", {
+        const date = new Date(f.modified).toLocaleString(uiLocale(), {
           month: "numeric",
           day: "numeric",
           hour: "2-digit",
@@ -211,9 +212,9 @@ export function downloads(
         row.append(glyph("documents"), content, el("small", "", units(f.size)), glyph("saveIcon"));
         const pair = el("div", "file-pair"),
           side = button("", () => preview(f));
-        side.title = "分栏预览";
+        side.title = msg("分栏预览");
         side.className = "open-output";
-        side.setAttribute("aria-label", "预览 " + f.name);
+        side.setAttribute("aria-label", msg("预览 ") + f.name);
         side.append(glyph("split"));
         pair.append(row, side);
         box.append(pair);
@@ -223,7 +224,7 @@ export function downloads(
           el(
             "p",
             "emptyNote",
-            "还没有可取回的文件。可以让 OMP 把最终文档、图片或 ZIP 保存到当前目录的 Pocket-Out 文件夹。",
+            msg("还没有可取回的文件。可以让 OMP 把最终文档、图片或 ZIP 保存到当前目录的 Pocket-Out 文件夹。"),
           ),
         );
     } catch (e) {
@@ -231,8 +232,8 @@ export function downloads(
         box.replaceChildren();
         note(
           e instanceof Error && e.message === "noProject"
-            ? "无法确认此会话的目录。请在 Mac 上取回。"
-            : "读取未完成，请检查网络后刷新。",
+            ? msg("无法确认此会话的目录。请在 Mac 上取回。")
+            : msg("读取未完成，请检查网络后刷新。"),
         );
       }
     }

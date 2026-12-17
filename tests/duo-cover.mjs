@@ -9,6 +9,7 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
   const browser = await engine.launch({ headless: true });
   try {
     const p = await browser.newPage({
+      locale: "zh-CN",
       viewport: { width: 466, height: 678 },
       screen: { width: 466, height: 678 },
       deviceScaleFactor: 3,

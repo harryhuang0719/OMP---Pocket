@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10141b" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>OMP Pocket · Quick guide</title>
+    <link rel="icon" href="web/omp/favicon.svg" />
+    <link rel="stylesheet" href="web/guide.css" />
+  </head>
+  <body>
+    <nav>
+ <strong><img src="web/omp/favicon.svg" alt="OMP" width="29" height="29">omp <em>pocket</em></strong>
+ <a href="进入手机终端.html" lang="zh-CN">中文</a>
+ <a href="OMP-Pocket.html">Offline demo ↗</a>
+</nav>
+<main>
+ <div>
+  <h1>Connect your iPhone or iPad</h1>
+  <p>First time here? Start with <a href="docs/INSTALL.en.md">Mac setup</a>. Once Pocket is running on your Mac, open Terminal in your Pocket folder and get your own address.</p>
+  <div class="terminal"><span>❯</span><code>./omp-pocket address</code><button>Copy</button></div>
+  <h2>Install, then pair</h2>
+  <p>Open the address in Safari. After signing in and reaching Pocket, tap Share → Add to Home Screen. On iPad you may need More. Enable Open as Web App and tap Add.</p>
+  <p>Launch the icon and tap Request device code. On your Mac, run the command below and verify the eight characters on that device. Type the email PIN only on the Access login screen.</p>
+  <div class="terminal"><span>❯</span><code>./omp-pocket pair</code><button>Copy</button></div>
+  <h2>Choose your language</h2>
+  <p>Tap the session title or the three dots. Under Language, select Auto, 中文 or English. Auto follows the browser. This preference stays on this device. The Mac menu bar has its own Language submenu.</p>
+  <h2>Try a test session</h2>
+  <p>Enter <code>/lab</code> on your phone, send Hello and check for the scripted reply. Enter <code>/close</code> to leave. To receive alerts, use <code>/notify</code> from the Home Screen app and tap Send test notification.</p>
+  <h2>Start real work</h2>
+  <div class="terminal"><span>❯</span><code>/new First task</code><button>Copy</button></div>
+  <p>A fresh installation runs tools automatically in a separate workspace. Real tasks can use model credits. If native creation is enabled, your Mac’s OMP permissions apply. Use <code>/isolated</code> to request a separate workspace.</p>
+  <p>With native creation enabled, <code>/project</code> lets you choose a registered project or create an empty folder. To add existing folders, choose Add Project on the Mac.</p>
+  <h2>Continue a Mac session</h2>
+  <p>Use <code>/attach</code> on the phone. Run the displayed command inside OMP on your Mac. If history is enabled, choose <code>/mac</code>, preview a session and tap Resume session to continue.</p>
+  <h2>Read and review</h2>
+  <p>Open <code>/tasks</code> to see open questions, results and recent work. Use <code>/changes</code> for patches, <code>/preview</code> for files and <code>/get</code> for originals.</p>
+  <p>In a document, select a range or page and tap Comment. Use <code>/review</code> to draft a request and <code>/accept</code> to review changes. Your comments and unsent drafts stay on the device where you entered them.</p>
+  <h2>Finish a session</h2>
+  <p>Use <code>/stop</code> to interrupt a task. With <code>/close</code> you can close an idle Pocket window or just disconnect from it. Mac windows you started yourself keep running.</p>
+ </div>
+ <figure><img src="web/omp/favicon-192x192.png" alt="Oh My Pi">
+  <figcaption><strong>Your own Mac</strong><span>Open Terminal in the Pocket folder.</span><code>./omp-pocket address</code></figcaption>
+ </figure>
+</main>
+<footer>
+ <div><a href="docs/INSTALL.en.md">Setup</a> <a href="SECURITY.md">Security</a> <a href="docs/RELEASE.md">Changes</a> <a href="OMP-Pocket.html">Offline demo</a></div>
+ <small>OMP Pocket 1.5.1 · iPhone / iPad</small>
+</footer>
+    <script>
+      for (const b of document.querySelectorAll(".terminal button"))
+        b.addEventListener("click", async () => {
+          const t = b.previousElementSibling;
+          try {
+            await navigator.clipboard.writeText(t.innerText);
+            b.textContent = "Copied";
+          } catch {
+            const r = document.createRange();
+            r.selectNodeContents(t);
+            window.getSelection().removeAllRanges();
+            window.getSelection().addRange(r);
+            b.textContent = "Selected";
+          }
+          setTimeout(() => (b.textContent = "Copy"), 1500);
+        });
+    </script>
+  </body>
+</html>

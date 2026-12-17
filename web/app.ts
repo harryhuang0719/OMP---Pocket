@@ -1,3 +1,4 @@
+import { gateText, msg } from "./locale.ts";
 import type { Auxiliary } from "./center.ts";
 import type { Activity } from "../src/activity.ts";
 import { storage } from "./storage.ts";
@@ -96,21 +97,21 @@ async function end(manual: boolean) {
   const device = keys;
   keys = null;
   rows = [];
-  ui.clear(manual ? "正在断开…" : "当前连接已结束。请重新连接 Mac。");
+  ui.clear(() => (manual ? msg("正在断开…") : msg("当前连接已结束。请重新连接 Mac。")));
   void forget().catch(() => {});
   if (manual && device) {
     try {
       await call(device, { op: "leave" }, AbortSignal.timeout(4000));
-      ui.clear("本机已断开。其他设备和 Mac 任务不受影响。");
+      ui.clear(() => msg("本机已断开。其他设备和 Mac 任务不受影响。"));
     } catch {
-      ui.clear("本页已退出。若需撤销设备信任，请在 Mac 上管理设备。");
+      ui.clear(() => msg("本页已退出。若需撤销设备信任，请在 Mac 上管理设备。"));
     }
   }
   if (trial || daily) {
     $("retry").hidden = false;
     $<HTMLButtonElement>("retry").disabled = false;
-    $("retry").textContent = daily ? "重新连接" : "返回测试入口";
-    $("gateTitle").textContent = manual ? "已断开连接" : "连接已结束";
+    gateText($("retry"), () => (daily ? msg("重新连接") : msg("返回测试入口")));
+    gateText($("gateTitle"), () => (manual ? msg("已断开连接") : msg("连接已结束")));
     $("retry").onclick = () => {
       if (daily)
         try {
@@ -303,7 +304,7 @@ async function poll() {
         continue;
       }
       ui.lost();
-      if ($("shell").hidden) $("gateText").textContent = "暂时连不上 Mac，正在重试…";
+      if ($("shell").hidden) gateText($("gateText"), () => msg("暂时连不上 Mac，正在重试…"));
       await new Promise((r) => setTimeout(r, wait));
       wait = Math.min(4500, wait * 2);
     } finally {
@@ -330,13 +331,15 @@ async function boot() {
     if (trial && (!keys || Date.now() >= keys.expires)) {
       const text = $("gateText"),
         button = $<HTMLButtonElement>("retry");
-      text.textContent = "连接 Mac 的隔离会话，试用 YOLO 自动写入。模型使用固定回复，请勿输入真实资料。";
+      gateText(text, () =>
+        msg("连接 Mac 的隔离会话，试用 YOLO 自动写入。模型使用固定回复，请勿输入真实资料。"),
+      );
       button.hidden = false;
       $("gateDetail").hidden = false;
       button.onclick = async () => {
         if (button.disabled) return;
         button.disabled = true;
-        button.textContent = "正在连接 Mac…";
+        gateText(button, () => msg("正在连接 Mac…"));
         try {
           keys = await enterTrial("", AbortSignal.timeout(30000));
           try {
@@ -345,19 +348,19 @@ async function boot() {
           await poll();
         } catch {
           button.disabled = false;
-          button.textContent = "重新连接";
-          text.textContent = "连接未完成。请刷新页面确认登录状态，或稍后重试。";
+          gateText(button, () => msg("重新连接"));
+          gateText(text, () => msg("连接未完成。请刷新页面确认登录状态，或稍后重试。"));
         }
       };
       return;
     }
     if (!keys) {
-      ui.clear("请从 Mac 上新生成的配对链接进入。");
+      ui.clear(() => msg("请从 Mac 上新生成的配对链接进入。"));
       return;
     }
     await poll();
   } catch {
-    ui.clear("配对链接已失效或无法连接。请在 Mac 重新生成。");
+    ui.clear(() => msg("配对链接已失效或无法连接。请在 Mac 重新生成。"));
   }
 }
 async function dailyConnect() {
@@ -373,12 +376,12 @@ async function dailyConnect() {
     paused = false;
   let identity: CryptoKeyPair | undefined;
   function unavailable() {
-    title.textContent = "无法读取浏览器密钥";
-    label.textContent = "请回到原来绑定的 Safari 普通窗口，允许网站保存本机数据。";
-    detail.textContent = "无需清除网站数据。清除后可能需要重新核对设备。";
+    gateText(title, () => msg("无法读取浏览器密钥"));
+    gateText(label, () => msg("请回到原来绑定的 Safari 普通窗口，允许网站保存本机数据。"));
+    gateText(detail, () => msg("无需清除网站数据。清除后可能需要重新核对设备。"));
     keep.hidden = binding.hidden = true;
     button.hidden = false;
-    button.textContent = "重新检查";
+    gateText(button, () => msg("重新检查"));
     button.onclick = () => location.reload();
   }
   function pausePending(expired = false) {
@@ -387,18 +390,20 @@ async function dailyConnect() {
     clearTimeout(timer);
     binding.hidden = keep.hidden = true;
     binding.textContent = "";
-    title.textContent = expired ? "设备编号已过期" : "已停止等待";
-    label.textContent = "请回到原先绑定的 Safari 窗口。";
-    detail.textContent = expired
-      ? "如需更换设备，可重新申请编号。"
-      : "未确认的编号会在发出十分钟后失效。保留原绑定时，直接关闭本页即可。";
-    button.textContent = "重新检查本浏览器";
+    gateText(title, () => (expired ? msg("设备编号已过期") : msg("已停止等待")));
+    gateText(label, () => msg("请回到原先绑定的 Safari 窗口。"));
+    gateText(detail, () =>
+      expired
+        ? msg("如需更换设备，可重新申请编号。")
+        : msg("未确认的编号会在发出十分钟后失效。保留原绑定时，直接关闭本页即可。"),
+    );
+    gateText(button, () => msg("重新检查本浏览器"));
     button.onclick = () => location.reload();
   }
   keep.onclick = () => pausePending();
   detail.hidden = false;
   button.hidden = true;
-  title.textContent = "连接你的 Mac";
+  gateText(title, () => msg("连接你的 Mac"));
   try {
     identity = await readIdentity();
   } catch {
@@ -413,24 +418,28 @@ async function dailyConnect() {
   } catch {}
   const canReconnect = !!identity && !awaiting;
   if (canReconnect) {
-    label.textContent = "新建会话或接续 Mac 上的工作。";
-    detail.textContent = "新会话使用真实模型。原生会话沿用 Mac 权限，隔离会话在工作区自动执行工具。";
-    button.textContent = "连接我的 Mac";
+    gateText(label, () => msg("新建会话或接续 Mac 上的工作。"));
+    gateText(detail, () => msg("新会话使用真实模型。原生会话沿用 Mac 权限，隔离会话在工作区自动执行工具。"));
+    gateText(button, () => msg("连接我的 Mac"));
   } else if (identity) {
-    title.textContent = "本浏览器上次未完成绑定";
-    label.textContent = "已绑定的设备不受影响。";
-    detail.textContent = "如果刚在 Mac 确认过本浏览器，可继续核对。";
-    button.textContent = "继续核对";
+    gateText(title, () => msg("本浏览器上次未完成绑定"));
+    gateText(label, () => msg("已绑定的设备不受影响。"));
+    gateText(detail, () => msg("如果刚在 Mac 确认过本浏览器，可继续核对。"));
+    gateText(button, () => msg("继续核对"));
   } else {
     const step = homeScreenStep();
-    title.textContent = step ? "添加到主屏幕，接收通知" : "首次连接";
-    label.textContent = step
-      ? step + "\n再从新图标进入，申请设备编号。"
-      : "申请设备编号后，在 Mac 项目目录运行\n./omp-pocket pair";
-    detail.textContent = step
-      ? "只用网页可直接申请。已配对请用原来的图标或浏览器。"
-      : "已配对请用原来的入口。连接后输入 /notify 可设置通知。";
-    button.textContent = "申请设备编号";
+    gateText(title, () => (step ? msg("添加到主屏幕，接收通知") : msg("首次连接")));
+    gateText(label, () =>
+      step
+        ? homeScreenStep() + msg("\n再从新图标进入，申请设备编号。")
+        : msg("申请设备编号后，在 Mac 项目目录运行\n./omp-pocket pair"),
+    );
+    gateText(detail, () =>
+      step
+        ? msg("只用网页可直接申请。已配对请用原来的图标或浏览器。")
+        : msg("已配对请用原来的入口。连接后输入 /notify 可设置通知。"),
+    );
+    gateText(button, () => msg("申请设备编号"));
   }
   button.hidden = false;
   async function login(quiet = false) {
@@ -447,7 +456,7 @@ async function dailyConnect() {
     checking = true;
     if (!quiet) {
       button.disabled = true;
-      button.textContent = "连接中…";
+      gateText(button, () => msg("连接中…"));
     }
     try {
       if (!identity)
@@ -468,7 +477,7 @@ async function dailyConnect() {
       binding.textContent = "";
       detail.hidden = true;
       button.hidden = true;
-      label.textContent = "正在同步工作区…";
+      gateText(label, () => msg("正在同步工作区…"));
       try {
         await save(keys);
       } catch {}
@@ -482,17 +491,19 @@ async function dailyConnect() {
         if (!until) until = e.until;
         binding.textContent = e.code.slice(0, 4) + " " + e.code.slice(4);
         binding.hidden = false;
-        title.textContent = "本浏览器尚未绑定";
-        label.textContent = "请在自己的 Mac 核对编号，其他设备可以继续使用。";
-        detail.textContent = "在 Mac 项目目录运行 ./omp-pocket pair。编号 10 分钟有效，可选择保留旧设备。";
+        gateText(title, () => msg("本浏览器尚未绑定"));
+        gateText(label, () => msg("请在自己的 Mac 核对编号，其他设备可以继续使用。"));
+        gateText(detail, () =>
+          msg("在 Mac 项目目录运行 ./omp-pocket pair。编号 10 分钟有效，可选择保留旧设备。"),
+        );
         keep.hidden = false;
-        button.textContent = "已在 Mac 确认";
+        gateText(button, () => msg("已在 Mac 确认"));
         if (Date.now() < until)
           timer = window.setTimeout(() => void login(true), Math.min(4000, until - Date.now()));
         else pausePending(true);
       } else {
-        label.textContent = "连接未完成，请刷新确认登录，或检查 Mac 是否在线。";
-        button.textContent = "重新连接";
+        gateText(label, () => msg("连接未完成，请刷新确认登录，或检查 Mac 是否在线。"));
+        gateText(button, () => msg("重新连接"));
         if (quiet && Date.now() < until) timer = window.setTimeout(() => void login(true), 6500);
       }
     } finally {

@@ -1,3 +1,5 @@
+import { testRoomLabel } from "./system-copy.ts";
+import { localizedLabels, quantity, msg, uiLocale, uiLabel } from "./locale.ts";
 import { createInbox } from "./inbox.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
@@ -43,7 +45,7 @@ export type Auxiliary =
   | { op: "push"; mode: string; subscription: PushSubscriptionJSON | null }
   | { op: "pushTest" };
 type Panel = "tasks" | "get" | "notify" | "health";
-const labels: Record<Stage, string> = {
+const labels: Record<Stage, string> = localizedLabels({
   started: "已开始",
   progress: "进行中",
   waiting: "等待处理",
@@ -51,7 +53,7 @@ const labels: Record<Stage, string> = {
   finished: "已完成",
   stopped: "已停止",
   failed: "未完成",
-};
+});
 function elapsed(ms: number) {
   const sec = Math.max(0, Math.floor(ms / 1000));
   return sec < 60 ? sec + "s" : Math.floor(sec / 60) + "m " + String(sec % 60).padStart(2, "0") + "s";
@@ -119,7 +121,7 @@ export function createCenter(o: {
       item.textContent = elapsed(Date.now() - Number(item.dataset.began));
   }
   function showResult(t: Ticket, fast = false) {
-    if (!allowed()) return note("请先在这台设备上接手控制。");
+    if (!allowed()) return note(msg("请先在这台设备上接手控制。"));
     const epoch = peer()?.epoch;
     panel.close();
     o.dismiss();
@@ -137,7 +139,7 @@ export function createCenter(o: {
         )
           void o.manage({ kind: "reviewTask", id: t.id, read: true });
       })
-      .catch(() => toast("任务结果暂时不可读，状态未变。"));
+      .catch(() => toast(msg("任务结果暂时不可读，状态未变。")));
   }
   const inbox = createInbox({
     ...o,
@@ -161,26 +163,26 @@ export function createCenter(o: {
       draw();
     },
   });
-  const nameOf = (r: Room) => displayTitle(o.catalog().library?.marks[roomRef(r)], r.alias);
+  const nameOf = (r: Room) => displayTitle(o.catalog().library?.marks[roomRef(r)], testRoomLabel(r));
   function past(filesOnly = false) {
     const box = $(filesOnly ? "recentFiles" : "pastJobs"),
       info = o.catalog(),
       lib = info.library;
     box.replaceChildren();
     if (!lib || !allowed()) return;
-    if (lib.storageIssue) box.append(el("p", "file-note", "本机记录不可写。请在 Mac 检查数据目录。"));
+    if (lib.storageIssue) box.append(el("p", "file-note", msg("本机记录不可写。请在 Mac 检查数据目录。")));
     const results = lib.completed.filter((r) => !filesOnly || r.count);
     if (!results.length) return;
-    box.append(el("h3", "", filesOnly ? "最近 7 天的成果" : "最近 7 天"));
+    box.append(el("h3", "", filesOnly ? msg("最近 7 天的成果") : msg("最近 7 天")));
     for (const t of results) {
       const key = t.ref.slice(2),
         current = o.rooms().find((r) => roomRef(r) === t.ref);
       const alias =
-        current?.alias ??
+        (current ? testRoomLabel(current) : undefined) ??
         (t.ref.startsWith("m:")
           ? info.desktop?.find((r) => r.key === key)?.alias
           : info.archive?.find((r) => r.short === key)?.alias) ??
-        "会话 " + key;
+        msg("会话 ") + key;
       const label = displayTitle(lib.marks[t.ref], alias);
       const row = el("button", "jobEntry receipt-row");
       row.type = "button";
@@ -194,8 +196,8 @@ export function createCenter(o: {
           "",
           [
             labels[t.kind],
-            t.steps ? t.steps + " 步" : "",
-            t.count ? t.count + " 份成果" : "",
+            t.steps ? quantity(t.steps, " 步") : "",
+            t.count ? quantity(t.count, " 份成果") : "",
             elapsed(t.at - t.start),
           ]
             .filter(Boolean)
@@ -211,7 +213,7 @@ export function createCenter(o: {
           "",
           date.toDateString() === new Date().toDateString()
             ? hhmm(t.at)
-            : date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" }),
+            : date.toLocaleDateString(uiLocale(), { month: "2-digit", day: "2-digit" }),
         ),
         glyph("right"),
       );
@@ -224,7 +226,7 @@ export function createCenter(o: {
     const b = $<HTMLButtonElement>("keepAwake");
     const lib = o.catalog().library;
     b.setAttribute("aria-checked", String(!!lib?.keepAwake));
-    b.textContent = lib?.keepAwake ? "开" : "关";
+    b.textContent = lib?.keepAwake ? msg("开") : msg("关");
     b.disabled = !allowed() || !lib || o.demo;
   }
   async function health(probe = false) {
@@ -236,14 +238,14 @@ export function createCenter(o: {
     const live = () => panel.open && tab === "health" && id === round && allowed();
     showKeep();
     if (!allowed()) {
-      lines.textContent = "请先在这台设备上接手控制。";
+      lines.textContent = msg("请先在这台设备上接手控制。");
       return;
     }
     if (o.demo) {
-      lines.textContent = "离线演示不连接 Mac。";
+      lines.textContent = msg("离线演示不连接 Mac。");
       return;
     }
-    lines.textContent = probe ? "正在测试只读检索…" : "正在检查 Mac 与 OMP…";
+    lines.textContent = probe ? msg("正在测试只读检索…") : msg("正在检查 Mac 与 OMP…");
     try {
       const begin = performance.now();
       await o.send({ op: "ping" });
@@ -257,39 +259,47 @@ export function createCenter(o: {
         row.append(el("span", "", k), el("b", bad ? "warning" : "", v));
         lines.append(row);
       };
-      metric("Pocket", d.version + " · 已连接");
-      metric("设备往返", latency + " ms");
-      metric("原生 OMP", d.omp || "未响应", !d.omp);
-      metric("默认新建", d.mode ? "Mac 原生" : "隔离工作区");
-      metric("连接设备", String(peer()?.connected ?? 1));
+      metric("Pocket", d.version + msg(" · 已连接"));
+      metric(msg("设备往返"), latency + " ms");
+      metric(msg("原生 OMP"), d.omp || msg("未响应"), !d.omp);
+      metric(msg("默认新建"), d.mode ? msg("Mac 原生") : msg("隔离工作区"));
+      metric(msg("连接设备"), String(peer()?.connected ?? 1));
       metric(
-        "防止空闲睡眠",
-        d.error === "power" ? "未能启用" : d.awake ? "生效中" : d.keepAwake ? "待命" : "关闭",
+        msg("防止空闲睡眠"),
+        d.error === "power"
+          ? msg("未能启用")
+          : d.awake
+            ? msg("生效中")
+            : d.keepAwake
+              ? msg("待命")
+              : msg("关闭"),
         !!d.error,
       );
       if (d.skills !== undefined) {
-        metric("技能", String(d.skills));
-        if (d.commands.length) metric("命令行", d.commands.join(" · "));
-        for (const [name, count] of d.services) metric(name, count + " 个工具");
-      } else metric("工具清单", "不可用");
+        metric(msg("技能"), String(d.skills));
+        if (d.commands.length) metric(msg("命令行"), d.commands.join(" · "));
+        for (const [name, count] of d.services) metric(name, quantity(count, " 个工具"));
+      } else metric(msg("工具清单"), msg("不可用"));
       button.hidden = !d.searchTitle;
-      button.textContent = d.searchTitle ? "测试 " + d.searchTitle + " 语义检索" : "";
+      button.textContent = d.searchTitle ? msg("测试 ") + d.searchTitle + msg(" 语义检索") : "";
       if (probe && d.searchTitle) {
         const desc =
           d.probe === "ready"
-            ? "语义命中"
+            ? msg("语义命中")
             : d.probe === "keyword"
-              ? "关键词降级"
+              ? msg("关键词降级")
               : d.probe === "unavailable"
-                ? "连接失败"
-                : "待核对";
+                ? msg("连接失败")
+                : msg("待核对");
         metric(d.searchTitle, desc, d.probe !== "ready");
-        if (d.reason) lines.append(el("p", "file-note", d.reason));
+        if (d.reason) lines.append(el("p", "file-note", uiLabel(d.reason)));
         if (d.probe === "keyword")
-          lines.append(el("p", "file-note", "当前可查关键词，近义表达可能漏掉。可尝试项目原名或记录编号。"));
+          lines.append(
+            el("p", "file-note", msg("当前可查关键词，近义表达可能漏掉。可尝试项目原名或记录编号。")),
+          );
       }
     } catch {
-      if (live()) lines.textContent = "检查失败。请确认连接后重试。";
+      if (live()) lines.textContent = msg("检查失败。请确认连接后重试。");
     }
   }
   $("keepAwake").onclick = async () => {
@@ -344,8 +354,8 @@ export function createCenter(o: {
     claim.hidden = allowed();
     takeVersion = p?.epoch ?? -1;
     $("deviceOwner").textContent = allowed()
-      ? "本机控制 · " + (p?.connected ?? 1) + " 台已连接"
-      : (p?.writer ? p.writer + " 正在控制" : "暂无控制设备") + "，接手后其他设备仅查看。";
+      ? msg("本机控制 · ") + (p?.connected ?? 1) + msg(" 台已连接")
+      : (p?.writer ? p.writer + msg(" 正在控制") : msg("暂无控制设备")) + msg("，接手后其他设备仅查看。");
     if (inbox.present()) {
       tick();
       content.scrollTop = held;
@@ -370,32 +380,32 @@ export function createCenter(o: {
       const state = r.waiting
         ? r.question && allowed()
           ? r.question.sent
-            ? "等待 Mac 确认"
-            : "可在手机回答"
-          : "在 Mac 等待处理"
+            ? msg("等待 Mac 确认")
+            : msg("可在手机回答")
+          : msg("在 Mac 等待处理")
         : r.stopping
-          ? "正在停止"
+          ? msg("正在停止")
           : r.background
-            ? "后台运行 · " + r.background + " 项"
+            ? msg("后台运行 · ") + quantity(r.background, " 项")
             : r.working
               ? r.tool
-                ? "执行 " + (r.info?.executing || "工具")
-                : "运行中"
+                ? msg("执行 ") + (r.info?.executing || msg("工具"))
+                : msg("运行中")
               : r.queue?.paused
-                ? "队列暂停"
+                ? msg("队列暂停")
                 : r.pending
                   ? r.pending.status === "queued"
-                    ? "排队中"
-                    : "等待回执"
+                    ? msg("排队中")
+                    : msg("等待回执")
                   : end === "progress" || end === "resumed" || end === "started"
-                    ? "整理结果"
+                    ? msg("整理结果")
                     : end
                       ? labels[end]
-                      : "就绪";
+                      : msg("就绪");
       const source = r.lab
         ? "LAB"
         : r.access === "view"
-          ? "只读"
+          ? msg("只读")
           : r.info?.kind === "workspace"
             ? "YOLO"
             : "Mac";
@@ -407,8 +417,8 @@ export function createCenter(o: {
           source +
             " · " +
             state +
-            (r.queue?.items.length ? " · 待发 " + r.queue.items.length + " 条" : "") +
-            (live && r.progress?.steps ? " · " + r.progress.steps + " 次工具" : ""),
+            (r.queue?.items.length ? msg(" · 待发 ") + r.queue.items.length + msg(" 条") : "") +
+            (live && r.progress?.steps ? " · " + quantity(r.progress.steps, " 次工具") : ""),
         ),
       );
       const time = el("time", "");
@@ -421,7 +431,7 @@ export function createCenter(o: {
       if (prev === r.id) b.focus({ preventScroll: true });
     }
     if (!list.length && !o.catalog().library?.completed.length)
-      taskList.append(el("p", "emptyNote", "还没有打开的会话。用 /new 新建，或从最近会话继续。"));
+      taskList.append(el("p", "emptyNote", msg("还没有打开的会话。用 /new 新建，或从最近会话继续。")));
     const known = activity
       .filter(
         (e) =>
@@ -430,13 +440,16 @@ export function createCenter(o: {
       )
       .slice(0, 12);
     if (known.length) {
-      events.append(el("h3", "", "最近动态"));
+      events.append(el("h3", "", msg("最近动态")));
       for (const e of known) {
         const r = list.find((r) => r.id === e.room)!;
         const row = el("button", "jobEvent");
         row.type = "button";
         row.onclick = () => visit(e.room);
-        const text = e.steps > 0 && e.kind === "progress" ? "已运行 " + e.steps + " 次工具" : labels[e.kind];
+        const text =
+          e.steps > 0 && e.kind === "progress"
+            ? msg("已执行 ") + quantity(e.steps, " 次工具")
+            : labels[e.kind];
         row.append(el("time", "", hhmm(e.at)), el("span", "", nameOf(r)), el("small", "", text));
         row.dataset.kind = e.kind;
         events.append(row);
@@ -458,7 +471,7 @@ export function createCenter(o: {
     }
     $("centerRefresh").hidden =
       !(next === "health" || (next === "get" && o.current())) || !allowed() || o.demo;
-    $("centerRefresh").setAttribute("aria-label", next === "health" ? "重新检查" : "刷新文件");
+    $("centerRefresh").setAttribute("aria-label", next === "health" ? msg("重新检查") : msg("刷新文件"));
     if (tab === "health") void health();
     if (tab === "tasks") {
       inbox.enter();
@@ -486,7 +499,7 @@ export function createCenter(o: {
     if (panel.open && tab === "health") {
       showKeep();
       if (!allowed()) {
-        $("statusLines").textContent = "请先在这台设备上接手控制。";
+        $("statusLines").textContent = msg("请先在这台设备上接手控制。");
         $("probeSearch").hidden = true;
         $("probeSearch").textContent = "";
       }
@@ -497,8 +510,8 @@ export function createCenter(o: {
     $("observerName").textContent = allowed()
       ? ""
       : peer()?.writer
-        ? "同步查看 · " + peer()?.writer + " 控制"
-        : "同步查看";
+        ? msg("同步查看 · ") + peer()?.writer + msg(" 控制")
+        : msg("同步查看");
     $("saveDrafts").hidden = !peer();
     const latest = o.catalog().activity?.[0];
     if (started && latest && latest.seq > high && Date.now() - latest.at < 18000) {
@@ -512,7 +525,7 @@ export function createCenter(o: {
         const whom = o.current()?.id === r.id ? "" : nameOf(r) + " · ";
         const detail = latest.kind === "progress" ? " · " + elapsed(latest.at - latest.start) : "";
         const review = latest.kind === "finished" && o.catalog().library?.reviewScopes?.[latest.room]?.ready;
-        toast(whom + (review ? "改稿已返回，可在任务中验收" : labels[latest.kind]) + detail);
+        toast(whom + (review ? msg("改稿已返回，可在任务中验收") : labels[latest.kind]) + detail);
       }
       if (!panel.open && latest.kind !== "started") mark(true);
     }
@@ -535,12 +548,12 @@ export function createCenter(o: {
     claim.disabled = true;
     try {
       await o.send({ op: "take", epoch: takeVersion });
-      note("已接手，可以在这台设备操作。");
+      note(msg("已接手，可以在这台设备操作。"));
     } catch (e) {
       note(
         e instanceof Error && e.message === "busy"
-          ? "其他设备正在提交或上传，稍后再试。"
-          : "控制状态已更新，请核对后再试。",
+          ? msg("其他设备正在提交或上传，稍后再试。")
+          : msg("控制状态已更新，请核对后再试。"),
       );
     } finally {
       claim.disabled = false;

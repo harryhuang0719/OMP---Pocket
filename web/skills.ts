@@ -1,10 +1,11 @@
+import { localizedLabels, quantity, msg } from "./locale.ts";
 import { el, glyph, copy } from "./render.ts";
 import { expandPrivate, type SkillDirectory } from "../src/commands.ts";
 import type { PrivateSearch } from "../src/shared.ts";
 
 // Only add an alias to names the authenticated OMP actually reported.
 // Never read descriptions or tool schemas into the UI.
-const hints: Record<string, string> = {
+const hints: Record<string, string> = localizedLabels({
   "project-notes": "项目笔记",
   "code-review": "代码审阅 · Pull request",
   "code-review-tests": "测试覆盖",
@@ -19,7 +20,7 @@ const hints: Record<string, string> = {
   "team-mail": "团队邮件",
   "team-wiki": "团队知识库",
   "work-memory": "工作记忆",
-};
+});
 const normalize = (s: string) =>
   s
     .trim()
@@ -42,11 +43,11 @@ export function skillRows(names: string[], query: string, recent: string[], sear
     .map((name) => {
       const hint =
         name === search?.skill
-          ? "知识图谱 · /" + search.alias
+          ? msg("知识图谱 · /") + search.alias
           : Object.hasOwn(hints, name)
             ? hints[name]
             : name.startsWith("team-")
-              ? "团队"
+              ? msg("团队")
               : "";
       const rank = preferred.indexOf(name);
       return { name, hint, score: skillMatch(name, query, hint), rank: rank < 0 ? Infinity : rank };
@@ -114,26 +115,26 @@ function icon(title: string, name: string, run: () => void) {
 // The keyboard stays on the composer until a person explicitly taps search.
 export function directoryView(data: SkillDirectory, query: string, actions: Actions) {
   const root = el("section", "directory");
-  root.setAttribute("aria-label", actions.demo ? "技能示例" : "Mac 本机技能和工具");
+  root.setAttribute("aria-label", actions.demo ? msg("技能示例") : msg("Mac 本机技能和工具"));
   const head = el("div", "directory-head"),
     tabs = el("div", "directory-tabs"),
     list = el("div", "directory-list"),
     foot = el("div", "directory-foot");
   tabs.setAttribute("role", "group");
-  tabs.setAttribute("aria-label", "工具类型");
+  tabs.setAttribute("aria-label", msg("工具类型"));
   const finder = el("div", "directory-search"),
     field = el("input", "skill-filter");
   const total = data.skills.length + data.servers.length + data.commands.length;
   field.type = "search";
-  field.placeholder = "搜索技能、MCP、命令";
-  field.setAttribute("aria-label", "搜索技能和工具");
+  field.placeholder = msg("搜索技能、MCP、命令");
+  field.setAttribute("aria-label", msg("搜索技能和工具"));
   field.autocapitalize = "off";
   field.autocomplete = "off";
   field.spellcheck = false;
   field.maxLength = 80;
   field.value = query;
   finder.hidden = !query;
-  const toggle = icon("搜索技能和工具", "search", () => {
+  const toggle = icon(msg("搜索技能和工具"), "search", () => {
     if (!finder.hidden) {
       clear();
       return;
@@ -144,7 +145,7 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
     draw();
   });
   toggle.setAttribute("aria-expanded", String(!finder.hidden));
-  const names = { skills: "技能", servers: "MCP", commands: "CLI" };
+  const names = { skills: msg("技能"), servers: "MCP", commands: "CLI" };
   const keys = Object.keys(names) as Group[];
   let active: Group = "skills",
     page = 0;
@@ -188,13 +189,13 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
     page = 0;
     draw(true);
   }
-  const prev = icon("上一页", "right", () => {
+  const prev = icon(msg("上一页"), "right", () => {
     if (page > 0) {
       page--;
       draw();
     }
   });
-  const next = icon("下一页", "right", () => {
+  const next = icon(msg("下一页"), "right", () => {
     page++;
     draw();
   });
@@ -202,11 +203,13 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
     range = el("span", "directory-range");
   range.setAttribute("role", "status");
   prev.classList.add("previous");
-  head.append(tabs, toggle, icon("收起工具列表", "x", actions.close));
-  finder.append(glyph("search"), field, icon("清空并收起搜索", "x", clear));
+  const dismiss = icon(msg("收起工具列表"), "x", actions.close);
+  head.append(tabs, toggle, dismiss);
+  const clearBtn = icon(msg("清空并收起搜索"), "x", clear);
+  finder.append(glyph("search"), field, clearBtn);
   foot.append(hint, prev, range, next);
   root.append(head, finder, list, foot);
-  const showAll = el("button", "reset-filter", "显示全部");
+  const showAll = el("button", "reset-filter", msg("显示全部"));
   showAll.type = "button";
   showAll.onclick = clear;
   let favoriteOrder = "";
@@ -223,7 +226,7 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
       ),
       servers: data.servers
         .filter(([name]) => skillMatch(name, q) >= 0)
-        .map(([name, n]) => ({ name, hint: n + " 个工具" })),
+        .map(([name, n]) => ({ name, hint: quantity(n, " 个工具") })),
       commands: data.commands.filter((name) => skillMatch(name, q) >= 0).map((name) => ({ name, hint: "" })),
     };
     if (preferMatches && !groups[active].length) active = keys.find((k) => groups[k].length) ?? "skills";
@@ -244,7 +247,7 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
     for (const { name, hint: detail } of choices.slice(start, start + pageSize)) {
       const b = el("button", "directory-item");
       b.type = "button";
-      b.setAttribute("aria-label", isSkills ? "填入技能 " + name : "复制 " + name + " " + detail);
+      b.setAttribute("aria-label", isSkills ? msg("填入技能 ") + name : msg("复制 ") + name + " " + detail);
       const label = el("span", "entry-name", name);
       b.append(label);
       if (detail) b.append(el("small", "", detail));
@@ -257,7 +260,7 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
       if (isSkills) {
         const container = el("div", "skill-row"),
           selected = actions.favorites().includes(name);
-        const star = icon((selected ? "取消收藏 " : "收藏 ") + name, "favorIcon", async () => {
+        const star = icon((selected ? msg("取消收藏 ") : msg("收藏 ")) + name, "favorIcon", async () => {
           if (star.disabled) return;
           star.disabled = true;
           const ok = await actions.favorite(name, !selected);
@@ -271,13 +274,17 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
       } else list.append(b);
     }
     if (!n) {
-      const empty = el("div", "directory-empty", total ? "没有匹配的技能或工具" : "Mac 未报告技能或工具");
+      const empty = el(
+        "div",
+        "directory-empty",
+        total ? msg("没有匹配的技能或工具") : msg("Mac 未报告技能或工具"),
+      );
       if (total) empty.append(showAll);
       list.append(empty);
     }
-    hint.textContent = active === "servers" ? "工具数 · 点选复制" : "点名称复制";
+    hint.textContent = active === "servers" ? msg("工具数 · 点选复制") : msg("点名称复制");
     if (isSkills) {
-      const edit = el("button", "shortcut-open", "快捷命令");
+      const edit = el("button", "shortcut-open", msg("快捷命令"));
       edit.type = "button";
       edit.onclick = actions.shortcuts;
       hint.replaceChildren(edit);
@@ -324,6 +331,25 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
   const feed = document.getElementById("feed");
   if (feed) observer.observe(feed);
   return Object.assign(root, {
+    refreshLabels() {
+      root.setAttribute("aria-label", actions.demo ? msg("技能示例") : msg("Mac 本机技能和工具"));
+      tabs.setAttribute("aria-label", msg("工具类型"));
+      field.placeholder = msg("搜索技能、MCP、命令");
+      field.setAttribute("aria-label", msg("搜索技能和工具"));
+      names.skills = msg("技能");
+      showAll.textContent = msg("显示全部");
+      for (const [button, label] of [
+        [toggle, msg("搜索技能和工具")],
+        [prev, msg("上一页")],
+        [next, msg("下一页")],
+        [dismiss, msg("收起工具列表")],
+        [clearBtn, msg("清空并收起搜索")],
+      ] as const) {
+        button.title = label;
+        button.setAttribute("aria-label", label);
+      }
+      draw();
+    },
     syncStars() {
       if (favoriteOrder !== JSON.stringify(actions.favorites()) && root.isConnected) draw();
     },

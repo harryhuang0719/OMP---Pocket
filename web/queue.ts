@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { $, el, glyph, toast } from "./render.ts";
 import { skillEcho, skillRequest } from "../src/commands.ts";
 import { maxHeld, type Held, type QueueEdit } from "../src/turns.ts";
@@ -30,14 +31,14 @@ export function turns(o: {
     confirm = false,
     ime = false;
   const feedback = {
-    queueStale: "队列已变化，请核对当前顺序。",
-    uncertain: "上次操作未确认，请先核对 Mac 记录。",
-    busy: "请等待 Mac 处理当前操作。",
-    stale: "控制权已变化。",
-    input: "该内容不能在此会话执行。",
-    format: "请检查消息内容或长度。",
-    repeat: "队列里已有相同的任务。",
-    waiting: "请先处理正在等待的问题。",
+    queueStale: msg("队列已变化，请核对当前顺序。"),
+    uncertain: msg("上次操作未确认，请先核对 Mac 记录。"),
+    busy: msg("请等待 Mac 处理当前操作。"),
+    stale: msg("控制权已变化。"),
+    input: msg("该内容不能在此会话执行。"),
+    format: msg("请检查消息内容或长度。"),
+    repeat: msg("队列里已有相同的任务。"),
+    waiting: msg("请先处理正在等待的问题。"),
   };
   function identity() {
     const c = o.catalog(),
@@ -57,7 +58,7 @@ export function turns(o: {
     list.replaceChildren();
     text.disabled = false;
     edit.hidden = true;
-    clear.textContent = "清空";
+    clear.textContent = msg("清空");
     $("turnSkill").textContent = "";
   }
   function close() {
@@ -66,16 +67,16 @@ export function turns(o: {
   }
   function hint() {
     const q = state();
-    if (!q?.items.length) return "本轮运行时，继续发送文字即可排到下一轮。";
+    if (!q?.items.length) return msg("本轮运行时，继续发送文字即可排到下一轮。");
     if (q.paused)
       return {
-        manual: "队列已暂停。核对后点继续。",
-        takeover: "控制设备已更换。请核对待发任务。",
-        failed: "上一轮未完成，请先核对结果。",
-        stopped: "本轮已停止，未发出的任务已保留。",
-        uncertain: "送达状态不明。请先核对 Mac 上一轮的结果。",
+        manual: msg("队列已暂停。核对后点继续。"),
+        takeover: msg("控制设备已更换。请核对待发任务。"),
+        failed: msg("上一轮未完成，请先核对结果。"),
+        stopped: msg("本轮已停止，未发出的任务已保留。"),
+        uncertain: msg("送达状态不明。请先核对 Mac 上一轮的结果。"),
       }[q.paused];
-    return "按顺序逐条执行。编辑时会暂停队列。";
+    return msg("按顺序逐条执行。编辑时会暂停队列。");
   }
   function displayText(p: Held) {
     return skillEcho(p.text)?.command ?? p.text;
@@ -97,10 +98,10 @@ export function turns(o: {
       skill = selected && skillEcho(selected.text);
     const raw = skill ? (skillRequest(skill.skill, value)?.text ?? "") : value;
     save.disabled = !ok || busy || ime || !value || raw.length > 2000 || /^[\/／]/.test(raw);
-    if (!ok) note.textContent = "这条任务已离开队列，请核对会话。编辑内容可手动复制。";
-    else if (raw.length > 2000) note.textContent = "任务过长，请缩短到 2,000 字符以内。";
-    else if (/^[\/／]/.test(raw)) note.textContent = "队列仅接受普通消息。";
-    else note.textContent = "保存后仍暂停。点「继续」才会执行。";
+    if (!ok) note.textContent = msg("这条任务已离开队列，请核对会话。编辑内容可手动复制。");
+    else if (raw.length > 2000) note.textContent = msg("任务过长，请缩短到 2,000 字符以内。");
+    else if (/^[\/／]/.test(raw)) note.textContent = msg("队列仅接受普通消息。");
+    else note.textContent = msg("保存后仍暂停。点「继续」才会执行。");
   }
   function draw() {
     const q = state(),
@@ -111,36 +112,45 @@ export function turns(o: {
     list.hidden = !!selected;
     clear.hidden = resume.hidden = !!selected || !items.length;
     clear.disabled = resume.disabled = busy;
-    resume.textContent = q?.paused ? "继续" : "暂停";
-    clear.textContent = confirm ? "确认清空" : "清空";
-    $("turnTitle").textContent = selected ? "编辑任务" : "待发队列";
+    resume.textContent = q?.paused ? msg("继续") : msg("暂停");
+    clear.textContent = confirm ? msg("确认清空") : msg("清空");
+    $("turnTitle").textContent = selected ? msg("编辑任务") : msg("待发队列");
     if (selected) {
       changed();
       return;
     }
-    note.textContent = confirm ? "清空全部待发任务？正在执行的任务不受影响。" : hint();
+    note.textContent = confirm ? msg("清空全部待发任务？正在执行的任务不受影响。") : hint();
     const top = list.scrollTop;
     list.replaceChildren();
-    if (!items.length) list.append(el("p", "emptyNote", "没有待发任务"));
+    if (!items.length) list.append(el("p", "emptyNote", msg("没有待发任务")));
     items.forEach((p, i) => {
       const r = el("div", "turn-row");
       r.dataset.tx = p.id;
       const label = el("button", "turn-label");
       label.type = "button";
       label.disabled = busy;
-      label.setAttribute("aria-label", "编辑第 " + (i + 1) + " 条");
+      label.setAttribute("aria-label", msg("编辑第 ") + (i + 1) + msg(" 条"));
       label.append(el("span", "", String(i + 1)), el("strong", "", displayText(p)));
       label.onclick = () => void changeEditor(p);
       r.append(
         label,
-        makeButton("上移第 " + (i + 1) + " 条", "up", () => void mutate({ kind: "up", id: p.id }), !i),
         makeButton(
-          "下移第 " + (i + 1) + " 条",
+          msg("上移第 ") + (i + 1) + msg(" 条"),
+          "up",
+          () => void mutate({ kind: "up", id: p.id }),
+          !i,
+        ),
+        makeButton(
+          msg("下移第 ") + (i + 1) + msg(" 条"),
           "down",
           () => void mutate({ kind: "down", id: p.id }),
           i === items.length - 1,
         ),
-        makeButton("撤回第 " + (i + 1) + " 条", "x", () => void mutate({ kind: "remove", id: p.id })),
+        makeButton(
+          msg("撤回第 ") + (i + 1) + msg(" 条"),
+          "x",
+          () => void mutate({ kind: "remove", id: p.id }),
+        ),
       );
       list.append(r);
     });
@@ -173,7 +183,7 @@ export function turns(o: {
     confirm = false;
     draw();
     text.disabled = true;
-    note.textContent = "正在更新…";
+    note.textContent = msg("正在更新…");
     let error = "",
       ok = false;
     try {
@@ -194,12 +204,12 @@ export function turns(o: {
         await new Promise((resolve) => window.setTimeout(resolve, 50));
       if (gen !== generation || scope !== identity()) return false;
       ok = res.revision > before && state()?.revision !== before;
-      if (!ok) error = "更新尚未确认，请先核对队列。";
+      if (!ok) error = msg("更新尚未确认，请先核对队列。");
     } catch (e) {
       const reason = e instanceof Error ? e.message : "";
       error = Object.hasOwn(feedback, reason)
         ? feedback[reason as keyof typeof feedback]
-        : "未确认更新。请核对队列，操作不会自动重试。";
+        : msg("未确认更新。请核对队列，操作不会自动重试。");
     } finally {
       if (gen === generation && scope === identity()) {
         busy = text.disabled = false;
@@ -232,7 +242,7 @@ export function turns(o: {
     text.setSelectionRange(text.value.length, text.value.length);
   }
   function open() {
-    if (!identity() || panel.open) return toast("请在持有控制权的设备打开可写会话。");
+    if (!identity() || panel.open) return toast(msg("请在持有控制权的设备打开可写会话。"));
     o.prepare();
     reset();
     scope = identity();
@@ -307,7 +317,7 @@ export function turns(o: {
     b.setAttribute("aria-controls", "turnSheet");
     b.append(
       glyph("list"),
-      el("strong", "", (q.paused ? "已暂停" : "排队中") + " · " + q.items.length),
+      el("strong", "", (q.paused ? msg("已暂停") : msg("排队中")) + " · " + q.items.length),
       el("span", "", displayText(q.items[0])),
       glyph("right"),
     );

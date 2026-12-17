@@ -77,6 +77,7 @@ async function connect(p) {
 }
 async function run(browser, name) {
   const ctx = await browser.newContext({
+    locale: "zh-CN",
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
@@ -192,6 +193,7 @@ async function run(browser, name) {
 async function demo(browser) {
   const url = pathToFileURL(resolve(root, "OMP-Pocket.html")).href;
   const c = await browser.newContext({
+    locale: "zh-CN",
     viewport: { width: 375, height: 667 },
     isMobile: true,
     hasTouch: true,

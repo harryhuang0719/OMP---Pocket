@@ -1,3 +1,5 @@
+import { commandResult } from "./system-copy.ts";
+import { quantity, msg } from "./locale.ts";
 import { el, glyph, line, type Pin, type Row } from "./render.ts";
 
 type Success = { name: string; duration?: number };
@@ -5,7 +7,7 @@ type Success = { name: string; duration?: number };
 // remains verbatim in the timeline, including all user and assistant turns.
 function completed(row: Row): Success | undefined {
   if (row.role !== "tool") return;
-  const parts = /^([A-Za-z0-9_.:-]{1,64})[ \t]+完成(?:[ \t]+(<1|\d{1,10})[ \t]+ms)?$/.exec(row.text);
+  const parts = /^([A-Za-z0-9_.:-]{1,64})[ \t]+(?:完成|Done)(?:[ \t]+(<1|\d{1,10})[ \t]+ms)?$/.exec(row.text);
   if (!parts) return;
   return { name: parts[1], duration: parts[2] && parts[2] !== "<1" ? Number(parts[2]) : undefined };
 }
@@ -45,14 +47,17 @@ function batchElement(b: Batch, rows: HTMLElement[], expanded: Set<string>) {
   toggle.type = "button";
   const details = el("div", "runBody");
   details.append(...rows);
-  toggle.append(glyph("chev"), name, el("span", "runCount", b.rows.length + " 次"));
+  toggle.append(glyph("chev"), name, el("span", "runCount", quantity(b.rows.length, " 次")));
   if (b.time) toggle.append(el("span", "runTime", b.time));
   toggle.append(glyph("tick"));
-  toggle.title = b.rows.length + " 次成功调用" + (b.time ? " · 累计 " + b.time : "");
+  toggle.title = quantity(b.rows.length, " 次成功调用") + (b.time ? msg(" · 累计 ") + b.time : "");
   const set = (show: boolean) => {
     details.hidden = !show;
     toggle.setAttribute("aria-expanded", String(show));
-    toggle.setAttribute("aria-label", (show ? "折叠" : "展开") + " · " + toggle.title + " · " + b.summary);
+    toggle.setAttribute(
+      "aria-label",
+      (show ? msg("折叠") : msg("展开")) + " · " + toggle.title + " · " + b.summary,
+    );
   };
   set(expanded.has(key));
   toggle.onclick = () => {
@@ -79,8 +84,16 @@ export function reconcile(
   const groups = new Map(
     Array.from(root.querySelectorAll<HTMLElement>(".batch")).map((n) => [n.dataset.batch, n]),
   );
+  let cursor = 0;
   const next = toolBatches(rows, collapse).map((b) => {
-    const items = b.rows.map((r) => old.get(r.id) ?? line(r, "", false, pin, messages));
+    const items = b.rows.map((r) => {
+      const previous = rows[cursor++ - 1];
+      const found = old.get(r.id);
+      if (found) return found;
+      if (r.role === "output" && previous?.role === "command")
+        return line({ ...r, text: commandResult(previous.text, r.text) }, "", false, pin, messages);
+      return line(r, "", false, pin, messages);
+    });
     if (!b.summary) return items[0];
     const prev = groups.get(b.rows[0].id);
     if (

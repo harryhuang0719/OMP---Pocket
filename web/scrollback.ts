@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
 import type { Earlier, Row } from "../src/transcript.ts";
@@ -57,7 +58,11 @@ export function scrollback(o: {
       cut = state?.clipped ?? r?.clipped;
     button.hidden = !active() || !r?.rows.length || (!more && !cut);
     button.disabled = !!request || !more;
-    button.textContent = request ? "读取中…" : more ? "加载更早的记录" : "已到本次可读范围的开头";
+    button.textContent = request
+      ? msg("读取中…")
+      : more
+        ? msg("加载更早的记录")
+        : msg("已到本次可读范围的开头");
   }
   function sync() {
     const r = o.current(),
@@ -151,8 +156,8 @@ export function scrollback(o: {
           p.more = false;
           p.clipped = true;
         }
-        toast("记录已变化，保留当前可见内容。");
-      } else toast("更早的记录未加载，点一下重试。");
+        toast(msg("记录已变化，保留当前可见内容。"));
+      } else toast(msg("更早的记录未加载，点一下重试。"));
     } finally {
       if (request === c) {
         request = undefined;

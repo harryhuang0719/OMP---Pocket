@@ -18,6 +18,22 @@ import warnings
 from pathlib import Path
 from urllib.parse import urlsplit
 
+def interface_language(env):
+    # Installation prompts use the operator's locale, independently of the phone.
+    override = env.get("OMP_POCKET_LANG", "").strip().lower()
+    if override in ("zh", "en"):
+        return override
+    lang = next((env[k] for k in ("LC_ALL", "LC_MESSAGES", "LANG") if env.get(k)), "zh")
+    return "zh" if re.match(r"^(zh|cmn|yue)(?:[-_.]|$)", lang, re.I) else "en"
+
+
+LANGUAGE = interface_language(os.environ)
+
+
+def ui(zh, en):
+    return en if LANGUAGE == "en" else zh
+
+
 HOME = Path.home()
 APP = Path(__file__).resolve().parent.parent
 ROOT = HOME / ".config/omp-pocket"
@@ -28,7 +44,7 @@ CONTROL = ROOT / "control.sock"
 PATH = f"{HOME}/.local/bin:{HOME}/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 ENV = {"HOME": str(HOME), "USER": HOME.name, "PATH": PATH, "LANG": "en_US.UTF-8"}
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-MISSING = "请先按 README 在项目目录运行 ./omp-pocket setup。"
+MISSING = ui("请先按 README 在项目目录运行 ./omp-pocket setup。", "Run ./omp-pocket setup from the project folder first. See the README.")
 
 
 def private(path, kind=stat.S_ISREG):
@@ -40,7 +56,7 @@ def private(path, kind=stat.S_ISREG):
         or path.resolve() != path
         or (kind == stat.S_ISREG and s.st_nlink != 1)
     ):
-        raise ValueError("请检查文件归属和权限（目录 700，文件 600，不能用链接） " + path.name)
+        raise ValueError(ui("请检查文件归属和权限（目录 700，文件 600，不能用链接） ", "Check ownership and permissions (folders 700, files 600, no links) ") + path.name)
 
 
 def replace(path, content):
@@ -65,16 +81,16 @@ def validate(data):
         or parts[-1] in ("example", "invalid", "localhost", "test")
         or ".".join(parts[-2:]) in ("example.com", "example.net", "example.org")
     ):
-        raise ValueError("请用自己的完整子域名，不要填示例、路径或端口。")
+        raise ValueError(ui("请用自己的完整子域名，不要填示例、路径或端口。", "Use your own full subdomain without a path or port. Example domains won’t work."))
     if not LABEL.fullmatch(site["team"]):
-        raise ValueError("团队名只填 .cloudflareaccess.com 前面的一段。")
+        raise ValueError(ui("团队名只填 .cloudflareaccess.com 前面的一段。", "Enter only the team name before .cloudflareaccess.com."))
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", identity["email"]):
-        raise ValueError("请填写 Access 放行的一个完整邮箱。")
+        raise ValueError(ui("请填写 Access 放行的一个完整邮箱。", "Enter one complete email address allowed by Access."))
     if not re.fullmatch("[0-9a-f]{64}", identity["aud"]):
-        raise ValueError("请使用 Access 应用的 64 位 AUD，不是 Tunnel ID。")
+        raise ValueError(ui("请使用 Access 应用的 64 位 AUD，不是 Tunnel ID。", "Use the 64-character Access application AUD. The tunnel ID is different."))
     port = data.get("relayPort", 17864)
     if type(data["discoverMac"]) is not bool or type(port) is not int or not 1024 <= port <= 65535:
-        raise ValueError("请检查 Mac 会话设置和本机端口。")
+        raise ValueError(ui("请检查 Mac 会话设置和本机端口。", "Check the Mac session setting and local port."))
     return data
 
 
@@ -103,7 +119,7 @@ def read():
     try:
         return validate(json.loads(SETTINGS.read_text()))
     except (KeyError, AttributeError, TypeError, json.JSONDecodeError):
-        raise ValueError("settings.json 格式有误。请先从自己的备份还原。") from None
+        raise ValueError(ui("settings.json 格式有误。请先从自己的备份还原。", "Invalid settings.json. Restore your backup first.")) from None
 
 
 def address(data):
@@ -111,16 +127,16 @@ def address(data):
 
 
 def route(data):
-    print("手机入口  " + address(data))
-    print("隧道类型  UNIX")
-    print("URL 路径  " + str(INGRESS))
-    print("完整形式  unix:" + str(INGRESS))
+    print(ui("手机入口  ", "Phone URL    ") + address(data))
+    print(ui("隧道类型  UNIX", "Tunnel type  UNIX"))
+    print(ui("URL 路径  ", "URL path     ") + str(INGRESS))
+    print(ui("完整形式  unix:", "Full URL     unix:") + str(INGRESS))
 
 
 def tool(name):
     binary = shutil.which(name, path=PATH)
     if not binary:
-        raise ValueError("未找到 " + name + "，请按 README 安装。")
+        raise ValueError(ui("未找到 ", "Missing ") + name + ui("，请按 README 安装。", ". See the README for installation."))
     return binary
 
 
@@ -148,15 +164,15 @@ def doctor():
                 [binary, arg], check=False, env=ENV, cwd=HOME, timeout=12, capture_output=True, text=True
             )
             if p.returncode or not p.stdout.strip():
-                raise ValueError("无法运行 " + name)
+                raise ValueError(ui("无法运行 ", "Cannot run ") + name)
             version = p.stdout.strip().splitlines()[0]
             print("  " + name.ljust(12) + version[:80] + "  " + binary)
             if name == "omp":
                 with open(binary, "rb") as f:
                     if f.read(2) == b"#!":
-                        raise ValueError("请安装官方独立版 OMP，脚本包装器不适用于隔离测试。")
+                        raise ValueError(ui("请安装官方独立版 OMP，脚本包装器不适用于隔离测试。", "Install the standalone OMP binary. Script wrappers are incompatible with the isolated test."))
                 if not known_omp_version(version):
-                    print("  提醒  本机测试覆盖 OMP " + "、".join(TESTED_OMP) + "。其他版本请先在项目目录用 bun run lab 验证收发。")
+                    print(ui("  提醒  本机测试覆盖 OMP ", "  Note  Local tests cover OMP ") + ui("、", ", ").join(TESTED_OMP) + ui("。其他版本请先在项目目录用 bun run lab 验证收发。", ". For other versions, test with bun run lab from the project folder first."))
             if name == "cloudflared":
                 help_text = subprocess.check_output(
                     [binary, "tunnel", "run", "--help"],
@@ -166,36 +182,36 @@ def doctor():
                     stderr=subprocess.DEVNULL,
                 )
                 if b"--token-file" not in help_text:
-                    raise ValueError("请用 brew upgrade cloudflared 更新连接器。")
+                    raise ValueError(ui("请用 brew upgrade cloudflared 更新连接器。", "Run brew upgrade cloudflared to update the connector."))
         except (ValueError, OSError, subprocess.SubprocessError) as err:
-            print("  ×", err if isinstance(err, ValueError) else "无法检查 " + name)
+            print("  ×", err if isinstance(err, ValueError) else ui("无法检查 ", "Cannot check ") + name)
             ok = False
     if not all(
         (APP / "node_modules" / name / "package.json").is_file() for name in ("jose", "@oh-my-pi/pi-wire", "web-push", "pdfjs-dist", "fflate", "temml")
     ):
-        print("  × 请在项目目录执行 bun install --frozen-lockfile --ignore-scripts")
+        print(ui("  × 请在项目目录执行 bun install --frozen-lockfile --ignore-scripts", "  × Run bun install --frozen-lockfile --ignore-scripts in the project folder"))
         ok = False
     if len(os.fsencode(CONTROL)) >= 104:
-        print("  × 当前用户目录过长，超出 macOS 的本机套接字路径上限。")
+        print(ui("  × 当前用户目录过长，超出 macOS 的本机套接字路径上限。", "  × Home path too long for a macOS local socket."))
         ok = False
     if ok:
-        print("本机依赖检查通过。模型登录和回复需在 OMP 里单独确认。")
+        print(ui("本机依赖检查通过。模型登录和回复需在 OMP 里单独确认。", "Local dependency checks passed. Verify sign-in and a reply in OMP separately."))
     return 0 if ok else 1
 
 
 @contextlib.contextmanager
 def locked():
     if other_installation():
-        raise ValueError("检测到原有部署，不会覆盖。请先核对原安装和数据备份。")
+        raise ValueError(ui("检测到原有部署，不会覆盖。请先核对原安装和数据备份。", "Existing setup detected. Check your installation and backups first."))
     if os.getuid() == 0:
-        raise ValueError("请使用当前 Mac 登录用户，不要加 sudo。")
+        raise ValueError(ui("请使用当前 Mac 登录用户，不要加 sudo。", "Run as the current Mac user without sudo."))
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     private(ROOT, stat.S_ISDIR)
     with open(ROOT / "operator.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError("另一个启动或配置操作正在进行，请稍后再试。") from None
+            raise ValueError(ui("另一个启动或配置操作正在进行，请稍后再试。", "Another setup or start operation is running. Try again later.")) from None
         yield
 
 
@@ -214,16 +230,16 @@ def connected(path):
 
 def setup():
     if other_installation():
-        raise ValueError("检测到原有部署，不会写入新配置。请先核对原安装和数据备份。")
+        raise ValueError(ui("检测到原有部署，不会写入新配置。请先核对原安装和数据备份。", "Existing installation found. Check your setup and backups before writing new settings."))
     if os.getuid() == 0:
-        raise ValueError("请使用当前 Mac 登录用户，不要加 sudo。")
+        raise ValueError(ui("请使用当前 Mac 登录用户，不要加 sudo。", "Run as the current Mac user without sudo."))
     if not sys.stdin.isatty():
-        raise ValueError("请直接在 Mac 终端运行 ./omp-pocket setup，不要用管道传入令牌。")
+        raise ValueError(ui("请直接在 Mac 终端运行 ./omp-pocket setup，不要用管道传入令牌。", "Run ./omp-pocket setup in Terminal. Never pipe the token."))
     if doctor():
         return 1
     with locked():
         if connected(CONTROL) or connected(INGRESS):
-            raise ValueError("请等任务结束，执行 ./omp-pocket stop，再重新配置。")
+            raise ValueError(ui("请等任务结束，执行 ./omp-pocket stop，再重新配置。", "Wait for tasks to finish, run ./omp-pocket stop, then retry setup."))
         old = read() if SETTINGS.exists() else {}
 
         def ask(prompt, default=""):
@@ -231,11 +247,11 @@ def setup():
 
         site = old.get("site", {})
         identity = old.get("identity", {})
-        host = ask("Pocket 子域名", site.get("host", "")).lower().removeprefix("https://").removesuffix("/")
-        team = ask("Zero Trust 团队名", site.get("team", "")).lower()
+        host = ask(ui("Pocket 子域名", "Pocket subdomain"), site.get("host", "")).lower().removeprefix("https://").removesuffix("/")
+        team = ask(ui("Zero Trust 团队名", "Zero Trust team name"), site.get("team", "")).lower()
         team = team.removeprefix("https://").removesuffix("/").removesuffix(".cloudflareaccess.com")
-        email = ask("Access 放行的邮箱", identity.get("email", "")).lower()
-        aud = ask("Access 应用 AUD", identity.get("aud", "")).lower()
+        email = ask(ui("Access 放行的邮箱", "Allowed Access email"), identity.get("email", "")).lower()
+        aud = ask(ui("Access 应用 AUD", "Access application AUD"), identity.get("aud", "")).lower()
         data = validate(
             {
                 **old,
@@ -245,15 +261,15 @@ def setup():
             }
         )
         if (ROOT / "device.json").exists() and any(data[k] != old.get(k) for k in ("identity", "site")):
-            raise ValueError("切换站点或身份前，请先用旧配置启动并执行 ./omp-pocket revoke，再停服。")
-        print("手机 /new 会在独立目录自动执行工具（YOLO）。")
-        print("允许列出 Mac 会话后，已绑定设备还能预览历史、按原生权限续聊。")
+            raise ValueError(ui("切换站点或身份前，请先用旧配置启动并执行 ./omp-pocket revoke，再停服。", "Before changing site or identity, start the existing setup, run ./omp-pocket revoke, then stop the service."))
+        print(ui("手机 /new 会在独立目录自动执行工具（YOLO）。", "On your phone, /new runs tools automatically in a separate folder (YOLO)."))
+        print(ui("允许列出 Mac 会话后，已绑定设备还能预览历史、按原生权限续聊。", "Listing Mac sessions also lets paired devices preview history and resume with native permissions."))
         choice = ask(
-            "允许列出 Mac 在线和历史会话？输入 y 允许，n 仅接主动分享",
+            ui("允许列出 Mac 在线和历史会话？输入 y 允许，n 仅接主动分享", "List live and saved Mac sessions? y to allow, n for shared sessions only"),
             "y" if old.get("discoverMac") else "n",
         )
         if choice.lower() not in ("y", "n"):
-            raise ValueError("仅接受 y 或 n。未更新配置。")
+            raise ValueError(ui("仅接受 y 或 n。未更新配置。", "Enter y or n. Settings unchanged."))
         data["discoverMac"] = choice.lower() == "y"
         keep = TOKEN.exists() and bool(old)
         if keep:
@@ -262,22 +278,22 @@ def setup():
             warnings.simplefilter("error", getpass.GetPassWarning)
             try:
                 token = getpass.getpass(
-                    "Tunnel 令牌（隐藏输入" + ("，回车沿用" if keep else "") + "）› "
+                    ui("Tunnel 令牌（隐藏输入", "Tunnel token (hidden input") + (ui("，回车沿用", ", Return to keep") if keep else "") + ui("）› ", ") › ")
                 ).strip()
             except getpass.GetPassWarning:
-                raise ValueError("无法关闭终端回显，已取消。") from None
+                raise ValueError(ui("无法关闭终端回显，已取消。", "Could not hide input. Setup canceled.")) from None
         if not (keep and not token) and not re.fullmatch(r"eyJ[A-Za-z0-9+/=_-]{60,4093}", token):
-            raise ValueError("请只粘贴以 eyJ 开头的 Tunnel 令牌，勿粘贴整条命令。未更新配置。")
+            raise ValueError(ui("请只粘贴以 eyJ 开头的 Tunnel 令牌，勿粘贴整条命令。未更新配置。", "Paste just the tunnel token starting with eyJ. Settings unchanged."))
         route(data)
-        print("请先在 Access 为此域名配置仅限上述邮箱的 Allow 策略。")
-        if ask("已核对并保存？输入 yes 继续") != "yes":
-            print("已取消，未保存配置。")
+        print(ui("请先在 Access 为此域名配置仅限上述邮箱的 Allow 策略。", "First restrict this hostname to your email in the Access Allow policy."))
+        if ask(ui("已核对并保存？输入 yes 继续", "Checked and ready to save? Type yes to continue")) != "yes":
+            print(ui("已取消，未保存配置。", "Canceled. Settings unchanged."))
             return 1
         if token:
             replace(TOKEN, token.encode("ascii"))
         replace(ROOT / "connector.yml", b"no-autoupdate: true\n")
         replace(SETTINGS, json.dumps(data, indent=2).encode())
-        print("已保存到本机。下一步执行 ./omp-pocket start，再回 Cloudflare 添加 UNIX 路由。")
+        print(ui("已保存到本机。下一步执行 ./omp-pocket start，再回 Cloudflare 添加 UNIX 路由。", "Saved locally. Run ./omp-pocket start and add the UNIX route in Cloudflare."))
         return 0
 
 
@@ -289,7 +305,7 @@ def start(api, data):
             api("/connector", confirm=True)
     else:
         if connected(INGRESS):
-            raise ValueError("已有入口正在运行。请稍后用 ./omp-pocket check 核对。")
+            raise ValueError(ui("已有入口正在运行。请稍后用 ./omp-pocket check 核对。", "Already running. Confirm with ./omp-pocket check."))
         # Only remove this profile's owner-only refused sockets, never a live endpoint.
         for path in (CONTROL, INGRESS):
             if os.path.lexists(path):
@@ -303,7 +319,7 @@ def start(api, data):
             try:
                 probe.bind(("127.0.0.1", port))
             except OSError:
-                raise ValueError(f"回环端口 {port} 已占用。请检查是否已有另一个 Pocket 服务。") from None
+                raise ValueError(ui(f"回环端口 {port} 已占用。请检查是否已有另一个 Pocket 服务。", f"Local port {port} is in use. Check for another Pocket service.")) from None
         proc = subprocess.Popen(
             [tool("bun"), "--no-env-file", str(APP / "scripts/live.ts")],
             env=ENV,
@@ -315,32 +331,32 @@ def start(api, data):
         )
         for _ in range(120):
             if proc.poll() is not None:
-                raise ValueError("服务未启动。请运行 ./omp-pocket doctor 并检查目录权限。")
+                raise ValueError(ui("服务未启动。请运行 ./omp-pocket doctor 并检查目录权限。", "Service failed to start. Run ./omp-pocket doctor and check folder permissions."))
             if connected(CONTROL):
                 break
             time.sleep(0.1)
         else:
-            raise ValueError("服务仍在启动。请稍后运行 ./omp-pocket check 核对。")
+            raise ValueError(ui("服务仍在启动。请稍后运行 ./omp-pocket check 核对。", "Service starting. Run ./omp-pocket check in a moment."))
     route(data)
     for _ in range(60):
         state = api()["connector"]
         if state == "registered":
-            print("隧道已连接过 Cloudflare。请在控制台确认 Healthy 并配置路由。")
+            print(ui("隧道已连接过 Cloudflare。请在控制台确认 Healthy 并配置路由。", "Tunnel connected to Cloudflare. Check for Healthy and configure the route."))
             return 0
         if state == "stopped":
-            raise ValueError("连接器已退出。请检查 Tunnel 令牌和网络，排除后重新运行 start。")
+            raise ValueError(ui("连接器已退出。请检查 Tunnel 令牌和网络，排除后重新运行 start。", "Connector exited. Verify your tunnel token and network, then run start again."))
         time.sleep(0.2)
-    print("本机已启动，隧道仍在连接。请在 Cloudflare 检查状态，稍后运行 ./omp-pocket check。")
+    print(ui("本机已启动，隧道仍在连接。请在 Cloudflare 检查状态，稍后运行 ./omp-pocket check。", "Local service ready. Tunnel connecting. Check Cloudflare and run ./omp-pocket check in a moment."))
     return 1
 
 
 def check(api, data):
     if not connected(CONTROL) or not connected(INGRESS):
-        raise ValueError("本机入口未运行。请执行 ./omp-pocket start。")
+        raise ValueError(ui("本机入口未运行。请执行 ./omp-pocket start。", "Local service offline. Run ./omp-pocket start."))
     state = api()
-    print("本机服务正常，" + ("设备已绑定。" if state["enrolled"] else "尚未绑定设备。"))
+    print(ui("本机服务正常，", "Service ready. ") + (ui("设备已绑定。", "Device paired.") if state["enrolled"] else ui("尚未绑定设备。", "No device paired.")))
     if state["connector"] != "registered":
-        raise ValueError("隧道尚未注册。请先确认 Cloudflare 的连接状态，再执行 ./omp-pocket start。")
+        raise ValueError(ui("隧道尚未注册。请先确认 Cloudflare 的连接状态，再执行 ./omp-pocket start。", "Tunnel not registered. Check Cloudflare first, then run ./omp-pocket start."))
     host = data["site"]["host"]
     web = http.client.HTTPSConnection(host, timeout=10)
     try:
@@ -349,7 +365,7 @@ def check(api, data):
         response = web.getresponse()
         where = urlsplit(response.getheader("Location", ""))
     except (OSError, http.client.HTTPException, ValueError):
-        raise ValueError("公网检测失败。请检查 DNS、证书和 Mac 网络。") from None
+        raise ValueError(ui("公网检测失败。请检查 DNS、证书和 Mac 网络。", "Unable to reach the site. Check DNS, TLS and your Mac’s network.")) from None
     finally:
         web.close()
     team = data["site"]["team"] + ".cloudflareaccess.com"
@@ -359,22 +375,22 @@ def check(api, data):
         and where.netloc == team
         and where.path.startswith("/cdn-cgi/access/login/")
     ):
-        print("已跳到自己的 Access 登录页。请在手机登录，确认可打开 Pocket 并完成配对。")
+        print(ui("已跳到自己的 Access 登录页。请在手机登录，确认可打开 Pocket 并完成配对。", "Access login redirect verified. Sign in on your phone and pair the device."))
         return 0
     raise ValueError(
-        f"未确认 Access 登录跳转（HTTP {response.status}）。先检查团队名、域名和策略，暂勿配对。"
+        ui(f"未确认 Access 登录跳转（HTTP {response.status}）。先检查团队名、域名和策略，暂勿配对。", f"Access redirect unconfirmed (HTTP {response.status}). Check the team, host and policy before pairing.")
     )
 
 
 def phone_steps():
-    print("要收系统通知，在 Safari 打开共享菜单，点「添加到主屏幕」。iPad 可先点「查看更多」。")
-    print("开启「作为网页 App 打开」并点「添加」，再从新图标进入。")
-    print("点「申请设备编号」，在 Mac 项目目录运行 ./omp-pocket pair。只用网页也可直接配对。")
+    print(ui("要收系统通知，在 Safari 打开共享菜单，点「添加到主屏幕」。iPad 可先点「查看更多」。", "For push alerts, tap Share → Add to Home Screen in Safari. On iPad, tap More first."))
+    print(ui("开启「作为网页 App 打开」并点「添加」，再从新图标进入。", "Enable Open as Web App, tap Add, then launch the new icon."))
+    print(ui("点「申请设备编号」，在 Mac 项目目录运行 ./omp-pocket pair。只用网页也可直接配对。", "Tap Request device code. Run ./omp-pocket pair in the Mac project folder. Pairing in a browser tab also works."))
 
 
 def show_qr(url):
     if qr := shutil.which("qrencode", path=PATH):
-        print("下方二维码只包含手机网址。", flush=True)
+        print(ui("下方二维码只包含手机网址。", "This QR code contains only the phone URL."), flush=True)
         subprocess.run([qr, "-t", "ANSIUTF8", "-m", "4", url], check=False, env=ENV, timeout=5)
     phone_steps()
 
@@ -393,19 +409,19 @@ def manage(action, api):
         if action == "stop":
             if not connected(CONTROL):
                 if connected(INGRESS):
-                    raise ValueError("入口仍在运行，未强行结束进程。")
-                print("本机服务已停止。")
+                    raise ValueError(ui("入口仍在运行，未强行结束进程。", "Endpoint still running. No process was forced to quit."))
+                print(ui("本机服务已停止。", "Local service stopped."))
                 return 0
             try:
                 api("/shutdown", confirm=True)
             except ValueError as e:
                 if str(e) == "busy":
-                    raise ValueError("仍有任务、待审批或上传，未停服。请先处理。") from None
+                    raise ValueError(ui("仍有任务、待审批或上传，未停服。请先处理。", "Tasks, approvals or uploads are pending. Resolve them before stopping.")) from None
                 raise
             for _ in range(150):
                 if not CONTROL.exists() and not INGRESS.exists():
-                    print("本机服务已停止。已保存的记录、文件和设备信任保留。")
+                    print(ui("本机服务已停止。已保存的记录、文件和设备信任保留。", "Local service stopped. History, files and device trust are preserved."))
                     return 0
                 time.sleep(0.1)
-            raise ValueError("正在停止。请稍后运行 ./omp-pocket status 核实。")
-    raise ValueError("未知操作。")
+            raise ValueError(ui("正在停止。请稍后运行 ./omp-pocket status 核实。", "Stopping. Check with ./omp-pocket status in a moment."))
+    raise ValueError(ui("未知操作。", "Unknown action."))

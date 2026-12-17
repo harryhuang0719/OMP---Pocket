@@ -75,6 +75,11 @@
 <main id="gate">
  <div class="welcome">
   <div class="brand"><img src="/omp/favicon.svg" width="32" height="32" alt="OMP"><b>omp <em>pocket</em></b></div>
+  <div class="lang-switch" id="gateLanguage" role="group" aria-label="界面语言">
+    <button type="button" data-language="system" aria-pressed="true" title="跟随系统">自动</button>
+    <button type="button" data-language="zh" lang="zh-CN" aria-pressed="false">中文</button>
+    <button type="button" data-language="en" lang="en" aria-pressed="false">English</button>
+  </div>
   <h1 id="gateTitle">连接 Mac</h1>
   <p id="gateText" role="status">正在连接 Mac…</p>
   <output id="binding" hidden></output>
@@ -135,7 +140,7 @@
       <button class="square" id="dockTasks" type="button" hidden aria-label="打开任务中心" title="任务和通知" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#notifyIcon"/></svg></button>
       <button class="square" id="dockSkills" type="button" hidden title="常用技能" aria-label="常用技能" aria-controls="quickSkills" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#favorIcon"/></svg></button>
       <button class="square" id="dockCopy" title="复制最近回复" aria-label="复制最近回复"><svg aria-hidden="true"><use href="#copy"/></svg></button>
-      <button class="square" id="openInfo" aria-label="会话详情" title="会话详情"><svg aria-hidden="true" class=""><use href="#more"/></svg></button>
+      <button class="square" id="openInfo" aria-label="会话详情与设置" title="会话详情与设置"><svg aria-hidden="true" class=""><use href="#more"/></svg></button>
       </nav>
     </header>
     <div id="reviewBar" hidden>
@@ -463,8 +468,14 @@
 </dialog>
 <dialog id="info" aria-labelledby="infoTitle">
   <div class="dialoghead"><h2 id="infoTitle">/session</h2><button id="closeInfo" class="square" aria-label="关闭详情"><svg><use href="#x"/></svg></button></div>
-  <div id="configuration"><section class="about">
-  <dl><dt>会话</dt><dd id="infoName"></dd><dt>工作目录</dt><dd id="infoPath"></dd><dt>执行</dt><dd id="infoMode"></dd><dt>授权至</dt><dd id="infoTime"></dd></dl>
+  <div id="configuration">
+  <div class="language-row"><span>语言</span><div class="lang-switch" id="languageOptions" role="group" aria-label="界面语言">
+    <button type="button" data-language="system" aria-pressed="true" title="跟随系统">自动</button>
+    <button type="button" data-language="zh" lang="zh-CN" aria-pressed="false">中文</button>
+    <button type="button" data-language="en" lang="en" aria-pressed="false">English</button>
+  </div></div>
+  <section class="about">
+  <dl><dt>当前会话</dt><dd id="infoName"></dd><dt>工作目录</dt><dd id="infoPath"></dd><dt>执行</dt><dd id="infoMode"></dd><dt>授权至</dt><dd id="infoTime"></dd></dl>
   <p id="explain"></p><p id="trust"></p>
   <div id="handoffRow" hidden><button type="button" id="handoffBtn"><svg aria-hidden="true"><use href="#pc"/></svg>交给 Mac 继续</button><button type="button" id="copyResume" title="复制 Mac 恢复命令" aria-label="复制 Mac 恢复命令"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
   <button id="taskInfo" type="button" hidden><svg aria-hidden="true"><use href="#notifyIcon"/></svg>任务和通知<kbd>/tasks</kbd></button>

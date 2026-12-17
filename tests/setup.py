@@ -36,6 +36,7 @@ class Setup(unittest.TestCase):
             "HOME": str(self.home),
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
             "LANG": "en_US.UTF-8",
+            "OMP_POCKET_LANG": "zh",
         }
         binaries = self.home / ".local/bin"
         binaries.mkdir(parents=True)
@@ -101,6 +102,10 @@ exec /bin/sleep 80
                     "Tunnel 令牌",
                     "输入 yes",
                 ]
+                if selfhost.interface_language(self.env) == "en":
+                    prompts = ["Pocket subdomain", "Zero Trust", "Allowed Access email",
+                               "Access application AUD", "List live and saved",
+                               "Tunnel token", "Type yes"]
                 inputs = [HOST, "desk-team", "reader@example.invalid", "a" * 64, discover, token, confirm]
                 for prompt, value in zip(prompts, inputs):
                     end = time.monotonic() + 12
@@ -129,8 +134,32 @@ exec /bin/sleep 80
             for version in selfhost.TESTED_OMP:
                 self.assertIn(version, guide)
 
+    def test_english_wizard_and_override(self):
+        self.assertEqual(selfhost.interface_language({"LANG": "zh_Hant_TW.UTF-8"}), "zh")
+        self.assertEqual(selfhost.interface_language({"LANG": "zh_CN", "LC_MESSAGES": "en_GB"}), "en")
+        self.assertEqual(selfhost.interface_language({"LANG": "en", "OMP_POCKET_LANG": "zh"}), "zh")
+        del self.env["OMP_POCKET_LANG"]
+        self.assertIn("device ID", self.run_cli("help"))
+        self.assertIn("Never pipe", self.run_cli("setup", False))
+        self.configure(confirm="no")
+        settings = self.base / "settings.json"
+        self.assertFalse(settings.exists())
+        self.configure()
+        data = json.loads(settings.read_text())
+        self.assertNotIn(DUMMY, settings.read_text())
+        self.assertFalse(data["discoverMac"])
+        reply = self.run_cli("address")
+        self.assertLess(reply.index("Add to Home Screen"), reply.index("Request device code"))
+        self.assertNotRegex(reply, r"[\u4e00-\u9fff]")
+        self.env["OMP_POCKET_LANG"] = "zh"
+        self.assertIn("添加到主屏幕", self.run_cli("address"))
+        self.assertEqual(data, json.loads(settings.read_text()))
+        self.env["LANG"] = "zh_CN.UTF-8"
+        self.env["OMP_POCKET_LANG"] = "en"
+        self.assertIn("Request device code", self.run_cli("address"))
+
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 1.5.0", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 1.5.1", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("Mac 终端", self.run_cli("setup", False))
@@ -182,7 +211,7 @@ exec /bin/sleep 80
             if os.environ.get("POCKET_TEST_MENU") == "1":
                 binary = self.home / "menu-test"
                 subprocess.run(["swiftc", "-parse-as-library", "-warnings-as-errors",
-                    APP / "macos/Projects.swift", APP / "tests/menu-client.swift",
+                    APP / "macos/Language.swift", APP / "macos/Projects.swift", APP / "tests/menu-client.swift",
                     "-o", binary], check=True, timeout=90)
                 subprocess.run([binary, APP, self.home], env=self.env,check=True,timeout=25)
                 self.assertIn("尚无目录", self.run_cli("project list"))

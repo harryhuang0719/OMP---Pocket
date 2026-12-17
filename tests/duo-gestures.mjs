@@ -9,6 +9,7 @@ for (const engine of ["webkit", "chromium"]) {
   const browser = await (engine === "webkit" ? webkit : chromium).launch({ headless: true });
   try {
     const ctx = await browser.newContext({
+      locale: "zh-CN",
       hasTouch: true,
       isMobile: true,
       deviceScaleFactor: 2,

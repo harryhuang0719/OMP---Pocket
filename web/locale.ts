@@ -1,0 +1,145 @@
+import { english } from "./english.ts";
+import { storage } from "./storage.ts";
+
+// The preference belongs to this browser. Never send it as an OMP command,
+// store it in a session, or run a translator over user or model content.
+export type Language = "zh" | "en";
+export type LanguageChoice = Language | "system";
+export const languageKey = "pocket-language-v1";
+type Message = keyof typeof english;
+export const preference = (value: unknown): LanguageChoice =>
+  value === "en" || value === "zh" ? value : "system";
+export function resolveLanguage(mode: LanguageChoice, language: string): Language {
+  if (mode !== "system") return mode;
+  return /^(zh|cmn|yue)(?:[-_]|$)/i.test(language) ? "zh" : "en";
+}
+
+function readChoice() {
+  try {
+    return preference(localStorage.getItem(languageKey));
+  } catch {
+    return "system";
+  }
+}
+const browserLanguage = () => (typeof window === "undefined" ? "zh" : navigator.language || "zh");
+let choice = readChoice(),
+  language = resolveLanguage(choice, browserLanguage());
+export const isEnglish = () => language === "en";
+export const uiLocale = () => (isEnglish() ? "en-US" : "zh-CN");
+export const msg = (source: Message): string => (isEnglish() ? english[source] : source);
+// Only use with Pocket's own static HTML, command metadata and fixed labels.
+export function uiLabel(source: string): string {
+  return Object.hasOwn(english, source) ? msg(source as Message) : source;
+}
+export function localizedLabels<T extends Record<string, string>>(labels: T): Record<keyof T, string> {
+  const copy = {} as Record<keyof T, string>;
+  for (const [key, value] of Object.entries(labels))
+    Object.defineProperty(copy, key, { enumerable: true, get: () => uiLabel(value) });
+  return copy;
+}
+
+const singular = {
+  " 个工具": " tool",
+  " 个文件": " file",
+  " 次工具": " tool call",
+  " 次工具 · ": " tool call · ",
+  " 次": " call",
+  " 次成功调用": " successful call",
+  " 行": " line",
+  " 份成果": " file",
+  " 条批注": " comment",
+  " 项": " task",
+  " 条会话": " session",
+  " 条在线会话": " live session",
+  " 份新成果 · 打开预览": " new file · Preview",
+  " 步": " step",
+} as const;
+export function quantity(n: number, unit: keyof typeof singular) {
+  return String(n) + (isEnglish() && n === 1 ? singular[unit] : msg(unit));
+}
+
+const redraw = new Set<() => void>();
+export function onLanguageChange(render: () => void) {
+  redraw.add(render);
+}
+
+// Dynamic gate messages may change while a device code is pending. Keep just
+// their text renderers, not the pairing or sign-in actions.
+const gate = new Map<HTMLElement, () => string>();
+export function gateText(node: HTMLElement, text: () => string) {
+  gate.set(node, text);
+  node.textContent = text();
+}
+
+// Capture the shipped markup once, before any conversation is mounted.
+// A node or attribute subsequently replaced by a renderer belongs to it.
+function staticLabels(root: HTMLElement) {
+  const bindings: (() => void)[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.matches("script,style")) continue;
+    const text = node.textContent ?? "",
+      key = text.trim();
+    if (!Object.hasOwn(english, key)) continue;
+    const target = node;
+    let last = text;
+    bindings.push(() => {
+      if (target.isConnected && target.textContent === last)
+        target.textContent = last = text.replace(key, () => uiLabel(key));
+    });
+  }
+  for (const el of document.querySelectorAll(
+    "[aria-label],[title],[placeholder],[alt],meta[name=description]",
+  )) {
+    for (const attr of ["aria-label", "title", "placeholder", "alt", "content"]) {
+      const key = el.getAttribute(attr);
+      if (!key || !Object.hasOwn(english, key)) continue;
+      let last = key;
+      bindings.push(() => {
+        if (el.isConnected && el.getAttribute(attr) === last) el.setAttribute(attr, (last = uiLabel(key)));
+      });
+    }
+  }
+  return () => {
+    for (const update of bindings) update();
+  };
+}
+
+export function installLanguage() {
+  const translate = staticLabels(document.body);
+  const controls = Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-language]"));
+  function apply(mode: LanguageChoice, initial = false) {
+    const previous = language;
+    choice = mode;
+    language = resolveLanguage(mode, browserLanguage());
+    document.documentElement.lang = uiLocale();
+    for (const button of controls)
+      button.setAttribute("aria-pressed", String(button.dataset.language === mode));
+    // The push worker has no localStorage. No pairing keys are read or changed.
+    if (document.querySelector('meta[name="omp-terminal"]') && (!initial || choice !== "system"))
+      void storage("readwrite", (s) => s.put(choice, languageKey)).catch(() => {});
+    if (!initial && previous === language) return;
+    translate();
+    if (!initial) {
+      for (const [node, render] of gate) node.textContent = render();
+      for (const render of redraw) render();
+    }
+  }
+  for (const button of controls)
+    button.onclick = () => {
+      const mode = preference(button.dataset.language);
+      try {
+        localStorage.setItem(languageKey, mode);
+      } catch {
+        /* Keep this tab usable in private browsing. */
+      }
+      apply(mode);
+    };
+  window.addEventListener("languagechange", () => {
+    if (choice === "system") apply(choice);
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === languageKey || e.key === null) apply(preference(e.newValue));
+  });
+  apply(choice, true);
+}

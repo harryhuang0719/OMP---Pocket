@@ -1,3 +1,4 @@
+import { quantity, msg } from "./locale.ts";
 import type { Catalog, Room } from "./ui.ts";
 import type { Ticket } from "../src/shared.ts";
 import type { Activity } from "../src/activity.ts";
@@ -47,11 +48,11 @@ export function awayCounts(
 }
 export function awayLabel(counts: ReturnType<typeof awayCounts>) {
   return [
-    counts.waiting ? counts.waiting + " 条待处理" : "",
-    counts.failed ? counts.failed + " 项失败" : "",
-    counts.stopped ? counts.stopped + " 项停止" : "",
-    counts.done ? counts.done + " 项完成" : "",
-    counts.files ? counts.files + " 份成果" : "",
+    counts.waiting ? counts.waiting + msg(" 条待处理") : "",
+    counts.failed ? counts.failed + msg(" 项失败") : "",
+    counts.stopped ? counts.stopped + msg(" 项停止") : "",
+    counts.done ? counts.done + msg(" 项完成") : "",
+    counts.files ? quantity(counts.files, " 份成果") : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -147,7 +148,7 @@ export function returnDigest(o: { open: () => void; demo: boolean }) {
     if (recent && now <= recent.at + 4000 && from > 0 && now - from < 7 * 86400000) {
       const desc = awayLabel(awayCounts(from, c.library?.completed ?? [], c.activity ?? [], rooms, recent));
       if (desc) {
-        line.textContent = "离开期间 · " + desc;
+        line.textContent = msg("离开期间 · ") + desc;
         summary.textContent = line.textContent;
         summary.hidden = false;
         if (!$("center").hasAttribute("open")) banner.hidden = false;

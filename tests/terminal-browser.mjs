@@ -19,6 +19,7 @@ const browser =
     ? await webkit.launch({ headless: true, executablePath: process.env.POCKET_WEBKIT })
     : await chromium.launch({ headless: true });
 const ctx = await browser.newContext({
+  locale: "zh-CN",
   viewport: { width: 390, height: 844 },
   hasTouch: true,
   isMobile: true,
@@ -262,7 +263,7 @@ try {
   assert.equal(await $("input").inputValue(), "测试未发草稿");
   await $("input").fill("");
   await tap("openInfo");
-  assert((await $("viewInfo").innerText()).includes("1.5.0"));
+  assert((await $("viewInfo").innerText()).includes("1.5.1"));
   await Promise.all([page.waitForEvent("load"), tap("reloadPage")]);
   await page.getByRole("heading", { name: "移动端" }).waitFor();
   await seen("P013");

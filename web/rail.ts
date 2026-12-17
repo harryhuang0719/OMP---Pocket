@@ -1,3 +1,4 @@
+import { msg, uiLabel } from "./locale.ts";
 import { $, el, glyph } from "./render.ts";
 
 const rows = [
@@ -79,7 +80,7 @@ export function rightTools(measure: () => void) {
       const [, title, icon] = rows.find((r) => r[0] === id)!;
       const row = el("div", "rail-edit"),
         on = el("button", "rail-show");
-      const name = title;
+      const name = uiLabel(title);
       on.type = "button";
       on.setAttribute("role", "switch");
       on.setAttribute("aria-checked", String(show));
@@ -97,7 +98,7 @@ export function rightTools(measure: () => void) {
         arrow.type = "button";
         arrow.disabled = j < 0 || j >= visible.length;
         arrow.append(glyph(n < 0 ? "up" : "down"));
-        arrow.setAttribute("aria-label", (n < 0 ? "上移" : "下移") + name);
+        arrow.setAttribute("aria-label", (n < 0 ? msg("上移") : msg("下移")) + name);
         arrow.onclick = () => {
           if (arrow.disabled) return;
           const other = visible[j];
@@ -108,7 +109,7 @@ export function rightTools(measure: () => void) {
             preventScroll: true,
           });
           list.children[j].scrollIntoView({ block: "nearest" });
-          note.textContent = name + "已移到第 " + (j + 1) + " 位";
+          note.textContent = name + " · " + msg("已移到第 ") + (j + 1) + msg(" 位");
         };
         row.append(arrow);
       }
@@ -119,7 +120,7 @@ export function rightTools(measure: () => void) {
     $<HTMLDialogElement>("info").close();
     draft = pref?.map((x) => ({ ...x })) ?? fresh();
     draw();
-    note.textContent = "点名称切换显示，用箭头排序。仅在此设备生效。";
+    note.textContent = msg("点名称切换显示，用箭头排序。仅在此设备生效。");
     sheet.showModal();
     list.scrollTop = 0;
   };
@@ -127,7 +128,7 @@ export function rightTools(measure: () => void) {
     draft = fresh();
     draw();
     list.scrollTop = 0;
-    note.textContent = "点完成恢复默认布局。";
+    note.textContent = msg("点完成恢复默认布局。");
   };
   $("railCancel").onclick = () => sheet.close();
   $("railSave").onclick = () => {

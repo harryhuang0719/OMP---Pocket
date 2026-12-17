@@ -1,3 +1,4 @@
+import { cliText } from "../src/cli-language.ts";
 import { createService } from "../src/service.ts";
 import { selectHost } from "../src/collab.ts";
 import { launchFixture, pause, until, PROBE } from "./fixture.ts";
@@ -38,10 +39,31 @@ if (import.meta.main) {
   process.on("SIGINT", end);
   process.on("SIGTERM", end);
   rl.on("close", end);
-  const pair = async () => console.log("本机一次性地址，有效两分钟，不要转发\n" + (await app.issue()));
-  console.log("OMP Pocket · 本机验证。独立 OMP，YOLO，仅开放测试目录写入，模型为固定响应器。");
-  console.log("在本机浏览器打开下方地址，可输入「" + PROBE + "」。");
-  console.log("终端输入 mac 测试桌面回复，check 核验文件，pair 换设备，revoke 撤销配对，quit 退出。");
+  const pair = async () =>
+    console.log(
+      cliText(
+        "本机一次性地址，有效两分钟，不要转发\n",
+        "Local one-time link. Expires in two minutes. Keep it private.\n",
+      ) + (await app.issue()),
+    );
+  console.log(
+    cliText(
+      "OMP Pocket · 本机验证。独立 OMP，YOLO，仅开放测试目录写入，模型为固定响应器。",
+      "OMP Pocket · Local test with scripted replies. YOLO writes are limited to the temporary folder.",
+    ),
+  );
+  console.log(
+    cliText(
+      "在本机浏览器打开下方地址，可输入「" + PROBE + "」。",
+      "Open the link in a local browser. Use /proof to test a write.",
+    ),
+  );
+  console.log(
+    cliText(
+      "终端输入 mac 测试桌面回复，check 核验文件，pair 换设备，revoke 撤销配对，quit 退出。",
+      "Use mac for a desktop reply, check to verify the write, pair to change devices, revoke to revoke trust, or quit to exit.",
+    ),
+  );
   await pair();
   for await (const line of rl) {
     switch (line.trim()) {
@@ -50,7 +72,11 @@ if (import.meta.main) {
         break;
       case "check": {
         const receipt = fixture.proof();
-        console.log(receipt ? "已验证测试文件内容 " + receipt : "暂未验证写入");
+        console.log(
+          receipt
+            ? cliText("已验证测试文件内容 ", "Test file verified ") + receipt
+            : cliText("暂未验证写入", "Write not verified yet"),
+        );
         break;
       }
       case "pair":
@@ -58,13 +84,20 @@ if (import.meta.main) {
         break;
       case "revoke":
         app.revoke();
-        console.log("配对已撤销");
+        console.log(cliText("配对已撤销", "Pairing revoked"));
         break;
       case "quit":
         await end();
         break;
       case "status":
-        console.log("已配对", app.paired(), "进程连接", room.live, "消息数", room.snapshot().rows.length);
+        console.log(
+          cliText("已配对", "Paired"),
+          app.paired(),
+          cliText("进程连接", "Connected"),
+          room.live,
+          cliText("消息数", "Messages"),
+          room.snapshot().rows.length,
+        );
         break;
     }
   }

@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { $, el, glyph, formatText, paintCode } from "./render.ts";
 import { delimited, readOffice, type DocumentView, type Sheet } from "./document.ts";
 import {
@@ -22,7 +23,7 @@ function table(s: Sheet, change: (h: Highlight) => void, select: (fn: ReturnType
   const box = el("div", "sheet-page"),
     n = el("table", "sheet-grid");
   const cols = Math.min(40, Math.max(0, ...s.rows.map((r) => r.length)));
-  if (!cols) return el("p", "empty-ref", "当前工作表没有可见数据。");
+  if (!cols) return el("p", "empty-ref", msg("当前工作表没有可见数据。"));
   const head = n.createTHead().insertRow();
   head.append(el("th", "", "#"));
   for (let i = 0; i < cols; i++) head.append(el("th", "", column(i)));
@@ -36,7 +37,7 @@ function table(s: Sheet, change: (h: Highlight) => void, select: (fn: ReturnType
       row.append(cell);
     }
   });
-  if (s.clipped) box.append(el("p", "file-note", "显示部分数据，完整内容请保存原件。"));
+  if (s.clipped) box.append(el("p", "file-note", msg("显示部分数据，完整内容请保存原件。")));
   select(wireSheet(n, s, change));
   box.append(n);
   return box;
@@ -108,7 +109,7 @@ export function reader(
     zoom?: () => void,
   ) {
     const ctrl = el("select", "reader-select");
-    ctrl.setAttribute("aria-label", labels ? "选择工作表" : "跳到指定页");
+    ctrl.setAttribute("aria-label", labels ? msg("选择工作表") : msg("跳到指定页"));
     const set = (at: number) => {
       index = Math.max(0, Math.min(count - 1, at));
       prev.disabled = index === 0;
@@ -119,19 +120,19 @@ export function reader(
       scroll.scrollTop = scroll.scrollLeft = 0;
       return show(index);
     };
-    const prev = button("上一页", "right", () => set(index - 1));
+    const prev = button(msg("上一页"), "right", () => set(index - 1));
     prev.className = "previous";
-    const next = button("下一页", "right", () => set(index + 1));
+    const next = button(msg("下一页"), "right", () => set(index + 1));
     for (let i = 0; i < count; i++) ctrl.append(new Option(labels?.[i] ?? i + 1 + " / " + count, String(i)));
     ctrl.onchange = () => set(Number(ctrl.value));
     pages.replaceChildren(prev, ctrl, next);
     if (zoom) {
-      const plus = el("button", "zoom-page", "放大");
+      const plus = el("button", "zoom-page", msg("放大"));
       plus.type = "button";
       plus.onclick = () => {
         zoom();
         set(index);
-        plus.textContent = plus.textContent === "放大" ? "适应" : "放大";
+        plus.textContent = zoomLevel === 1 ? msg("放大") : msg("适应");
       };
       pages.append(plus);
     }
@@ -168,10 +169,10 @@ export function reader(
         const note = el(
           "p",
           "file-note",
-          view.kind === "slides" ? "幻灯片文字 · 版式请查看原件" : "文档正文 · 版式请查看原件",
+          view.kind === "slides" ? msg("幻灯片文字 · 版式请查看原件") : msg("文档正文 · 版式请查看原件"),
         );
         const node = el("div", "text word-view");
-        if (!p.blocks.length) node.textContent = "此页没有可提取的正文。";
+        if (!p.blocks.length) node.textContent = msg("此页没有可提取的正文。");
         for (const [index, chunk] of p.blocks.entries()) {
           if (typeof chunk === "string")
             node.append(el(index === 0 && view.kind === "slides" ? "strong" : "p", "", chunk));
@@ -210,7 +211,7 @@ export function reader(
       }
     };
     loading.onPassword = () => {
-      if (ok()) body.textContent = "此 PDF 需要密码，请保存原件后打开。";
+      if (ok()) body.textContent = msg("此 PDF 需要密码，请保存原件后打开。");
       void loading.destroy().catch(() => {});
     };
     const doc = await loading.promise;
@@ -243,7 +244,7 @@ export function reader(
         const place = el("div", "pdf-loading");
         place.style.width = Math.round(w * ratio) + "px";
         place.style.height = Math.round(vp.height / factor) + "px";
-        place.setAttribute("aria-label", "重新绘制第 " + (i + 1) + " 页");
+        place.setAttribute("aria-label", msg("重新绘制第 ") + (i + 1) + msg(" 页"));
         canvas.replaceWith(place);
         canvas.width = canvas.height = 0;
         canvas = undefined;
@@ -252,7 +253,7 @@ export function reader(
       next.width = Math.ceil(vp.width);
       next.height = Math.ceil(vp.height);
       next.style.width = Math.round(w * ratio) + "px";
-      next.setAttribute("aria-label", "第 " + (i + 1) + " 页，共 " + doc.numPages + " 页");
+      next.setAttribute("aria-label", msg("第 ") + (i + 1) + msg(" 页，共 ") + doc.numPages + msg(" 页"));
       try {
         const job = page.render({ canvas: next, viewport: vp, annotationMode: 0 });
         render = job;
@@ -271,7 +272,7 @@ export function reader(
     }
     function run(i: number) {
       return draw(i).catch(() => {
-        if (ok()) body.textContent = "这一页无法显示，可翻页或保存原件。";
+        if (ok()) body.textContent = msg("这一页无法显示，可翻页或保存原件。");
         return false as const;
       });
     }
@@ -303,11 +304,11 @@ export function reader(
       pic.alt = file.name;
       pic.src = url;
       pic.onerror = () => {
-        if (ok()) body.textContent = "此设备无法显示这张图，请保存原件。";
+        if (ok()) body.textContent = msg("此设备无法显示这张图，请保存原件。");
       };
       const zoom = el("button", "photo-zoom");
       zoom.type = "button";
-      zoom.setAttribute("aria-label", "切换图片缩放");
+      zoom.setAttribute("aria-label", msg("切换图片缩放"));
       zoom.onclick = () => zoom.classList.toggle("magnify");
       zoom.append(pic);
       body.replaceChildren(zoom);
@@ -328,7 +329,7 @@ export function reader(
       return;
     }
     if (extension === "zip") {
-      body.textContent = "压缩包可直接保存。";
+      body.textContent = msg("压缩包可直接保存。");
       return false;
     }
     const limit = 192 * 1024;
@@ -342,7 +343,7 @@ export function reader(
       return;
     }
     const node = el("div", "text article-doc");
-    if (file.size > limit) node.append(el("p", "file-note", "预览内容已截短，请保存原件查看全文。"));
+    if (file.size > limit) node.append(el("p", "file-note", msg("预览内容已截短，请保存原件查看全文。")));
     if (extension === "md") formatText(node, text);
     else if (extension === "txt") node.append(document.createTextNode(text));
     else {

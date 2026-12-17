@@ -11,7 +11,9 @@
 | A working OMP model account | Choose your provider and pay any usage charges directly |
 | A domain, Cloudflare account and email inbox | Bring a domain you control or register one in step 4. Check the renewal price as well as the first year |
 
-The steps below use **Terminal on the Mac** unless marked otherwise. Lines beginning with `/` such as `/lab` belong in the Pocket or OMP conversation. The interface and installer are in Simplified Chinese. You'll find translations next to the actions below.
+The steps below use **Terminal on the Mac** unless marked otherwise. Lines beginning with `/` such as `/lab` belong in the Pocket or OMP conversation. Pocket follows your device language by default. You can [switch languages](#language) before you pair.
+
+If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG=en` in that tab before running the Pocket commands.
 
 ## 1. Put the source in your home folder
 
@@ -65,7 +67,7 @@ cd ~/omp-pocket
 ./omp-pocket doctor
 ```
 
-Look for **本机依赖检查通过** (local dependency checks passed). A different version may prompt a compatibility warning. Fix any missing tools before continuing.
+Look for **Local dependency checks passed**. A different version may prompt a compatibility warning. Fix any missing tools before continuing.
 
 **Optional local rehearsal.** Run `bun run lab`. Open the single-use URL it prints on that Mac. Try the scripted write test, type `check` in Terminal to verify and `quit` to exit. Keep this URL on that Mac. Never publish it through a tunnel.
 
@@ -101,13 +103,13 @@ cd ~/omp-pocket
 
 | Prompt on the Mac | Enter |
 | --- | --- |
-| Pocket 子域名 | Your full hostname, without a path or port |
-| Zero Trust 团队名 | Your team name, e.g. `mydesk` |
-| Access 放行的邮箱 | The exact address from the Allow policy |
-| Access 应用 AUD | The application's 64-character AUD |
-| 允许列出 Mac 在线和历史会话？ | Press Return on a new installation for shared sessions only. Enter `y` to let paired devices browse and resume Mac history with the session's native permissions |
-| Tunnel 令牌 | The [tunnel token](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/) alone, copied from your tunnel. Paste it only at this hidden prompt. Nothing echoes as you type |
-| 已核对并保存？ | Check the hostname and your Access policy, then enter `yes` to save |
+| Pocket subdomain | Your full hostname, without a path or port |
+| Zero Trust team name | Your team name, e.g. `mydesk` |
+| Allowed Access email | The exact address from the Allow policy |
+| Access application AUD | The application's 64-character AUD |
+| List live and saved Mac sessions? | Press Return on a new installation for shared sessions only. Enter `y` to let paired devices browse and resume Mac history with the session's native permissions |
+| Tunnel token | The [tunnel token](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/) alone, copied from your tunnel. Paste it only at this hidden prompt. Nothing echoes as you type |
+| Checked and ready to save? | Check the hostname and your Access policy, then enter `yes` to save |
 
 Do not paste the entire connector command, an API key, an email PIN or a model key into the token prompt. Keep credentials out of shell history, chat, issues and screenshots.
 
@@ -115,7 +117,7 @@ Do not paste the entire connector command, an API key, an email PIN or a model k
 ./omp-pocket start
 ```
 
-Wait for the tunnel to show **Healthy**. Note the path labeled **URL 路径**. Run `./omp-pocket address` to show it again.
+Wait for the tunnel to show **Healthy**. Note the path labeled **URL path**. Run `./omp-pocket address` to show it again.
 
 ## 7. Route the protected hostname to Pocket
 
@@ -126,7 +128,7 @@ In that tunnel, add a **Published application** route.
 | Subdomain and domain | Exactly the hostname protected by Access |
 | Path | Empty |
 | Service type | **UNIX** |
-| URL | The absolute **URL 路径** from the Mac, for example `/Users/alex/.config/omp-pocket/pocket.sock`. If the dashboard has one combined field, use the full value labeled **完整形式**, beginning with `unix:` |
+| URL | The absolute **URL path** from the Mac, for example `/Users/alex/.config/omp-pocket/pocket.sock`. If the dashboard has one combined field, use the full value labeled **Full URL**, beginning with `unix:` |
 
 Keep the original Host header. **Publish only `pocket.sock`.** Keep `control.sock`, the local relay on port `17864` and all development or lab addresses private. [Cloudflare service types](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/routing-to-tunnel/protocols/)
 
@@ -135,19 +137,29 @@ Keep the original Host header. **Publish only `pocket.sock`.** Keep `control.soc
 ./omp-pocket address
 ```
 
-Look for **已跳到自己的 Access 登录页** (the anonymous request reached your Access login). Check in a fresh, signed-out browser too. If you can reach Pocket while signed out, stop the service, remove the route and correct Access before continuing. A healthy tunnel alone doesn't verify sign-in or pairing.
+Look for **Access login redirect verified**. Check in a fresh, signed-out browser too. If you can reach Pocket while signed out, stop the service, remove the route and correct Access before continuing. A healthy tunnel alone doesn't verify sign-in or pairing.
 
 ## 8. Install the web app and pair once
 
 1. On the phone, scan the QR code from `address` or enter your own site URL in Safari. Sign in through Access. Wait until the **Pocket connection screen** appears before adding it to your Home Screen.
 2. Use **Share → Add to Home Screen**. You may need **More**. Turn on **Open as Web App** and add it. [Apple's iPhone steps](https://support.apple.com/guide/iphone/iphea86e5236/27/ios/27) · [iPad steps](https://support.apple.com/guide/ipad/ipad8f1f7a29/27/ipados/27)
-3. Launch the new icon, sign in again if prompted and tap **申请设备编号** (request a device code). Keep it open. The installed app may have a different key from a Safari tab.
+3. Launch the new icon, sign in again if prompted and tap **Request device code**. Keep it open. The installed app may have a different key from a Safari tab.
 4. On the Mac run `./omp-pocket pair`. Verify and type the eight characters shown on that device within ten minutes. Use the email PIN only on the Access sign-in screen. If you already have devices, press Return to keep them. Typing `replace` replaces all existing pairings.
-5. Wait for the connection or tap **已在 Mac 确认** (confirmed on Mac). If the device is following along, tap **接手控制** (take control). Enter `/lab` and send “Hello”. A scripted reply verifies the round trip. Exit with `/close`.
+5. Wait for the connection or tap **Confirmed on Mac**. If the device is following along, tap **Take control**. Enter `/lab` and send “Hello”. A scripted reply verifies the round trip. Exit with `/close`.
 
 **For a real task**, use `/new First task`. A fresh installation runs tools automatically (YOLO) in a separate workspace. This uses your model account and can incur charges. Keep access limited to devices you control.
 
-**Optional notifications.** From the Home Screen app, enter `/notify`, choose critical events or progress as well, allow notifications and tap **发送测试通知** (send test notification). Repeat on each device. See [WebKit's Home Screen push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+**Optional notifications.** From the Home Screen app, enter `/notify`, choose critical events or progress as well, allow notifications and tap **Send test notification**. Repeat on each device. See [WebKit's Home Screen push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+## Language
+
+On the connection screen, choose **English**, **中文** or **Auto**. Once connected, tap the session title or the three dots to find the same control in settings. Auto follows the browser. Each browser or Home Screen app saves its own choice, including the language for push alerts. If site storage is blocked, the choice can last only until you reload.
+
+![The Language control at the top of settings on a wide screen](showcase/settings-en.webp)
+
+Switching keeps the session, draft and pairing. Your own messages, file names, code, tool output and model replies stay in their original language. Ask OMP to reply in English when that matters. The offline demo also has English sample content.
+
+The optional Mac app has its own **Language** submenu. Terminal follows the shell locale. Use `OMP_POCKET_LANG=en ./omp-pocket setup` to override it for one command or `export OMP_POCKET_LANG=en` for this Terminal tab. Use `zh` for Chinese. To follow the shell again, run `unset OMP_POCKET_LANG`.
 
 ## Everyday commands
 
@@ -158,7 +170,7 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Check or resume the service | `./omp-pocket status`, `./omp-pocket start`, then `./omp-pocket check` |
 | Share a running OMP window | Enter `/attach` in Pocket. Run the displayed `/collab` command in the OMP window on that Mac. Leave its local address private |
 | Add an iPad | Request a code on the iPad. Run `./omp-pocket add iPad` and verify the code on the Mac. Only one device controls at a time |
-| Browse native history | If you chose `y` in step 6, type `/mac`. Preview first. Tap **继续会话** (continue session) to resume a saved record |
+| Browse native history | If you chose `y` in step 6, type `/mac`. Preview first. Tap **Resume session** to resume a saved record |
 | Use Mac tools by default | With history enabled, run `./omp-pocket native on` on the Mac. `/new` now uses native OMP and its local file and tool permissions. Use `/skills` in a writable native session. Run `./omp-pocket native off` to restore the default for future sessions |
 | Choose a workspace | `/isolated` requests a separate workspace. With native creation enabled, `/project` can create an empty project. Register existing folders on the Mac using `./omp-pocket project add "$HOME/omp-pocket" --name "OMP Pocket"` with your own path and name |
 | Retrieve files | Ask OMP to save the result in the current project's `Pocket-Out` folder. Use `/preview` to read it and `/get` for originals |

@@ -24,6 +24,7 @@ for (const engine of [webkit, chromium]) {
     name = engine.name(),
     errors = [];
   const p = await b.newPage({
+    locale: "zh-CN",
     viewport: { width: 951, height: 669 },
     screen: { width: 951, height: 669 },
     hasTouch: true,

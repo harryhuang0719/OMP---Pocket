@@ -1,3 +1,5 @@
+import { toolText } from "./system-copy.ts";
+import { quantity, msg, isEnglish } from "./locale.ts";
 import { appendMath } from "./math.ts";
 import type { Role } from "../src/session.ts";
 import { blocks, type Block } from "./prose.ts";
@@ -60,12 +62,12 @@ export function toast(text: string) {
 }
 export async function copy(text: string) {
   if (!text) {
-    toast("没有可复制的内容");
+    toast(msg("没有可复制的内容"));
     return;
   }
   try {
     await navigator.clipboard.writeText(text);
-    toast("已复制");
+    toast(msg("已复制"));
   } catch {
     const t = el("textarea", "clip");
     t.readOnly = true;
@@ -77,7 +79,7 @@ export async function copy(text: string) {
       ok = document.execCommand("copy");
     } catch {}
     t.remove();
-    toast(ok ? "已复制" : "请长按文字复制");
+    toast(ok ? msg("已复制") : msg("请长按文字复制"));
   }
 }
 function inline(field: HTMLElement, src: string, budget: { left: number }) {
@@ -127,7 +129,10 @@ export type Pin = (row: Row, part?: string, lang?: string) => void;
 function grid(block: Extract<Block, { kind: "grid" }>, budget: { left: number }) {
   const scroll = el("div", "table-scroll");
   scroll.setAttribute("role", "region");
-  scroll.setAttribute("aria-label", "表格 · " + block.header.join("、").slice(0, 80));
+  scroll.setAttribute(
+    "aria-label",
+    msg("表格 · ") + block.header.join(isEnglish() ? ", " : "、").slice(0, 80),
+  );
   scroll.tabIndex = 0;
   const table = el("table", "output-grid");
   const head = table.createTHead().insertRow();
@@ -199,15 +204,15 @@ export function formatText(node: HTMLElement, text: string, pin?: (part: string,
     paintCode(pre, src, name);
     const toggle = el("button", "codeFold");
     toggle.setAttribute("aria-expanded", "true");
-    toggle.setAttribute("aria-label", "折叠或展开代码");
-    toggle.append(glyph("chev"), el("span", "", name || "code"), el("span", "count", n + " 行"));
+    toggle.setAttribute("aria-label", msg("折叠或展开代码"));
+    toggle.append(glyph("chev"), el("span", "", name || "code"), el("span", "count", quantity(n, " 行")));
     toggle.onclick = () => {
       body.hidden = !body.hidden;
       toggle.setAttribute("aria-expanded", String(!body.hidden));
     };
     title.append(toggle);
-    if (pin) title.append(action("分栏预览这段代码", "split", () => pin(src, name), "pin-code"));
-    title.append(action("复制代码", "copy", () => void copy(src), "copy-code"));
+    if (pin) title.append(action(msg("分栏预览这段代码"), "split", () => pin(src, name), "pin-code"));
+    title.append(action(msg("复制代码"), "copy", () => void copy(src), "copy-code"));
     body.append(pre);
     box.append(title, body);
     node.append(box);
@@ -230,8 +235,8 @@ export function line(row: Row, label = "", partial = false, pin?: Pin, messages?
   const prefix = el("button", "prefix", names[row.role]);
   if (!names[row.role])
     prefix.append(glyph(row.role === "command" ? "prompt" : row.role === "tool" ? "sliders" : "newline"));
-  prefix.setAttribute("aria-label", "复制这行 · " + names[row.role]);
-  prefix.title = "复制这条消息";
+  prefix.setAttribute("aria-label", msg("复制这行 · ") + names[row.role]);
+  prefix.title = msg("复制这条消息");
   prefix.onclick = () => void copy(container.dataset.full ?? row.text);
   const body = el("div", "text");
   const skill = row.role === "phone" || row.role === "mac" ? skillEcho(row.text) : undefined;
@@ -251,11 +256,11 @@ export function line(row: Row, label = "", partial = false, pin?: Pin, messages?
       const preview = el("span", "", row.text.replace(/\s+/g, " ").trim().slice(0, 52) + "…");
       const set = (open: boolean) => {
         fold.setAttribute("aria-expanded", String(open));
-        fold.setAttribute("aria-label", open ? "收起长回复" : "展开长回复");
+        fold.setAttribute("aria-label", open ? msg("收起长回复") : msg("展开长回复"));
         fold.replaceChildren(
           glyph("right"),
-          el("span", "", open ? "收起长回复" : "展开回复"),
-          el("small", "", row.text.length + " 字符"),
+          el("span", "", open ? msg("收起长回复") : msg("展开回复")),
+          el("small", "", row.text.length + msg(" 字符")),
         );
         if (!open) fold.append(preview);
         target.hidden = !open;
@@ -264,12 +269,12 @@ export function line(row: Row, label = "", partial = false, pin?: Pin, messages?
       fold.onclick = () => set(target.hidden);
       body.append(fold, target);
     }
-  } else body.textContent = row.text;
+  } else body.textContent = row.role === "tool" ? toolText(row.text) : row.text;
   if (row.receipt && row.role === "phone") {
     const ok = el("span", "receipt");
     ok.append(glyph("tick"));
-    ok.title = "已进入会话";
-    ok.setAttribute("aria-label", "已进入会话");
+    ok.title = msg("已进入会话");
+    ok.setAttribute("aria-label", msg("已进入会话"));
     body.append(ok);
   }
   if (label) body.append(el("span", "receipt", " · " + label));
@@ -282,11 +287,11 @@ export function line(row: Row, label = "", partial = false, pin?: Pin, messages?
     !body.querySelector(".codebox") &&
     (row.text.length > 30 || row.text.includes("\n"))
   ) {
-    const btn = action("分栏预览这条输出", "pin", () => pin(row), "pin-row");
+    const btn = action(msg("分栏预览这条输出"), "pin", () => pin(row), "pin-row");
     body.prepend(btn);
   }
   if (messages && ["phone", "mac", "assistant"].includes(row.role) && !partial) {
-    const menu = action("消息操作 · " + names[row.role], "more", () => messages(row), "message-more");
+    const menu = action(msg("消息操作 · ") + names[row.role], "more", () => messages(row), "message-more");
     menu.setAttribute("aria-haspopup", "dialog");
     menu.setAttribute("aria-controls", "messageDialog");
     body.prepend(menu);

@@ -1,3 +1,5 @@
+import { testRoomLabel } from "./system-copy.ts";
+import { quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, glyph, hhmm } from "./render.ts";
 import { displayTitle, roomRef, type Ticket, type InboxHints, type Organize } from "../src/shared.ts";
 import type { Room, Catalog } from "./ui.ts";
@@ -14,25 +16,25 @@ export function inboxCount(rooms: Room[], tasks: Ticket[]) {
   );
 }
 export function ticketVerb(t: Ticket, fast: boolean) {
-  if (t.kind !== "finished") return "核对";
-  if (t.count > 1) return "看成果";
+  if (t.kind !== "finished") return msg("核对");
+  if (t.count > 1) return msg("看成果");
   if (fast && t.format)
     return {
-      sheet: "看表格",
-      pdf: "看 PDF",
-      slides: "看文稿",
-      document: "看文档",
-      code: "看代码",
-      patch: "看改动",
-      image: "看图片",
-      file: "看文件",
+      sheet: msg("看表格"),
+      pdf: msg("看 PDF"),
+      slides: msg("看文稿"),
+      document: msg("看文档"),
+      code: msg("看代码"),
+      patch: msg("看改动"),
+      image: msg("看图片"),
+      file: msg("看文件"),
     }[t.format];
-  return t.count ? "看成果" : t.reply ? "看回复" : "查看";
+  return t.count ? msg("看成果") : t.reply ? msg("看回复") : msg("查看");
 }
 const when = (t: number) =>
   new Date(t).toDateString() === new Date().toDateString()
     ? hhmm(t)
-    : new Date(t).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+    : new Date(t).toLocaleDateString(uiLocale(), { month: "numeric", day: "numeric" });
 export function createInbox(o: {
   catalog: () => Catalog;
   current: () => Room | undefined;
@@ -116,22 +118,22 @@ export function createInbox(o: {
     const k = ref.slice(2);
     const registered = ref.startsWith("m:") ? hints.projects.find((p) => p.keys.includes(k)) : undefined;
     if (registered) return { name: registered.name, key: "project/" + registered.id, open: registered.id };
-    if (r?.lab) return { name: "隔离测试", key: "lab" };
+    if (r?.lab) return { name: msg("隔离测试"), key: "lab" };
     if (ref.startsWith("w:") || r?.info?.kind === "workspace")
-      return { name: "隔离工作区", key: "workspace" };
+      return { name: msg("隔离工作区"), key: "workspace" };
     const label = r?.info?.project || o.catalog().desktop?.find((x) => x.key === k)?.project || "Mac";
-    const name = /^Mac-[a-f0-9]{8}$/i.test(label) ? "Pocket 原生" : label;
+    const name = /^Mac-[a-f0-9]{8}$/i.test(label) ? msg("Pocket 原生") : label;
     return { name, key: "unregistered/" + name };
   }
   function alias(ref: string, r?: Room) {
     const c = o.catalog(),
       key = ref.slice(2);
     const base =
-      r?.alias ??
+      (r ? testRoomLabel(r) : undefined) ??
       (ref.startsWith("m:")
         ? c.desktop?.find((x) => x.key === key)?.alias
         : c.archive?.find((x) => x.short === key)?.alias) ??
-      "会话 " + key;
+      msg("会话 ") + key;
     return displayTitle(c.library?.marks[ref], base);
   }
   function line(title: string, desc: string, action: string, icon: string, kind: string, run: () => void) {
@@ -154,7 +156,7 @@ export function createInbox(o: {
       const button = el("button", "", name);
       button.type = "button";
       button.append(glyph("right"));
-      button.title = "打开项目";
+      button.title = msg("打开项目");
       button.onclick = () => {
         if (permitted()) o.openProject(id);
       };
@@ -176,43 +178,44 @@ export function createInbox(o: {
     let state = r.waiting
       ? ready
         ? draft
-          ? "已留草稿 · 可在手机回答"
-          : "可在手机回答"
+          ? msg("已留草稿 · 可在手机回答")
+          : msg("可在手机回答")
         : q?.sent
-          ? "等待 Mac 确认"
-          : "需在 Mac 处理"
+          ? msg("等待 Mac 确认")
+          : msg("需在 Mac 处理")
       : queue
-        ? "队列暂停 · " + r.queue!.items.length + " 条待发"
+        ? msg("队列暂停 · ") + r.queue!.items.length + msg(" 条待发")
         : r.stopping
-          ? "停止中"
+          ? msg("停止中")
           : r.background
-            ? "后台运行"
+            ? msg("后台运行")
             : r.tool
-              ? "执行 " + (r.info?.executing || "工具")
+              ? msg("执行 ") + (r.info?.executing || msg("工具"))
               : r.working
-                ? "运行中"
+                ? msg("运行中")
                 : r.pending
-                  ? "排队中"
-                  : "就绪";
-    if (r.working && !r.waiting && !queue && r.progress?.steps) state += " · " + r.progress.steps + " 次工具";
+                  ? msg("排队中")
+                  : msg("就绪");
+    if (r.working && !r.waiting && !queue && r.progress?.steps)
+      state += " · " + quantity(r.progress.steps, " 次工具");
     const parts = grouped ? [] : [issuer];
     if (hint && name !== issuer) parts.push(name);
     const describeOnly = ready && !!hint && parts.length > 0;
     if (!describeOnly) parts.push(state);
-    if (r.access === "view") parts.push("只读");
+    if (r.access === "view") parts.push(msg("只读"));
     const action = ready
       ? draft
-        ? "续答"
+        ? msg("续答")
         : hint?.kind === "editor"
-          ? "填写"
+          ? msg("填写")
           : hint
-            ? "选择"
-            : "回答"
+            ? msg("选择")
+            : msg("回答")
       : queue
-        ? "看队列"
+        ? msg("看队列")
         : r.waiting
-          ? "查看"
-          : "进入";
+          ? msg("查看")
+          : msg("进入");
     const btn = line(
       hint?.title || name,
       parts.join(" · "),
@@ -236,14 +239,14 @@ export function createInbox(o: {
     const filename = hints.filenames[t.id];
     const state =
       t.kind === "failed"
-        ? "失败"
+        ? msg("失败")
         : t.kind === "stopped"
-          ? "已停止"
+          ? msg("已停止")
           : t.count
-            ? t.count + " 份成果"
+            ? quantity(t.count, " 份成果")
             : t.format === "patch"
-              ? "代码改动"
-              : "回复";
+              ? msg("代码改动")
+              : msg("回复");
     const projectName = project(t.ref, r).name;
     const source = grouped || (!filename && name === projectName) ? "" : projectName;
     const showState = t.kind !== "finished" || t.count > 1 || (!source && !filename);
@@ -264,8 +267,8 @@ export function createInbox(o: {
     const mark = el("button", "reviewToggle");
     mark.type = "button";
     mark.dataset.reviewId = t.id;
-    mark.setAttribute("aria-label", (t.unread ? "标为已看" : "标为未看") + " · " + name);
-    mark.title = t.unread ? "标为已看" : "标为未看";
+    mark.setAttribute("aria-label", (t.unread ? msg("标为已看") : msg("标为未看")) + " · " + name);
+    mark.title = t.unread ? msg("标为已看") : msg("标为未看");
     mark.append(glyph(t.unread ? "tick" : "eye"));
     wrap.dataset.review = t.unread ? "new" : "seen";
     mark.onclick = async () => {
@@ -286,7 +289,8 @@ export function createInbox(o: {
     jobs.replaceChildren();
     past.replaceChildren();
     events.replaceChildren();
-    if (o.catalog().library?.storageIssue) jobs.append(el("p", "file-note", "Mac 暂时不能保存已看状态。"));
+    if (o.catalog().library?.storageIssue)
+      jobs.append(el("p", "file-note", msg("Mac 暂时不能保存已看状态。")));
     const rooms = o.rooms(),
       results = tasks();
     if (mode === "projects") {
@@ -315,9 +319,9 @@ export function createInbox(o: {
       for (const g of groups.values()) {
         header(jobs, g.name, g.buttons.length, g.open);
         jobs.append(...g.buttons);
-        if (!g.buttons.length) jobs.append(el("p", "file-note", "点项目名查看设置或开始会话。"));
+        if (!g.buttons.length) jobs.append(el("p", "file-note", msg("点项目名查看设置或开始会话。")));
       }
-      if (!groups.size) jobs.append(el("p", "file-note", "暂无项目记录。可以从 /project 开始。"));
+      if (!groups.size) jobs.append(el("p", "file-note", msg("暂无项目记录。可以从 /project 开始。")));
     } else {
       const section = (host: HTMLElement, title: string, items: HTMLElement[]) => {
         if (items.length) {
@@ -328,38 +332,38 @@ export function createInbox(o: {
       const open = results.filter((t) => t.unread);
       section(
         jobs,
-        "等你回答",
+        msg("等你回答"),
         rooms.filter((r) => r.waiting && r.question && !r.question.sent).map((r) => roomButton(r, false)),
       );
       section(
         jobs,
-        "需要处理",
+        msg("需要处理"),
         rooms
           .filter((r) => (r.waiting && !r.question) || (!r.waiting && r.queue?.paused))
           .map((r) => roomButton(r, false)),
       );
       section(
         past,
-        "未完成",
+        msg("未完成"),
         open.filter((t) => t.kind !== "finished").map((t) => receipt(t, false)),
       );
       section(
         past,
-        "新成果",
+        msg("新成果"),
         open
           .filter((t) => t.kind === "finished" && (t.count || t.format === "patch"))
           .map((t) => receipt(t, false)),
       );
       section(
         past,
-        "新回复",
+        msg("新回复"),
         open
           .filter((t) => t.kind === "finished" && !t.count && t.format !== "patch")
           .map((t) => receipt(t, false)),
       );
       section(
         events,
-        "进行中",
+        msg("进行中"),
         rooms
           .filter(
             (r) =>
@@ -373,8 +377,8 @@ export function createInbox(o: {
         const done = el("div", "inboxDone");
         done.append(
           glyph("tick"),
-          el("strong", "", "暂无待处理事项"),
-          el("span", "", "查看项目或全部记录可回到之前的工作。"),
+          el("strong", "", msg("暂无待处理事项")),
+          el("span", "", msg("查看项目或全部记录可回到之前的工作。")),
         );
         jobs.append(done);
       }
@@ -398,7 +402,7 @@ export function createInbox(o: {
   }
   function badge(n: number) {
     const value = n > 99 ? "99+" : String(n);
-    const flag = n ? n + " 条待办" : "任务中心";
+    const flag = n ? n + msg(" 条待办") : msg("任务中心");
     for (const id of ["taskSide", "dockTasks", "taskRecent", "taskInfo", "taskQuick"]) {
       const b = $(id);
       b.classList.toggle("attention", n > 0);
@@ -443,7 +447,7 @@ export function createInbox(o: {
   example.onclick = () => {
     if (o.demo && !example.disabled) {
       o.demoStart();
-      example.textContent = "离线示例";
+      example.textContent = msg("离线示例");
       example.disabled = true;
       set("attention");
     }

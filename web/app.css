@@ -4448,6 +4448,7 @@ body:not(.type-mode) #shell #composer:focus-within {
 }
 body #drawer #sourceSwitch,
 body #material,
+body .lang-switch,
 body #fileTabs {
   background: var(--lens-muted);
   border-radius: 20px;
@@ -4455,6 +4456,7 @@ body #fileTabs {
 }
 body #drawer #sourceSwitch button[aria-pressed="true"],
 body #material button[aria-pressed="true"],
+body .lang-switch button[aria-pressed="true"],
 body #fileTabs button[aria-pressed="true"] {
   color: var(--strong);
   background: var(--lens-control);
@@ -6712,6 +6714,9 @@ body.installed #shell.cover-rail.rail-extended.in-ribbon #actionRail:not(.compac
   height: 44px;
   min-height: 44px;
   border-bottom: 0;
+}
+html:lang(en) #shell.peek.peek-compact #refTitle::before {
+  content: "Preview · ";
 }
 #shell.peek.peek-compact #refTitle::before {
   content: "预览 · ";
@@ -10012,4 +10017,121 @@ body:is(.shallow, .keyboard) #acceptReason {
 }
 body:is(.shallow, .keyboard) #acceptDialog.withReason #acceptControls {
   grid-column: 1/-1;
+}
+
+/* One language control at the entrance and in terminal settings. */
+.language-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0 9px;
+  font: 550 13px/1.35 var(--ui);
+}
+.lang-switch {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(48px, 1fr));
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  max-width: 100%;
+}
+.lang-switch button,
+#info .lang-switch button {
+  padding: 0 10px;
+  min-height: 44px;
+  white-space: nowrap;
+  border-radius: 19px;
+  font: 550 13px/1.25 var(--ui);
+  color: var(--muted);
+}
+#info .lang-switch button[aria-pressed="true"] {
+  color: var(--strong);
+}
+.lang-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+#gateLanguage {
+  width: 100%;
+  margin-top: 8px;
+}
+#gate .welcome h1 {
+  padding-top: 16px;
+  margin-top: 17px;
+}
+@media (max-width: 359px) {
+  #info .lang-switch button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .language-row {
+    font-size: 12px;
+  }
+}
+@media (min-width: 760px) {
+  #info #configuration {
+    grid-template-rows: auto 1fr;
+  }
+  #info .language-row {
+    grid-area: 1 / 2;
+    border-bottom: 0;
+    border-inline-start: 1px solid var(--line);
+    padding: 0 0 7px 20px;
+  }
+  #info .about {
+    grid-area: 1 / 1 / span 2;
+  }
+  #info .preferences {
+    grid-area: 2 / 2;
+  }
+}
+#info
+  :is(
+    #taskInfo,
+    #reviewInfo,
+    #turnInfo,
+    #getInfo,
+    #skillsInfo,
+    #projectInfo,
+    #isolatedInfo,
+    #viewFiles,
+    #healthInfo,
+    #exitRoom
+  )
+  kbd {
+  flex: none;
+  margin-inline-start: auto;
+}
+#info :is(#reviewInfo, #turnInfo) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-start;
+  width: 100%;
+}
+:lang(en) #info .about button {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+:lang(en) #info dd {
+  overflow-wrap: anywhere;
+}
+:lang(en) #info .preferences button[role="switch"] {
+  min-height: 44px;
+  height: auto;
+}
+:lang(en) #info .preferences button[role="switch"] span {
+  line-height: 1.32;
+  text-align: start;
+}
+html:lang(en) button {
+  letter-spacing: normal;
+}
+#info #configuration {
+  scroll-padding-block: 12px;
+}
+#info .language-row {
+  overflow-anchor: none;
 }

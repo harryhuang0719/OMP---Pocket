@@ -1,3 +1,4 @@
+import { quantity, msg, onLanguageChange } from "./locale.ts";
 import { capture } from "./review-proof.ts";
 import { reviews } from "./review.ts";
 import type { Anchor, Annotation } from "./review-model.ts";
@@ -67,20 +68,20 @@ export function reference(o: {
   function offer(h?: Highlight) {
     highlight = h;
     const canAnnotate = !!h && !!source && mode === "file" && canQuote();
-    review.offer(canAnnotate, h?.where.startsWith("第 ") ? "批注此页" : "批注");
+    review.offer(canAnnotate, h?.where.startsWith("第 ") ? msg("批注此页") : msg("批注"));
     quoteButton.hidden = !h || !canQuote();
     const pre = body.querySelector(".article-doc > pre");
     const cell = h?.where.match(/」 ([A-Z]+\d+(?::[A-Z]+\d+)?)$/);
     quoteButton.textContent = pre
-      ? "引用行"
+      ? msg("引用行")
       : cell
-        ? "引用 " + cell[1]
+        ? msg("引用 ") + cell[1]
         : h?.where.startsWith("第 ")
-          ? "引用此页"
+          ? msg("引用此页")
           : h?.where.startsWith("工作表")
-            ? "引用表格"
-            : "引用";
-    quoteButton.title = cell ? "点第二格扩展范围，点这里加入草稿" : "引用到当前草稿";
+            ? msg("引用表格")
+            : msg("引用");
+    quoteButton.title = cell ? msg("点第二格扩展范围，点这里加入草稿") : msg("引用到当前草稿");
     selection = undefined;
   }
   function selected() {
@@ -95,7 +96,7 @@ export function reference(o: {
     if (!highlight || !valid(id) || !canQuote()) return;
     const label = source
       ? (source.folder ? source.folder + "/" : "") + source.name
-      : title.textContent || "会话";
+      : title.textContent || msg("会话");
     const range = selection ?? selected();
     selection = undefined;
     const insert = (s: string) => {
@@ -103,7 +104,7 @@ export function reference(o: {
       if (full) {
         full = false;
         $("refFull").replaceChildren(glyph("expandPage"));
-        $("refFull").setAttribute("aria-label", "全屏预览");
+        $("refFull").setAttribute("aria-label", msg("全屏预览"));
         o.layout.setRef(true, false);
       }
       o.insert(s);
@@ -172,7 +173,7 @@ export function reference(o: {
     if (!o.current() || (tab === "work" && !canWork())) return;
     if (active) o.leaveMenu();
     ticket = undefined;
-    show("code", "预览", tab === "work");
+    show("code", msg("预览"), tab === "work");
     selectTab(tab);
     codeIndex.show(tab);
   }
@@ -190,33 +191,49 @@ export function reference(o: {
       : o.current()?.access === "control" && !o.current()?.lab);
   const valid = (v: number) =>
     active && generation === v && currentId() === owner && (!grantRequired || canRead());
-  const demoFile = new File(
-    [
-      "样本,采集日期,更新日期,结果\nA01,12/01,12/03,通过\nA02,12/01,12/03,通过\nA03,—,12/04,待补\nA04,12/02,12/04,通过\nA05,12/02,12/04,通过\nA06,12/03,12/05,通过\nA07,12/03,—,待补\nA08,12/04,12/05,通过\n",
-    ],
-    "样本检查.csv",
-    { type: "text/csv" },
-  );
-  const demoEntry: Delivery = {
-    name: demoFile.name,
-    folder: "Pocket-Out",
-    key: "demo-sheet",
-    modified: Date.now(),
-    size: demoFile.size,
-  };
-  const extraDemo = new File(
-    ["样本导入复核\n本批共 8 条记录。\nA03 缺采集日期，A07 缺更新日期。\n两条记录待补齐后再导入。\n"],
-    "复核说明.txt",
-    { type: "text/plain" },
-  );
-  const revisedDemo = new File(
-    [
-      "样本,采集日期,更新日期,结果\nA01,12/01,12/03,通过\nA02,12/01,12/03,通过\nA03,12/02,12/04,已补齐\nA04,12/02,12/04,通过\nA05,12/02,12/04,通过\nA06,12/03,12/05,通过\nA07,12/03,12/05,已补齐\nA08,12/04,12/05,通过\n",
-    ],
-    demoFile.name,
-    { type: "text/csv" },
-  );
+  function sampleFiles() {
+    const demoFile = new File(
+      [
+        msg(
+          "样本,采集日期,更新日期,结果\nA01,12/01,12/03,通过\nA02,12/01,12/03,通过\nA03,—,12/04,待补\nA04,12/02,12/04,通过\nA05,12/02,12/04,通过\nA06,12/03,12/05,通过\nA07,12/03,—,待补\nA08,12/04,12/05,通过\n",
+        ),
+      ],
+      msg("样本检查.csv"),
+      { type: "text/csv" },
+    );
+    const demoEntry: Delivery = {
+      name: demoFile.name,
+      folder: "Pocket-Out",
+      key: "demo-sheet",
+      modified: Date.now(),
+      size: demoFile.size,
+    };
+    const extraDemo = new File(
+      [msg("样本导入复核\n本批共 8 条记录。\nA03 缺采集日期，A07 缺更新日期。\n两条记录待补齐后再导入。\n")],
+      msg("复核说明.txt"),
+      { type: "text/plain" },
+    );
+    const revisedDemo = new File(
+      [
+        msg(
+          "样本,采集日期,更新日期,结果\nA01,12/01,12/03,通过\nA02,12/01,12/03,通过\nA03,12/02,12/04,已补齐\nA04,12/02,12/04,通过\nA05,12/02,12/04,通过\nA06,12/03,12/05,通过\nA07,12/03,12/05,已补齐\nA08,12/04,12/05,通过\n",
+        ),
+      ],
+      demoFile.name,
+      { type: "text/csv" },
+    );
+    return { demoFile, demoEntry, extraDemo, revisedDemo };
+  }
+  let { demoFile, demoEntry, extraDemo, revisedDemo } = sampleFiles();
   const revisions = new Map<string, Map<string, { file: File; item: Delivery }>>();
+  onLanguageChange(() => {
+    // Once a file has been opened, its identity is part of the review.
+    if (o.demo && !revisions.size) ({ demoFile, demoEntry, extraDemo, revisedDemo } = sampleFiles());
+    if (!active) return;
+    offer(highlight);
+    if (mode === "reply") title.textContent = language ? msg("代码 · ") + language : msg("回复预览");
+    $("refFull").setAttribute("aria-label", full ? msg("恢复分栏") : msg("全屏预览"));
+  });
   function demoFiles(room: string) {
     let entries = revisions.get(room);
     if (!entries) {
@@ -264,7 +281,7 @@ export function reference(o: {
         replaceDemo(
           id,
           new File(
-            ["样本导入复核\n本批共 8 条记录。\nA03、A07 的缺失日期已补齐。\n请核对来源后再导入。"],
+            [msg("样本导入复核\n本批共 8 条记录。\nA03、A07 的缺失日期已补齐。\n请核对来源后再导入。")],
             item.name,
             { type: "text/plain" },
           ),
@@ -275,7 +292,9 @@ export function reference(o: {
           id,
           new File(
             [
-              "样本,采集日期,更新日期,结果\nA01,12/01,12/03,通过\nA02,12/01,12/03,通过\nA03,12/02,12/04,已核对\nA04,12/02,12/04,通过\nA05,12/02,12/04,通过\nA06,12/03,12/05,通过\nA07,12/03,12/05,已核对\nA08,12/04,12/05,通过\n",
+              msg(
+                "样本,采集日期,更新日期,结果\nA01,12/01,12/03,通过\nA02,12/01,12/03,通过\nA03,12/02,12/04,已核对\nA04,12/02,12/04,通过\nA05,12/02,12/04,通过\nA06,12/03,12/05,通过\nA07,12/03,12/05,已核对\nA08,12/04,12/05,通过\n",
+              ),
             ],
             item.name,
             { type: "text/csv" },
@@ -305,7 +324,7 @@ export function reference(o: {
       const key = currentId();
       if (!o.demo || !key) return false;
       if (demoFiles(key).get(demoFile.name)?.item.key !== demoEntry.key) {
-        toast("示例已换版，刷新演示可重置。");
+        toast(msg("示例已换版，刷新演示可重置。"));
         return false;
       }
       replaceDemo(key, revisedDemo);
@@ -380,7 +399,7 @@ export function reference(o: {
     title.title = label;
     backButton.hidden = mode === "list" || mode === "task";
     const up = mode === "code";
-    backButton.title = up ? "返回上一级" : "预览目录";
+    backButton.title = up ? msg("返回上一级") : msg("预览目录");
     backButton.setAttribute("aria-label", backButton.title);
     backButton.replaceChildren(glyph(up ? "right" : "folder"));
     backButton.classList.toggle("back-level", up);
@@ -388,9 +407,9 @@ export function reference(o: {
     $("refRefresh").hidden = mode === "reply" && part !== undefined;
     $("refResume").hidden = !ticket || roomRef(o.current()) === ticket.ref;
     $("refForget").hidden = kind !== "task";
-    $("refForget").textContent = "移除记录";
+    $("refForget").textContent = msg("移除记录");
     delete $("refForget").dataset.ask;
-    $("refFull").setAttribute("aria-label", full ? "恢复分栏" : "全屏预览");
+    $("refFull").setAttribute("aria-label", full ? msg("恢复分栏") : msg("全屏预览"));
     $("refFull").replaceChildren(glyph(full ? "shrinkPage" : "expandPage"));
     o.layout.setRef(true, full);
     scroll.scrollLeft = scroll.scrollTop = 0;
@@ -465,7 +484,7 @@ export function reference(o: {
     clip = row;
     part = code;
     language = lang || "";
-    show("reply", code === undefined ? "回复预览" : "代码 · " + (lang || "text"));
+    show("reply", code === undefined ? msg("回复预览") : msg("代码 · ") + (lang || "text"));
     text(code ?? row.text, code !== undefined ? language || "text" : undefined);
     if (code !== undefined) {
       origin = row;
@@ -475,7 +494,7 @@ export function reference(o: {
   }
   function latest() {
     const r = lastReply();
-    if (!r) return toast("暂无可预览的回复。");
+    if (!r) return toast(msg("暂无可预览的回复。"));
     display(r);
   }
   function option(icon: string, primary: string, secondary: string, action: () => void) {
@@ -503,7 +522,10 @@ export function reference(o: {
       option(
         "documents",
         item.name,
-        (!ticket && key(item) >= 0 ? "看过 · " : "") + (item.folder || "工作区") + " · " + units(item.size),
+        (!ticket && key(item) >= 0 ? msg("看过 · ") : "") +
+          (item.folder || msg("工作区")) +
+          " · " +
+          units(item.size),
         () => void receive(item),
       );
   }
@@ -515,9 +537,9 @@ export function reference(o: {
     if (!current) return;
     ticket = undefined;
     const can = canRead() && (o.demo || (o.catalog().version ?? 0) >= 7);
-    const id = show("list", "预览", can);
+    const id = show("list", msg("预览"), can);
     const reply = lastReply();
-    body.textContent = "正在读取成果…";
+    body.textContent = msg("正在读取成果…");
     let items: Delivery[] = [],
       failed = false;
     if (can) {
@@ -537,38 +559,38 @@ export function reference(o: {
     body.replaceChildren();
     const state = o.catalog().library?.outputs?.[owner];
     if (state && !failed) seen.set(owner, state.stamp);
-    status.textContent = items.length ? items.length + " 个文件" : "";
+    status.textContent = items.length ? quantity(items.length, " 个文件") : "";
     update();
-    if (reply) option("shellIcon", "最近回复", reply.text.slice(0, 96), latest);
+    if (reply) option("shellIcon", msg("最近回复"), reply.text.slice(0, 96), latest);
     if (clip && part !== undefined && current.rows.some((r) => r.id === clip?.id))
-      option("pin", "固定代码", language || "text", () => display(clip!, part, language));
+      option("pin", msg("固定代码"), language || "text", () => display(clip!, part, language));
     if (can) {
       files(items);
       if (failed) {
-        note("无法读取成果，可能已切换会话。");
-        action("重试", () => void directory());
+        note(msg("无法读取成果，可能已切换会话。"));
+        action(msg("重试"), () => void directory());
       } else if (!items.length) {
         note(
           current.info?.kind === "workspace"
-            ? "工作区还没有可预览的成果。"
-            : "将最终文件放到项目的 Pocket-Out 文件夹，即可在这里预览。",
+            ? msg("工作区还没有可预览的成果。")
+            : msg("将最终文件放到项目的 Pocket-Out 文件夹，即可在这里预览。"),
         );
-        action("将保存要求加入草稿", () =>
-          o.insert("请把本次最终成果保存到当前工作目录下的 Pocket-Out 文件夹。"),
+        action(msg("将保存要求加入草稿"), () =>
+          o.insert(msg("请把本次最终成果保存到当前工作目录下的 Pocket-Out 文件夹。")),
         );
       }
-    } else note(current.lab ? "测试环境只支持回复预览。" : "文件需在可控制的会话里查看。");
+    } else note(current.lab ? msg("测试环境只支持回复预览。") : msg("文件需在可控制的会话里查看。"));
   }
   async function task(t: Ticket, fast = false) {
     if (!o.allowed()) {
-      toast("请先接手控制。");
+      toast(msg("请先接手控制。"));
       return false;
     }
     ticket = t;
     full = roomRef(o.current()) !== t.ref;
-    const id = show("task", "任务结果", true);
+    const id = show("task", msg("任务结果"), true);
     $("refClose").focus({ preventScroll: true });
-    body.textContent = "读取记录…";
+    body.textContent = msg("读取记录…");
     try {
       const r = (await o.send({ op: "result", id: t.id }, token?.signal)) as ReadResult;
       if (!valid(id)) return;
@@ -576,7 +598,8 @@ export function reference(o: {
       title.title = r.title;
       if (r.files.length && roomRef(o.current()) === t.ref)
         seen.set(owner, o.catalog().library?.outputs?.[owner]?.stamp ?? "");
-      status.textContent = t.kind === "failed" ? "失败" : t.kind === "stopped" ? "停止" : "已完成";
+      status.textContent =
+        t.kind === "failed" ? msg("失败") : t.kind === "stopped" ? msg("停止") : msg("已完成");
       body.replaceChildren();
       if (fast && t.kind === "finished" && !r.missing && t.count === 1 && r.files.length === 1)
         return await receive(r.files[0]);
@@ -599,24 +622,24 @@ export function reference(o: {
       }
       files(r.files);
       if (r.answer) text(r.answer);
-      else if (!r.files.length) note("该任务没有可读取的最终回复。可从历史预览原会话。");
-      if (r.missing) note("部分原始内容已变化或无法访问。");
+      else if (!r.files.length) note(msg("该任务没有可读取的最终回复。可从历史预览原会话。"));
+      if (r.missing) note(msg("部分原始内容已变化或无法访问。"));
       return !r.missing && (!!r.answer || !!r.files.length || t.kind !== "finished");
     } catch {
-      if (valid(id)) body.textContent = "这条记录当前不可读取。请从最近会话核对。";
+      if (valid(id)) body.textContent = msg("这条记录当前不可读取。请从最近会话核对。");
     }
   }
   async function receive(item: Delivery, ready?: File, restore?: ReadingPlace) {
-    if (!canRead()) return toast("请先在此设备接手控制。");
+    if (!canRead()) return toast(msg("请先在此设备接手控制。"));
     const id = show("file", item.name, true),
       job = ticket;
     source = item;
     const progress = el("progress", "");
     progress.max = item.size;
     progress.value = 0;
-    const hint = el("p", "file-note", "正在取回 · " + units(item.size));
+    const hint = el("p", "file-note", msg("正在取回 · ") + units(item.size));
     body.append(hint, progress);
-    action("取消", () => void back());
+    action(msg("取消"), () => void back());
     try {
       const file =
         ready ??
@@ -629,7 +652,7 @@ export function reference(o: {
               () => valid(id),
               (n) => {
                 progress.value = n;
-                hint.textContent = "取回 " + Math.floor((n / item.size) * 100) + "%";
+                hint.textContent = msg("取回 ") + Math.floor((n / item.size) * 100) + "%";
               },
               token?.signal,
             ));
@@ -649,7 +672,7 @@ export function reference(o: {
             try {
               await navigator.share({ files: [file] });
             } catch (e) {
-              if ((e as Error)?.name !== "AbortError") toast("请先保存原件。");
+              if ((e as Error)?.name !== "AbortError") toast(msg("请先保存原件。"));
             }
         };
       }
@@ -662,11 +685,11 @@ export function reference(o: {
         },
         restore ?? places.get(placeKey),
       );
-      body.textContent = "正在排版…";
+      body.textContent = msg("正在排版…");
       try {
         if ((await reading.open(file, url)) === false) return false;
       } catch {
-        if (valid(id)) body.textContent = "当前格式、大小或加密方式不支持内嵌预览。可以保存原件。";
+        if (valid(id)) body.textContent = msg("当前格式、大小或加密方式不支持内嵌预览。可以保存原件。");
         return false;
       }
       if (!valid(id)) return;
@@ -678,8 +701,8 @@ export function reference(o: {
     } catch {
       if (!valid(id)) return;
       body.replaceChildren();
-      note("文件已更新、会话已关闭或网络中断，请重新选择。");
-      action("返回目录", back);
+      note(msg("文件已更新、会话已关闭或网络中断，请重新选择。"));
+      action(msg("返回目录"), back);
     }
   }
   function back() {
@@ -704,7 +727,7 @@ export function reference(o: {
       if (!valid(id) || !canRead()) return;
       const found = (files as Delivery[]).filter((f) => f.name === item.name && f.folder === item.folder);
       if (found.length !== 1) {
-        toast("原文件已移除或移名，请回到预览目录。");
+        toast(msg("原文件已移除或移名，请回到预览目录。"));
         return;
       }
       const state = o.catalog().library?.outputs?.[owner];
@@ -712,7 +735,7 @@ export function reference(o: {
       if (position) places.set(owner + "/" + found[0].key, position);
       await receive(found[0], undefined, position);
     } catch {
-      if (valid(id)) toast("暂时无法刷新，请重新打开目录。");
+      if (valid(id)) toast(msg("暂时无法刷新，请重新打开目录。"));
     } finally {
       btn.disabled = false;
     }
@@ -725,7 +748,7 @@ export function reference(o: {
   }
   function toggle() {
     if (active) return close();
-    if (!o.current()) return toast("先打开一条会话。");
+    if (!o.current()) return toast(msg("先打开一条会话。"));
     void directory(true);
   }
   function update() {
@@ -750,8 +773,8 @@ export function reference(o: {
     if (!notice.hidden && summary) {
       notice.querySelector("span")!.textContent =
         summary.count && seen.get(s!.id) !== summary.stamp
-          ? summary.count + " 份新成果 · 打开预览"
-          : "预览成果 · " + summary.total;
+          ? quantity(summary.count, " 份新成果 · 打开预览")
+          : msg("预览成果 · ") + summary.total;
     }
     if (
       active &&
@@ -762,7 +785,7 @@ export function reference(o: {
       summary.count &&
       seen.get(s!.id) !== summary.stamp
     ) {
-      status.textContent = "有新成果";
+      status.textContent = msg("有新成果");
     }
   }
   $("refToggle").onclick = toggle;
@@ -775,12 +798,12 @@ export function reference(o: {
     if (!t || !canRead()) return;
     if (btn.dataset.ask !== t.id) {
       btn.dataset.ask = t.id;
-      btn.textContent = "确认移除";
-      toast("只移除此任务记录，文件和会话保留。");
+      btn.textContent = msg("确认移除");
+      toast(msg("只移除此任务记录，文件和会话保留。"));
       window.setTimeout(() => {
         if (btn.dataset.ask === t.id) {
           delete btn.dataset.ask;
-          btn.textContent = "移除记录";
+          btn.textContent = msg("移除记录");
         }
       }, 3500);
       return;
@@ -804,7 +827,7 @@ export function reference(o: {
   $("refFull").onclick = () => {
     full = !full;
     $("refFull").replaceChildren(glyph(full ? "shrinkPage" : "expandPage"));
-    $("refFull").setAttribute("aria-label", full ? "恢复分栏" : "全屏预览");
+    $("refFull").setAttribute("aria-label", full ? msg("恢复分栏") : msg("全屏预览"));
     o.layout.setRef(true, full);
   };
   $("refResume").onclick = () => {

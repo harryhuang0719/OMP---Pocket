@@ -1,3 +1,4 @@
+import { quantity, msg, isEnglish } from "./locale.ts";
 import { $ } from "./render.ts";
 import type { Sheet } from "./document.ts";
 
@@ -19,10 +20,31 @@ export function quoteExcerpt(h: Highlight) {
         .join("\n")
     : "";
 }
+// Scope markers remain in their original wire format for 1.5.0 reviews.
+// Only the presentation changes. Worksheet names and quoted cells are data.
+export function locationLabel(where: string, file = ""): string {
+  if (!isEnglish()) return where;
+  const page = /^第 (\d+) 页$/.exec(where);
+  if (page) return "Page " + page[1];
+  const line = /^第 (\d+)(?:–(\d+))? 行$/.exec(where);
+  if (line) return line[2] ? "Lines " + line[1] + "–" + line[2] : "Line " + line[1];
+  const sheet = /^工作表「(.*)」( [A-Z]+\d+(?::[A-Z]+\d+)?)?$/.exec(where);
+  if (sheet) {
+    if (/\.(?:csv|tsv)$/i.test(file)) return sheet[2]?.trim() || "Table";
+    return "Sheet “" + sheet[1] + "”" + (sheet[2] ?? "");
+  }
+  return where === "正文"
+    ? "Document"
+    : where === "图片"
+      ? "Image"
+      : where === "最近回复"
+        ? "Latest reply"
+        : where;
+}
 export function quote(source: string, h: Highlight) {
   const cut = quoteExcerpt(h);
-  const label = [singleLine(source), singleLine(h.where)].filter(Boolean).join(" · ");
-  return "【引用 · " + label + "】" + (cut ? "\n" + cut : "");
+  const label = [singleLine(source), singleLine(locationLabel(h.where, source))].filter(Boolean).join(" · ");
+  return (isEnglish() ? "[Quote · " + label + "]" : "【引用 · " + label + "】") + (cut ? "\n" + cut : "");
 }
 export function cellHighlight(sheet: Sheet, one: Spot, two: Spot): Highlight {
   const top = Math.min(one.row, two.row),
@@ -190,12 +212,12 @@ export function linePicker() {
     review?: (h: Highlight) => void,
   ) {
     const count = value.split("\n").length;
-    $("lineName").textContent = label + " · " + count + " 行";
+    $("lineName").textContent = label + " · " + quantity(count, " 行");
     start.max = end.max = String(count);
     start.value = String(range?.from ?? 1);
     end.value = String(Math.min(count, range?.to ?? count));
-    $("lineHeading").textContent = review ? "批注代码行" : "引用代码行";
-    done.textContent = review ? "写批注" : "加入草稿";
+    $("lineHeading").textContent = review ? msg("批注代码行") : msg("引用代码行");
+    done.textContent = review ? msg("写批注") : msg("加入草稿");
     let chosen: Highlight | undefined;
     commit = review
       ? () => {
@@ -209,7 +231,7 @@ export function linePicker() {
         : undefined;
       done.disabled = !h;
       selectedText = h ? quote(label, h) : "";
-      body.textContent = selectedText || "行号应在 1 到 " + count + " 之间，结束行不得小于起始行。";
+      body.textContent = selectedText || msg("行号应在 1 到 ") + count + msg(" 之间，结束行不得小于起始行。");
     };
     current();
     dialog.showModal();

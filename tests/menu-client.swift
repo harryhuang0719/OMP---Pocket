@@ -3,6 +3,10 @@ import Foundation
 // The same Process adapter as the menu, with a disposable, disconnected home.
 @main struct MenuTest {
     static func main() throws {
+        precondition(PocketLanguage.resolve(.system, preferred: "zh-Hant") == .zh)
+        precondition(PocketLanguage.resolve(.system, preferred: "en_GB") == .en)
+        precondition(PocketLanguage.resolve(.zh, preferred: "en-US") == .zh)
+        precondition(PocketLanguage.resolve(.en, preferred: "zh-CN") == .en)
         let args = CommandLine.arguments
         precondition(args.count == 3)
         let home=URL(fileURLWithPath: args[2])
@@ -16,11 +20,13 @@ import Foundation
         precondition(list.projects.count == 1 && !list.enabled)
         let row = list.projects[0]
         precondition(row.available && row.name == "临时项目 A" && row.root == project.path)
-        do {
-            _ = try client.request(.add(path: project.path, name: "临时项目 B"))
-            preconditionFailure("duplicate picker should not replace existing settings")
-        } catch let error as ProjectFailure {
-            precondition(error.message.contains("已登记"))
+        for lang in [PocketLanguage.zh, .en] {
+            do {
+                _ = try client.request(.add(path: project.path, name: "临时项目 B"), language: lang)
+                preconditionFailure("duplicate picker should not replace existing settings")
+            } catch let error as ProjectFailure {
+                precondition(error.message.contains(lang == .zh ? "已登记" : "Already registered"))
+            }
         }
         let after = try client.request(.remove(id: row.id))
         precondition(after.projects.isEmpty)

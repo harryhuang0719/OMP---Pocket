@@ -31,7 +31,11 @@
 1. 在 Mac 项目目录执行 `./omp-pocket address`，用 Safari 打开自己的地址，完成 Cloudflare Access 登录。邮箱验证码只在登录页填写。
 2. 若计划从主屏幕使用，先在 Safari 的分享菜单中选「添加到主屏幕」，打开「作为网页 App 打开」。在 iPad 上可能要先点「查看更多」。[iPhone 操作指南](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios) · [iPad 操作指南](https://support.apple.com/zh-hans/guide/ipad/ipad8f1f7a29/27/ipados/27)
 3. 从今后要用的图标或浏览器点「申请设备编号」。在 Mac 上运行 `./omp-pocket pair` 或双击 项目文件夹里的 `Mac 配对.command`，核对并输入页面上的 8 位编号。编号 10 分钟有效。
-4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 1.5.0 沿用现有图标和绑定。**
+4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 1.5.1 沿用现有图标和绑定。**
+
+## 语言和显示
+
+点顶部会话名或「…」，在「语言」中选自动、中文或 English。自动跟随浏览器语言。每台设备分别保存，配对时也能选择。字号、主题和草稿保持原样，斜杠命令仍用原来的英文名称。Mac 的「语言」菜单只影响本机菜单。[设置图例和终端用法](INSTALL.md#切换语言) · [Quick guide](../Open%20Pocket.html)
 
 ## iPhone 和 iPad 同时在线
 

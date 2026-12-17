@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { storage } from "./storage.ts";
 import { box, unbox } from "../src/channel.ts";
 import type { Room } from "./ui.ts";
@@ -52,7 +53,7 @@ export function recovery(opts: {
     on = localStorage.getItem("pocket-local-drafts") !== "off";
   } catch {}
   function unavailable() {
-    if (!warned) toast("设备暂时无法保存草稿，请在关闭前复制文字。");
+    if (!warned) toast(msg("设备暂时无法保存草稿，请在关闭前复制文字。"));
     warned = true;
   }
   const slot = (r: Room, tx = false) => prefix + owner + ":" + stamp(r) + (tx ? ":pending" : ":draft");
@@ -84,8 +85,8 @@ export function recovery(opts: {
       remove(slot(r, !!pending));
       return;
     }
-    copy.textContent = (pending ? "待核对 · " : "上次草稿 · ") + draft.text.slice(0, 58);
-    use.textContent = pending ? "核对回执" : "恢复";
+    copy.textContent = (pending ? msg("待核对 · ") : msg("上次草稿 · ")) + draft.text.slice(0, 58);
+    use.textContent = pending ? msg("核对回执") : msg("恢复");
     use.disabled = !!opts.input.value && !pending;
     bar.hidden = false;
   }
@@ -107,7 +108,7 @@ export function recovery(opts: {
     if (!on) erase();
     else write(opts.active(), opts.input.value);
     paint();
-    toast(on ? "草稿和批注在本机加密保留 24 小时" : "已关闭本机草稿和批注保存");
+    toast(on ? msg("草稿和批注在本机加密保留 24 小时") : msg("已关闭本机草稿和批注保存"));
   };
   function write(s: Room | undefined, text: string, tx?: string) {
     if (!can(s)) return;
@@ -184,16 +185,16 @@ export function recovery(opts: {
       use.disabled = false;
       if (["observed", "queued", "sending", "requested"].includes(status)) {
         acknowledge(r, tx);
-        toast(status === "observed" ? "已进入会话" : "Mac 已收到，请等待结果");
+        toast(status === "observed" ? msg("已进入会话") : msg("Mac 已收到，请等待结果"));
         return;
       }
       if (status === "cancelled") {
         acknowledge(r, tx);
-        toast("这条指令已撤下");
+        toast(msg("这条指令已撤下"));
         return;
       }
-      toast("未能确认，请先核对记录。不会自动重发。");
-      copy.textContent = "待核对 · " + pending.text;
+      toast(msg("未能确认，请先核对记录。不会自动重发。"));
+      copy.textContent = msg("待核对 · ") + pending.text;
       return;
     }
     const id = slot(r),

@@ -1,3 +1,5 @@
+import { locationLabel } from "./quote.ts";
+import { quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, toast, glyph } from "./render.ts";
 import { roomRef, displayTitle } from "../src/shared.ts";
 import type { Catalog, Room, Send } from "./ui.ts";
@@ -80,7 +82,11 @@ export function reviews(o: {
     lastInbox = "";
   const vault = new ReviewVault((conflict) => {
     if (!storageProblem)
-      toast(conflict ? "另一页有较新的批注，请复制本页意见再刷新。" : "本机暂时不能保存批注，请先复制意见。");
+      toast(
+        conflict
+          ? msg("另一页有较新的批注，请复制本页意见再刷新。")
+          : msg("本机暂时不能保存批注，请先复制意见。"),
+      );
     storageProblem = true;
     actions();
   }, o.demo);
@@ -90,12 +96,12 @@ export function reviews(o: {
   }
   function whereSaved(b: Book) {
     return vault.conflicted(b.slot)
-      ? "另一页有更新，请先复制再刷新。"
+      ? msg("另一页有更新，请先复制再刷新。")
       : mayPersist(b)
-        ? "本机加密保留 24 小时"
+        ? msg("本机加密保留 24 小时")
         : storageProblem
-          ? "保存失败，请先复制"
-          : "仅保留在本页";
+          ? msg("保存失败，请先复制")
+          : msg("仅保留在本页");
   }
   function keep(b: Book) {
     if (books.get(b.room) !== b || !vault.enabled || !b.slot) return Promise.resolve();
@@ -189,7 +195,7 @@ export function reviews(o: {
           b,
           r,
           name: displayTitle(o.catalog().library?.marks[roomRef(room)], room.alias),
-          status: ready(b, r) ? "待验收" : "核对改稿",
+          status: ready(b, r) ? msg("待验收") : msg("核对改稿"),
         });
     }
     rows.sort((a, b) => b.r.at - a.r.at);
@@ -205,7 +211,7 @@ export function reviews(o: {
       action.type = "button";
       action.dataset.review = r.link;
       const count = approveStats(r).open;
-      const when = new Date(r.at).toLocaleTimeString("zh-CN", {
+      const when = new Date(r.at).toLocaleTimeString(uiLocale(), {
         hour: "2-digit",
         minute: "2-digit",
         hour12: false,
@@ -240,7 +246,7 @@ export function reviews(o: {
       if (o.current()?.id !== room.id) o.choose(room.id);
       if (scope(o.current()) === scope(room)) {
         o.openFiles();
-        toast("本机未保留这轮意见，请直接核对文件。");
+        toast(msg("本机未保留这轮意见，请直接核对文件。"));
         return true;
       }
     }
@@ -290,27 +296,28 @@ export function reviews(o: {
     accept.classList.toggle("ready", updated);
     accept.querySelector("span")!.textContent = accept.hidden
       ? ""
-      : (updated ? "改稿待验收" : "已提交批注") + (count ? " · " + count + " 条" : " · 已逐条核对");
-    accept.querySelector("strong")!.textContent = updated ? "验收" : "查看";
+      : (updated ? msg("改稿待验收") : msg("已提交批注")) +
+        (count ? " · " + count + msg(" 条") : msg(" · 已逐条核对"));
+    accept.querySelector("strong")!.textContent = updated ? msg("验收") : msg("查看");
     drawInbox();
     bar.hidden = !attached;
     $("reviewLabel").textContent = attached
-      ? (b?.editor ? "未写完的批注" : n + " 条批注") +
-        (bad ? " · " + bad + " 条待复核" : b?.restored ? " · 已恢复" : "")
+      ? (b?.editor ? msg("未写完的批注") : quantity(n, " 条批注")) +
+        (bad ? " · " + bad + msg(" 条待复核") : b?.restored ? msg(" · 已恢复") : "")
       : "";
 
     const title = b?.editor
-      ? "续写"
+      ? msg("续写")
       : bad
-        ? "复核原件"
+        ? msg("复核原件")
         : b?.message !== undefined
-          ? "查看草稿"
-          : "整理为草稿";
+          ? msg("查看草稿")
+          : msg("整理为草稿");
     $("reviewBuild").querySelector("span")!.textContent = title;
     bar.classList.toggle("warning", !!bad);
     chip.hidden = !attached || !offered;
     chip.querySelector("span")!.textContent = attached ? String(n) : "";
-    chip.title = n + " 条批注";
+    chip.title = quantity(n, " 条批注");
     chip.classList.toggle("warning", !!bad);
     $("refAnnotate").hidden = !can || !offered;
   }
@@ -342,13 +349,13 @@ export function reviews(o: {
     del.disabled = busy || !!b.pending;
     del.textContent = uncertain
       ? confirm === "discard"
-        ? "确认清除"
-        : "清除草稿"
+        ? msg("确认清除")
+        : msg("清除草稿")
       : confirm === "delete"
-        ? "确认删除"
+        ? msg("确认删除")
         : !prior
-          ? "舍弃草稿"
-          : "删除";
+          ? msg("舍弃草稿")
+          : msg("删除");
     $("reviewBack").hidden = mode === "list";
     button("reviewBack").disabled = busy;
     refresh.hidden = mode === "edit" || blank || o.demo;
@@ -358,54 +365,64 @@ export function reviews(o: {
       const missing = !!prior && !target;
       disabled ||= !field.value.trim() || missing;
       label = missing
-        ? "无法确认"
+        ? msg("无法确认")
         : prior && target && !sameVersion(target.file, prior.file)
-          ? "确认用于新版"
+          ? msg("确认用于新版")
           : prior
-            ? "保存修改"
-            : "保留批注";
-      hint = missing ? "原位置不可用，删除后可重新标注。" : preparing ? "保留原版中…" : whereSaved(b);
+            ? msg("保存修改")
+            : msg("保留批注");
+      hint = missing
+        ? msg("原位置不可用，删除后可重新标注。")
+        : preparing
+          ? msg("保留原版中…")
+          : whereSaved(b);
     } else if (mode === "draft") {
       const text = draft.value.trim(),
         long = draft.value.length > maxReviewLength,
         invalid = /^[/／!$^]/.test(text);
       $("reviewSize").textContent = draft.value.length + " / " + maxReviewLength;
       $("reviewSize").classList.toggle("warning", long);
-      label = stale ? "复核原件" : o.demo ? "模拟发送" : "发送给原会话";
+      label = stale ? msg("复核原件") : o.demo ? msg("模拟发送") : msg("发送给原会话");
       disabled ||= !stale && (!active(b) || long || invalid || !text || !!uncertain);
       draft.readOnly = busy || !!b.pending || !!uncertain;
       hint = stale
-        ? "文件状态有变化。"
+        ? msg("文件状态有变化。")
         : uncertain
-          ? "回执待核对，请先查看原会话，勿重发。"
+          ? msg("回执待核对，请先查看原会话，勿重发。")
           : !active(b)
-            ? "等待当前任务和队列结束。"
+            ? msg("等待当前任务和队列结束。")
             : long
-              ? "请缩短草稿。"
+              ? msg("请缩短草稿。")
               : invalid
-                ? "请使用普通消息。"
+                ? msg("请使用普通消息。")
                 : o.demo
-                  ? "仅本地演示"
-                  : "仅发送文字，不附原件";
+                  ? msg("仅本地演示")
+                  : msg("仅发送文字，不附原件");
     } else {
-      label = blank ? "选择文件" : stale ? "复核原件" : b.message !== undefined ? "查看草稿" : "整理为草稿";
-      hint = blank ? "打开文件，点「批注」。" : stale ? stale + " 条待复核" : whereSaved(b);
+      label = blank
+        ? msg("选择文件")
+        : stale
+          ? msg("复核原件")
+          : b.message !== undefined
+            ? msg("查看草稿")
+            : msg("整理为草稿");
+      hint = blank ? msg("打开文件，点「批注」。") : stale ? stale + msg(" 条待复核") : whereSaved(b);
     }
     if (uncertain) {
-      label = mode === "draft" ? "核对回执" : "查看草稿";
+      label = mode === "draft" ? msg("核对回执") : msg("查看草稿");
       disabled = busy;
-      hint = "请先核对原会话，请勿重复发送。";
+      hint = msg("请先核对原会话，请勿重复发送。");
     }
     if (mode === "list" && b.editor) {
-      label = "继续编辑";
+      label = msg("继续编辑");
       hint = whereSaved(b);
     }
     if (b.attempt?.from && !b.pending) {
-      label = "核对再改";
-      hint = "请先核对上轮回执。";
+      label = msg("核对再改");
+      hint = msg("请先核对上轮回执。");
     }
-    if (confirm === "change") label = "确认重排草稿";
-    main.textContent = b.pending ? "发送中…" : busy ? "核对中…" : label;
+    if (confirm === "change") label = msg("确认重排草稿");
+    main.textContent = b.pending ? msg("发送中…") : busy ? msg("核对中…") : label;
     main.disabled = disabled;
     note.textContent = warning || hint;
     note.classList.toggle("warning", !!warning || !!stale || !!uncertain);
@@ -424,9 +441,10 @@ export function reviews(o: {
     items.hidden = next !== "list";
     const r = o.current()!;
     $("reviewHeading").textContent =
-      next === "draft" ? "修改草稿" : next === "edit" ? "添加批注" : "文件批注";
+      next === "draft" ? msg("修改草稿") : next === "edit" ? msg("添加批注") : msg("文件批注");
     $("reviewSession").textContent =
-      (o.demo ? "离线示例 · " : "原会话 · ") + displayTitle(o.catalog().library?.marks[roomRef(r)], r.alias);
+      (o.demo ? msg("离线示例 · ") : msg("原会话 · ")) +
+      displayTitle(o.catalog().library?.marks[roomRef(r)], r.alias);
     $("reviewNum").hidden = next !== "list" || !b.notes.length;
     $("reviewNum").textContent = String(b.notes.length);
     paint();
@@ -441,7 +459,7 @@ export function reviews(o: {
     const y = items.scrollTop;
     items.replaceChildren();
     if (!b.notes.length)
-      items.append(el("p", "file-note", "可在 PDF、幻灯片、表格或代码中留下意见，再整理成一条消息。"));
+      items.append(el("p", "file-note", msg("可在 PDF、幻灯片、表格或代码中留下意见，再整理成一条消息。")));
     for (const group of grouped(b.notes)) {
       const file = group[0].file;
       const head = el("h3", "reviewSource", sourceLabel(file));
@@ -452,13 +470,18 @@ export function reviews(o: {
           row = el("div", "reviewRow"),
           adjust = el("button", "editPin");
         jump.type = adjust.type = "button";
-        const action = state === "changed" ? "复核" : state === "missing" ? "处理" : "编辑";
+        const action = state === "changed" ? msg("复核") : state === "missing" ? msg("处理") : msg("编辑");
         row.dataset.state = state;
-        const place = el("small", "", pin.mark.where + (state === "current" ? "" : " · " + stateText[state]));
+        const place = el(
+          "small",
+          "",
+          locationLabel(pin.mark.where, pin.file.name) +
+            (state === "current" ? "" : " · " + stateText[state]),
+        );
         jump.append(place, el("span", "", pin.text));
-        jump.title = "定位原文";
+        jump.title = msg("定位原文");
         adjust.textContent = action;
-        adjust.setAttribute("aria-label", action + " · " + pin.mark.where);
+        adjust.setAttribute("aria-label", action + " · " + locationLabel(pin.mark.where, pin.file.name));
         jump.onclick = () => void openPin(b, pin, false);
         adjust.onclick = () => void openPin(b, pin, true);
         row.append(jump, adjust);
@@ -502,7 +525,7 @@ export function reviews(o: {
     const ok = await check(b);
     if (!same(b, g)) return;
     busy = false;
-    if (!ok) warning = "暂时无法核对，请重试。";
+    if (!ok) warning = msg("暂时无法核对，请重试。");
     else if (build && (!countBad(b) || originalAttempt(b))) return composeDraft(b);
     actions();
   }
@@ -517,26 +540,30 @@ export function reviews(o: {
   }
   function start(b: Book, a?: Anchor, old?: Annotation) {
     if (!valid(b)) return;
-    if (!old && b.notes.length >= maxNotes) return toast("已有 32 条批注，请先整理或删除。");
-    if (b.pending || b.attempt) return toast("消息已提交，请先核对回执。");
+    if (!old && b.notes.length >= maxNotes) return toast(msg("已有 32 条批注，请先整理或删除。"));
+    if (b.pending || b.attempt) return toast(msg("消息已提交，请先核对回执。"));
     panel(b, "edit");
     prior = old;
     target = a && { ...a, mark: bounded(a.mark) };
     const changed = !!old && (!a || !sameVersion(a.file, old.file));
     $("reviewHeading").textContent = changed
       ? a
-        ? "复核新版"
-        : "原位置不可用"
+        ? msg("复核新版")
+        : msg("原位置不可用")
       : old
-        ? "编辑批注"
-        : "添加批注";
+        ? msg("编辑批注")
+        : msg("添加批注");
     $("reviewFile").textContent = sourceLabel((old ?? a)!.file);
-    $("reviewPlace").textContent = (old ?? a)!.mark.where;
+    $("reviewPlace").textContent = locationLabel((old ?? a)!.mark.where, (old ?? a)!.file.name);
     const before = $("reviewBefore"),
       after = $("reviewAfter");
     before.hidden = !changed;
-    before.textContent = changed ? "旧版　" + (old?.mark.excerpt || "请对照更新后的页面核对意见。") : "";
-    after.textContent = a ? (changed ? "新版　" : "") + (a.mark.excerpt || a.mark.where) : "";
+    before.textContent = changed
+      ? msg("旧版　") + (old?.mark.excerpt || msg("请对照更新后的页面核对意见。"))
+      : "";
+    after.textContent = a
+      ? (changed ? msg("新版　") : "") + (a.mark.excerpt || locationLabel(a.mark.where, a.file.name))
+      : "";
     after.hidden = !a || (!changed && !a.mark.excerpt);
     field.value = old?.text ?? "";
     edit.scrollTop = 0;
@@ -546,7 +573,7 @@ export function reviews(o: {
   async function openPin(b: Book, pin: Annotation, editing: boolean) {
     if (busy || !same(b, generation) || b.pending || !b.notes.includes(pin)) return;
     if (b.editor) {
-      toast("请先保留或舍弃未写完的意见。");
+      toast(msg("请先保留或舍弃未写完的意见。"));
       return resumeEditor(b);
     }
     const g = generation;
@@ -557,7 +584,7 @@ export function reviews(o: {
     busy = false;
     const found = latestFile(pin.file, b.files);
     if (!ok) {
-      warning = "暂时无法定位，请重试。";
+      warning = msg("暂时无法定位，请重试。");
       actions();
       return;
     }
@@ -578,7 +605,7 @@ export function reviews(o: {
     } catch {}
     if (!valid(b) || turn !== generation || dialog.open) return;
     if (!a) {
-      toast("新文件无法定位原批注，请查看原件。");
+      toast(msg("新文件无法定位原批注，请查看原件。"));
       if (changed) start(b, undefined, pin);
       return;
     }
@@ -591,13 +618,13 @@ export function reviews(o: {
     if (remove && !prior && !b.editor) return;
     if (remove && confirm !== "delete") {
       confirm = "delete";
-      warning = b.message !== undefined ? "删除后将重新整理草稿。" : "再点一次删除。";
+      warning = b.message !== undefined ? msg("删除后将重新整理草稿。") : msg("再点一次删除。");
       actions();
       return;
     }
     if (!remove && b.message !== undefined && b.message !== combine(b.notes) && confirm !== "change") {
       confirm = "change";
-      warning = "现有草稿改过，保存后会按批注重排。";
+      warning = msg("现有草稿改过，保存后会按批注重排。");
       actions();
       return;
     }
@@ -621,14 +648,15 @@ export function reviews(o: {
     paint();
     if (returning) void list(b);
     else {
-      toast("已保留 · 共 " + b.notes.length + " 条批注");
+      toast(msg("已保留 · 共 ") + quantity(b.notes.length, " 条批注"));
       void check(b);
     }
   }
   function title() {
     const r = o.current()!;
     return (
-      (o.demo ? "离线示例 · " : "原会话 · ") + displayTitle(o.catalog().library?.marks[roomRef(r)], r.alias)
+      (o.demo ? msg("离线示例 · ") : msg("原会话 · ")) +
+      displayTitle(o.catalog().library?.marks[roomRef(r)], r.alias)
     );
   }
   function keepRound(b: Book) {
@@ -646,7 +674,7 @@ export function reviews(o: {
     if (!valid(b) || b.attempt?.tx !== tx) return false;
     if (state === "observed") {
       const received = !!keepRound(b);
-      if (received) toast("Mac 已确认收到。");
+      if (received) toast(msg("Mac 已确认收到。"));
       return received;
     }
     return false;
@@ -701,7 +729,7 @@ export function reviews(o: {
       if (o.demo) o.revisedExamples(b.room, keys);
       b.pending = undefined;
       keepRound(b);
-      if (valid(b)) toast(o.demo ? "示例已改好，可以验收" : "已交给原会话");
+      if (valid(b)) toast(o.demo ? msg("示例已改好，可以验收") : msg("已交给原会话"));
     } catch (e) {
       if (books.get(b.room) === b) {
         b.pending = undefined;
@@ -734,7 +762,7 @@ export function reviews(o: {
   });
   function showRound(b: Book, r?: Round) {
     const selected = r ?? b.rounds[0];
-    if (!selected || !valid(b)) return toast("这条会话没有待验收的改稿。");
+    if (!selected || !valid(b)) return toast(msg("这条会话没有待验收的改稿。"));
     if (b.pending) return;
     close();
     o.leaveMenu();
@@ -759,14 +787,14 @@ export function reviews(o: {
       const code = e instanceof Error ? e.message : "";
       if (code === "reviewChanged") return list(b);
       warning = b.attempt
-        ? "请先核对回执，勿重发。"
+        ? msg("请先核对回执，勿重发。")
         : code === "conflict"
           ? whereSaved(b)
           : code === "limit"
-            ? "请先完成或移除一轮验收。"
+            ? msg("请先完成或移除一轮验收。")
             : code === "busy"
-              ? "会话正忙，稍后再发。"
-              : "未发送，草稿已保留。";
+              ? msg("会话正忙，稍后再发。")
+              : msg("未发送，草稿已保留。");
       actions();
     }
   }
@@ -779,7 +807,7 @@ export function reviews(o: {
   }
   function open(build = false, onlyAcceptance = false) {
     const b = book();
-    if (!b) return toast("请先进入可控制的工作会话。");
+    if (!b) return toast(msg("请先进入可控制的工作会话。"));
     const run = () => {
       if (!valid(b)) return;
       if (onlyAcceptance || b.attempt?.from)
@@ -802,7 +830,7 @@ export function reviews(o: {
     if (await reconcile(b)) return;
     if (!same(b, g)) return;
     busy = false;
-    warning = "未能确认，请查看原会话，不会重发。";
+    warning = msg("未能确认，请查看原会话，不会重发。");
     actions();
   }
   function act() {
@@ -898,7 +926,7 @@ export function reviews(o: {
     if (!originalAttempt(current)) return modify(current, true);
     if (confirm !== "discard") {
       confirm = "discard";
-      warning = "清除本轮批注和草稿，已发任务会继续。";
+      warning = msg("清除本轮批注和草稿，已发任务会继续。");
       actions();
       return;
     }
@@ -947,11 +975,11 @@ export function reviews(o: {
     if (!b || countBad(b) || !valid(b) || busy) return;
     try {
       await navigator.clipboard.writeText(draft.value);
-      if (same(b, g)) note.textContent = "已复制，未发送。";
+      if (same(b, g)) note.textContent = msg("已复制，未发送。");
     } catch {
       if (same(b, g)) {
         draft.select();
-        note.textContent = "已选中，请复制。";
+        note.textContent = msg("已选中，请复制。");
       }
     }
   };
@@ -987,7 +1015,7 @@ export function reviews(o: {
       const begin = () => {
         if (!valid(b)) return;
         if (b.editor) {
-          toast("请先保留或舍弃未写完的意见。");
+          toast(msg("请先保留或舍弃未写完的意见。"));
           return resumeEditor(b);
         }
         start(b, a);
@@ -1011,7 +1039,7 @@ export function reviews(o: {
               b.editor.source = target;
               void keep(b);
             }
-          } else warning = "只能保留原文定位，未能保存页面缩略图。";
+          } else warning = msg("只能保留原文定位，未能保存页面缩略图。");
           actions();
         });
       };

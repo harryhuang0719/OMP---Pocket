@@ -1,3 +1,4 @@
+import { msg, uiLabel } from "./locale.ts";
 import { attachCaret } from "./caret.ts";
 import { skillRows } from "./skills.ts";
 import { $, el } from "./render.ts";
@@ -74,9 +75,9 @@ export function editor(actions: {
       if (y.bottom > b.bottom) choices.scrollTop += y.bottom - b.bottom;
     }
   }
-  function show(title: string, rows: Candidate[], force = false, empty = "未找到命令。按 Esc 返回。") {
-    box.classList.toggle("skill-options", title === "技能");
-    if (title !== "技能") searchId++;
+  function show(title: string, rows: Candidate[], force = false, empty = msg("未找到命令。按 Esc 返回。")) {
+    box.classList.toggle("skill-options", title === msg("技能"));
+    if (title !== msg("技能")) searchId++;
     items = rows;
     box.hidden = false;
     $("dockCommand").setAttribute("aria-expanded", "true");
@@ -84,8 +85,8 @@ export function editor(actions: {
     position = -1;
     input.setAttribute("aria-expanded", "true");
     $("menuScope").textContent = title + " · " + rows.length;
-    $("menuSkills").hidden = !(actions.canBrowse() && (title === "命令" || title === "保留草稿"));
-    $("menuHint").textContent = force ? "↑↓ 选择　↵ 确认" : "Tab 补全　↵ 执行";
+    $("menuSkills").hidden = !(actions.canBrowse() && (title === msg("命令") || title === msg("保留草稿")));
+    $("menuHint").textContent = force ? msg("↑↓ 选择　↵ 确认") : msg("Tab 补全　↵ 执行");
     choices.replaceChildren();
     if (!rows.length) {
       choices.append(el("p", "none", empty));
@@ -99,7 +100,7 @@ export function editor(actions: {
       b.type = "button";
       b.tabIndex = -1;
       b.append(el("b", "", row.name), el("small", "", row.desc));
-      if (title === "技能") b.setAttribute("aria-label", "填入技能 " + row.name);
+      if (title === msg("技能")) b.setAttribute("aria-label", msg("填入技能 ") + row.name);
       b.onclick = () => accept(i, true);
       b.addEventListener("mousedown", (e) => e.preventDefault());
       doc.append(b);
@@ -171,7 +172,9 @@ export function editor(actions: {
             ? 1
             : terms.some((n) => n.startsWith(text))
               ? 1.5
-              : terms.some((n) => n.includes(text)) || c.desc.includes(text)
+              : terms.some((n) => n.includes(text)) ||
+                  c.desc.includes(text) ||
+                  uiLabel(c.desc).toLowerCase().includes(text)
                 ? 2
                 : 3;
         return { score, c };
@@ -181,13 +184,13 @@ export function editor(actions: {
     const rows = matches.map(({ c }) => {
       const arg = c.hint.startsWith("<");
       return {
-        name: "/" + c.name + (c.hint === "[名称]" || c.hint.startsWith("<") ? " " + c.hint : ""),
+        name: "/" + c.name + (c.hint === "[名称]" || c.hint.startsWith("<") ? " " + uiLabel(c.hint) : ""),
         desc:
           c.name === "new"
             ? actions.nativeNew()
-              ? "Mac 原生 · 本机技能与 MCP"
-              : "隔离工作区 · YOLO"
-            : c.desc,
+              ? msg("Mac 原生 · 本机技能与 MCP")
+              : msg("隔离工作区 · YOLO")
+            : uiLabel(c.desc),
         value: "/" + c.name + (arg ? " " : ""),
         kind: (arg ? "complete" : "run") as Candidate["kind"],
       };
@@ -196,7 +199,7 @@ export function editor(actions: {
       const search = actions.book().search;
       if (search && [search.skill, search.alias, search.title.toLowerCase()].some((s) => s.includes(text))) {
         const entry = {
-          name: "/" + search.alias + " <任务>",
+          name: "/" + search.alias + msg(" <任务>"),
           desc: search.title,
           value: "/" + search.alias + " ",
           kind: "complete" as const,
@@ -210,14 +213,14 @@ export function editor(actions: {
         .sort((a, b) => Number(b.alias === text) - Number(a.alias === text))
         .map((t) => ({
           name: "/" + t.alias,
-          desc: t.skill + " · 快捷命令",
+          desc: t.skill + msg(" · 快捷命令"),
           value: "/" + t.alias + " ",
           kind: "complete" as const,
         }));
       if (text && custom.some((s) => s.name === "/" + text)) rows.unshift(...custom);
       else rows.push(...custom);
     }
-    show("命令", rows, force);
+    show(msg("命令"), rows, force);
   }
   function sessions(filter = "", force = true) {
     const options: Candidate[] = [];
@@ -225,7 +228,7 @@ export function editor(actions: {
     for (const s of live)
       options.push({
         name: s.alias,
-        desc: (s.working ? "忙 · " : "") + (s.info?.short || s.id.slice(0, 8)),
+        desc: (s.working ? msg("忙 · ") : "") + (s.info?.short || s.id.slice(0, 8)),
         kind: "pick",
         value: "/resume " + s.id,
         long: true,
@@ -233,7 +236,7 @@ export function editor(actions: {
     for (const a of actions.archive().filter((x) => !x.active))
       options.push({
         name: a.alias,
-        desc: "已保存 · " + a.short,
+        desc: msg("已保存 · ") + a.short,
         kind: "pick",
         value: "/resume " + a.short,
         long: true,
@@ -244,12 +247,12 @@ export function editor(actions: {
         desc:
           "Mac · " +
           {
-            live: "在线",
-            view: "只读",
-            held: "占用",
-            unverified: "待核对",
-            missing: "目录缺失",
-            saved: "已存",
+            live: msg("在线"),
+            view: msg("只读"),
+            held: msg("占用"),
+            unverified: msg("待核对"),
+            missing: msg("目录缺失"),
+            saved: msg("已存"),
           }[entry.state] +
           " · " +
           entry.key,
@@ -258,10 +261,10 @@ export function editor(actions: {
         long: true,
       });
     show(
-      "会话",
+      msg("会话"),
       options.filter((x) => name(x.name + " " + x.desc).includes(name(filter))),
       force,
-      "暂无会话。使用 /new 新建。",
+      msg("暂无会话。使用 /new 新建。"),
     );
   }
   function models(filter = "", force = true) {
@@ -277,7 +280,7 @@ export function editor(actions: {
         kind: "pick" as const,
         long: true,
       }));
-    show("可选模型", choices, force, "未匹配模型，继续输入或按 Esc 取消。");
+    show(msg("可选模型"), choices, force, msg("未匹配模型，继续输入或按 Esc 取消。"));
   }
   function matchSkills(value: string, filter: string) {
     const id = ++searchId,
@@ -291,8 +294,8 @@ export function editor(actions: {
         actions.canBrowse()
       );
     }
-    show("技能", [], false, "正在读取 Mac 技能…");
-    $("menuHint").textContent = "Tab 填入";
+    show(msg("技能"), [], false, msg("正在读取 Mac 技能…"));
+    $("menuHint").textContent = msg("Tab 填入");
     void actions
       .skillNames()
       .then((names) => {
@@ -308,11 +311,16 @@ export function editor(actions: {
           value: "/skill " + name + " ",
           kind: "fill" as const,
         }));
-        show("技能", rows, false, names.length ? "未匹配到技能，可继续输入或按 Esc。" : "Mac 尚未报告技能。");
-        $("menuHint").textContent = "Tab 或 ↵ 填入";
+        show(
+          msg("技能"),
+          rows,
+          false,
+          names.length ? msg("未匹配到技能，可继续输入或按 Esc。") : msg("Mac 尚未报告技能。"),
+        );
+        $("menuHint").textContent = msg("Tab 或 ↵ 填入");
       })
       .catch(() => {
-        if (valid()) show("技能", [], false, "未能读取。用 /skills 重试，或直接输入完整任务。");
+        if (valid()) show(msg("技能"), [], false, msg("未能读取。用 /skills 重试，或直接输入完整任务。"));
       });
   }
   function suggest() {
@@ -350,7 +358,7 @@ export function editor(actions: {
           long: true,
         })),
         false,
-        "未找到 Mac 会话。",
+        msg("未找到 Mac 会话。"),
       );
       return;
     }
@@ -365,12 +373,12 @@ export function editor(actions: {
     if (/^[/／](?:effort|thinking)\s/i.test(v) && actions.current()?.info?.kind === "workspace") {
       const options = ["off", "low", "medium", "high", "xhigh", "max", "persistent"];
       show(
-        "推理强度",
+        msg("推理强度"),
         options
           .filter((x) => x.startsWith(c.args))
           .map((x) => ({
             name: x,
-            desc: actions.current()?.info?.effort === x ? "当前" : "",
+            desc: actions.current()?.info?.effort === x ? msg("当前") : "",
             value: "/effort " + x,
             kind: "pick",
           })),

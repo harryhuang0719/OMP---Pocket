@@ -238,6 +238,7 @@ test("worker renders fixed lock-screen copy only and never follows a supplied UR
   const events: Array<{ title: string; body: string; data: { room: string } }> = [],
     destinations: string[] = [],
     posts: unknown[] = [];
+  const pref = { language: "zh-CN", selected: "system" };
   let active = false;
   let clicked = false;
   const script = readFileSync(join(import.meta.dir, "../web/notify.js"), "utf8");
@@ -252,7 +253,35 @@ test("worker renders fixed lock-screen copy only and never follows a supplied UR
   };
   runInNewContext(script, {
     URL,
+    setTimeout,
+    clearTimeout,
     self: {
+      navigator: pref,
+      indexedDB: {
+        open(name: string) {
+          expect(name).toBe("omp-pocket-local");
+          const open: any = {
+            result: {
+              close() {},
+              transaction(store: string, mode: string) {
+                expect([store, mode]).toEqual(["keys", "readonly"]);
+                return {
+                  objectStore: () => ({
+                    get: (key: string) => {
+                      expect(key).toBe("pocket-language-v1");
+                      const request: any = { result: pref.selected };
+                      queueMicrotask(() => request.onsuccess());
+                      return request;
+                    },
+                  }),
+                };
+              },
+            },
+          };
+          queueMicrotask(() => open.onsuccess());
+          return open;
+        },
+      },
       addEventListener(name: string, fn: (e: any) => void) {
         handlers[name] = fn;
       },
@@ -324,4 +353,17 @@ test("worker renders fixed lock-screen copy only and never follows a supplied UR
   active = false;
   await click(report.data.room);
   expect(destinations.at(-1)).toBe("/#task=" + target);
+  pref.selected = "en";
+  await invoke("push", {
+    data: { json: () => ({ kind: "progress", minutes: 5, room, title: "PRIVATE", lang: "zh" }) },
+  });
+  expect(events.at(-1)?.body).toBe("Task in progress · 5 min elapsed");
+  pref.language = "en-US";
+  pref.selected = "zh";
+  await invoke("push", { data: { json: () => ({ kind: "review", room, body: "PRIVATE", lang: "en" }) } });
+  expect(events.at(-1)?.body).toBe("改稿已返回，待你验收");
+  pref.selected = "system";
+  await invoke("push", { data: { json: () => ({ kind: "review", room, body: "PRIVATE" }) } });
+  expect(events.at(-1)?.body).toBe("Revision ready for review");
+  expect(JSON.stringify(events)).not.toContain("PRIVATE");
 });

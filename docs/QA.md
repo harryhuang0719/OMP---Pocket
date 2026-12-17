@@ -28,6 +28,7 @@ bun run inbox:demo
 bun run inbox:test
 bun run review:demo
 bun run readme:test
+bun run language:test
 bun run public:test
 bun run review:test
 bun run approval:test
@@ -74,6 +75,12 @@ bun run browser:webkit
 
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
+
+## 1.5.1 语言切换
+
+- `bun run language:test` 在 WebKit 和 Chromium 的窄屏、Duo 折叠与展开宽度、平板上，覆盖自动语言、手动覆盖、刷新、光标、技能搜索、跨语言批注和配对中的设备编号。使用合成会话，核对切换不创建额外窗口或模型请求。
+- `bun run readme:test` 对中英文样表及代码引用分别断网演练。`bun run check` 验证通知仅从本机设置读取语言，锁屏保留固定文案。
+- `bun run setup:test` 和 `bun run menu:test` 分别验证中英文向导、令牌无回显、菜单选择及重复项目保护。真正的通知送达和设备外观还需在自己的主屏幕 App 验证。
 
 ## 首页演练
 

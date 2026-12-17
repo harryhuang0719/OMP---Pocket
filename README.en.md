@@ -12,26 +12,28 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). OMP
 
 **Try it offline.** Choose **Code → Download ZIP**, unzip the project, and double-click [`OMP-Pocket.html`](OMP-Pocket.html) on your computer. GitHub shows the source. The local file runs a demo with sample data and scripted replies. No account, installation or domain needed.
 
-**Connect your own Mac.** Follow the [setup guide](docs/INSTALL.en.md). Bring your own model account, domain, email and Cloudflare account. This guide covers Apple silicon Macs and Safari on iPhone and iPad. The interface is in Simplified Chinese. The English instructions include the labels you'll see.
+**Connect your own Mac.** Follow the [setup guide](docs/INSTALL.en.md). Bring your own model account, domain, email and Cloudflare account. This guide covers Apple silicon Macs and Safari on iPhone and iPad.
+
+**1.5.1 · Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
 
 ## Catch the missing date
 
-Open **数据导入复核** (import review) in the offline demo. Two of eight records have missing dates. Try fixing A03.
+Open **Import review** in the offline demo. Two of eight records have missing dates. Try fixing A03.
 
-1. Enter `/review`. Choose **选择文件** (select file) and open `样本检查.csv`.
-2. Select **B4**, then **D4**. Choose **批注** (comment). Write “Check A03's collection date and update its status.” Tap **保留批注** (save note).
-3. Choose **整理为草稿** (draft), read the request and select **模拟发送** (simulate send). Open **改稿待验收** (ready for review) or enter `/accept`.
+1. Enter `/review`. Choose **Choose file** and open `Samples.csv`.
+2. Select **B4**, then **D4**. Choose **Comment**. Write “Check A03's collection date and update its status.” Tap **Save note**.
+3. Choose **Draft request**, read the request and select **Simulate send**. Open **Ready for review** or enter `/accept`.
 
 <p align="center">
   <a href="docs/showcase/table-en.webp"><img width="392" src="docs/showcase/table-en.webp" alt="Split view with the conversation and A03's empty date field"></a>
   <a href="docs/showcase/review-en.webp"><img width="392" src="docs/showcase/review-en.webp" alt="B4 now reads 12/02, C4 still reads 12/04, and D4 has an updated status"></a>
 </p>
 
-**Check C4, too.** You never asked OMP to change it. It should still read `12/04`. Approve each item with **通过** or send it back with **再改**. Only unresolved comments go into the next request. Reload to reset the demo.
+**Check C4, too.** You never asked OMP to change it. It should still read `12/04`. Approve each item with **Approve** or send it back with **Revise**. Only unresolved comments go into the next request. Reload to reset the demo.
 
 ## Follow a line of code
 
-Switch to **移动端适配** (mobile layout) in the demo. Enter `/changes`, open `draft.test.ts` and choose **引用行** (quote lines). Set both fields to 3 and tap **加入草稿** (add to draft). Add your question. **定位原文** jumps back to the original message.
+Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` and choose **Quote lines**. Set both fields to 3 and tap **Add to draft**. Add your question. **Go to source** jumps back to the original message.
 
 ![Quote a line in the draft.test.ts patch and ask OMP whether the cursor survives a session switch.](docs/showcase/code-en.webp)
 
@@ -41,7 +43,7 @@ Switch to **移动端适配** (mobile layout) in the demo. Enter `/changes`, ope
 | --- | --- |
 | `/new` | Start a session. Use `/project` to choose a registered directory |
 | `/attach` | Get the command to run in an OMP window on your Mac to share that session |
-| `/mac` | If Mac history is enabled, preview a record. Choose **继续会话** to resume it |
+| `/mac` | If Mac history is enabled, preview a record. Choose **Resume session** to resume it |
 | `/tasks` | See questions, progress and results. Enable alerts with `/notify`. Approvals and sign-ins stay on the Mac |
 | `/queue` | Reorder pending messages. Use `/steer` to add instructions to a running task |
 | `/preview` | Read files alongside the conversation. Narrow screens stack the panes. Use `/get` to retrieve originals |
@@ -60,6 +62,6 @@ Your device connects through your Cloudflare Access application and Tunnel. You 
 
 A concrete story helps. “I reviewed three lines on the train and lost my place at my desk” is a great starting point. Use demo data for reports. Please [report security issues privately](SECURITY.md).
 
-[User guide · 中文](docs/USAGE.md) · [Contributing](CONTRIBUTING.md) · [Tests · 中文](docs/QA.md) · **Harry Huang** · [harryhhx@gmail.com](mailto:harryhhx@gmail.com)
+[Quick guide](Open%20Pocket.html) · [Contributing](CONTRIBUTING.md) · [Tests · 中文](docs/QA.md) · **Harry Huang** · [harryhhx@gmail.com](mailto:harryhhx@gmail.com)
 
 [MIT licensed](LICENSE). Commercial use, modification and redistribution are welcome. Keep the copyright and permission notice. OMP Pocket is an independent project. Thanks to [Oh My Pi](https://github.com/can1357/oh-my-pi) and the [projects behind our components and icon](THIRD_PARTY_NOTICES.md).

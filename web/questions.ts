@@ -1,3 +1,4 @@
+import { msg, isEnglish } from "./locale.ts";
 import type { Question } from "../src/questions.ts";
 import { $, el, glyph } from "./render.ts";
 import type { Room, Catalog } from "./ui.ts";
@@ -112,7 +113,7 @@ export function questions(o: {
     list.replaceChildren();
     field.hidden = true;
     field.readOnly = false;
-    submit.textContent = "提交回答";
+    submit.textContent = msg("提交回答");
     submit.disabled = true;
     dialog.removeAttribute("aria-busy");
   }
@@ -168,7 +169,7 @@ export function questions(o: {
     if (settle) return;
     phase = "awaiting";
     waiting(true);
-    note.textContent = "已提交，等待 Mac 更新…";
+    note.textContent = msg("已提交，等待 Mac 更新…");
     settle = window.setTimeout(() => {
       settle = 0;
       if (dialog.open && phase === "awaiting") {
@@ -191,8 +192,8 @@ export function questions(o: {
       sent = !!r?.question?.sent;
     button.hidden = !t;
     button.disabled = sent;
-    $("questionStatus").textContent = sent ? "已提交，等待 Mac 确认" : "OMP 正在等你回答";
-    $("questionGo").textContent = sent ? "" : r && hasDraft(r) ? "续答" : "回答";
+    $("questionStatus").textContent = sent ? msg("已提交，等待 Mac 确认") : msg("OMP 正在等你回答");
+    $("questionGo").textContent = sent ? "" : r && hasDraft(r) ? msg("续答") : msg("回答");
 
     if (!t || sent) {
       if (dialog.open) {
@@ -221,18 +222,20 @@ export function questions(o: {
     phase = "ready";
     field.hidden = q.kind !== "editor";
     if (q.kind === "editor") {
-      type.textContent = "文字";
-      note.textContent = "仅用于当前问题，请勿填写密码或密钥。";
+      type.textContent = msg("文字");
+      note.textContent = msg("仅用于当前问题，请勿填写密码或密钥。");
       field.value = draft?.text ?? "";
-      submit.textContent = "提交回答";
+      submit.textContent = msg("提交回答");
     } else {
       const advance = nextAction(q);
       choice = advance >= 0 ? advance : undefined;
-      type.textContent = q.multiple ? "多选 · 已选 " + q.checked.length + " 项" : "单选";
+      type.textContent = q.multiple
+        ? msg("多选 · 已选 ") + q.checked.length + (isEnglish() ? "" : msg(" 项"))
+        : msg("单选");
       note.textContent = q.multiple
-        ? "点选项即可更新，勾选以 Mac 回执为准。"
-        : "选好后确认，或点「稍后」继续工作。";
-      submit.textContent = advance >= 0 ? "下一步" : "提交选择";
+        ? msg("点选项即可更新，勾选以 Mac 回执为准。")
+        : msg("选好后确认，或点「稍后」继续工作。");
+      submit.textContent = advance >= 0 ? msg("下一步") : msg("提交选择");
       for (const [i, { label, detail }] of q.choices.entries()) {
         if (i === advance) continue;
         const toggle = q.multiple && i < q.markable;
@@ -243,9 +246,9 @@ export function questions(o: {
         b.setAttribute("aria-pressed", "false");
         const display =
           label === "Other (type your own)"
-            ? "其他 · 自己填写"
+            ? msg("其他 · 自己填写")
             : i >= q.markable && label === "Chat about this"
-              ? "讨论一下"
+              ? msg("讨论一下")
               : label;
         name.append(el("strong", "", display));
         if (detail) name.append(el("small", "", detail));
@@ -254,7 +257,9 @@ export function questions(o: {
           number.classList.add("check");
           b.setAttribute(
             "aria-label",
-            display + (checked ? "，已选中" : "，未选中") + (detail ? "，" + detail : ""),
+            display +
+              (checked ? msg("，已选中") : msg("，未选中")) +
+              (detail ? (isEnglish() ? ", " : "，") + detail : ""),
           );
           b.setAttribute("aria-pressed", String(checked));
           b.classList.add("toggle");
@@ -272,7 +277,7 @@ export function questions(o: {
           for (const n of list.querySelectorAll("button:not(.toggle)"))
             n.setAttribute("aria-pressed", String(n === b));
           choice = i;
-          submit.textContent = "提交选择";
+          submit.textContent = msg("提交选择");
           waiting(false);
         };
         b.onclick = pick;
@@ -292,7 +297,7 @@ export function questions(o: {
     const draft = drafts.get(scope)?.key === key ? drafts.get(scope) : undefined;
     phase = "reading";
     waiting(true);
-    note.textContent = "正在读取问题…";
+    note.textContent = msg("正在读取问题…");
     const request = (reading = new AbortController());
     try {
       const q = (await o.send({ op: "question", ...t }, request.signal)) as Question;
@@ -308,7 +313,7 @@ export function questions(o: {
       phase = "error";
       waiting(false);
       if (draft) drafts.set(scope, draft);
-      note.textContent = "未能读取问题。可稍后再打开，或在 Mac 核对。";
+      note.textContent = msg("未能读取问题。可稍后再打开，或在 Mac 核对。");
     }
   }
   async function show() {
@@ -328,7 +333,7 @@ export function questions(o: {
     if (value === undefined || (typeof value === "string" && !value.trim())) return;
     phase = "sending";
     waiting(true);
-    note.textContent = index !== undefined ? "正在更新选项…" : "正在提交…";
+    note.textContent = index !== undefined ? msg("正在更新选项…") : msg("正在提交…");
     try {
       await o.send({ op: "answer", ...t, choice: value });
       if (current(run)) bridgeGap();
@@ -337,13 +342,13 @@ export function questions(o: {
       if (e instanceof Error && e.message === "answer") {
         phase = "ready";
         waiting(false);
-        note.textContent = "请检查回答，去掉敏感信息、文件路径或特殊字符后再试。";
+        note.textContent = msg("请检查回答，去掉敏感信息、文件路径或特殊字符后再试。");
         return;
       }
       // A lost acknowledgement must never re-send an answer.
       phase = "error";
       dialog.removeAttribute("aria-busy");
-      note.textContent = "提交状态未确认。请先收起，核对 Mac 状态，回答不会自动重发。";
+      note.textContent = msg("提交状态未确认。请先收起，核对 Mac 状态，回答不会自动重发。");
     }
   }
   field.oninput = () => {

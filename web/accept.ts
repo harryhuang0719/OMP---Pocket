@@ -1,3 +1,5 @@
+import { locationLabel } from "./quote.ts";
+import { msg, uiLocale } from "./locale.ts";
 import { $, el, toast, glyph, hhmm } from "./render.ts";
 import { compare, type Side } from "./compare.ts";
 import {
@@ -22,7 +24,13 @@ const btn = (k: string) => $<HTMLButtonElement>("accept" + k);
 const select = (k: string) => $<HTMLSelectElement>("accept" + k);
 const format = (name: string) => name.split(".").pop()?.toLowerCase();
 const doneText = (pin: Issue) =>
-  pin.editing ? "编辑中" : pin.decision?.kind === "pass" ? "已通过" : pin.decision ? "再改" : "待验收";
+  pin.editing
+    ? msg("编辑中")
+    : pin.decision?.kind === "pass"
+      ? msg("已通过")
+      : pin.decision
+        ? msg("再改")
+        : msg("待验收");
 
 export function acceptance(o: {
   valid: (b: Book) => boolean;
@@ -127,13 +135,13 @@ export function acceptance(o: {
     btn("Refresh").disabled = blocked || compose;
     btn("Open").disabled = blocked || !resultFile(n, b.files);
     btn("Forget").disabled = !!b.pending || busy || edit;
-    btn("Forget").setAttribute("aria-label", confirm ? "确认清除本轮" : "结束跟踪");
+    btn("Forget").setAttribute("aria-label", confirm ? msg("确认清除本轮") : msg("结束跟踪"));
     match.disabled = blocked || !b.files || !!b.attempt;
     approve.disabled = blocked || decisionTimer !== undefined || !!b.attempt || (!edit && (missing || same));
     redo.disabled =
       blocked || decisionTimer !== undefined || !!b.attempt || missing || (edit && reasonInvalid);
-    approve.textContent = edit ? "取消" : n.decision?.kind === "pass" ? "撤销通过" : "通过";
-    redo.textContent = edit ? "保留再改" : n.decision?.kind === "redo" ? "编辑再改" : "再改";
+    approve.textContent = edit ? msg("取消") : n.decision?.kind === "pass" ? msg("撤销通过") : msg("通过");
+    redo.textContent = edit ? msg("保留再改") : n.decision?.kind === "redo" ? msg("编辑再改") : msg("再改");
     $("acceptEdit").hidden = !edit;
     reason.readOnly = blocked && !ime;
     const advancing = !confirm && !pending() && !compose && count.open > 0;
@@ -150,31 +158,31 @@ export function acceptance(o: {
       warning ||
       (confirm
         ? pending()
-          ? "只清除待核对记录，不撤销请求。"
-          : "仅清除本轮，不改文件。"
+          ? msg("只清除待核对记录，不撤销请求。")
+          : msg("仅清除本轮，不改文件。")
         : pending()
-          ? "回执待核对，不会自动重发。"
+          ? msg("回执待核对，不会自动重发。")
           : o.problem(b) ||
             (compose
-              ? "仅发送再改项 · " + count.redo + " 条"
-              : "通过 " + count.pass + " · 再改 " + count.redo + " · 待定 " + count.open));
+              ? msg("仅发送再改项 · ") + count.redo + msg(" 条")
+              : msg("通过 ") + count.pass + msg(" · 再改 ") + count.redo + msg(" · 待定 ") + count.open));
     primary.textContent = b.pending
-      ? "发送中…"
+      ? msg("发送中…")
       : confirm
-        ? "确认清除"
+        ? msg("确认清除")
         : pending()
-          ? "核对回执"
+          ? msg("核对回执")
           : compose
             ? o.demo
-              ? "模拟发送"
-              : "发送给原会话"
+              ? msg("模拟发送")
+              : msg("发送给原会话")
             : count.open
               ? n.decision
-                ? "继续验收"
-                : "下一条"
+                ? msg("继续验收")
+                : msg("下一条")
               : count.redo
-                ? "整理再改"
-                : "完成验收";
+                ? msg("整理再改")
+                : msg("完成验收");
     const invalid =
       !draft.value.trim() || draft.value.length > maxReviewLength || /^[/／!$^]/.test(draft.value.trim());
     primary.disabled =
@@ -188,7 +196,7 @@ export function acceptance(o: {
       draft.value.length +
       " / " +
       maxReviewLength +
-      (invalid ? " · 请修改草稿" : !o.active(b) ? " · 等待当前任务完成" : "");
+      (invalid ? msg(" · 请修改草稿") : !o.active(b) ? msg(" · 等待当前任务完成") : "");
     $("acceptLength").classList.toggle("warning", invalid);
   }
   function index() {
@@ -197,7 +205,7 @@ export function acceptance(o: {
     batch.replaceChildren();
     batch.hidden = book!.rounds.length < 2;
     for (const [i, b] of book!.rounds.entries()) {
-      batch.append(new Option(hhmm(b.at) + " · " + b.notes.length + " 条", String(i), false, b === r));
+      batch.append(new Option(hhmm(b.at) + " · " + b.notes.length + msg(" 条"), String(i), false, b === r));
     }
     const nodes: HTMLElement[] = [];
     jump.replaceChildren();
@@ -211,7 +219,7 @@ export function acceptance(o: {
       button.dataset.decision = n.decision?.kind || "open";
       button.setAttribute("aria-current", String(selected));
       button.disabled = !!book?.pending;
-      const title = el("span", "acceptRowPlace", n.mark.where);
+      const title = el("span", "acceptRowPlace", locationLabel(n.mark.where, n.file.name));
       const state = el("span", "acceptRowState", doneText(n));
       if (n.decision) state.prepend(glyph(n.decision.kind === "pass" ? "tick" : "annotate"));
       button.append(title, state, el("strong", "", n.text), el("small", "", n.file.name));
@@ -241,9 +249,9 @@ export function acceptance(o: {
       (f) => !sameLocation(f, n.file) && format(f.name) === format(n.file.name),
     );
     const bound = n.replacement && resultFile(n, files);
-    match.replaceChildren(new Option("同名文件 · " + n.file.name, ""));
+    match.replaceChildren(new Option(msg("同名文件 · ") + n.file.name, ""));
     if (n.replacement && !bound)
-      match.append(new Option("未找到 · " + n.replacement.name, n.replacement.key));
+      match.append(new Option(msg("未找到 · ") + n.replacement.name, n.replacement.key));
     for (const f of choices) match.append(new Option(sourceLabel(f), f.key));
     match.value = bound?.key ?? n.replacement?.key ?? "";
     $("acceptMatch").hidden = !choices.length && !n.replacement;
@@ -253,16 +261,16 @@ export function acceptance(o: {
       n = source!;
     $("acceptSource").textContent = n.file.name;
     $("acceptSource").title = sourceLabel(n.file);
-    $("acceptPlace").textContent = n.mark.where;
+    $("acceptPlace").textContent = locationLabel(n.mark.where, n.file.name);
     $("acceptInstruction").textContent = n.text;
-    $("acceptStatus").textContent = "正在核对文件…";
+    $("acceptStatus").textContent = msg("正在核对文件…");
     reason.value = n.edits ?? n.reason ?? n.text;
     versionOptions(n, b.files);
     scroll.scrollTop = 0;
-    preview.replaceChildren(el("p", "compareEmpty", "正在载入对照…"));
+    preview.replaceChildren(el("p", "compareEmpty", msg("正在载入对照…")));
     $("acceptBody").hidden = false;
     $("acceptCompose").hidden = true;
-    $("acceptHeading").textContent = "改稿验收";
+    $("acceptHeading").textContent = msg("改稿验收");
     dialog.classList.remove("composing");
   }
   async function choose(i: number, notice = "") {
@@ -293,7 +301,7 @@ export function acceptance(o: {
       if (!live()) return;
       if (invalidateRound(r, b.files!)) {
         o.save(b);
-        warning = "文件又有变化，请复核。";
+        warning = msg("文件又有变化，请复核。");
       }
       const file = resultFile(n, b.files);
       versionOptions(n, b.files);
@@ -302,13 +310,17 @@ export function acceptance(o: {
       if (!live()) return;
       result = newer;
       const same = sameVersion(file, n.file);
-      const label = n.replacement ? "指定新版 · " + file.name : same ? "未发现新版" : "同名新版";
+      const label = n.replacement
+        ? msg("指定新版 · ") + file.name
+        : same
+          ? msg("未发现新版")
+          : msg("同名新版");
       status.textContent =
         label +
         (same
-          ? " · 可刷新或选择其他文件"
+          ? msg(" · 可刷新或选择其他文件")
           : " · " +
-            new Date(file.modified).toLocaleString("zh-CN", {
+            new Date(file.modified).toLocaleString(uiLocale(), {
               month: "numeric",
               day: "numeric",
               hour: "2-digit",
@@ -321,10 +333,10 @@ export function acceptance(o: {
       status.classList.add("warning");
       status.textContent =
         code === "missing"
-          ? "未找到文件，请指定新版。"
+          ? msg("未找到文件，请指定新版。")
           : code === "location"
-            ? "原位置已不存在，请打开文件核对。"
-            : "暂时无法读取，请刷新重试。";
+            ? msg("原位置已不存在，请打开文件核对。")
+            : msg("暂时无法读取，请刷新重试。");
     } finally {
       if (live()) {
         busy = false;
@@ -370,7 +382,7 @@ export function acceptance(o: {
     busy = false;
     const latest = resultFile(n, b.files);
     if (!ok || !latest || !sameVersion(latest, checked.file))
-      return choose(r.index, "文件已变化，请重新核对。");
+      return choose(r.index, msg("文件已变化，请重新核对。"));
     invalidateRound(r, b.files!);
     n.decision = {
       kind,
@@ -392,12 +404,12 @@ export function acceptance(o: {
     warning = "";
     reader?.abort();
     seq++;
-    $("acceptHeading").textContent = "再改草稿";
+    $("acceptHeading").textContent = msg("再改草稿");
     $("acceptBody").hidden = true;
     $("acceptCompose").hidden = false;
     dialog.classList.add("composing");
     $("acceptCount").textContent =
-      "只再改 " + list.length + " 条，已通过 " + (r.notes.length - list.length) + " 条";
+      msg("只再改 ") + list.length + msg(" 条，已通过 ") + (r.notes.length - list.length) + msg(" 条");
     r.draft ??= combine(list);
     draft.value = r.draft;
     const stale = $<HTMLDetailsElement>("acceptStale");
@@ -417,14 +429,14 @@ export function acceptance(o: {
       if (pending()) {
         o.discardAttempt(b);
         confirm = false;
-        warning = "已清除回执。请先核对原会话。";
+        warning = msg("已清除回执。请先核对原会话。");
         report();
         return;
       }
       b.rounds = b.rounds.filter((x) => x !== r);
       close();
       o.save(b);
-      toast("已结束本轮跟踪");
+      toast(msg("已结束本轮跟踪"));
       return;
     }
     if (pending()) {
@@ -437,7 +449,7 @@ export function acceptance(o: {
       }
       if (g === seq && valid()) {
         busy = false;
-        warning = "尚未确认，请先核对原会话。";
+        warning = msg("尚未确认，请先核对原会话。");
         report();
       }
       return;
@@ -450,7 +462,7 @@ export function acceptance(o: {
     if (g !== seq || !valid()) return;
     busy = false;
     if (!ok) {
-      warning = "无法核对，请稍后刷新。";
+      warning = msg("无法核对，请稍后刷新。");
       report();
       return;
     }
@@ -458,14 +470,14 @@ export function acceptance(o: {
       o.save(b);
       return choose(
         r.notes.findIndex((n) => !n.decision || n.editing),
-        "版本有变，请重新核对。",
+        msg("版本有变，请重新核对。"),
       );
     }
     if (!approveStats(r).redo) {
       b.rounds = b.rounds.filter((x) => x !== r);
       close();
       o.save(b);
-      toast("全部通过，已完成本轮验收。");
+      toast(msg("全部通过，已完成本轮验收。"));
       return;
     }
     if (!compose) return renderDraft();
@@ -478,8 +490,8 @@ export function acceptance(o: {
       if (g !== seq || !valid()) return;
       busy = false;
       if (e instanceof Error && e.message === "reviewChanged")
-        return choose(r.index, "新版有变化，请重新核对。");
-      warning = pending() ? "回执待核对，请勿重复发送。" : o.problem(b) || "未发送，草稿已保留。";
+        return choose(r.index, msg("新版有变化，请重新核对。"));
+      warning = pending() ? msg("回执待核对，请勿重复发送。") : o.problem(b) || msg("未发送，草稿已保留。");
       report();
     }
   }
@@ -488,7 +500,7 @@ export function acceptance(o: {
     close();
     book = b;
     round = r;
-    $("acceptOwner").textContent = o.title() + " · " + hhmm(r.at) + " 提交";
+    $("acceptOwner").textContent = o.title() + " · " + hhmm(r.at) + msg(" 提交");
     dialog.showModal();
     $("acceptHeading").focus({ preventScroll: true });
     void choose(r.index);
@@ -665,7 +677,7 @@ export function acceptance(o: {
       // with a competing background fetch from the room update callback.
       if (busy || b.pending || b.attempt) return true;
       if (compose || source?.editing) {
-        warning = "文件已变化，提交前会重新核对。";
+        warning = msg("文件已变化，提交前会重新核对。");
         report();
         return true;
       }

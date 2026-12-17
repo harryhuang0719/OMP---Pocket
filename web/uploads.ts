@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { canDecode } from "./pixels.ts";
 import { $, el, glyph, toast } from "./render.ts";
 import { singleLimit, batchLimit, countLimit, blockSize, bulkSize, isPhoto } from "../src/transfer.ts";
@@ -66,13 +67,13 @@ export function attachments(o: {
   const allowed = (s: Room | undefined) => !!s && !s.lab && s.access === "control" && o.enabled();
   function add(files: File[], id: string) {
     const s = o.current();
-    if (!s || id !== s.id || !allowed(s)) return toast("会话已变，请在目标会话重新选择附件。");
-    if (jobs.has(id)) return toast("正在上传，请稍后。");
+    if (!s || id !== s.id || !allowed(s)) return toast(msg("会话已变，请在目标会话重新选择附件。"));
+    if (jobs.has(id)) return toast(msg("正在上传，请稍后。"));
     if (!files.length) return;
     const all = [...(draft.get(id) ?? []), ...files];
-    if (all.length > countLimit) return toast("每次最多选择 4 个文件");
-    if (all.some((f) => !f.size || f.size > singleLimit)) return toast("请选择非空文件，单个最多 16 MB");
-    if (all.reduce((n, f) => n + f.size, 0) > batchLimit) return toast("单次附件合计最多 24 MB");
+    if (all.length > countLimit) return toast(msg("每次最多选择 4 个文件"));
+    if (all.some((f) => !f.size || f.size > singleLimit)) return toast(msg("请选择非空文件，单个最多 16 MB"));
+    if (all.reduce((n, f) => n + f.size, 0) > batchLimit) return toast(msg("单次附件合计最多 24 MB"));
     if (
       all.some(
         (f) =>
@@ -82,7 +83,7 @@ export function attachments(o: {
           new TextEncoder().encode(f.name).length > 206,
       )
     )
-      return toast("请换用简短、非隐藏的文件名。");
+      return toast(msg("请换用简短、非隐藏的文件名。"));
     discard(id);
     draft.set(id, all);
     o.change();
@@ -130,7 +131,7 @@ export function attachments(o: {
         const chip = el("button", "file-chip");
         chip.type = "button";
         chip.title = f.name;
-        chip.setAttribute("aria-label", "移除 " + f.name);
+        chip.setAttribute("aria-label", msg("移除 ") + f.name);
         chip.append(
           glyph(isPhoto(f.name) ? "photo" : "documents"),
           el("span", "", f.name),
@@ -155,10 +156,10 @@ export function attachments(o: {
     abort.hidden = !job || !!job.final;
     if (job)
       progress.textContent = job.stopped
-        ? "正在取消"
+        ? msg("正在取消")
         : job.final
-          ? "发送中"
-          : (job.retrying ? "续传中 " : "") + job.progress + "%";
+          ? msg("发送中")
+          : (job.retrying ? msg("续传中 ") : "") + job.progress + "%";
   }
   abort.onclick = () => {
     const job = jobs.get(o.current()?.id || "");

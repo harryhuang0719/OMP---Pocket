@@ -1,3 +1,4 @@
+import { msg, onLanguageChange, isEnglish } from "./locale.ts";
 import { toast } from "./render.ts";
 import { applyQueueEdit, maxHeld, type QueueView } from "../src/turns.ts";
 import { roomRef, type LibraryView } from "../src/shared.ts";
@@ -46,59 +47,97 @@ function row(
     receipt: role === "phone" ? "demo" : undefined,
   };
 }
-const a = base("demo-a", "数据导入复核"),
-  b = base("demo-b", "移动端适配"),
-  c = base("demo-c", "夜间测试记录", true);
-a.rows = [
-  row("mac", "检查这批样本，先别改原文件。", -218000),
-  row("assistant", "已核对 8 份样本，其中 2 份缺少日期。其余 6 份可以正常导入。", -190000),
-  row("phone", "把异常单独列出来，原件保留。", -90000),
-  row(
-    "assistant",
-    "两份异常已单列，原文件未改动。\n\n| 样本 | 异常 |\n| --- | --- |\n| A03 | 缺少采集日期 |\n| A07 | 缺少更新日期 |\n\n需要我继续检查重复记录吗？",
-    -54000,
-  ),
-];
-b.rows = [
-  row("phone", "窗口大小改变时保留输入。把视窗适配逻辑单独提取，给我看改动。", -213000),
-  row("tool", "read  完成  7 ms", -209000),
-  row("tool", "grep  完成  9 ms", -207000),
-  row("tool", "read  完成  6 ms", -205000),
-  row("tool", "edit  完成  12 ms", -204000),
-  row(
-    "assistant",
-    '已把尺寸计算提取到 `viewport.ts`。\n\n```ts\nfunction fitViewport() {\n  const vv = window.visualViewport;\n  const height = vv?.height ?? innerHeight;\n  const root = document.documentElement;\n  root.style.setProperty("--vh", height + "px");\n}\n```\n\n旋转时只更新可用高度，保留原有输入焦点。',
-    -193000,
-  ),
-  row("command", "/context", -130000),
-  row("output", "上下文  18,420 / 922,000 tokens", -126000),
-  row("phone", "加一条切换会话的测试。", -99300),
-  row("tool", "bash  完成  410 ms", -96200),
-  row(
-    "assistant",
-    "新增一条草稿隔离测试。\n\n```diff\n@@ draft.test.ts @@\n- expect(input).toBeEmpty();\n+ expect([input.value, input.selectionStart, input.selectionEnd]).toEqual([draft, position, position]);\n+ expect(input).toHaveValue(draft);\n```\n\n两条会话来回切换后，草稿与输入位置均保留。",
-    -90000,
-  ),
-];
-c.rows = [
-  row("mac", "核对部署前的检查结果。", -864000),
-  row("command", "/tools", -690000),
-  row("output", "read  write  edit  grep  bash", -685000),
-  row(
-    "assistant",
-    "本地测试已完成。网络与设备实测单独记录。\n\n```text\n✓  session.create\n✓  input.composition\n✓  drafts.restore\n✓  viewport.rotate\n```",
-    -590000,
-  ),
-];
-const rooms = [a, b, c];
+function samplesForLanguage() {
+  const a = base("demo-a", msg("数据导入复核")),
+    b = base("demo-b", msg("移动端适配")),
+    c = base("demo-c", msg("夜间测试记录"), true);
+  a.rows = [
+    row("mac", msg("检查这批样本，先别改原文件。"), -218000),
+    row("assistant", msg("已核对 8 份样本，其中 2 份缺少日期。其余 6 份可以正常导入。"), -190000),
+    row("phone", msg("把异常单独列出来，原件保留。"), -90000),
+    row(
+      "assistant",
+      msg(
+        "两份异常已单列，原文件未改动。\n\n| 样本 | 异常 |\n| --- | --- |\n| A03 | 缺少采集日期 |\n| A07 | 缺少更新日期 |\n\n需要我继续检查重复记录吗？",
+      ),
+      -54000,
+    ),
+  ];
+  b.rows = [
+    row("phone", msg("窗口大小改变时保留输入。把视窗适配逻辑单独提取，给我看改动。"), -213000),
+    row("tool", msg("read  完成  7 ms"), -209000),
+    row("tool", msg("grep  完成  9 ms"), -207000),
+    row("tool", msg("read  完成  6 ms"), -205000),
+    row("tool", msg("edit  完成  12 ms"), -204000),
+    row(
+      "assistant",
+      msg(
+        '已把尺寸计算提取到 `viewport.ts`。\n\n```ts\nfunction fitViewport() {\n  const vv = window.visualViewport;\n  const height = vv?.height ?? innerHeight;\n  const root = document.documentElement;\n  root.style.setProperty("--vh", height + "px");\n}\n```\n\n旋转时只更新可用高度，保留原有输入焦点。',
+      ),
+      -193000,
+    ),
+    row("command", "/context", -130000),
+    row("output", msg("上下文  18,420 / 922,000 tokens"), -126000),
+    row("phone", msg("加一条切换会话的测试。"), -99300),
+    row("tool", msg("bash  完成  410 ms"), -96200),
+    row(
+      "assistant",
+      msg(
+        "新增一条草稿隔离测试。\n\n```diff\n@@ draft.test.ts @@\n- expect(input).toBeEmpty();\n+ expect([input.value, input.selectionStart, input.selectionEnd]).toEqual([draft, position, position]);\n+ expect(input).toHaveValue(draft);\n```\n\n两条会话来回切换后，草稿与输入位置均保留。",
+      ),
+      -90000,
+    ),
+  ];
+  c.rows = [
+    row("mac", msg("核对部署前的检查结果。"), -864000),
+    row("command", "/tools", -690000),
+    row("output", "read  write  edit  grep  bash", -685000),
+    row(
+      "assistant",
+      msg(
+        "本地测试已完成。网络与设备实测单独记录。\n\n```text\n✓  session.create\n✓  input.composition\n✓  drafts.restore\n✓  viewport.rotate\n```",
+      ),
+      -590000,
+    ),
+  ];
+  const desktops: import("../src/commands.ts").MacRecord[] = [
+    { key: "91da002f", alias: msg("前端打包"), project: "Web", state: "live" as const, last: now - 90000 },
+    {
+      key: "826ca450",
+      alias: msg("编译日志"),
+      project: "Toolkit",
+      state: "view" as const,
+      last: now - 600000,
+    },
+    {
+      key: "25da40ad",
+      alias: msg("列表滚动优化"),
+      project: "Mobile",
+      state: "saved" as const,
+      last: now - 3600000,
+    },
+  ];
+  return { rooms: [a, b, c], desktops };
+}
+const { rooms, desktops } = samplesForLanguage();
+const [a, b, c] = rooms;
+const renamed = new WeakSet<Room>();
+const initial = rooms.map((r) => ({ room: r, rows: [...r.rows] }));
+// These references only point at the built-in examples. Never translate a
+// later message or a title the user chose, even if it matches an example.
+onLanguageChange(() => {
+  const next = samplesForLanguage();
+  initial.forEach(({ room, rows }, i) => {
+    if (!renamed.has(room)) room.alias = next.rooms[i].alias;
+    rows.forEach((r, j) => (r.text = next.rooms[i].rows[j].text));
+  });
+  desktops.forEach((d, i) => (d.alias = next.desktops[i].alias));
+  localClient.writer = msg("本地演示");
+  samples.set("sample", msg("移动端示例"));
+});
 const archives = new Map<string, Room["rows"]>();
 const ui = createUI(send, () => location.reload(), true, undefined, localRequest);
-const desktops: import("../src/commands.ts").MacRecord[] = [
-  { key: "91da002f", alias: "前端打包", project: "Web", state: "live" as const, last: now - 90000 },
-  { key: "826ca450", alias: "编译日志", project: "Toolkit", state: "view" as const, last: now - 600000 },
-  { key: "25da40ad", alias: "列表滚动优化", project: "Mobile", state: "saved" as const, last: now - 3600000 },
-];
-const localClient = { id: "", control: true, epoch: 1, writer: "本地演示", connected: 1 };
+const localClient = { id: "", control: true, epoch: 1, writer: msg("本地演示"), connected: 1 };
 const update = () => {
   for (const s of rooms) {
     if (s.rows.length > 60) {
@@ -125,7 +164,7 @@ function advance(s: Room) {
   setQueue(s, { revision: s.queue.revision + 1, items });
   if (item) simulate(s, { op: "send", room: s.id, tx: item.id, action: "followUp", text: item.text });
 }
-const samples = new Map<string, string>([["sample", "移动端示例"]]);
+const samples = new Map<string, string>([["sample", msg("移动端示例")]]);
 const followUps = new Map<string, number>();
 // The built-in inbox sample is opt-in. It lives only in this document.
 const sheetId = crypto.randomUUID(),
@@ -134,14 +173,14 @@ const questions = new Map<string, { title: string; kind: "editor" | "select" }>(
 let startedInbox = false;
 document.addEventListener("demo-inbox", (event) => {
   if (startedInbox) {
-    toast("刷新离线演示可重置示例任务。");
+    toast(msg("刷新离线演示可重置示例任务。"));
     return;
   }
   const book = (event as CustomEvent<LibraryView>).detail;
   startedInbox = true;
   for (const [s, project, alias, title, kind] of [
-    [a, "样本导入", "日期补齐", "A03、A07 缺少日期，导入时如何处理？", "editor"],
-    [b, "OMP Pocket", "适配复测", "先在哪台设备上复测？", "select"],
+    [a, msg("样本导入"), msg("日期补齐"), msg("A03、A07 缺少日期，导入时如何处理？"), "editor"],
+    [b, "OMP Pocket", msg("适配复测"), msg("先在哪台设备上复测？"), "select"],
   ] as const) {
     const id = crypto.randomUUID(),
       r = base(id, alias);
@@ -156,7 +195,9 @@ document.addEventListener("demo-inbox", (event) => {
     });
     r.question = { id: crypto.randomUUID(), sent: false };
     r.working = r.waiting = true;
-    r.rows = [row("mac", s === a ? "处理缺失的样本日期，先等我确认。" : "安排下一轮移动端复测。", -25000)];
+    r.rows = [
+      row("mac", s === a ? msg("处理缺失的样本日期，先等我确认。") : msg("安排下一轮移动端复测。"), -25000),
+    ];
     questions.set(r.id, { title, kind });
     rooms.push(r);
     const key = roomRef(s);
@@ -185,7 +226,7 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
         r.question && questions.has(r.id) ? [{ room: r.id, key: r.question.id, ...questions.get(r.id) }] : [],
       ),
       projects: [],
-      filenames: { [sheetId]: "样本检查.csv" },
+      filenames: { [sheetId]: msg("样本检查.csv") },
     };
   if (q.op === "result") {
     if (q.id !== sheetId && q.id !== patchId) throw Error("recordGone");
@@ -193,7 +234,7 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
     return {
       title: file ? a.alias : b.alias,
       files: file
-        ? [{ name: "样本检查.csv", key: "demo-sheet", folder: "Pocket-Out", size: 181, modified: now }]
+        ? [{ name: msg("样本检查.csv"), key: "demo-sheet", folder: "Pocket-Out", size: 181, modified: now }]
         : [],
       answer: file
         ? a.rows.findLast((r) => r.role === "assistant")?.text
@@ -253,7 +294,7 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
       project: sample,
       short: id.slice(0, 13),
     });
-    r.rows = [row("mac", "请复核新版本的移动端体验。", 0)];
+    r.rows = [row("mac", msg("请复核新版本的移动端体验。"), 0)];
     r.working = r.waiting = true;
     r.question = { id: crypto.randomUUID(), sent: false };
     rooms.push(r);
@@ -276,8 +317,8 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
               checked: [],
               markable: 2,
               choices: [
-                { label: "iPhone Duo", detail: "折叠与键盘" },
-                { label: "iPad", detail: "分栏与浮窗" },
+                { label: "iPhone Duo", detail: msg("折叠与键盘") },
+                { label: "iPad", detail: msg("分栏与浮窗") },
               ],
             };
       const answer =
@@ -287,24 +328,24 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
       delete r.question;
       questions.delete(r.id);
       r.rows.push(
-        row("tool", "ask  完成", 0),
-        row("assistant", "已收到「" + answer + "」。这是离线示例，未执行真实任务。", 0),
+        row("tool", msg("ask  完成"), 0),
+        row("assistant", msg("已收到「") + answer + msg("」。这是离线示例，未执行真实任务。"), 0),
       );
       update();
       return { status: "submitted" };
     }
     const choices = [
-      { label: "手机", detail: "查看键盘和单手操作" },
-      { label: "iPad", detail: "检查分栏预览和旋转" },
+      { label: msg("手机"), detail: msg("查看键盘和单手操作") },
+      { label: "iPad", detail: msg("检查分栏预览和旋转") },
     ];
     const previous = followUps.get(r.id);
     if (q.op === "question")
       return previous !== undefined
-        ? { id: q.key, kind: "editor", title: "还想重点检查什么？" }
+        ? { id: q.key, kind: "editor", title: msg("还想重点检查什么？") }
         : {
             id: q.key,
             kind: "select",
-            title: "先检查哪个屏幕？",
+            title: msg("先检查哪个屏幕？"),
             choices,
             checked: [],
             multiple: false,
@@ -322,13 +363,13 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
     r.working = r.waiting = false;
     delete r.question;
     r.rows.push(
-      row("tool", "ask  完成", 0),
+      row("tool", msg("ask  完成"), 0),
       row(
         "assistant",
-        (previous === 0 ? "已选择手机。" : "已选择 iPad。") +
-          "重点检查「" +
+        (previous === 0 ? msg("已选择手机。") : msg("已选择 iPad。")) +
+          msg("重点检查「") +
           q.choice.trim().slice(0, 128) +
-          "」。\n\n输入 /preview 可以核对示例表格。",
+          msg("」。\n\n输入 /preview 可以核对示例表格。"),
         0,
       ),
     );
@@ -347,11 +388,11 @@ function simulate(s: Room, q: Extract<Send, { op: "send" }>) {
   s.stream = "";
   s.pending = s.queue && !s.queue.paused ? s.queue.items[0] : null;
   s.rows.push(row("phone", q.text, 0));
-  const answer = /重复/.test(q.text)
-    ? "模拟复核完成。编号没有重复，仍有两项日期需要补齐。"
+  const answer = /重复|duplicate/i.test(q.text)
+    ? msg("模拟复核完成。编号没有重复，仍有两项日期需要补齐。")
     : q.action === "steer"
-      ? "已按这条补充调整当前步骤。演示不会操作真实文件。"
-      : "已收到「" + q.text.slice(0, 55) + "」。\n\n这是本地演示回复，未向 Mac 发送指令。";
+      ? msg("已按这条补充调整当前步骤。演示不会操作真实文件。")
+      : msg("已收到「") + q.text.slice(0, 55) + msg("」。\n\n这是本地演示回复，未向 Mac 发送指令。");
   let n = 0;
   function tick() {
     s.stream = Array.from(answer).slice(0, n).join("");
@@ -388,8 +429,8 @@ async function send(q: Send): Promise<CmdReply | void> {
       entry,
       token: "offline",
       preview: [
-        { role: "mac", text: "回到项目时，保留上次阅读的那一行。" },
-        { role: "assistant", text: "已为列表保存滚动位置，下一步检查横竖屏切换。" },
+        { role: "mac", text: msg("回到项目时，保留上次阅读的那一行。") },
+        { role: "assistant", text: msg("已为列表保存滚动位置，下一步检查横竖屏切换。") },
       ],
     };
   }
@@ -455,8 +496,8 @@ async function send(q: Send): Promise<CmdReply | void> {
           path: undefined,
         });
         room.rows = [
-          row("mac", "检查上一次提交。", -20000),
-          row("assistant", "本地示例，改动已核对。", -12000),
+          row("mac", msg("检查上一次提交。"), -20000),
+          row("assistant", msg("本地示例，改动已核对。"), -12000),
         ];
         rooms.push(room);
       }
@@ -465,7 +506,7 @@ async function send(q: Send): Promise<CmdReply | void> {
     }
     if (c.name === "new" || c.name === "isolated" || c.name === "lab") {
       const id = crypto.randomUUID(),
-        r = base(id, c.name === "lab" ? "隔离演示" : c.args || "Pocket " + id.slice(0, 4));
+        r = base(id, c.name === "lab" ? msg("隔离演示") : c.args || "Pocket " + id.slice(0, 4));
       r.info!.short = id.slice(0, 8);
       if (c.name === "lab") {
         r.lab = true;
@@ -491,7 +532,10 @@ async function send(q: Send): Promise<CmdReply | void> {
       update();
       return { select: "" };
     }
-    if (c.name === "rename") s.alias = c.args;
+    if (c.name === "rename") {
+      s.alias = c.args;
+      renamed.add(s);
+    }
     if (c.name === "clear") {
       s.rows = [];
       archives.delete(s.id);
@@ -507,7 +551,7 @@ async function send(q: Send): Promise<CmdReply | void> {
         "/read src/viewport.ts":
           "export function viewportHeight(visible: number, layout: number) {\n  return Math.min(visible, layout);\n}",
         "/read tests/draft.test.ts": "expect(input).toHaveValue(draft);",
-        "/read README.md": "# 离线演示\n\n这里仅展示样例文件。",
+        "/read README.md": msg("# 离线演示\n\n这里仅展示样例文件。"),
       };
       const text = sample[q.line.trim()];
       if (!text) throw Error("path");
@@ -516,21 +560,21 @@ async function send(q: Send): Promise<CmdReply | void> {
       return { status: "ok" };
     }
     const demo: Record<string, string> = {
-      session: s.alias + "  #" + s.info!.short + " · 离线演示",
-      model: s.info!.model + " · 离线样本",
+      session: s.alias + "  #" + s.info!.short + msg(" · 离线演示"),
+      model: s.info!.model + msg(" · 离线样本"),
       tools: "ls   read   write   edit   grep   bash",
-      context: "18,420 / 922,000 tokens · 演示值",
-      usage: "演示不会调用模型。",
+      context: msg("18,420 / 922,000 tokens · 演示值"),
+      usage: msg("演示不会调用模型。"),
       effort: s.info!.effort || "—",
-      rename: "演示会话已改名。",
-      clear: "演示消息已清空。",
+      rename: msg("演示会话已改名。"),
+      clear: msg("演示消息已清空。"),
     };
     s.rows.push(
       { id: crypto.randomUUID(), role: "command", text: q.line, at: Date.now() },
       {
         id: crypto.randomUUID(),
         role: "output",
-        text: demo[c.name] || "离线演示中不可执行此操作。",
+        text: demo[c.name] || msg("离线演示中不可执行此操作。"),
         at: Date.now(),
       },
     );
@@ -544,16 +588,16 @@ async function send(q: Send): Promise<CmdReply | void> {
     return { status: "received" };
   }
   if (q.files?.length) {
-    const names = q.files.map((id) => mockFiles.get(id)).join("、");
+    const names = q.files.map((id) => mockFiles.get(id)).join(isEnglish() ? ", " : "、");
     for (const id of q.files) mockFiles.delete(id);
-    simulate(s, { ...q, text: (q.text || "请查看附件。") + "\n附件  " + names });
+    simulate(s, { ...q, text: (q.text || msg("请查看附件。")) + msg("\n附件  ") + names });
     return { status: "received" };
   }
   if (q.action === "stop") {
     clearTimeout(timers.get(s.id));
     s.stream = "";
     s.working = false;
-    s.notice = "本轮演示已停止。";
+    s.notice = msg("本轮演示已停止。");
     followUps.delete(s.id);
     s.waiting = false;
     delete s.question;

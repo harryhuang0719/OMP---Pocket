@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { Unzip, UnzipInflate, strFromU8 } from "fflate";
 
 export type Sheet = { name: string; rows: string[][]; clipped: boolean; rowIds?: number[] };
@@ -240,7 +241,7 @@ export function readOffice(bytes: Uint8Array, ext: string): DocumentView {
         }
       } else for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
     }
-    if (stack.length) blocks.push("… 其余内容请保存原件查看。");
+    if (stack.length) blocks.push(msg("… 其余内容请保存原件查看。"));
     return blocks;
   }
   if (ext === "pptx") {

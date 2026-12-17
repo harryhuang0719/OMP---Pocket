@@ -1,17 +1,19 @@
+import { testRoomLabel } from "./system-copy.ts";
+import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, glyph, toast } from "./render.ts";
 import { displayTitle, roomRef, type Organize, type Match } from "../src/shared.ts";
 import type { Transport } from "./downloads.ts";
 import type { Catalog, Room } from "./ui.ts";
 import type { MacRecord } from "../src/commands.ts";
 
-export const desktopState = {
+export const desktopState = localizedLabels({
   live: "在线",
   view: "只读",
   saved: "历史",
   held: "待接入",
   unverified: "待核对",
   missing: "目录缺失",
-};
+});
 type Item = {
   ref?: string;
   project?: string;
@@ -41,7 +43,8 @@ type Context = {
 };
 const stamp = (r: Room) => r.info?.short || r.id.slice(0, 8);
 const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase();
-const date = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" });
+const date = (value: number) =>
+  new Date(value).toLocaleDateString(uiLocale(), { month: "2-digit", day: "2-digit" });
 
 // Order exists for the life of this page only. No titles, directories or drafts are persisted.
 export function recent(o: {
@@ -93,9 +96,9 @@ export function recent(o: {
     modes.hidden = true;
     $("recordTitle").textContent = item.title;
     alias.value = marks()[key]?.title || "";
-    alias.placeholder = "显示名称，留空恢复";
-    $("recordPin").textContent = marks()[key]?.pinned ? "取消置顶" : "置顶";
-    $("recordArchive").textContent = marks()[key]?.archived ? "取消归档" : "归档";
+    alias.placeholder = msg("显示名称，留空恢复");
+    $("recordPin").textContent = marks()[key]?.pinned ? msg("取消置顶") : msg("置顶");
+    $("recordArchive").textContent = marks()[key]?.archived ? msg("取消归档") : msg("归档");
     $("recordClose").focus({ preventScroll: true });
   }
   async function save(change: Organize) {
@@ -104,7 +107,7 @@ export function recent(o: {
     if ((await o.manage(change)) && editing === before) {
       closeEdit();
       draw(true);
-      toast("会话列表已更新");
+      toast(msg("会话列表已更新"));
     }
   }
   $("recordClose").onclick = closeEdit;
@@ -127,7 +130,7 @@ export function recent(o: {
     if (busy || !q || !o.canManage()) return;
     const id = ++serial;
     busy = true;
-    summary = "正在搜索消息正文…";
+    summary = msg("正在搜索消息正文…");
     if (!more) {
       hits = [];
       cursor = "";
@@ -151,10 +154,10 @@ export function recent(o: {
       if (serial !== id || !o.canManage()) return;
       hits.push(...data.matches);
       cursor = data.cursor;
-      summary = hits.length + " 条会话" + (data.omitted ? " · 部分记录不可读取" : "");
+      summary = quantity(hits.length, " 条会话") + (data.omitted ? msg(" · 部分记录不可读取") : "");
       if (more) limit += 32;
     } catch {
-      if (id === serial) summary = "搜索未完成。请稍后重试。";
+      if (id === serial) summary = msg("搜索未完成。请稍后重试。");
     } finally {
       if (serial === id) {
         busy = false;
@@ -167,7 +170,7 @@ export function recent(o: {
     invalidate();
     for (const node of modes.querySelectorAll<HTMLButtonElement>("button"))
       node.setAttribute("aria-pressed", String(node.dataset.list === tab));
-    query.placeholder = tab === "body" ? "输入关键词后回车搜索" : "会话、项目或编号";
+    query.placeholder = tab === "body" ? msg("输入关键词后回车搜索") : msg("会话、项目或编号");
     limit = 32;
     draw(true);
     if (tab === "body") {
@@ -187,39 +190,39 @@ export function recent(o: {
       mac = r.info?.kind === "share",
       current = r.id === ctx.selected;
     const sub = mac
-      ? [r.info?.windowId ? "Mac 后台" : "Mac", read ? "只读" : "原权限", r.info?.project]
+      ? [r.info?.windowId ? msg("Mac 后台") : "Mac", read ? msg("只读") : msg("原权限"), r.info?.project]
           .filter(Boolean)
           .join(" · ")
       : r.lab
-        ? "隔离测试"
+        ? msg("隔离测试")
         : read
-          ? "Pocket · 只读"
-          : "隔离 · YOLO";
+          ? msg("Pocket · 只读")
+          : msg("隔离 · YOLO");
     const flag = r.waiting
-      ? "待处理"
+      ? msg("待处理")
       : r.stopping
-        ? "停止中"
+        ? msg("停止中")
         : r.working
-          ? "运行中"
+          ? msg("运行中")
           : r.queue?.paused
-            ? "队列暂停"
+            ? msg("队列暂停")
             : r.queue?.items.length
-              ? "待发 " + r.queue.items.length + " 条"
+              ? msg("待发 ") + r.queue.items.length + msg(" 条")
               : ctx.finished.has(r.id)
-                ? "已结束"
+                ? msg("已结束")
                 : ctx.drafts.get(r.id)?.trim() || o.hasFiles(r.id)
-                  ? "草稿"
+                  ? msg("草稿")
                   : ctx.unread.has(r.id)
-                    ? "新消息"
+                    ? msg("新消息")
                     : current
-                      ? "当前"
-                      : "就绪";
+                      ? msg("当前")
+                      : msg("就绪");
     return {
       id: r.id,
       ref: roomRef(r) || (o.demo ? "d:" + r.id : ""),
-      project: r.info?.project || (mac ? "Mac" : "隔离工作区"),
+      project: r.info?.project || (mac ? "Mac" : msg("隔离工作区")),
       canEdit: !read && !r.lab,
-      title: r.alias,
+      title: testRoomLabel(r),
       sub,
       flag,
       icon: read ? "eye" : mac ? "pc" : "phoneIcon",
@@ -256,7 +259,7 @@ export function recent(o: {
       project: d.project,
       canEdit: d.state === "saved",
       title: d.alias,
-      flag: d.windowId ? "后台" : desktopState[d.state],
+      flag: d.windowId ? msg("后台") : desktopState[d.state],
       exit: () => o.exitAction(undefined, d),
       search: d.key,
       icon: {
@@ -269,9 +272,9 @@ export function recent(o: {
       }[d.state],
       sub: [
         "Mac",
-        d.state === "live" || d.state === "saved" ? "原权限" : "",
+        d.state === "live" || d.state === "saved" ? msg("原权限") : "",
         d.project,
-        d.state === "saved" && d.last ? date.format(d.last) : "",
+        d.state === "saved" && d.last ? date(d.last) : "",
       ]
         .filter(Boolean)
         .join(" · "),
@@ -279,24 +282,24 @@ export function recent(o: {
     });
     const archive = (ctx.catalog.archive ?? []).filter((a) => !a.active);
     let groups: [string, Item[]][] = [
-      ["最近使用", online.map((r) => activeItem(r, ctx))],
-      ["Mac 在线", desk.filter((d) => d.state === "live" || d.state === "view").map(macItem)],
+      [msg("最近使用"), online.map((r) => activeItem(r, ctx))],
+      [msg("Mac 在线"), desk.filter((d) => d.state === "live" || d.state === "view").map(macItem)],
       [
-        "已保存的 Pocket",
+        msg("已保存的 Pocket"),
         archive.map((a) => ({
           id: "saved:" + a.short,
           ref: "w:" + a.short,
-          project: "隔离工作区",
+          project: msg("隔离工作区"),
           canEdit: true,
           title: a.alias,
-          sub: "隔离 · YOLO · " + date.format(a.last),
+          sub: msg("隔离 · YOLO · ") + date(a.last),
           icon: "clock",
-          flag: "已存",
+          flag: msg("已存"),
           search: a.short,
           choose: () => o.resume(a.short),
         })),
       ],
-      ["Mac 历史", desk.filter((d) => d.state !== "live" && d.state !== "view").map(macItem)],
+      [msg("Mac 历史"), desk.filter((d) => d.state !== "live" && d.state !== "view").map(macItem)],
     ];
     const managed = o.canManage();
     if (!managed) {
@@ -308,27 +311,29 @@ export function recent(o: {
     const all = groups.flatMap((x) => x[1]);
     const get = (item: Item) => (item.ref ? marks()[item.ref] : undefined);
     for (const item of all) item.title = displayTitle(get(item), item.title);
-    if (tab === "archived") groups = [["已归档", all.filter((x) => get(x)?.archived)]];
+    if (tab === "archived") groups = [[msg("已归档"), all.filter((x) => get(x)?.archived)]];
     else if (tab === "body") {
       const rows = hits.flatMap((h) => {
         const item = all.find((x) => x.ref === h.ref);
         return item ? [{ ...item, sub: h.preview, flag: item.flag }] : [];
       });
-      groups = [[summary || "对话正文", rows]];
+      groups = [[summary || msg("对话正文"), rows]];
     } else if (tab === "project") {
       const by = new Map<string, Item[]>();
       for (const item of all)
         if (!get(item)?.archived) {
-          const label = /^Mac-[a-f0-9]{8}$/.test(item.project ?? "") ? "Pocket 原生" : item.project || "其他";
+          const label = /^Mac-[a-f0-9]{8}$/.test(item.project ?? "")
+            ? msg("Pocket 原生")
+            : item.project || msg("其他");
           const a = by.get(label) ?? [];
           a.push(item);
           by.set(label, a);
         }
-      groups = [...by].sort(([a], [b]) => a.localeCompare(b, "zh-CN"));
+      groups = [...by].sort(([a], [b]) => a.localeCompare(b, uiLocale()));
     } else {
       const pinned = all.filter((x) => get(x)?.pinned);
       groups = [
-        ["置顶", pinned],
+        [msg("置顶"), pinned],
         ...groups.map(([k, items]): [string, Item[]] => [
           k,
           items.filter((x) => !get(x)?.archived && !get(x)?.pinned),
@@ -337,7 +342,7 @@ export function recent(o: {
     }
     const fragment = document.createDocumentFragment();
     if (tab === "body") {
-      const search = el("button", "body-go", busy ? "正在搜索…" : "搜索正文");
+      const search = el("button", "body-go", busy ? msg("正在搜索…") : msg("搜索正文"));
       search.type = "button";
       search.disabled = !target || busy;
       search.onclick = () => void searchBody();
@@ -385,7 +390,7 @@ export function recent(o: {
           if (editable) {
             const more = el("button", "recordMore");
             more.type = "button";
-            more.setAttribute("aria-label", "管理 " + item.title);
+            more.setAttribute("aria-label", msg("管理 ") + item.title);
             more.append(glyph("more"));
             more.onclick = () => settings(item);
             strip.append(more);
@@ -401,22 +406,22 @@ export function recent(o: {
           "p",
           "no",
           tab === "body"
-            ? summary || "搜索可查看的用户消息和最终答复。"
+            ? summary || msg("搜索可查看的用户消息和最终答复。")
             : tab === "archived"
-              ? "暂无归档。"
+              ? msg("暂无归档。")
               : target
-                ? "无匹配，试试项目名或编号。"
-                : "还没有会话。",
+                ? msg("无匹配，试试项目名或编号。")
+                : msg("还没有会话。"),
         ),
       );
     if (tab === "body" && cursor) {
-      const more = el("button", "moreRecords", "继续搜索");
+      const more = el("button", "moreRecords", msg("继续搜索"));
       more.disabled = busy;
       more.onclick = () => void searchBody(true);
       fragment.append(more);
     }
     if (total > limit) {
-      const more = el("button", "moreRecords", "再显示 " + Math.min(total - limit, 32) + " 条");
+      const more = el("button", "moreRecords", msg("再显示 ") + Math.min(total - limit, 32) + msg(" 条"));
       more.dataset.id = "more";
       more.onclick = () => {
         limit += 32;

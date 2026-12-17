@@ -72,24 +72,52 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         if let image=Bundle.main.image(forResource:"pocket"){image.size=NSSize(width:18,height:18);item.button?.image=image}
         else {item.button?.title="π"}
         item.button?.toolTip=title
+        rebuildMenu()
+        launchService()
+    }
+    private func rebuildMenu() {
         let menu=NSMenu()
         menu.delegate=self
         indicator=entry(title,nil,"",menu)
         menu.addItem(.separator())
-        entry("手机连接指南…",#selector(guide),"",menu)
-        entry("管理会话…",#selector(console),"",menu)
-        entry("添加项目…",#selector(addProject),"",menu)
-        entry("项目目录…",#selector(manageProjects),"",menu)
-        entry("核对手机编号…",#selector(pair),"",menu)
-        entry("复制 Mac 分享命令",#selector(copyShare),"",menu)
+        entry(localized("手机连接指南…", "Connect a Device…"),#selector(guide),"",menu)
+        entry(localized("管理会话…", "Manage Sessions…"),#selector(console),"",menu)
+        entry(localized("添加项目…", "Add Project…"),#selector(addProject),"",menu)
+        entry(localized("项目目录…", "Projects…"),#selector(manageProjects),"",menu)
+        entry(localized("核对手机编号…", "Verify Device Code…"),#selector(pair),"",menu)
+        entry(localized("复制 Mac 分享命令", "Copy Mac Sharing Command"),#selector(copyShare),"",menu)
         menu.addItem(.separator())
-        launch=entry("启动 Pocket 服务",#selector(launchService),"",menu)
-        toggle=entry("登录时自动启动",#selector(toggleLogin),"",menu)
-        entry("系统登录项设置…",#selector(systemSettings),"",menu)
+        launch=entry(localized("启动 Pocket 服务", "Start Pocket Service"),#selector(launchService),"",menu)
+        toggle=entry(localized("登录时自动启动", "Open at Login"),#selector(toggleLogin),"",menu)
+        let chooser = entry(localized("语言", "Language"), nil, "", menu)
+        let submenu = NSMenu()
+        for language in PocketLanguage.allCases {
+            let option = entry(language.title, #selector(setLanguage(_:)), "", submenu)
+            option.representedObject = language.rawValue
+            option.state = language == PocketLanguage.selection ? .on : .off
+        }
+        chooser.submenu = submenu
+        entry(localized("系统登录项设置…", "Login Items Settings…"),#selector(systemSettings),"",menu)
         menu.addItem(.separator())
-        entry("退出菜单栏，保留服务",#selector(quit),"q",menu)
+        entry(localized("退出菜单栏，保留服务", "Quit Menu Bar and Keep Service Running"),#selector(quit),"q",menu)
         item.menu=menu
-        launchService()
+    }
+    @objc private func setLanguage(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let language = PocketLanguage(rawValue: raw) else { return }
+        UserDefaults.standard.set(language.rawValue, forKey: PocketLanguage.key)
+        rebuildMenu()
+        item.button?.toolTip = title + " · " + visibleStage
+    }
+    private var visibleStage: String {
+        switch stage {
+        case "启动中": return localized(stage, "Starting")
+        case "已停止": return localized(stage, "Stopped")
+        case "连接中": return localized(stage, "Connecting")
+        case "运行中": return localized(stage, "Running")
+        case "连接未完成": return localized(stage, "Connection incomplete")
+        default: return stage
+        }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !busy {launchService()}
@@ -97,17 +125,17 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
     }
     func menuWillOpen(_ menu:NSMenu) {
         let enabled=loginState()
-        toggle.title=enabled=="approval" ? "登录时自动启动（待系统允许）":"登录时自动启动"
+        toggle.title=enabled=="approval" ? localized("登录时自动启动（待系统允许）", "Open at Login (Approval Needed)"):localized("登录时自动启动", "Open at Login")
         toggle.state=enabled=="enabled" ? .on : .off
         if !busy && !FileManager.default.fileExists(atPath:control.appendingPathComponent("control.sock").path){stage="已停止"}
-        indicator.title=title+" · "+stage
-        launch.title=busy ? "正在连接…" : "检查并启动服务"
+        indicator.title=title+" · "+visibleStage
+        launch.title=busy ? localized("正在连接…", "Connecting…") : localized("检查并启动服务", "Check and Start Service")
         launch.isEnabled = !busy
         record()
     }
     @objc func addProject() { projects.presentAdd() }
     @objc func manageProjects() { projects.present() }
-    @objc func guide(){NSWorkspace.shared.open(root.appendingPathComponent("进入手机终端.html"))}
+    @objc func guide(){NSWorkspace.shared.open(root.appendingPathComponent(localized("进入手机终端.html", "Open Pocket.html")))}
     @objc func console(){NSWorkspace.shared.open(root.appendingPathComponent("OMP Pocket.command"))}
     @objc func pair(){NSWorkspace.shared.open(root.appendingPathComponent("Mac 配对.command"))}
     @objc func copyShare(){
@@ -131,7 +159,7 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
                 guard let self else {return}
                 self.busy=false
                 self.stage=ok ? "运行中":"连接未完成"
-                self.item.button?.toolTip=title+" · "+self.stage
+                self.item.button?.toolTip=title+" · "+self.visibleStage
                 self.record()
             }
         }

@@ -1,3 +1,4 @@
+import { msg } from "./locale.ts";
 import { $, el, glyph, hhmm, type Row } from "./render.ts";
 import type { Room, Send } from "./ui.ts";
 
@@ -23,7 +24,7 @@ export function snippets(rows: Row[]) {
       const file = patch
         ? text.match(/^\+\+\+ (?:b\/)?([^\t\n]+)/m)?.[1] || text.match(/^@@ (.+?) @@$/m)?.[1]
         : "";
-      blocks.push({ row, lang, title: file || m[1].trim().slice(0, 70) || "文本", text, patch });
+      blocks.push({ row, lang, title: file || m[1].trim().slice(0, 70) || msg("文本"), text, patch });
     }
   }
   return blocks;
@@ -98,11 +99,14 @@ export function inspector(o: {
     list.replaceChildren();
     showNote("");
     const work = section === "work";
-    o.present(work ? dir || "工作目录" : section === "diff" ? "会话补丁" : "会话代码", work && !!dir);
+    o.present(
+      work ? dir || msg("工作目录") : section === "diff" ? msg("会话补丁") : msg("会话代码"),
+      work && !!dir,
+    );
     if (work) return;
     const entries = snippets(o.rows()).filter((b) => section !== "diff" || b.patch);
     if (!entries.length)
-      showNote(section === "diff" ? "当前记录里还没有 Diff 补丁。" : "当前记录里还没有代码块。");
+      showNote(section === "diff" ? msg("当前记录里还没有 Diff 补丁。") : msg("当前记录里还没有代码块。"));
     for (const b of entries)
       addItem(
         b.title,
@@ -115,7 +119,7 @@ export function inspector(o: {
   function listing(text: string) {
     lastListing = text;
     overview();
-    if (text === "(empty)") return showNote("空目录");
+    if (text === "(empty)") return showNote(msg("空目录"));
     for (const name of text.split("\n")) {
       const folder = name.endsWith("/"),
         child = folder ? name.slice(0, -1) : name;
@@ -131,12 +135,12 @@ export function inspector(o: {
       const next = dir ? dir + "/" + child : child;
       addItem(name, folder ? "folder" : "documents", "", () => void read(folder ? "ls" : "read", next));
     }
-    if (!list.childElementCount) showNote("此目录没有可预览的项目。");
+    if (!list.childElementCount) showNote(msg("此目录没有可预览的项目。"));
   }
   function fail(text: string) {
     overview();
     showNote(text);
-    addItem("重新列出目录", "refreshIcon", "", () => void read("ls", dir));
+    addItem(msg("重新列出目录"), "refreshIcon", "", () => void read("ls", dir));
   }
   function update() {
     const r = o.current();
@@ -153,22 +157,26 @@ export function inspector(o: {
   }
   async function read(kind: "ls" | "read", target: string) {
     if (!active() || section !== "work" || request) return;
-    if (o.blocked()) return fail("连接恢复或上条操作结束后可重试。");
+    if (o.blocked()) return fail(msg("连接恢复或上条操作结束后可重试。"));
     const line = "/" + kind + (target ? " " + target : "");
-    if (line.length > 1024) return fail("路径过长，无法预览。");
+    if (line.length > 1024) return fail(msg("路径过长，无法预览。"));
     const id = crypto.randomUUID();
     overview();
     request = { tx: id, kind, path: target };
-    showNote(kind === "ls" ? "正在列出目录…" : "正在读取文件…");
+    showNote(kind === "ls" ? msg("正在列出目录…") : msg("正在读取文件…"));
     timer = window.setTimeout(() => {
-      if (id === request?.tx && active()) fail("等待超时，可回到会话查看回执。");
+      if (id === request?.tx && active()) fail(msg("等待超时，可回到会话查看回执。"));
     }, 16000);
     try {
       await o.send({ op: "command", room, tx: id, line });
       if (id === request?.tx) update();
     } catch {
       if (id === request?.tx && active())
-        fail(kind === "read" ? "无法预览这个文件。仅支持工作目录中的文本。" : "无法打开目录，请返回后重试。");
+        fail(
+          kind === "read"
+            ? msg("无法预览这个文件。仅支持工作目录中的文本。")
+            : msg("无法打开目录，请返回后重试。"),
+        );
     }
   }
   function back() {
