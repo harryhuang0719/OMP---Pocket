@@ -7,6 +7,7 @@ import type { Room } from "../web/ui.ts";
 import { test, expect } from "bun:test";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, symlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { scratchRoot } from "./scratch.mjs";
 import { ActivityLog, type Activity } from "../src/activity.ts";
 import { Library, digest, titleFrom } from "../src/library.ts";
 import { PowerGuard } from "../src/power.ts";
@@ -16,7 +17,7 @@ import { Deliveries, bindProject } from "../src/deliveries.ts";
 import { classifyRecall } from "../src/health.ts";
 import { skillRequest } from "../src/commands.ts";
 import { delimited } from "../web/document.ts";
-const scratch = () => mkdtempSync("/private/tmp/omp-library-");
+const scratch = () => mkdtempSync(join(scratchRoot(), "omp-library-"));
 const fake = () =>
   new Session(
     "Mac 123456",
@@ -168,6 +169,14 @@ test("history files never follow new or changed documents, paths or links", asyn
     expect(d.recover(t, src).map((q) => q.name)).toEqual(["file.csv"]);
     expect((await d.pastFile(k, item.key, 0, () => true)).bytes.length).toBe(11);
     await expect(d.pastFile(k, item.key, 0, () => false)).rejects.toThrow();
+    // Linux before 6.13 stamps file times at clock-tick granularity, so a same-size rewrite within one tick
+    // keeps size, mtime and ctime. Rewrite only once a probe outside Pocket-Out is stamped after the target.
+    const probe = join(dir, "clock-probe");
+    for (const end = Date.now() + 2000; Date.now() < end; ) {
+      writeFileSync(probe, "x");
+      if (statSync(probe).mtimeMs > statSync(target).mtimeMs) break;
+    }
+    expect(statSync(probe).mtimeMs).toBeGreaterThan(statSync(target).mtimeMs);
     writeFileSync(target, "replacement");
     await expect(d.pastFile(k, item.key, 0, () => true)).rejects.toThrow();
     expect(d.recover(t, src)).toEqual([]);
@@ -241,7 +250,7 @@ test("one idle sleep assertion across multiple long tasks, released on approval,
         leases--;
       },
     };
-  });
+  }, true);
   const a = fake(),
     b = fake();
   const state = { ...a.taskState, working: true, live: true };

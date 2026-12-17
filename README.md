@@ -14,6 +14,8 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。OMP 
 
 **想连自己的 Mac**　从[安装指南](docs/INSTALL.md)开始。需要你自己的模型账号、域名、邮箱和 Cloudflare 账号。当前指南面向 Apple 芯片 Mac，手机端通过 Safari 添加到主屏幕。
 
+**用 Ubuntu 或 WSL2**　先看 [Linux 安装指南](docs/LINUX.md)。在 Linux 里安装 OMP，用自己的域名和隧道配对。此分支供测试，Windows 原生会话不在列表里。
+
 **1.5.1 · 切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
 
 ## A03 的日期去哪了？

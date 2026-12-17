@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { scratchRoot } from "./scratch.mjs";
 import { request } from "node:http";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { makeBridge, selectHost } from "../src/collab.ts";
@@ -56,7 +57,7 @@ async function desktop() {
       assert.equal(r.exitCode, 0);
       assert.equal(readFileSync(allowed, "utf8").trim(), "ok");
       verified("macOS child can write in lab and cannot read real project manifest");
-    }
+    } else console.log("SKIP 沙箱证明（非 macOS）");
     await until(() => f.saw("Echo Test"), "desktop composer", 15000);
     await pause(350);
     await f.type("记住代号 A17");
@@ -158,7 +159,7 @@ async function readOnly() {
 }
 async function remote() {
   // All signed test requests are routed ONLY over a private Unix socket with a throwaway key.
-  const root = mkdtempSync("/private/tmp/opk-"),
+  const root = mkdtempSync(join(scratchRoot(), "opk-")),
     socket = join(root, "live.sock");
   let target = socket;
   const id = { aud: "a".repeat(64), email: "lab@example.invalid" };

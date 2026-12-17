@@ -6,6 +6,10 @@ import { readdirSync, appendFileSync, readFileSync } from "node:fs";
 import { makeBridge } from "../src/collab.ts";
 import { Desk } from "../src/desk.ts";
 import { launchFixture, pause } from "../scripts/fixture.ts";
+import { hostOS } from "../src/platform.ts";
+import { WORKSPACE_NOTICE } from "../src/workspace.ts";
+// Outside macOS a resumed isolated workspace ends with Pocket's notice row.
+const notice = hostOS() === "darwin" ? 0 : 1;
 
 const b = makeBridge(),
   f = await launchFixture(b.relay, "control", false);
@@ -47,7 +51,8 @@ try {
   const room = b.sessions.get(resumed.select!)!;
   const tail = room.snapshot();
   assert.equal(tail.rows.length, 60);
-  assert.equal(tail.rows.at(-1)!.text, "历史 529");
+  assert.equal(tail.rows.at(-1 - notice)!.text, "历史 529");
+  if (notice) assert.deepEqual([tail.rows.at(-1)!.role, tail.rows.at(-1)!.text], ["tool", WORKSPACE_NOTICE]);
   const all = [...tail.rows];
   let more = tail.earlier;
   while (more) {
@@ -56,8 +61,9 @@ try {
     more = add.more;
     all.unshift(...add.rows);
   }
-  assert.equal(all.length, 529);
-  for (const [i, r] of all.entries()) assert.equal(r.text, "历史 " + (i + 1));
+  assert.equal(all.length, 529 + notice);
+  for (const [i, r] of all.slice(0, 529).entries()) assert.equal(r.text, "历史 " + (i + 1));
+  assert(!readFileSync(file, "utf8").includes(WORKSPACE_NOTICE));
   assert.equal(f.requests.length, 0);
   console.log("PASS real OMP RPC 529 messages, newest tail and all earlier pages in order; no inference");
 } finally {

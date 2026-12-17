@@ -100,6 +100,8 @@ export const errors: Record<string, string> = localizedLabels({
   checksum: "文件校验未通过，请重新选择。",
   cancelUpload: "已取消上传，附件和文字仍保留在草稿中。",
   image: "图片无法读取，请改用 JPEG 或 PNG。",
+  imageTool:
+    "这台电脑缺少图片转换工具，照片不能发给模型。请在电脑上运行 ./omp-pocket doctor 查看安装命令，或去掉照片后再发。",
   notManaged: "仅能关闭由 Pocket 启动的后台窗口。",
   macAttached: "Mac 正在使用这个窗口，已保留。",
   kept: "会话有草稿或正在处理操作，请先处理。",
@@ -504,9 +506,20 @@ export function createUI(
     document.body.style.setProperty("--options-height", Math.floor(budget) + "px");
     if (pinned) pin();
   }
+  const followThreshold = 38;
+  let lastFeedTop = 0;
+  function syncFeedPosition() {
+    if (layout.changing()) return;
+    lastFeedTop = feed.scrollTop;
+    pinned = feed.scrollHeight - lastFeedTop - feed.clientHeight < followThreshold;
+    if (pinned) $("jumpLabel").textContent = msg("最新");
+    layout.keep();
+    $("jump").hidden = pinned;
+  }
   function pin() {
     pinned = true;
     feed.scrollTop = feed.scrollHeight;
+    lastFeedTop = feed.scrollTop;
     $("jump").hidden = true;
     $("jumpLabel").textContent = msg("最新");
   }
@@ -1702,6 +1715,10 @@ export function createUI(
     resize();
   }
   function update(rs: Room[], test: boolean, verified: string | null = null, meta: Catalog = {}) {
+    // WebKit may move the viewport before dispatching scroll. Check the offset
+    // before changing the DOM, so a poll cannot take a reader back to the end.
+    // A taller transcript alone is not evidence of an upward scroll.
+    if (pinned && selected && feed.scrollTop < lastFeedTop && feed.clientHeight) syncFeedPosition();
     const initialCount = rooms.length;
     for (const r of rs) {
       const delivered = files.delivered(r);
@@ -2451,13 +2468,7 @@ export function createUI(
     e.preventDefault();
     switcher.show("", true);
   });
-  feed.onscroll = () => {
-    if (layout.changing()) return;
-    pinned = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 38;
-    if (pinned) $("jumpLabel").textContent = msg("最新");
-    layout.keep();
-    $("jump").hidden = pinned;
-  };
+  feed.onscroll = syncFeedPosition;
   $("openDrawer").onclick = () => {
     if (layout.hasRail() && $("shell").classList.contains("book")) {
       if (!$("filterBar").hidden) filter.focus({ preventScroll: true });

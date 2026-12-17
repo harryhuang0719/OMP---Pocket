@@ -16,6 +16,7 @@ import { join, basename, isAbsolute, resolve, parse } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Fault, requireThat } from "./session.ts";
 import { skillName, validProjectName } from "./commands.ts";
+import { HOST, type HostOS } from "./platform.ts";
 
 export type ProjectCard = {
   id: string;
@@ -69,6 +70,16 @@ function folder(root: string, home: string) {
   );
   return { dev: String(st.dev), ino: String(st.ino) };
 }
+// A WSL disk can come back under another device number. On Linux a
+// registered folder is the same canonical path and inode; folder() still
+// checks the path, owner and mode on every use.
+export function sameFolder(
+  saved: Pick<Project, "dev" | "ino">,
+  seen: Pick<Project, "dev" | "ino">,
+  os: HostOS = HOST,
+) {
+  return os === "linux" ? seen.ino === saved.ino : seen.ino === saved.ino && seen.dev === saved.dev;
+}
 export function launchArgs(p?: Pick<Project, "model" | "thinking">) {
   return [...(p?.model ? ["--model=" + p.model] : []), ...(p?.thinking ? ["--thinking=" + p.thinking] : [])];
 }
@@ -79,6 +90,7 @@ export class Projects {
   constructor(
     root: string,
     private home: string,
+    private os: HostOS = HOST,
   ) {
     this.path = join(root, "projects-v1.json");
   }
@@ -130,8 +142,7 @@ export class Projects {
   }
   available(p: Project) {
     try {
-      const s = folder(p.root, this.home);
-      return s.ino === p.ino && s.dev === p.dev;
+      return sameFolder(p, folder(p.root, this.home), this.os);
     } catch {
       return false;
     }

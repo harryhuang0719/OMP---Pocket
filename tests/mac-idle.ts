@@ -6,6 +6,11 @@ import { makeBridge, hosts } from "../src/collab.ts";
 import { Desk } from "../src/desk.ts";
 import { GRACE_MS } from "../src/mac-windows.ts";
 import { launchFixture, pause, until } from "../scripts/fixture.ts";
+import { stopTmux } from "./tmux.ts";
+import { findImageConverter } from "../src/attachments.ts";
+import { hostOS } from "../src/platform.ts";
+import type { Piece } from "../src/transfer.ts";
+const imaging = hostOS() === "darwin" || findImageConverter() !== undefined;
 const b = makeBridge(),
   f = await launchFixture(b.relay, "control", true, "yolo", true);
 const port = Number(new URL(b.relay).port);
@@ -98,7 +103,7 @@ try {
   await pause(650);
   const reply = crypto.randomUUID();
   const img = readFileSync(join(import.meta.dir, "../web/omp/favicon-192x192.png"));
-  d.piece({
+  const photo: Piece = {
     op: "upload",
     room: second.id,
     id: reply,
@@ -107,13 +112,41 @@ try {
     hash: new Bun.CryptoHasher("sha256").update(img).digest("hex"),
     offset: 0,
     data: img.toString("base64"),
-  });
-  await d.attach(second.id, crypto.randomUUID(), "followUp", "检查示例图片", [reply], () => true);
-  await until(() => f.imageCounts.at(-1) === 1 && !second.busy, "Mac Collab image receipt", 23000);
-  assert(second.snapshot().rows.some((x) => x.role === "phone" && x.text.includes("sample.png")));
-  console.log(
-    "PASS protected history, both windows reconnect after relay restart, Mac Collab delivers a native image",
-  );
+  };
+  if (imaging) {
+    d.piece(photo);
+    await d.attach(second.id, crypto.randomUUID(), "followUp", "检查示例图片", [reply], () => true);
+    await until(() => f.imageCounts.at(-1) === 1 && !second.busy, "Mac Collab image receipt", 23000);
+    assert(second.snapshot().rows.some((x) => x.role === "phone" && x.text.includes("sample.png")));
+    console.log(
+      "PASS protected history, both windows reconnect after relay restart, Mac Collab delivers a native image",
+    );
+  } else {
+    assert.throws(
+      () => d.piece(photo),
+      (e: any) => e.status === 503 && e.code === "imageTool",
+    );
+    // Keep one attachment turn, as on macOS, so the idle timing below is unchanged.
+    const note = Buffer.from("示例说明"),
+      noteId = crypto.randomUUID(),
+      before = f.requests.length;
+    d.piece({
+      ...photo,
+      id: noteId,
+      name: "sample.txt",
+      size: note.length,
+      hash: new Bun.CryptoHasher("sha256").update(note).digest("hex"),
+      data: note.toString("base64"),
+    });
+    await d.attach(second.id, crypto.randomUUID(), "followUp", "检查示例说明", [noteId], () => true);
+    await until(() => f.requests.length > before && !second.busy, "Mac Collab file receipt", 23000);
+    assert.equal(f.imageCounts.at(-1), 0);
+    assert(second.snapshot().rows.some((x) => x.role === "phone" && x.text.includes("sample.txt")));
+    console.log(
+      "PASS protected history, both windows reconnect after relay restart, Mac Collab delivers a file; photo refused with imageTool",
+    );
+    console.log("SKIP Mac Collab native image：没有图片转换工具（ImageMagick）");
+  }
   d.presence(second.id, []);
   await assert.rejects(
     (d as any).desktop.park(item.key, pane, () => true, true),
@@ -161,10 +194,6 @@ try {
 } finally {
   await d.shutdown();
   bridge.close();
-  if (existsSync(join(data, "mac.tmux.sock")))
-    Bun.spawnSync(["/opt/homebrew/bin/tmux", "-S", join(data, "mac.tmux.sock"), "kill-server"], {
-      stderr: "ignore",
-      stdout: "ignore",
-    });
+  stopTmux(join(data, "mac.tmux.sock"));
   await f.close();
 }

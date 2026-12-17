@@ -5,6 +5,7 @@ import { Desk } from "../src/desk.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { stopTmux } from "./tmux.ts";
 const bridge = makeBridge(),
   f = await launchFixture(bridge.relay, "control", false, "always-ask", true);
 const data = join(f.home, ".local/share/omp-pocket");
@@ -49,10 +50,6 @@ try {
 } finally {
   await d.shutdown();
   bridge.close();
-  if (existsSync(join(data, "mac.tmux.sock")))
-    Bun.spawnSync(["/opt/homebrew/bin/tmux", "-S", join(data, "mac.tmux.sock"), "kill-server"], {
-      stderr: "ignore",
-      stdout: "ignore",
-    });
+  stopTmux(join(data, "mac.tmux.sock"));
   await f.close();
 }

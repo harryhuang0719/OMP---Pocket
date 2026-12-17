@@ -15,6 +15,7 @@ import { type Session, requireThat, Fault } from "./session.ts";
 import { bulkSize, deliveryLimit, type Delivery } from "./transfer.ts";
 import type { SavedTask } from "./library.ts";
 import type { JournalSource } from "./records.ts";
+import { HOST, type HostOS } from "./platform.ts";
 type Source = Pick<Session, "id" | "lab" | "info" | "access" | "live" | "ended">;
 
 const supported =
@@ -38,12 +39,21 @@ function ordinary(st: Stats) {
   );
 }
 type LocalFile = Delivery & { path: string; dir: string };
-function identity(room: string, name: string, st: Stats) {
-  return createHash("sha256")
-    .update(JSON.stringify([room, name, st.dev, st.ino, st.ctimeMs, st.size, st.mtimeMs]))
-    .digest("hex");
+// Keys are saved in the task library. On Linux they leave out st_dev,
+// which a WSL disk can change across a restart.
+export function deliveryKey(
+  room: string,
+  name: string,
+  st: Pick<Stats, "dev" | "ino" | "ctimeMs" | "size" | "mtimeMs">,
+  os: HostOS = HOST,
+) {
+  const fields =
+    os === "linux"
+      ? [room, name, st.ino, st.ctimeMs, st.size, st.mtimeMs]
+      : [room, name, st.dev, st.ino, st.ctimeMs, st.size, st.mtimeMs];
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
-function catalog(room: Source, work: string) {
+function catalog(room: Source, work: string, os: HostOS) {
   requireThat(room.live && !room.ended, 410, "closed");
   requireThat(!room.lab && room.access === "control", 403, "view");
   const short = room.info?.short ?? "";
@@ -82,9 +92,9 @@ function catalog(room: Source, work: string) {
                 name,
                 dir,
                 path,
-                key: identity(room.id, name, st),
+                key: deliveryKey(room.id, name, st, os),
                 // Stable across a reattachment. A hint only, never a download key.
-                revision: identity("version", name, st),
+                revision: deliveryKey("version", name, st, os),
                 size: st.size,
                 modified: Math.floor(st.mtimeMs),
                 folder: dir === base ? "" : "Pocket-Out",
@@ -102,7 +112,7 @@ export class Deliveries {
   private indices = new WeakMap<Source, LocalFile[]>();
   private past = new Map<string, { source: Source; expires: number }>();
   observe(room: Session) {
-    const entries = catalog(room, this.work);
+    const entries = catalog(room, this.work, this.os);
     return entries.map((x) => ({ key: x.key, folder: x.folder, modified: x.modified, name: x.name }));
   }
   recover(task: SavedTask, item: JournalSource) {
@@ -117,7 +127,7 @@ export class Deliveries {
       info: { kind: workspace ? "workspace" : "share", short: item.ref.slice(2) },
     };
     if (!workspace) bindProject(source, item.cwd);
-    const entries = catalog(source, this.work).filter((f) => task.outputs.includes(f.key));
+    const entries = catalog(source, this.work, this.os).filter((f) => task.outputs.includes(f.key));
     this.indices.set(source, entries);
     if (this.past.size > 12) this.past.delete(this.past.keys().next().value!);
     this.past.set(task.id, { source, expires: Date.now() + 300000 });
@@ -133,9 +143,12 @@ export class Deliveries {
       () => valid() && this.past.get(id) === view && view.expires > Date.now(),
     );
   }
-  constructor(private work: string) {}
+  constructor(
+    private work: string,
+    private os: HostOS = HOST,
+  ) {}
   list(room: Session) {
-    const entries = catalog(room, this.work);
+    const entries = catalog(room, this.work, this.os);
     this.indices.set(room, entries);
     return entries.map(({ path, dir, ...visible }) => visible);
   }
@@ -158,8 +171,8 @@ export class Deliveries {
             room.live &&
             ordinary(st) &&
             realpathSync(f.path) === f.path &&
-            identity(room.id, basename(f.path), st) === key &&
-            identity(room.id, f.name, lstatSync(f.path)) === key,
+            deliveryKey(room.id, basename(f.path), st, this.os) === key &&
+            deliveryKey(room.id, f.name, lstatSync(f.path), this.os) === key,
           409,
           "changed",
         );

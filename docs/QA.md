@@ -12,6 +12,8 @@
 
 ## 运行测试
 
+以下命令从 Git 工作副本根目录执行。`bun run public:check` 检查 Git 暂存区，不能在解压后的目录执行。只拿到源码包时，改用 `python3 -I -B scripts/check-public.py --zip /path/to/source.zip`。Linux 的全量脚本在 Mac 宿主检查 Git 索引，在 Ubuntu 客机复验打包规则、双语界面和两条离线演示。
+
 先按[贡献指南](../CONTRIBUTING.md)安装 Node.js 和 Playwright 浏览器。在 Mac 项目目录中，现有依赖可以直接使用。重新安装依赖时使用锁文件。WebKit 也可以通过 POCKET_WEBKIT 传入 Playwright 对应版本的 pw_run.sh。
 
 ```sh
@@ -30,6 +32,7 @@ bun run review:demo
 bun run readme:test
 bun run language:test
 bun run public:test
+bun run public:check
 bun run review:test
 bun run approval:test
 bun run review:vault
@@ -75,6 +78,13 @@ bun run browser:webkit
 
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
+上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 分支的命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
+
+
+## Linux 分支的交互回归
+
+- `bun run mobile:continuity` 让滚动通知晚于同步结果到达。收到新消息时保留阅读位置，点「最新」后恢复跟随。
+- `bun run approval:test` 在最后一次通过后分别替换已批注的表格和写入无关文件。前者要求重新复核受影响的条目，后者允许一次触摸完成。测试仍检查模型调用次数和本地记录清除。
 
 ## 1.5.1 语言切换
 

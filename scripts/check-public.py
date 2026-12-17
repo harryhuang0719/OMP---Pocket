@@ -7,6 +7,7 @@ configuration. Keep any installation-specific deny list outside the repository.
 import argparse
 import base64
 import binascii
+import hashlib
 import re
 import subprocess
 import sys
@@ -39,8 +40,11 @@ PATTERNS = {
 }
 EMAIL = re.compile(r"(?i)[\w.+-]+@([\w.-]+\.[a-z]{2,12})")
 CONTACT = "harryhhx@gmail.com"
+# The Linux doctor decodes this tiny, fixed HEIC fixture. All other binary files
+# still require explicit review. Only permit a single optional ZIP root directory.
+HEIC_FIXTURE = "69872ff668058321c651d62463eb8905f95eb1c6ad302f50895a9a0f49339f6c"
 ROOT_FILES = {"LICENSE", "README.md", "README.en.md", "package.json", "bun.lock", "omp-pocket",
-              "OMP-Pocket.html", "docs/INSTALL.md", "docs/INSTALL.en.md", "SECURITY.md",
+              "OMP-Pocket.html", "docs/INSTALL.md", "docs/INSTALL.en.md", "docs/LINUX.md", "docs/LINUX.en.md", "scripts/probe.heic", "SECURITY.md",
               "THIRD_PARTY_NOTICES.md", "web/omp/LICENSE"}
 
 
@@ -139,7 +143,11 @@ def image_format(data):
 def issues(path, data, extra=()):
     if not valid_path(path) or NAMES.search(path):
         yield "sensitive or unsafe path"
-    if path.lower().endswith((".png", ".webp")):
+    if re.fullmatch(r"(?:[^/]+/)?scripts/probe\.heic", path):
+        if hashlib.sha256(data).hexdigest() != HEIC_FIXTURE:
+            yield "unreviewed HEIC fixture"
+        text = path
+    elif path.lower().endswith((".png", ".webp")):
         if image_format(data) != path.rsplit(".", 1)[1].lower():
             yield "image metadata or unknown image format"
         text = path
@@ -155,10 +163,23 @@ def issues(path, data, extra=()):
             if not image_format(base64.b64decode(embedded, validate=True)):
                 yield "embedded image metadata"
     plain = unquote(text)
+    # Linuxbrew's standard prefix and the two disposable VM users are literals in
+    # specific source files. Never exempt a general /home path or a test directory.
+    fixture = re.fullmatch(r"(?:[^/]+/)?tests/(linux_cli|linux/checks)\.py", path)
+    brew = re.fullmatch(r"(?:[^/]+/)?(?:src/collab|tests/linux\.test)\.ts", path)
     for what, pattern in PATTERNS.items():
-        if re.search(pattern, text) or (text != plain and re.search(pattern, plain)):
+        def hit(value):
+            if what == "operator path":
+                if fixture:
+                    value = re.sub(r"/home/(opk|tester|linuxbrew)(?=[/\\\"'\s]|$)", "", value)
+                elif brew:
+                    value = re.sub(r"/home/(?:linuxbrew)/\.linuxbrew/bin(?=\")", "", value)
+            return re.search(pattern, value)
+        if hit(text) or (text != plain and hit(plain)):
             yield what
     for m in EMAIL.finditer(plain):
+        if fixture and re.fullmatch(r"user@1001\.service", m.group()) and plain[m.end():].startswith("/app.slice/"):
+            continue
         domain = m.group(1).lower()
         if (m.group().lower() != CONTACT and domain not in ("example.com", "example.org", "example.net")
                 and not domain.endswith((".invalid", ".example", ".test"))

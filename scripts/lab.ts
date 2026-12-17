@@ -3,6 +3,7 @@ import { createService } from "../src/service.ts";
 import { selectHost } from "../src/collab.ts";
 import { launchFixture, pause, until, PROBE } from "./fixture.ts";
 import { createInterface } from "node:readline";
+import { HOST, type HostOS } from "../src/platform.ts";
 
 export async function launchLab() {
   const app = await createService({ lab: true });
@@ -26,6 +27,14 @@ export async function launchLab() {
   }
 }
 
+export function labBanner(os: HostOS = HOST) {
+  const banner = cliText(
+    "OMP Pocket · 本机验证。独立 OMP，YOLO，仅开放测试目录写入，模型为固定响应器。",
+    "OMP Pocket · Local test with scripted replies. YOLO writes are limited to the temporary folder.",
+  );
+  return os === "darwin" ? banner : banner + cliText("Linux 无系统沙箱。", " No system sandbox on Linux.");
+}
+
 if (import.meta.main) {
   const { app, fixture, room, stop } = await launchLab();
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
@@ -46,12 +55,7 @@ if (import.meta.main) {
         "Local one-time link. Expires in two minutes. Keep it private.\n",
       ) + (await app.issue()),
     );
-  console.log(
-    cliText(
-      "OMP Pocket · 本机验证。独立 OMP，YOLO，仅开放测试目录写入，模型为固定响应器。",
-      "OMP Pocket · Local test with scripted replies. YOLO writes are limited to the temporary folder.",
-    ),
-  );
+  console.log(labBanner());
   console.log(
     cliText(
       "在本机浏览器打开下方地址，可输入「" + PROBE + "」。",

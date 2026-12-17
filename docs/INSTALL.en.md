@@ -1,6 +1,6 @@
 # Connect OMP Pocket to your Mac
 
-[简体中文](INSTALL.md) · [Back to the README](../README.en.md) · [Troubleshooting](#troubleshooting) · [Security](../SECURITY.md)
+[简体中文](INSTALL.md) · [Back to the README](../README.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Troubleshooting](#troubleshooting) · [Security](../SECURITY.md)
 
 **Try the offline demo first.** Unzip the project and open `OMP-Pocket.html` on your computer. The demo works without OMP, a model account or a domain. To run real tasks from a phone, set up your own installation below. There is no shared service or default login.
 
@@ -199,4 +199,4 @@ Unzip a reviewed version into a separate folder. Retain the old source as a roll
 
 To decommission, revoke devices and disable any login item before stopping Pocket. Remove the Pocket route and its DNS record, verify the site is unreachable, then remove its dedicated tunnel and Access application. Handle domain renewal and model subscriptions with their providers.
 
-[Back to the README](../README.en.md) · [Security](../SECURITY.md) · [Mac management in Chinese](RESTORE.md)
+[Back to the README](../README.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Security](../SECURITY.md) · [Mac management in Chinese](RESTORE.md)

@@ -9,7 +9,8 @@ from pathlib import Path
 if sys.argv[1:]==["check"]:
     # Only emulate the provider check inside this disposable fixture.
     home = Path.home().resolve()
-    if re.fullmatch(r"/(?:private/)?tmp/opk-[a-zA-Z0-9]+/user", str(home)) and (
+    disposable = r"/(?:private/)?tmp/opk-[a-zA-Z0-9]+/user" if sys.platform == "darwin" else r"(?:/[^/]+)*/opk-[a-zA-Z0-9]+/user"
+    if re.fullmatch(disposable, str(home)) and (
         home / ".config/omp-pocket/search.token"
     ).read_text() == "offline-test-grant":
         print("allowed")

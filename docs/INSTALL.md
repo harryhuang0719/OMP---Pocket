@@ -1,6 +1,6 @@
 # 在自己的 Mac 上安装 OMP Pocket
 
-[English](INSTALL.en.md) · [回到首页](../README.md) · [常见问题](#卡住了先查哪里) · [更新或停用](RESTORE.md)
+[English](INSTALL.en.md) · [回到首页](../README.md) · [Ubuntu 和 WSL2](LINUX.md) · [常见问题](#卡住了先查哪里) · [更新或停用](RESTORE.md)
 
 **先试再买域名。** 在电脑上解压源码，双击 `OMP-Pocket.html` 即可离线体验。联网使用时再准备自己的域名、Cloudflare 和模型账号。源码里没有可以共用的服务器、账号或网址。
 

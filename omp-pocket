@@ -1,12 +1,45 @@
-#!/bin/zsh
+#!/bin/sh
 set -eu
-for python in /opt/homebrew/bin/python3 /usr/local/bin/python3; do
-  if [[ -x "$python" ]]; then
-    exec "$python" -I "${0:A:h}/scripts/pocket.py" "$@"
-  fi
-done
+self=$(readlink -f -- "$0" 2>/dev/null) || self=$0
+dir=$(CDPATH='' cd -P -- "$(dirname -- "$self")" && pwd -P)
+system=$(uname -s)
 case "${OMP_POCKET_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-zh}}}}" in
-  zh*|cmn*|yue*) print -u2 "请先安装 Homebrew 的 Python。在 Mac 终端执行 brew install python" ;;
-  *) print -u2 "Install Homebrew Python first. In Terminal, run brew install python." ;;
+  zh*|cmn*|yue*) zh=1 ;;
+  *) zh=0 ;;
 esac
-exit 1
+case $system in
+Darwin)
+  for python in /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+    if [ -x "$python" ]; then
+      exec "$python" -I "$dir/scripts/pocket.py" "$@"
+    fi
+  done
+  if [ "$zh" = 1 ]; then
+    printf '%s\n' "请先安装 Homebrew 的 Python。在 Mac 终端执行 brew install python" >&2
+  else
+    printf '%s\n' "Install Homebrew Python first. In Terminal, run brew install python." >&2
+  fi
+  exit 1
+  ;;
+Linux)
+  for python in /usr/bin/python3 /usr/local/bin/python3; do
+    if [ -x "$python" ] && "$python" -I -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+      exec "$python" -I "$dir/scripts/pocket.py" "$@"
+    fi
+  done
+  if [ "$zh" = 1 ]; then
+    printf '%s\n' "请先安装 Python 3.10 或更新版本：sudo apt install python3" >&2
+  else
+    printf '%s\n' "Install Python 3.10 or newer with sudo apt install python3." >&2
+  fi
+  exit 1
+  ;;
+*)
+  if [ "$zh" = 1 ]; then
+    printf '暂不支持这个系统（%s）。OMP Pocket 只支持 macOS 和 Ubuntu（含 WSL）。\n' "$system" >&2
+  else
+    printf 'Unsupported system (%s). Use macOS or Ubuntu, including WSL2.\n' "$system" >&2
+  fi
+  exit 1
+  ;;
+esac

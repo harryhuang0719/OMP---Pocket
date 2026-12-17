@@ -1,4 +1,5 @@
 import type { Session } from "./session.ts";
+import { HOST, type HostOS } from "./platform.ts";
 type Lease = { stop: () => void };
 type Job = Pick<Session, "id" | "access" | "lab" | "taskState">;
 export const awakeAfterMs = 60_000;
@@ -16,13 +17,24 @@ function launch(finished: () => void): Lease {
     },
   };
 }
+// caffeinate is a macOS program. Elsewhere keep-awake is off and never retried.
+export function powerSupported(os: HostOS = HOST) {
+  return os === "darwin";
+}
+// /state names keep-awake only where it exists.
+export function wakeState(enabled: boolean, power: Pick<PowerGuard, "supported" | "active">) {
+  return power.supported ? { keepAwake: enabled, awake: power.active } : {};
+}
 // One assertion per Pocket process. No changes to pmset, screen sleep or lid behavior.
 export class PowerGuard {
   private since = new Map<string, number>();
   private lease?: Lease;
   private retry = 0;
   private stopped = false;
-  constructor(private start: (done: () => void) => Lease = launch) {}
+  constructor(
+    private start: (done: () => void) => Lease = launch,
+    readonly supported: boolean = powerSupported(),
+  ) {}
   get active() {
     return !!this.lease;
   }
@@ -30,7 +42,7 @@ export class PowerGuard {
     return this.retry > 0;
   }
   sample(jobs: Job[], on: boolean, now: number) {
-    if (this.stopped) return;
+    if (this.stopped || !this.supported) return;
     const running = new Set<string>(
       jobs
         .filter((j) => {

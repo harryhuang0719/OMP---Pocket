@@ -2,6 +2,20 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 测试中 · Ubuntu and WSL2 preview
+
+基于 1.5.1 的独立测试分支，保留中英文界面。Ubuntu 可通过 systemd 管理后台，手机可以浏览和恢复本机 OMP 会话。Linux 独立工作区只提供五个文件工具。图片转换使用 ImageMagick。Windows 实机验收单独记录。见[中文安装](LINUX.md)。
+
+This preview adds an Ubuntu host, optional systemd startup, Linux session discovery and photo conversion. The isolated workspace has five file tools. The phone’s Mac tab points to the Linux host. WSL2 needs separate Windows testing. See the [English guide](LINUX.en.md).
+
+同时修复了验收末尾的点击问题。文件列表后台刷新时，「完成验收」保持可点。提交前仍会检查文件版本。
+
+A late output scan no longer interrupts the final review tap. Pocket still checks each file version before completion.
+
+向上翻历史时，新消息不再把页面带回底部。点「最新」可恢复跟随。
+
+Scrolling up now keeps your place when an update arrives before the browser reports the scroll. Tap Latest to follow the conversation again.
+
 ## 1.5.1 · 中英文切换 / English and Chinese
 
 点会话标题或「…」，在顶部的「语言」选 **自动、中文、English**。首次配对页也有这三个选项。自动跟随浏览器，iPhone、iPad 和不同浏览器分别保存选择。
@@ -24,9 +38,9 @@ Tap the session title or the three dots, then choose **Auto**, **中文** or **E
 
 ## 当前源码 · Source snapshot
 
-当前版本在 Mac 上运行。安装包不含个人站点、工具授权或历史记录。新装时请使用自己的域名、Access 应用和隧道。第三方服务按各自的权限设置接入。
+稳定版支持 Mac，当前分支增加 Ubuntu 和 WSL2 测试支持。安装包不含个人站点、工具授权或历史记录。新装时请使用自己的域名、Access 应用和隧道。第三方服务按各自的权限设置接入。
 
-This version runs on a Mac. Configure your own domain, Access application and tunnel. You'll need your own accounts for external tools. The version history below describes product milestones. It doesn't promise a separate public download for every version.
+The stable host runs on macOS. This branch adds an Ubuntu and WSL2 preview. Configure your own domain, Access application and tunnel. You'll need your own accounts for external tools. The version history below describes product milestones. It doesn't promise a separate public download for every version.
 
 - [离线演示](../OMP-Pocket.html)和中英文首页共用同一份样表。解压后从本机打开即可试用。The offline demo uses the same spreadsheet as the [English walkthrough](../README.en.md).
 - 新安装默认使用独立工作区。启用 Mac 历史和原生新建需要分别确认。Existing installations are protected from accidental setup. History discovery and native session creation are separate opt-ins.

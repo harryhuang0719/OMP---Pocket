@@ -348,8 +348,9 @@ test("small updates, truncation and lost-cursor recovery never move rows across 
 });
 import { previousTrial } from "../scripts/drain.ts";
 import { mkdtempSync, chmodSync, rmSync } from "node:fs";
+import { scratchRoot } from "./scratch.mjs";
 test("in-flight pilot keeps its encrypted body and identity, private controls stay local, fresh pairing retires it", async () => {
-  const root = mkdtempSync("/private/tmp/opk-");
+  const root = mkdtempSync(join(scratchRoot(), "opk-"));
   let forwarded = 0,
     revoked = 0;
   const live = Bun.serve({
@@ -482,7 +483,7 @@ test("installed app distinguishes side indicators, top corner and already-shorte
 });
 
 test("picker never replaces an existing record or follows an unrelated transcript", () => {
-  const home = mkdtempSync("/private/tmp/opk-picker-");
+  const home = mkdtempSync(join(scratchRoot(), "opk-picker-"));
   const agent = join(home, ".omp/agent"),
     bucket = join(agent, "sessions", "-");
   const id = crypto.randomUUID(),

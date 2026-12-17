@@ -676,8 +676,12 @@ export function acceptance(o: {
       // This panel already has a version check in flight. Do not cancel it
       // with a competing background fetch from the room update callback.
       if (busy || b.pending || b.attempt) return true;
-      if (compose || source?.editing) {
-        warning = msg("文件已变化，提交前会重新核对。");
+      // Output discovery can trail a preview by one scan and include unrelated files.
+      // Once every item has a decision, don't disable the final button under a finger.
+      // primaryAction refreshes the versions before it can finish or send a follow-up.
+      const decided = !approveStats(round!).open && !!b.files;
+      if (compose || source?.editing || decided) {
+        warning = msg("文件列表已更新，提交前会重新核对。");
         report();
         return true;
       }

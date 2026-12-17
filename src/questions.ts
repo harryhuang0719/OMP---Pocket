@@ -1,4 +1,5 @@
 import type { CollabUiRequest } from "@oh-my-pi/pi-wire";
+import { HOST, type HostOS } from "./platform.ts";
 
 export type Question = {
   id: string;
@@ -19,15 +20,18 @@ export type Question = {
 export type Prompt = { public: Question; values?: string[]; sent: boolean };
 const sensitive =
   /(?:password|passphrase|secret|(?:access|bearer|refresh)[- _]?token|private[- _]?key|api[- _]?key|one[- ]time (?:password|code)|\bOTP\b|验证码|密码|口令|密钥|授权码|登录链接|访问令牌|\/Users\/[^/ ]+\/|-----BEGIN |(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{18,})/i;
-const plain = (v: unknown, n: number): v is string =>
+// A Linux home is a local path, as /Users/<name>/ is on a Mac.
+const linuxHome = /\/home\/[^/ ]+\/|\/root\//i;
+const plain = (v: unknown, n: number, os: HostOS = HOST): v is string =>
   typeof v === "string" &&
   !!v.trim() &&
   v.length <= n &&
   !/[\x00-\x08\x0b-\x1f\u007f\u202a-\u202e\u2066-\u2069]/u.test(v) &&
-  !sensitive.test(v);
+  !sensitive.test(v) &&
+  (os === "darwin" || !linuxHome.test(v));
 
-export function question(raw: CollabUiRequest): Prompt | undefined {
-  if (!raw || !Number.isSafeInteger(raw.reqId) || raw.reqId < 0 || !plain(raw.title, 1600)) return;
+export function question(raw: CollabUiRequest, os: HostOS = HOST): Prompt | undefined {
+  if (!raw || !Number.isSafeInteger(raw.reqId) || raw.reqId < 0 || !plain(raw.title, 1600, os)) return;
   const r = raw as CollabUiRequest & { approval?: unknown };
   if (r.approval !== undefined && r.approval !== false) return;
   const id = crypto.randomUUID();
@@ -39,7 +43,7 @@ export function question(raw: CollabUiRequest): Prompt | undefined {
   }
   if (
     raw.kind !== "select" ||
-    (raw.helpText !== undefined && raw.helpText !== "" && !plain(raw.helpText, 800)) ||
+    (raw.helpText !== undefined && raw.helpText !== "" && !plain(raw.helpText, 800, os)) ||
     !Array.isArray(raw.options) ||
     raw.options.length < 1 ||
     raw.options.length > 64
@@ -62,9 +66,9 @@ export function question(raw: CollabUiRequest): Prompt | undefined {
     const label = typeof item === "string" ? item : item?.label;
     const description = typeof item === "object" ? item?.description : undefined;
     if (
-      !plain(label, 512) ||
+      !plain(label, 512, os) ||
       values.some((v) => v.trim() === label.trim()) ||
-      (description !== undefined && description !== "" && !plain(description, 760))
+      (description !== undefined && description !== "" && !plain(description, 760, os))
     )
       return;
     total += label.length + (description?.length ?? 0);
@@ -87,7 +91,7 @@ export function question(raw: CollabUiRequest): Prompt | undefined {
   };
 }
 
-export function answer(p: Prompt, value: unknown): string | undefined {
+export function answer(p: Prompt, value: unknown, os: HostOS = HOST): string | undefined {
   if (p.public.kind === "select")
     return typeof value === "number" &&
       Number.isSafeInteger(value) &&
@@ -95,6 +99,6 @@ export function answer(p: Prompt, value: unknown): string | undefined {
       value < p.public.choices.length
       ? p.values?.[value]
       : undefined;
-  if (!plain(value, 2000)) return;
+  if (!plain(value, 2000, os)) return;
   return value;
 }

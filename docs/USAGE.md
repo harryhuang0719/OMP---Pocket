@@ -2,6 +2,8 @@
 
 这份手册适用于已经配置好自己网址的 Mac。首次安装请从[零基础部署指南](INSTALL.md)开始。下文以 `./omp-pocket` 开头的命令在 Mac 终端的 `~/omp-pocket` 目录执行，以 `/` 开头的命令在手机终端或注明的 Mac OMP 对话框里输入。
 
+在 Ubuntu 或 WSL2 上有四处不同：隔离工作区只有五个文件工具（没有 `bash`），没有长任务防休眠，照片要先装 ImageMagick，登记项目用 `./omp-pocket project add`。详见 [Linux 与 WSL 说明](LINUX.md#和-mac-版的差别)。
+
 [图文速查](../进入手机终端.html) · [离线演示](../OMP-Pocket.html) · [启动和更新](RESTORE.md)
 
 | 想做什么 | 在 Pocket 里操作 |

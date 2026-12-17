@@ -1,0 +1,2 @@
+# LF everywhere: a CRLF checkout (Git for Windows, core.autocrlf=true) breaks ./omp-pocket in WSL.
+* text=auto eol=lf

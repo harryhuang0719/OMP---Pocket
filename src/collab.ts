@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@oh-my-pi/pi-wire";
 import { bindProject } from "./deliveries.ts";
 import { Fault, Session, NAME, requireThat, type Mode } from "./session.ts";
+import { HOST, type HostOS } from "./platform.ts";
 
 /** All interaction with the local registry happens on the Mac, after its owner selects a PID. */
 export type Client = { binary: string; cwd: string; env: Record<string, string | undefined> };
@@ -30,10 +32,23 @@ export type Host = {
   cwd?: string;
   sessionName?: string;
 };
+// Linux only: appended when present (snap, Linuxbrew and the sbin that Ubuntu adds for users).
+export const LINUX_EXTRA_PATH = ["/usr/local/sbin", "/snap/bin", "/home/linuxbrew/.linuxbrew/bin"] as const;
+function isDirectory(dir: string) {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
 // A login item runs with a smaller PATH than Terminal. Preserve the selected
 // OMP and shell search order, and fill in missing per-user command directories.
 // Never evaluate shell startup files or import credentials from another process.
-export function nativePath(home: string, current: string | undefined) {
+export function nativePath(
+  home: string,
+  current: string | undefined,
+  { os = HOST, exists = isDirectory }: { os?: HostOS; exists?: (dir: string) => boolean } = {},
+) {
   const dirs = (current || "").split(delimiter).filter((p) => isAbsolute(p));
   return [
     ...new Set([
@@ -46,6 +61,7 @@ export function nativePath(home: string, current: string | undefined) {
       "/bin",
       "/usr/sbin",
       "/sbin",
+      ...(os === "darwin" ? [] : LINUX_EXTRA_PATH.filter((dir) => exists(dir))),
     ]),
   ].join(delimiter);
 }
