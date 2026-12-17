@@ -350,6 +350,47 @@ export function acceptance(o: {
       }
     }
   }
+  // A poll can announce a list that the foreground preview has already read.
+  // Refresh its metadata without clearing the image/text or disabling a pending
+  // decision. A real replacement still needs a fresh, blocking preview.
+  async function updateFiles(b: Book, note: Issue, shown: Anchor) {
+    const g = seq,
+      previous = b.files;
+    const request = o.refresh(b);
+    const ticket = b.read;
+    const ok = await request;
+    // A newer list, another item, or a user action owns the UI now. The action
+    // checks versions independently before accepting, sending or finishing.
+    if (
+      !valid() ||
+      b !== book ||
+      note !== source ||
+      g !== seq ||
+      ticket !== b.read ||
+      busy ||
+      b.pending ||
+      b.attempt
+    )
+      return;
+    if (!ok || !b.files) {
+      warning = msg("无法核对，请稍后刷新。");
+      report();
+      return;
+    }
+    if (compose || note.editing || ime || confirm) {
+      warning = msg("文件列表已更新，提交前会重新核对。");
+      report();
+      return;
+    }
+    const latest = resultFile(note, b.files);
+    if (!latest || !sameVersion(latest, shown.file))
+      return choose(round!.index, msg("文件又有变化，请复核。"));
+    if (previous?.length === b.files.length && b.files.every((file, i) => previous[i].key === file.key))
+      return;
+    versionOptions(note, b.files);
+    index();
+    report();
+  }
   function change(r: Round) {
     invalidateDraft(r);
     o.save(book!);
@@ -685,7 +726,8 @@ export function acceptance(o: {
         report();
         return true;
       }
-      void choose(round!.index);
+      if (source && result) void updateFiles(b, source, result);
+      else void choose(round!.index);
       return true;
     },
   };

@@ -8,9 +8,9 @@
 
 This preview adds an Ubuntu host, optional systemd startup, Linux session discovery and photo conversion. The isolated workspace has five file tools. The phone’s Mac tab points to the Linux host. WSL2 needs separate Windows testing. See the [English guide](LINUX.en.md).
 
-同时修复了验收末尾的点击问题。文件列表后台刷新时，「完成验收」保持可点。提交前仍会检查文件版本。
+同时修复了验收末尾的点击问题。仅新增其他文件时，当前预览保留，「通过」和「完成验收」保持可点。提交前仍会检查文件版本。
 
-A late output scan no longer interrupts the final review tap. Pocket still checks each file version before completion.
+Adding another file no longer interrupts the current preview or your taps to approve and finish. Pocket still checks each file version before completion.
 
 向上翻历史时，新消息不再把页面带回底部。点「最新」可恢复跟随。
 

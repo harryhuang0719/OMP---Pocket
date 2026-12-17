@@ -215,7 +215,29 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
   await tap("acceptBar");
   await openItem(0);
   await enabled("acceptPass");
-  await tap("acceptPass");
+  // A new alternative must update the picker without ever interrupting an
+  // actionable preview. A locator retry could conceal a momentarily disabled tap.
+  const tracked = await $("acceptPass").evaluateHandle((button) => {
+    let interrupted = button.disabled;
+    const observer = new MutationObserver(() => {
+      interrupted ||= button.disabled;
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ["disabled"] });
+    return () => {
+      observer.disconnect();
+      return interrupted || button.disabled;
+    };
+  });
+  try {
+    assert.equal(await local("alternate-book"), "fixture-alternate-book");
+    await p.waitForFunction(() => document.getElementById("acceptFile").textContent.includes("Another.xlsx"));
+    assert.equal(await tracked.evaluate((finish) => finish()), false, "file scan disabled approval");
+  } finally {
+    await tracked.dispose();
+  }
+  const passBox = await $("acceptPass").boundingBox();
+  assert(passBox);
+  await p.touchscreen.tap(passBox.x + passBox.width / 2, passBox.y + passBox.height / 2);
   await openItem(1);
   // A new preview can load before the guard against two taps on the same button expires.
   await $("acceptSummary").getByText("通过 1 · 再改 0 · 待定 1").waitFor();
