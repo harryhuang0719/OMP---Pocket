@@ -1,4 +1,4 @@
-"""Operator-side onboarding for a single Mac. Never served by the web app."""
+"""Operator-side onboarding for a single computer. Never served by the web app."""
 
 import contextlib
 import fcntl
@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -36,15 +37,72 @@ def ui(zh, en):
 
 HOME = Path.home()
 APP = Path(__file__).resolve().parent.parent
-ROOT = HOME / ".config/omp-pocket"
+PROFILE_DIR = ".config/omp-pocket"
+SEARCH_MARKER = "private-search.enabled"
+ROOT = HOME / PROFILE_DIR
 SETTINGS = ROOT / "settings.json"
 TOKEN = ROOT / "tunnel.token"
 INGRESS = ROOT / "pocket.sock"
 CONTROL = ROOT / "control.sock"
-PATH = f"{HOME}/.local/bin:{HOME}/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-ENV = {"HOME": str(HOME), "USER": HOME.name, "PATH": PATH, "LANG": "en_US.UTF-8"}
+# Same names as passThroughNames("linux") in src/platform.ts (tests/linux_cli.py compares them).
+PASS_THROUGH = (
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "NO_PROXY",
+    "ALL_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "no_proxy",
+    "all_proxy",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+)
+
+
+def system_name(platform=None):
+    name = sys.platform if platform is None else platform
+    return "darwin" if name == "darwin" else "linux" if name.startswith("linux") else "other"
+
+
+SYSTEM = system_name()
+
+
+def service_path(system=None):
+    if (system or SYSTEM) == "darwin":
+        return f"{HOME}/.local/bin:{HOME}/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    return f"{HOME}/.local/bin:{HOME}/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+
+
+def service_env(system=None, environ=None):
+    """The whole environment the service runs in. Linux adds the PASS_THROUGH names set non-empty in environ."""
+    system = system or SYSTEM
+    if system == "darwin":
+        return {"HOME": str(HOME), "USER": HOME.name, "PATH": service_path(system), "LANG": "en_US.UTF-8"}
+    source = os.environ if environ is None else environ
+    env = {"HOME": str(HOME), "USER": HOME.name, "PATH": service_path(system), "LANG": "C.UTF-8"}
+    env.update((name, source[name]) for name in PASS_THROUGH if source.get(name))
+    return env
+
+
+PATH = service_path()
+ENV = service_env()
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 MISSING = ui("请先按 README 在项目目录运行 ./omp-pocket setup。", "Run ./omp-pocket setup from the project folder first. See the README.")
+# spawn() and supervised_start(): control.sock did not answer within 12 s.
+STILL_STARTING = ui("服务仍在启动。请稍后运行 ./omp-pocket check 核对。", "Service starting. Run ./omp-pocket check in a moment.")
+EXIT_CONFIG = 2
+EXIT_RUNNING = 3
+EXIT_TEMPFAIL = 75
+TMUX_MIN = (3, 2)
+TMUX_TOO_OLD = ui("需要 tmux 3.2 或更新版本（Ubuntu 22.04 起自带）。", "Install tmux 3.2 or newer (included with Ubuntu 22.04 and later).")
+
+
+class Busy(ValueError):
+    """operator.lock is held by another start, stop or setup."""
+
+
+class Running(ValueError):
+    """An endpoint of this profile already answers."""
 
 
 def private(path, kind=stat.S_ISREG):
@@ -133,10 +191,11 @@ def route(data):
     print(ui("完整形式  unix:", "Full URL     unix:") + str(INGRESS))
 
 
-def tool(name):
+def tool(name, system=None):
     binary = shutil.which(name, path=PATH)
     if not binary:
-        raise ValueError(ui("未找到 ", "Missing ") + name + ui("，请按 README 安装。", ". See the README for installation."))
+        guide = "docs/LINUX.md" if (system or SYSTEM) == "linux" else "README"
+        raise ValueError(ui("未找到 " + name + "，请按 " + guide + " 安装。", f"Missing {name}. See {guide} for installation."))
     return binary
 
 
@@ -145,12 +204,35 @@ def tool(name):
 TESTED_OMP = ("19.6.1", "19.7.0")
 
 
+def omp_version_hint():
+    return ui("  提醒  本机测试覆盖 OMP ", "  Note  Local tests cover OMP ") + ui("、", ", ").join(TESTED_OMP) + ui("。其他版本请先在项目目录用 bun run lab 验证收发。", ". For other versions, test with bun run lab from the project folder first.")
+
+
 def known_omp_version(value):
     label = value.strip().partition(" ")[0].removeprefix("omp/")
     return label in TESTED_OMP
 
 
+# Same order as LSOF_CANDIDATES in src/desktop.ts (tests/linux_cli.py compares them).
+LSOF_CANDIDATES = ("/usr/sbin/lsof", "/usr/bin/lsof")
+LSOF_MISSING = ui("未找到 lsof，请先执行 sudo apt install lsof。", "Install lsof with sudo apt install lsof.")
+
+
+def lsof_path(exists=None):
+    usable = exists or (lambda p: os.path.isfile(p) and os.access(p, os.X_OK))
+    return next((p for p in LSOF_CANDIDATES if usable(p)), None)
+
+
+def require_lsof(system=None, exists=None):
+    if (system or SYSTEM) != "darwin" and not lsof_path(exists):
+        raise ValueError(LSOF_MISSING)
+
+
 def doctor():
+    if SYSTEM == "linux":
+        import linux_doctor
+
+        return linux_doctor.doctor()
     ok = True
     for name, arg in (
         ("bun", "--version"),
@@ -172,7 +254,7 @@ def doctor():
                     if f.read(2) == b"#!":
                         raise ValueError(ui("请安装官方独立版 OMP，脚本包装器不适用于隔离测试。", "Install the standalone OMP binary. Script wrappers are incompatible with the isolated test."))
                 if not known_omp_version(version):
-                    print(ui("  提醒  本机测试覆盖 OMP ", "  Note  Local tests cover OMP ") + ui("、", ", ").join(TESTED_OMP) + ui("。其他版本请先在项目目录用 bun run lab 验证收发。", ". For other versions, test with bun run lab from the project folder first."))
+                    print(omp_version_hint())
             if name == "cloudflared":
                 help_text = subprocess.check_output(
                     [binary, "tunnel", "run", "--help"],
@@ -199,19 +281,25 @@ def doctor():
     return 0 if ok else 1
 
 
+def login_user_hint():
+    if SYSTEM == "linux":
+        return ui("请使用普通 Linux 用户，不要加 sudo。", "Run as a regular Linux user without sudo.")
+    return ui("请使用当前 Mac 登录用户，不要加 sudo。", "Run as the current Mac user without sudo.")
+
+
 @contextlib.contextmanager
 def locked():
     if other_installation():
         raise ValueError(ui("检测到原有部署，不会覆盖。请先核对原安装和数据备份。", "Existing setup detected. Check your installation and backups first."))
     if os.getuid() == 0:
-        raise ValueError(ui("请使用当前 Mac 登录用户，不要加 sudo。", "Run as the current Mac user without sudo."))
+        raise ValueError(login_user_hint())
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     private(ROOT, stat.S_ISDIR)
     with open(ROOT / "operator.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError(ui("另一个启动或配置操作正在进行，请稍后再试。", "Another setup or start operation is running. Try again later.")) from None
+            raise Busy(ui("另一个启动或配置操作正在进行，请稍后再试。", "Another setup or start operation is running. Try again later.")) from None
         yield
 
 
@@ -232,9 +320,9 @@ def setup():
     if other_installation():
         raise ValueError(ui("检测到原有部署，不会写入新配置。请先核对原安装和数据备份。", "Existing installation found. Check your setup and backups before writing new settings."))
     if os.getuid() == 0:
-        raise ValueError(ui("请使用当前 Mac 登录用户，不要加 sudo。", "Run as the current Mac user without sudo."))
+        raise ValueError(login_user_hint())
     if not sys.stdin.isatty():
-        raise ValueError(ui("请直接在 Mac 终端运行 ./omp-pocket setup，不要用管道传入令牌。", "Run ./omp-pocket setup in Terminal. Never pipe the token."))
+        raise ValueError(ui("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", "Run ./omp-pocket setup in Terminal. Never pipe the token."))
     if doctor():
         return 1
     with locked():
@@ -297,46 +385,67 @@ def setup():
         return 0
 
 
-def start(api, data):
+def prepare(data, system=None):
+    """The start checks, run under locked(). True when control.sock already answers."""
     for path in (SETTINGS, TOKEN, ROOT / "connector.yml"):
         private(path)
     if connected(CONTROL):
-        if api()["connector"] == "stopped":
-            api("/connector", confirm=True)
+        return True
+    if connected(INGRESS):
+        raise Running(ui("已有入口正在运行。请稍后用 ./omp-pocket check 核对。", "Already running. Confirm with ./omp-pocket check."))
+    # Only remove this profile's owner-only refused sockets, never a live endpoint.
+    for path in (CONTROL, INGRESS):
+        if os.path.lexists(path):
+            private(path, stat.S_ISSOCK)
+            path.unlink()
+    for name in ("omp", "cloudflared", "tmux"):
+        tool(name)
+    require_lsof(system)
+    if (system or SYSTEM) == "linux":
+        require_tmux(tool("tmux"))
+    port = data.get("relayPort", 17864)
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            raise ValueError(ui(f"回环端口 {port} 已占用。请检查是否已有另一个 Pocket 服务。", f"Local port {port} is in use. Check for another Pocket service.")) from None
+    return False
+
+
+def tmux_version(text):
+    found = re.match(r"tmux (?:next-)?(\d+)\.(\d+)", text)
+    return (int(found[1]), int(found[2])) if found else None
+
+
+def require_tmux(binary):
+    p = subprocess.run([binary, "-V"], env=ENV, cwd=HOME, capture_output=True, text=True, timeout=5, check=False)
+    version = tmux_version(p.stdout.strip())
+    if version is None or version < TMUX_MIN:
+        raise ValueError(TMUX_TOO_OLD)
+
+
+def spawn():
+    proc = subprocess.Popen(
+        [tool("bun"), "--no-env-file", str(APP / "scripts/live.ts")],
+        env=ENV,
+        cwd=ROOT,
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(120):
+        if proc.poll() is not None:
+            raise ValueError(ui("服务未启动。请运行 ./omp-pocket doctor 并检查目录权限。", "Service failed to start. Run ./omp-pocket doctor and check folder permissions."))
+        if connected(CONTROL):
+            break
+        time.sleep(0.1)
     else:
-        if connected(INGRESS):
-            raise ValueError(ui("已有入口正在运行。请稍后用 ./omp-pocket check 核对。", "Already running. Confirm with ./omp-pocket check."))
-        # Only remove this profile's owner-only refused sockets, never a live endpoint.
-        for path in (CONTROL, INGRESS):
-            if os.path.lexists(path):
-                private(path, stat.S_ISSOCK)
-                path.unlink()
-        for name in ("omp", "cloudflared", "tmux"):
-            tool(name)
-        port = data.get("relayPort", 17864)
-        with socket.socket() as probe:
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                probe.bind(("127.0.0.1", port))
-            except OSError:
-                raise ValueError(ui(f"回环端口 {port} 已占用。请检查是否已有另一个 Pocket 服务。", f"Local port {port} is in use. Check for another Pocket service.")) from None
-        proc = subprocess.Popen(
-            [tool("bun"), "--no-env-file", str(APP / "scripts/live.ts")],
-            env=ENV,
-            cwd=ROOT,
-            start_new_session=True,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        for _ in range(120):
-            if proc.poll() is not None:
-                raise ValueError(ui("服务未启动。请运行 ./omp-pocket doctor 并检查目录权限。", "Service failed to start. Run ./omp-pocket doctor and check folder permissions."))
-            if connected(CONTROL):
-                break
-            time.sleep(0.1)
-        else:
-            raise ValueError(ui("服务仍在启动。请稍后运行 ./omp-pocket check 核对。", "Service starting. Run ./omp-pocket check in a moment."))
+        raise ValueError(STILL_STARTING)
+
+
+def confirm_tunnel(api, data):
     route(data)
     for _ in range(60):
         state = api()["connector"]
@@ -348,6 +457,118 @@ def start(api, data):
         time.sleep(0.2)
     print(ui("本机已启动，隧道仍在连接。请在 Cloudflare 检查状态，稍后运行 ./omp-pocket check。", "Local service ready. Tunnel connecting. Check Cloudflare and run ./omp-pocket check in a moment."))
     return 1
+
+
+def resume_connector(api):
+    """A service that already runs: start its connector again if it has stopped. start() and supervised_start()."""
+    if api()["connector"] == "stopped":
+        api("/connector", confirm=True)
+
+
+def start(api, data):
+    if prepare(data):
+        resume_connector(api)
+    else:
+        spawn()
+    return confirm_tunnel(api, data)
+
+
+def orphan_connector(proc=Path("/proc"), uid=None):
+    """Linux: PID of a live cloudflared of this profile left behind by a crashed live.ts."""
+    try:
+        pid = int((ROOT / "connector.pid").read_bytes()[:32])
+    except (OSError, ValueError):
+        return None
+    entry = proc / str(pid)
+    try:
+        if pid <= 1 or entry.stat().st_uid != (os.getuid() if uid is None else uid):
+            return None
+        args = (entry / "cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return None
+    want = [b"--config", os.fsencode(ROOT / "connector.yml")]
+    return pid if any(args[i : i + 2] == want for i in range(len(args) - 1)) else None
+
+
+def exited(entry):
+    """A /proc/<pid> entry that is gone or a zombie."""
+    try:
+        return (entry / "stat").read_bytes().rsplit(b")", 1)[1].split()[0] == b"Z"
+    except (OSError, IndexError):
+        return True
+
+
+def stop_orphan(proc=Path("/proc"), kill=os.kill, sleep=time.sleep):
+    pid = orphan_connector(proc)
+    if pid is None:
+        return None
+    try:
+        kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return None
+    for _ in range(30):
+        if exited(proc / str(pid)):
+            print(ui("已结束上次遗留的连接器进程。", "Stopped the connector left by the previous service."), file=sys.stderr)
+            return pid
+        sleep(0.1)
+    print(ui("上次遗留的连接器进程未在 3 秒内退出，继续启动。", "The previous connector did not exit within three seconds. Continuing startup."), file=sys.stderr)
+    return pid
+
+
+def serve(execve=os.execve, system=None):
+    """systemd entry point: the start checks under operator.lock, then become live.ts in place."""
+    try:
+        data = read()
+        with locked():
+            if prepare(data, system):
+                raise Running(ui("已有实例在运行（可能是手动启动的）。要改由 systemd 管理，先执行 ./omp-pocket stop。", "A service is already running. Run ./omp-pocket stop before switching to systemd."))
+            if (system or SYSTEM) == "linux":
+                stop_orphan()
+            bun = tool("bun")
+        os.chdir(ROOT)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        # Same signal state that Popen(restore_signals=True) gives a manual start.
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+        signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+        execve(bun, [bun, "--no-env-file", str(APP / "scripts/live.ts")], {**ENV, "POCKET_SUPERVISED": "1"})
+    except Busy as e:
+        print(e, file=sys.stderr)
+        return EXIT_TEMPFAIL
+    except Running as e:
+        print(e, file=sys.stderr)
+        return EXIT_RUNNING
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return EXIT_CONFIG
+    except (FileNotFoundError, PermissionError, NotADirectoryError, IsADirectoryError) as e:
+        print(ui("服务未启动（", "Service failed to start (") + type(e).__name__ + ui("）。请运行 ./omp-pocket doctor 并检查目录权限。", "). Run ./omp-pocket doctor and check folder permissions."), file=sys.stderr)
+        return EXIT_CONFIG
+    except (OSError, subprocess.SubprocessError) as e:
+        print(ui("服务暂未启动（", "Service start delayed (") + type(e).__name__ + ui("），稍后重试。", "). Try again shortly."), file=sys.stderr)
+        return EXIT_TEMPFAIL
+
+
+def supervised_start(api, data, run=None):
+    """Linux with the unit enabled: the start checks, then systemd runs serve. Never call systemctl under the lock."""
+    import linux_service
+
+    run = run or subprocess.run
+    with locked():
+        running = prepare(data)
+    if running:
+        resume_connector(api)
+        return confirm_tunnel(api, data)
+    linux_service.start_unit(run)
+    for n in range(120):
+        if connected(CONTROL):
+            break
+        if n % 10 == 9 and linux_service.active(run) in ("failed", "inactive"):
+            raise ValueError(ui("服务未启动。", "Service failed to start. ") + linux_service.JOURNAL)
+        time.sleep(0.1)
+    else:
+        raise ValueError(STILL_STARTING)
+    return confirm_tunnel(api, data)
 
 
 def check(api, data):
@@ -365,7 +586,7 @@ def check(api, data):
         response = web.getresponse()
         where = urlsplit(response.getheader("Location", ""))
     except (OSError, http.client.HTTPException, ValueError):
-        raise ValueError(ui("公网检测失败。请检查 DNS、证书和 Mac 网络。", "Unable to reach the site. Check DNS, TLS and your Mac’s network.")) from None
+        raise ValueError(ui("公网检测失败。请检查 DNS、证书和本机网络。", "Unable to reach the site. Check DNS, TLS and your network.")) from None
     finally:
         web.close()
     team = data["site"]["team"] + ".cloudflareaccess.com"
@@ -385,7 +606,7 @@ def check(api, data):
 def phone_steps():
     print(ui("要收系统通知，在 Safari 打开共享菜单，点「添加到主屏幕」。iPad 可先点「查看更多」。", "For push alerts, tap Share → Add to Home Screen in Safari. On iPad, tap More first."))
     print(ui("开启「作为网页 App 打开」并点「添加」，再从新图标进入。", "Enable Open as Web App, tap Add, then launch the new icon."))
-    print(ui("点「申请设备编号」，在 Mac 项目目录运行 ./omp-pocket pair。只用网页也可直接配对。", "Tap Request device code. Run ./omp-pocket pair in the Mac project folder. Pairing in a browser tab also works."))
+    print(ui("点「申请设备编号」，在电脑的项目目录运行 ./omp-pocket pair。只用网页也可直接配对。", "Tap Request device code. Run ./omp-pocket pair in the Pocket project folder. Pairing in a browser tab also works."))
 
 
 def show_qr(url):
@@ -403,6 +624,11 @@ def manage(action, api):
         return 0
     if action == "check":
         return check(api, data)
+    if action in ("login", "start") and SYSTEM == "linux":
+        import linux_service
+
+        if linux_service.enabled():
+            return supervised_start(api, data)
     with locked():
         if action in ("login", "start"):
             return start(api, data)

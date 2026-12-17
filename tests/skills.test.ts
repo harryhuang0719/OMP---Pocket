@@ -6,6 +6,7 @@ import { createMacJournal } from "../src/native-picker.ts";
 import { savedSessions } from "../src/mac-catalog.ts";
 import { join } from "node:path";
 import { mkdtempSync, rmSync, mkdirSync, realpathSync, statSync, readFileSync, symlinkSync } from "node:fs";
+import { scratchRoot } from "./scratch.mjs";
 
 test("login item path preserves the selected CLI and adds per-user tools once", () => {
   const path = nativePath(
@@ -103,7 +104,7 @@ test("skill shorthand is normal task text, never a raw host command or arbitrary
   expect(parseLine("/sandbox 来源")?.name).toBe("isolated");
 });
 test("new native session uses one real v3 journal, is visible in all Mac pickers and refuses directory aliases", () => {
-  const home = mkdtempSync("/private/tmp/opk-mac-journal-");
+  const home = mkdtempSync(join(scratchRoot(), "opk-mac-journal-"));
   try {
     const agent = join(home, ".omp/agent"),
       work = join(home, "Workspaces/OMP-Pocket");

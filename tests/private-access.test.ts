@@ -18,6 +18,7 @@ import { KnowledgeAccess, knowledge, protectedInput } from "../src/knowledge.ts"
 import { blankLibrary } from "../src/shared.ts";
 import { expandPrivate, parseLine, skillRequest, skillDraft } from "../src/commands.ts";
 import { parseSkills } from "../src/skills.ts";
+import { scratchRoot } from "./scratch.mjs";
 
 const id = knowledge.skill;
 const sample = {
@@ -40,7 +41,7 @@ const library = () => ({
   ],
 });
 function temp() {
-  const parent = mkdtempSync("/private/tmp/opk-");
+  const parent = mkdtempSync(join(scratchRoot(), "opk-"));
   const home = join(parent, "user"),
     root = join(home, ".config/omp-pocket"),
     agent = join(home, ".omp/agent");
@@ -93,6 +94,9 @@ test("the built-in command catalog and demo have no private commands, account, o
     "docs/USAGE.md",
     "docs/RELEASE.md",
     "docs/QA.md",
+    "docs/LINUX.md",
+    "docs/LINUX.en.md",
+    "scripts/linux_doctor.py",
   ]) {
     const text = readFileSync(join(import.meta.dir, "..", f), "utf8");
     expect(text).not.toMatch(

@@ -4,6 +4,7 @@ import { chmodSync } from "node:fs";
 import type { Devices } from "./devices.ts";
 import { Fault, requireThat } from "./session.ts";
 import { randomUUID } from "node:crypto";
+import { wakeState } from "./power.ts";
 export function controlSocket(
   socket: string,
   app: Awaited<ReturnType<typeof createService>>,
@@ -33,8 +34,7 @@ export function controlSocket(
           stats: getStats(),
           ...(manager ? { connector: manager.status() } : {}),
           version,
-          keepAwake: desk.organizer.enabled,
-          awake: desk.organizer.power.active,
+          ...wakeState(desk.organizer.enabled, desk.organizer.power),
           nativeNew: desk.nativeNew,
           relay: desk.relay,
           selected: desk.selected,

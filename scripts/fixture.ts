@@ -3,6 +3,7 @@ import { copyFileSync, constants, mkdirSync, mkdtempSync, rmSync, readFileSync, 
 import { isolate } from "./isolation.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { HOST, serviceLang, serviceShell, systemPath, type HostOS } from "../src/platform.ts";
 
 export const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export async function until(fn: () => unknown, label: string, timeout = 15000) {
@@ -55,6 +56,36 @@ function plain(p: unknown) {
     : "";
 }
 
+// The fixture OMP's whole environment. Only localhost bypasses the unreachable proxy.
+export function fixtureEnv(
+  home: string,
+  agent: string,
+  key: string,
+  os: HostOS = HOST,
+): Record<string, string> {
+  return {
+    PATH: systemPath(os),
+    HOME: home,
+    TMPDIR: home,
+    USER: "pocket",
+    LOGNAME: "pocket",
+    SHELL: serviceShell(os),
+    TERM: "xterm-256color",
+    COLORTERM: "truecolor",
+    LANG: serviceLang(os),
+    OMP_SKIP_SETUP: "1",
+    PI_CODING_AGENT_DIR: agent,
+    PI_CONFIG_DIR: ".omp",
+    OMP_DAEMON_IDLE_GRACE_MS: "300",
+    HTTP_PROXY: "http://127.0.0.1:1",
+    HTTPS_PROXY: "http://127.0.0.1:1",
+    NO_PROXY: "127.0.0.1,localhost",
+    PI_NO_DESKTOP_NOTIFY: "1",
+    PI_PYTHON_SKIP_CHECK: "1",
+    DO_NOT_TRACK: "1",
+    OMP_POCKET_FAKE_KEY: key,
+  };
+}
 export async function launchFixture(
   relay: string,
   access: "view" | "control" = "control",
@@ -231,28 +262,7 @@ export async function launchFixture(
       });
     },
   });
-  const env: Record<string, string> = {
-    PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-    HOME: home,
-    TMPDIR: home,
-    USER: "pocket",
-    LOGNAME: "pocket",
-    SHELL: "/bin/zsh",
-    TERM: "xterm-256color",
-    COLORTERM: "truecolor",
-    LANG: "en_US.UTF-8",
-    OMP_SKIP_SETUP: "1",
-    PI_CODING_AGENT_DIR: agent,
-    PI_CONFIG_DIR: ".omp",
-    OMP_DAEMON_IDLE_GRACE_MS: "300",
-    HTTP_PROXY: "http://127.0.0.1:1",
-    HTTPS_PROXY: "http://127.0.0.1:1",
-    NO_PROXY: "127.0.0.1,localhost",
-    PI_NO_DESKTOP_NOTIFY: "1",
-    PI_PYTHON_SKIP_CHECK: "1",
-    DO_NOT_TRACK: "1",
-    OMP_POCKET_FAKE_KEY: localKey,
-  };
+  const env = fixtureEnv(home, agent, localKey);
   await Bun.write(
     join(agent, "models.yml"),
     JSON.stringify({

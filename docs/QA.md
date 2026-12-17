@@ -12,6 +12,10 @@
 
 ## 运行测试
 
+在一台主机上一次跑一轮完整的浏览器和终端测试。`lab-smoke` 会比较同一用户在测试前后的固定应答器进程，另一轮 `tests/preview.ts` 恰好启动时也会被计入。如果看到多出进程，先核实归属，不要批量停止 OMP。
+
+以下命令从 Git 工作副本根目录执行。`bun run public:check` 检查 Git 暂存区，不能在解压后的目录执行。只拿到源码包时，改用 `python3 -I -B scripts/check-public.py --zip /path/to/source.zip`。Linux 的全量脚本在 Mac 宿主检查 Git 索引，在 Ubuntu 客机复验打包规则、双语界面和两条离线演示。
+
 先按[贡献指南](../CONTRIBUTING.md)安装 Node.js 和 Playwright 浏览器。在 Mac 项目目录中，现有依赖可以直接使用。重新安装依赖时使用锁文件。WebKit 也可以通过 POCKET_WEBKIT 传入 Playwright 对应版本的 pw_run.sh。
 
 ```sh
@@ -30,6 +34,7 @@ bun run review:demo
 bun run readme:test
 bun run language:test
 bun run public:test
+bun run public:check
 bun run review:test
 bun run approval:test
 bun run review:vault
@@ -75,6 +80,13 @@ bun run browser:webkit
 
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
+上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 分支的命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
+
+
+## Linux 分支的交互回归
+
+- `bun run mobile:continuity` 让滚动通知晚于同步结果到达。收到新消息时保留阅读位置，点「最新」后恢复跟随。
+- `bun run approval:test` 先在批注待定时加入同类型候选文件，核对「通过」始终可点，单次触摸即可进入下一条。在最后一次通过后分别替换已批注的表格和写入无关文件。前者要求重新复核受影响的条目，后者允许一次触摸完成。测试仍检查模型调用次数和本地记录清除。
 
 ## 1.5.1 语言切换
 
@@ -216,7 +228,7 @@ bun run browser:webkit
 | iPhone 18 Pro Max | 440 × 956 | 向两侧旋转、系统临时只报告 68 像素遮挡时的恢复 |
 | iPhone Duo | 669 × 951 | 顶部时钟区域、标题点击、带键盘转回、Esc |
 | iPad mini (A20 Pro) | 756 × 1158 | 全屏、375 × 486 和 996 × 710 浮窗，左右侧栏和系统窗口按钮 |
-| iPad Pro 11 英寸 (M5) | 834 × 1210 | 旋转时短暂出现正方形窗口、键盘可用高度从 406 误报为 192.9，以及从 870 误报为 413.3 |
+| iPad Pro 11 英寸 (M5) | 834 × 1210 | 旋转时短暂出现正方形窗口。回转后分别测试立即恢复的屏幕读数和晚一帧恢复的 834 × 834 读数。键盘可用高度从 406 误报为 192.9，以及从 870 误报为 413.3 时，都要保留正确的输入位置和草稿 |
 | iPad Pro 13 英寸 (M5) | 1032 × 1376 | 横竖屏侧栏、输入、收键盘和 375 × 690 窄窗 |
 
 首次出现系统滑行输入说明时，先退出说明，再验证正常键盘。Duo 模拟器首次启动报告过系统数据迁移告警，随后实测了主屏幕图标、标题点击、带键盘旋转和 Esc。模拟器中使用英文软键盘，浏览器回放补充中文草稿、输入法合成事件和不同的键盘高度。第三方悬浮键盘、硬件键盘组合和所有系统版本未逐一实机验证。保留原设备绑定时，使用下方本地预览复验，避免把测试模拟器接入日常会话。

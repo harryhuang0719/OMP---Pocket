@@ -17,7 +17,7 @@ def package(*entries):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as out:
         for name in scan.ROOT_FILES:
-            out.writestr("sample/" + name, "fixture")
+            out.writestr("sample/" + name, (scan.ROOT / name).read_bytes() if name.endswith(".heic") else "fixture")
         for name, value in entries:
             out.writestr(name, value)
     buf.seek(0)
@@ -30,6 +30,20 @@ class Distribution(unittest.TestCase):
         for text in [marker.upper(), marker.replace("-", "%2D"), marker]:
             self.assertIn("operator deny list", list(scan.issues("README.md", text.encode(), (marker,))))
         self.assertIn("operator deny list", list(scan.issues(marker + ".md", b"", (marker,))))
+
+    def test_only_the_reviewed_linux_probe_and_fixed_vm_paths_are_allowed(self):
+        home = b"/home/"
+        probe = (script.parent / "probe.heic").read_bytes()
+        for prefix in ("", "sample/"):
+            self.assertFalse(list(scan.issues(prefix + "scripts/probe.heic", probe)))
+            self.assertTrue(list(scan.issues(prefix + "scripts/probe.heic", probe + b"x")))
+            self.assertTrue(list(scan.issues(prefix + "scripts/another.heic", probe)))
+            self.assertFalse(list(scan.issues(prefix + "tests/linux_cli.py", home + b"opk/")))
+            self.assertTrue(list(scan.issues(prefix + "tests/linux_cli.py", home + b"opk-other/")))
+            self.assertTrue(list(scan.issues(prefix + "docs/guide.md", home + b"opk/")))
+            self.assertTrue(list(scan.issues(prefix + "tests/linux_cli.py", home + b"someone/")))
+            self.assertTrue(list(scan.issues(prefix + "src/collab.ts", home + b"linuxbrew/.config/")))
+            self.assertTrue(list(scan.issues(prefix + "tests/linux_cli.py", b"user@" + b"1001.service")))
 
     def test_no_accidental_data(self):
         for name in [".config/app/settings.json", "nested/.env.local", "device.json",

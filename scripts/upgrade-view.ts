@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { parseLine } from "../src/commands.ts";
 import type { Desk } from "../src/desk.ts";
+import { WORKSPACE_NOTICE } from "../src/workspace.ts";
 
 // Optional, single-use upgrade receipt from the Mac operator. Normal launch,
 // including login after reboot, never creates or opens a session. OMP owns the
@@ -69,7 +70,10 @@ export async function restoreIdleView(root: string, desk: Desk) {
       if (!s || !s.live || s.info?.short !== key || s.info.kind !== "workspace" || s.busy)
         throw Error("workspace unavailable");
     }
-    const rows = s.snapshot().rows;
+    // A resumed isolated workspace outside macOS ends with Pocket's own notice.
+    // It is not part of the conversation the receipt describes.
+    const shown = s.snapshot().rows;
+    const rows = shown.filter((r) => !(r.role === "tool" && r.text === WORKSPACE_NOTICE));
     const hash = Array.isArray(item.contentHashes) ? item.contentHashes : [];
     if (
       rows.length !== hash.length ||
@@ -135,5 +139,6 @@ export async function restoreIdleView(root: string, desk: Desk) {
     s.clearLines(true);
     for (const q of [...item.prefix, ...out])
       s.append(q.role, q.text, q.role === "phone" ? q.receipt : undefined, q.at);
+    if (rows.length !== shown.length) s.append("tool", WORKSPACE_NOTICE);
   }
 }

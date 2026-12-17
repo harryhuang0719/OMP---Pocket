@@ -349,14 +349,19 @@ async function runKeyboardChecks(p) {
   await set(pad);
   await input.focus();
   assert.equal((await set({ ...pad, shown: 870 })).bottom, 870);
-  await set({ ...rot, h: 1210, shown: 870 });
-  await set({ ...rot, shown: 406 });
-  assert.equal((await set({ ...rot, shown: 192.9 })).bottom, 406);
-  await set({ ...pad, h: 834, shown: 192.9 });
-  await set({ ...pad, shown: 870 });
-  const original = await set({ ...pad, shown: 413.3 });
-  assert.equal(original.bottom, 870, JSON.stringify(original));
-  assert.equal(await input.inputValue(), typed);
+  for (const laggingScreen of [false, true]) {
+    await set({ ...rot, h: 1210, shown: 870 });
+    await set({ ...rot, shown: 406 });
+    assert.equal((await set({ ...rot, shown: 192.9 })).bottom, 406);
+    await set({ ...pad, h: 834, shown: 192.9 });
+    // Sometimes resize is delivered with the new layout height while screen.height
+    // is still square. Reproduce that ordering without relying on scheduler timing.
+    if (laggingScreen) await set({ ...pad, screenH: 834, shown: 192.9 });
+    await set({ ...pad, shown: 870 });
+    const original = await set({ ...pad, shown: 413.3 });
+    assert.equal(original.bottom, 870, JSON.stringify({ laggingScreen, original }));
+    assert.equal(await input.inputValue(), typed);
+  }
   await p.locator("#escapeKey").tap();
   await set(pad);
   const win = { w: 375, h: 486, screenW: 756, screenH: 1158, edges: [10, 0, 10, 0] };

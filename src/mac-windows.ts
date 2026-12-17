@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { lstatSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import type { Client, Host } from "./collab.ts";
+import { HOST, type HostOS } from "./platform.ts";
 import type { Session } from "./session.ts";
 
 export const GRACE_MS = 5 * 60_000;
@@ -20,7 +21,33 @@ export type WindowUsage = {
   idleMs: number;
   memoryMB?: number;
 };
-export function resourceUsage(w: WindowEntry): number | undefined {
+// Linux reads procfs directly: no ps, no locale. The root is injectable for tests.
+export const PROC_ROOT = "/proc";
+export type ProcProbe = { os?: HostOS; procRoot?: string };
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+// Each argument in /proc/<pid>/cmdline ends in a NUL; no final NUL or invalid UTF-8 reads as undefined.
+export function procArgv(pid: number, procRoot: string = PROC_ROOT): string[] | undefined {
+  try {
+    const raw = readFileSync(procRoot + "/" + pid + "/cmdline");
+    if (raw.length === 0 || raw[raw.length - 1] !== 0) return;
+    return strictUtf8.decode(raw.subarray(0, raw.length - 1)).split("\0");
+  } catch {}
+}
+export function procRssKiB(pid: number, procRoot: string = PROC_ROOT): number | undefined {
+  try {
+    const m = /^VmRSS:\s+(\d+) kB$/m.exec(readFileSync(procRoot + "/" + pid + "/status", "utf8"));
+    const kb = Number(m?.[1]);
+    if (Number.isSafeInteger(kb) && kb > 0) return kb;
+  } catch {}
+}
+export function resourceUsage(
+  w: WindowEntry,
+  { os = HOST, procRoot = PROC_ROOT }: ProcProbe = {},
+): number | undefined {
+  if (os !== "darwin") {
+    const kb = procRssKiB(w.host.pid, procRoot);
+    return kb === undefined ? undefined : Math.ceil(kb / 1024);
+  }
   const result = Bun.spawnSync(["/bin/ps", "-p", String(w.host.pid), "-o", "rss="], {
     stdin: "ignore",
     stdout: "pipe",
@@ -88,6 +115,7 @@ export function ownedWindow(
   overlay: string,
   args: string[],
   room?: Session,
+  { os = HOST, procRoot = PROC_ROOT }: ProcProbe = {},
 ): WindowEntry | undefined {
   if (
     !saved ||
@@ -98,13 +126,7 @@ export function ownedWindow(
     !host.relayConnected
   )
     return;
-  const proc = Bun.spawnSync(["/bin/ps", "-ww", "-p", String(pane.pid), "-o", "command="], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "ignore",
-    timeout: 1500,
-  });
-  const expected = [
+  const argv = [
     client.binary,
     "--config",
     overlay.replace(".yml", "-" + host.access + ".yml"),
@@ -113,8 +135,20 @@ export function ownedWindow(
     ...args,
     "--resume",
     saved.file,
-  ].join(" ");
-  if (proc.exitCode !== 0 || proc.stdout.toString().trimEnd().trimStart() !== expected) return;
+  ];
+  if (os !== "darwin") {
+    const actual = procArgv(pane.pid, procRoot);
+    if (!actual || actual.length !== argv.length || actual.some((v, i) => v !== argv[i])) return;
+  } else {
+    const proc = Bun.spawnSync(["/bin/ps", "-ww", "-p", String(pane.pid), "-o", "command="], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      timeout: 1500,
+    });
+    const expected = argv.join(" ");
+    if (proc.exitCode !== 0 || proc.stdout.toString().trimEnd().trimStart() !== expected) return;
+  }
   const token = createHash("sha256")
     .update(
       JSON.stringify([

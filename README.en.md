@@ -14,6 +14,8 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). OMP
 
 **Connect your own Mac.** Follow the [setup guide](docs/INSTALL.en.md). Bring your own model account, domain, email and Cloudflare account. This guide covers Apple silicon Macs and Safari on iPhone and iPad.
 
+**On Ubuntu or WSL2?** Start with the [Linux guide](docs/LINUX.en.md). Install OMP inside Linux and pair using your own domain and tunnel. This branch is for testing. Native Windows sessions stay separate.
+
 **1.5.1 · Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
 
 ## Catch the missing date

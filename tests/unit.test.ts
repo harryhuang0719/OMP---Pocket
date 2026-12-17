@@ -348,8 +348,9 @@ test("small updates, truncation and lost-cursor recovery never move rows across 
 });
 import { previousTrial } from "../scripts/drain.ts";
 import { mkdtempSync, chmodSync, rmSync } from "node:fs";
+import { scratchRoot } from "./scratch.mjs";
 test("in-flight pilot keeps its encrypted body and identity, private controls stay local, fresh pairing retires it", async () => {
-  const root = mkdtempSync("/private/tmp/opk-");
+  const root = mkdtempSync(join(scratchRoot(), "opk-"));
   let forwarded = 0,
     revoked = 0;
   const live = Bun.serve({
@@ -482,7 +483,7 @@ test("installed app distinguishes side indicators, top corner and already-shorte
 });
 
 test("picker never replaces an existing record or follows an unrelated transcript", () => {
-  const home = mkdtempSync("/private/tmp/opk-picker-");
+  const home = mkdtempSync(join(scratchRoot(), "opk-picker-"));
   const agent = join(home, ".omp/agent"),
     bucket = join(agent, "sessions", "-");
   const id = crypto.randomUUID(),
@@ -878,7 +879,11 @@ test("a stale accessory bar after an iPhone turn uses only measurements from an 
 });
 test("iPad preserves the first usable keyboard edge only on a matching full-screen turn", () => {
   const keys = new TabletKeyboard();
+  expect(keys.turningTo(1210, 834)).toBeFalse();
   expect(keys.measure(834, 1210, 870, 0)).toBeUndefined();
+  expect(keys.turningTo(1210, 834)).toBeTrue();
+  expect(keys.turningTo(1210, 835)).toBeFalse();
+  expect(keys.turningTo(834, 1080)).toBeFalse();
   expect(keys.measure(1210, 834, 406, 250)).toBeUndefined();
   expect(keys.measure(1210, 834, 192, 690)).toEqual({ edge: 406, known: true });
   expect(keys.measure(1210, 834, 193, 4700)).toEqual({ edge: 406, known: true });
@@ -887,6 +892,7 @@ test("iPad preserves the first usable keyboard edge only on a matching full-scre
   expect(keys.measure(834, 1210, 810, 5890)).toBeUndefined();
   expect(keys.measure(834, 1210, 413, 8100)).toBeUndefined();
   keys.reset();
+  expect(keys.turningTo(1210, 834)).toBeFalse();
   expect(keys.measure(1210, 834, 406, 9100)).toBeUndefined();
   expect(keys.measure(1210, 834, 192, 9330)).toBeUndefined();
   expect(keys.measure(834, 1080, 760, 9500)).toBeUndefined();

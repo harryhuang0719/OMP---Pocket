@@ -15,6 +15,7 @@ import { makeBridge, hosts } from "../src/collab.ts";
 import { Desk } from "../src/desk.ts";
 import { savedSessions } from "../src/mac-catalog.ts";
 import { privatePanes } from "../src/mac-windows.ts";
+import { stopTmux } from "./tmux.ts";
 const b = makeBridge(),
   f = await launchFixture(b.relay, "control", true, "yolo", true);
 const data = join(f.home, ".local/share/omp-pocket"),
@@ -199,10 +200,6 @@ try {
 } finally {
   await d.shutdown();
   b.close();
-  if (existsSync(mux))
-    Bun.spawnSync(["/opt/homebrew/bin/tmux", "-S", mux, "kill-server"], {
-      stdout: "ignore",
-      stderr: "ignore",
-    });
+  stopTmux(mux);
   await f.close();
 }

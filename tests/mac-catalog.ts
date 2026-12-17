@@ -5,6 +5,7 @@ import { makeBridge } from "../src/collab.ts";
 import { savedSessions } from "../src/mac-catalog.ts";
 import { Desk } from "../src/desk.ts";
 import { until, pause, launchFixture } from "../scripts/fixture.ts";
+import { stopTmux } from "./tmux.ts";
 for (const mode of ["control", "view"] as const) {
   const b = makeBridge(),
     f = await launchFixture(b.relay, mode, true, mode === "control" ? "yolo" : "always-ask", true);
@@ -167,11 +168,7 @@ for (const mode of ["control", "view"] as const) {
   } finally {
     await desk.shutdown();
     b.close();
-    if (existsSync(join(data, "mac.tmux.sock")))
-      Bun.spawnSync(["/opt/homebrew/bin/tmux", "-S", join(data, "mac.tmux.sock"), "kill-server"], {
-        stderr: "ignore",
-        stdout: "ignore",
-      });
+    stopTmux(join(data, "mac.tmux.sock"));
     await f.close();
   }
 }

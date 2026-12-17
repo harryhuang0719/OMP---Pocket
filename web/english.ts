@@ -349,7 +349,7 @@ export const english = {
   "回执待核对，请勿重复发送。": "Receipt pending. Avoid resending.",
   "未发送，草稿已保留。": "Not sent. Your draft is saved.",
   " 提交": " submitted",
-  "文件已变化，提交前会重新核对。": "File changed. It will be checked again before sending.",
+  "文件列表已更新，提交前会重新核对。": "File list updated. Versions will be checked before you continue.",
   "分享 → 查看更多": "Share → More",
   共享: "Share",
   "在 Safari 点「": "In Safari, tap ",
@@ -1094,6 +1094,8 @@ export const english = {
   "请换用简短、非隐藏的文件名。": "Use a short, non-hidden file name.",
   "文件校验未通过，请重新选择。": "File verification failed. Select it again.",
   "已取消上传，附件和文字仍保留在草稿中。": "Upload canceled. Files and text remain in your draft.",
+  "这台电脑缺少图片转换工具，照片不能发给模型。请在电脑上运行 ./omp-pocket doctor 查看安装命令，或去掉照片后再发。":
+    "Photos need an image converter on this computer. Run ./omp-pocket doctor for installation steps, or remove the photos and send again.",
   "图片无法读取，请改用 JPEG 或 PNG。": "Can’t read this image. Use JPEG or PNG.",
   "仅能关闭由 Pocket 启动的后台窗口。": "Only windows started by Pocket can be closed.",
   "Mac 正在使用这个窗口，已保留。": "Window in use on your Mac. Left open.",

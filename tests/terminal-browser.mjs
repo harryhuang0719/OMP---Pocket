@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -7,6 +7,17 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// macOS converts with sips; elsewhere ask the service code itself whether a converter is installed.
+const imaging =
+  process.platform === "darwin" ||
+  spawnSync(
+    "bun",
+    [
+      "-e",
+      'import { findImageConverter } from "./src/attachments.ts"; process.stdout.write(String(findImageConverter() !== undefined))',
+    ],
+    { cwd: root, encoding: "utf8" },
+  ).stdout === "true";
 const backend = spawn("bun", ["tests/preview.ts", "terminal"], {
   cwd: root,
   stdio: ["pipe", "pipe", "inherit"],
@@ -297,7 +308,7 @@ try {
   await type("运行 YOLO 写入测试");
   await page.waitForFunction(
     () =>
-      document.querySelector("#entries .tool")?.textContent.includes("write") &&
+      [...document.querySelectorAll("#entries .tool")].some((n) => n.textContent.includes("write")) &&
       document.querySelector("#busyActions").hidden,
     null,
     { timeout: 21000 },
@@ -360,9 +371,25 @@ try {
   assert(await $("confirmLeave").isDisabled());
   await tap("cancelLeave");
   await tap("send");
+  if (!imaging) {
+    await page.waitForFunction(
+      () => document.getElementById("notice").textContent.includes("这台电脑缺少图片转换工具"),
+      null,
+      { timeout: process.env.POCKET_LARGE_UPLOAD ? 60000 : 15000 },
+    );
+    assert.equal(await page.locator(".file-chip").count(), process.env.POCKET_LARGE_UPLOAD ? 3 : 2);
+    await page.locator(".file-chip:has(img)").tap();
+    await tap("send");
+  }
   await $("fileDraft").waitFor({ state: "hidden", timeout: process.env.POCKET_LARGE_UPLOAD ? 60000 : 15000 });
   await seen("真实通道测试.txt");
-  await seen("favicon-192x192.png");
+  if (imaging) await seen("favicon-192x192.png");
+  else {
+    console.log(
+      "PASS photo refused in the terminal client with imageTool; the other file was still delivered",
+    );
+    console.log("SKIP photo delivery through the terminal client：没有图片转换工具（ImageMagick）");
+  }
   await page.waitForFunction(
     () => document.getElementById("busyActions").hidden && !document.getElementById("progress").offsetWidth,
   );

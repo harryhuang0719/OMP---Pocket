@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mac-only front end. The HTTPS service never accepts these operator routes."""
+"""Host-only front end. The HTTPS service never accepts these operator routes."""
 import os,sys,http.client,json,socket,stat,select,subprocess,time,re,unicodedata
 from pathlib import Path
 from datetime import datetime
@@ -204,8 +204,14 @@ def project_menu(args):
     try:
         result = api("/projects",**change)
     except ValueError as e:
+        fix = ""
+        if selfhost.SYSTEM == "linux":
+            # Only add sends a root. A Windows drive mounts without metadata by default, so chmod would not help there.
+            drive = re.match(r"/mnt/[A-Za-z](/|$)", change.get("root", ""))
+            fix = (ui("Windows 盘（/mnt/盘符）上的目录过不了检查，请放到 Linux 文件系统。", " Move the folder off the Windows drive (/mnt/...) into the Linux filesystem.")
+                   if drive else ui("组或他人可写时，可执行 chmod go-w <目录>。", " To remove group and public write access, use chmod go-w <folder>."))
         message = {
-            "projectPath": ui("请选自己拥有且其他用户不可写的项目目录，不能用链接、主目录或磁盘根目录。", "Choose a folder you own that others can’t write to. Avoid links, home and root folders."),
+            "projectPath": ui("请选自己拥有且其他用户不可写的项目目录，不能用链接、主目录或磁盘根目录。", "Choose a folder you own that others can’t write to. Avoid links, home and root folders.") + fix,
             "conflict": ui("项目名重复，请改用其他名称。", "Choose a different project name."),
             "projects": ui("项目清单不可读取，请核对文件和权限。", "Cannot read projects. Check the file and permissions."),
             "projectSettings": ui("请核对名称、模型、推理等级和技能名。", "Check the name, model, reasoning level and skills."),
@@ -232,6 +238,9 @@ def project_menu(args):
 def main():
     args=sys.argv[1:];op=args[0] if args else 'status'
     os.umask(0o077)
+    if op=='serve' and selfhost.SYSTEM=='linux':
+        if len(args)!=1:print(ui("此操作不接受额外参数。", "No extra arguments allowed."),file=sys.stderr);return selfhost.EXIT_CONFIG
+        return selfhost.serve()
     if op in ('doctor', 'setup', 'address', 'start', 'stop', 'login', 'check') and len(args)!=1:
         print(ui("此操作不接受额外参数。令牌只在 setup 的隐藏提示中粘贴。", "No extra arguments allowed. Paste the token only at the hidden setup prompt."));return 2
     if op=='doctor':return selfhost.doctor()
@@ -255,6 +264,11 @@ def main():
     if op=='native' and len(args)<=2:return native_mode(args[1] if len(args)==2 else 'status')
     if op=='mac' and len(args)<=2:return mac_panes(args[1] if len(args)==2 else '')
     if op=='login':return manual(op)
+    if op=='autostart' and selfhost.SYSTEM=='linux':
+        import linux_service
+        action=args[1] if len(args)>1 else 'status'
+        if action not in ('on','off','status') or len(args)>2:return 2
+        return linux_service.autostart(action)
     if op=='autostart':
         app=Path.home()/'Applications/OMP Pocket.app/Contents/MacOS/OMP Pocket'
         if not app.is_file():raise ValueError(ui("请先按 docs/RESTORE.md 安装菜单栏程序。", "Install the menu bar app first. See docs/RESTORE.md."))

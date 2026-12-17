@@ -63,10 +63,24 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
     await visible("shell");
   };
   const openItem = async (i) => {
-    await p.waitForFunction((i) => document.querySelector("#acceptJump")?.value === String(i), i);
-    await enabled("acceptRefresh");
-    const text = await $("acceptStatus").textContent();
-    assert.match(text, /同名新版|指定新版/, i + " " + text);
+    // A catalog scan can start another read between separate Playwright calls.
+    // Take the selection, readiness and label from the same rendered state.
+    const snapshot = await p.waitForFunction((expected) => {
+      const refresh = document.querySelector("#acceptRefresh:enabled");
+      if (
+        document.querySelector("#acceptJump")?.value !== String(expected) ||
+        !refresh?.getClientRects().length ||
+        getComputedStyle(refresh).visibility !== "visible"
+      )
+        return;
+      return { text: document.querySelector("#acceptStatus").textContent };
+    }, i);
+    try {
+      const { text } = await snapshot.jsonValue();
+      assert.match(text, /同名新版|指定新版/, i + " " + text);
+    } finally {
+      await snapshot.dispose();
+    }
   };
   const fillReason = async (text) => {
     await tap("acceptRedo");
@@ -201,7 +215,29 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
   await tap("acceptBar");
   await openItem(0);
   await enabled("acceptPass");
-  await tap("acceptPass");
+  // A new alternative must update the picker without ever interrupting an
+  // actionable preview. A locator retry could conceal a momentarily disabled tap.
+  const tracked = await $("acceptPass").evaluateHandle((button) => {
+    let interrupted = button.disabled;
+    const observer = new MutationObserver(() => {
+      interrupted ||= button.disabled;
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ["disabled"] });
+    return () => {
+      observer.disconnect();
+      return interrupted || button.disabled;
+    };
+  });
+  try {
+    assert.equal(await local("alternate-book"), "fixture-alternate-book");
+    await p.waitForFunction(() => document.getElementById("acceptFile").textContent.includes("Another.xlsx"));
+    assert.equal(await tracked.evaluate((finish) => finish()), false, "file scan disabled approval");
+  } finally {
+    await tracked.dispose();
+  }
+  const passBox = await $("acceptPass").boundingBox();
+  assert(passBox);
+  await p.touchscreen.tap(passBox.x + passBox.width / 2, passBox.y + passBox.height / 2);
   await openItem(1);
   // A new preview can load before the guard against two taps on the same button expires.
   await $("acceptSummary").getByText("通过 1 · 再改 0 · 待定 1").waitFor();
@@ -209,7 +245,25 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
   assert.equal(await $("acceptPass").innerText(), "通过");
   await tap("acceptPass");
   await $("acceptPrimary").getByText("完成验收").waitFor();
+  // A real change still invalidates the affected approval at the final check.
+  assert.equal(await local("replace-book"), "fixture-replace-book");
+  await $("acceptSummary").getByText("文件列表已更新，提交前会重新核对。").waitFor();
   await tap("acceptPrimary");
+  await openItem(0);
+  assert.match(await $("acceptPreview").innerText(), /42/);
+  assert.equal(await $("acceptPass").innerText(), "通过");
+  assert.equal((await counts()).turns, 2);
+  await tap("acceptPass");
+  await $("acceptPrimary").getByText("完成验收").waitFor();
+  await $("acceptSummary").getByText("通过 2 · 再改 0 · 待定 0").waitFor();
+  // A late catalog update after the last decision must not swallow a finger tap.
+  // Tap by coordinates, without the implicit retry of a Playwright locator.
+  const finishBox = await $("acceptPrimary").boundingBox();
+  assert(finishBox);
+  assert.equal(await local("rescan"), "fixture-rescan");
+  await $("acceptSummary").getByText("文件列表已更新，提交前会重新核对。").waitFor();
+  assert(await $("acceptPrimary").isEnabled());
+  await p.touchscreen.tap(finishBox.x + finishBox.width / 2, finishBox.y + finishBox.height / 2);
   await gone("acceptDialog");
   await gone("acceptBar");
   await p.waitForTimeout(340);

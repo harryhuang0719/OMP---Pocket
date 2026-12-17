@@ -323,10 +323,14 @@ export class TabletKeyboard {
   reset() {
     this.sample = undefined;
   }
+  turningTo(width: number, height: number) {
+    const prev = this.sample;
+    return !!prev && prev.width === height && prev.height === width && prev.edge > 0;
+  }
   measure(width: number, height: number, view: number, now: number) {
     const prev = this.sample;
     if (!prev || width !== prev.width || height !== prev.height) {
-      const rotated = prev && prev.width === height && prev.height === width && prev.edge > 0;
+      const rotated = this.turningTo(width, height);
       this.sample = { width, height, edge: 0, until: rotated ? now + 1300 : 0 };
     }
     const m = this.sample!;

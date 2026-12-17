@@ -9,6 +9,7 @@ import { Desk } from "../src/desk.ts";
 import { privatePanes } from "../src/mac-windows.ts";
 import { ASK_STEPS, launchFixture, pause, until } from "../scripts/fixture.ts";
 import { restoreIdleView } from "../scripts/upgrade-view.ts";
+import { stopTmux } from "./tmux.ts";
 
 let bridge = makeBridge();
 const port = Number(new URL(bridge.relay).port);
@@ -139,10 +140,6 @@ try {
 } finally {
   await desk.shutdown();
   bridge.close();
-  if (existsSync(mux))
-    Bun.spawnSync(["/opt/homebrew/bin/tmux", "-S", mux, "kill-server"], {
-      stdout: "ignore",
-      stderr: "ignore",
-    });
+  stopTmux(mux);
   await f.close();
 }
