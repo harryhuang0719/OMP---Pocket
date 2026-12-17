@@ -63,10 +63,24 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
     await visible("shell");
   };
   const openItem = async (i) => {
-    await p.waitForFunction((i) => document.querySelector("#acceptJump")?.value === String(i), i);
-    await enabled("acceptRefresh");
-    const text = await $("acceptStatus").textContent();
-    assert.match(text, /同名新版|指定新版/, i + " " + text);
+    // A catalog scan can start another read between separate Playwright calls.
+    // Take the selection, readiness and label from the same rendered state.
+    const snapshot = await p.waitForFunction((expected) => {
+      const refresh = document.querySelector("#acceptRefresh:enabled");
+      if (
+        document.querySelector("#acceptJump")?.value !== String(expected) ||
+        !refresh?.getClientRects().length ||
+        getComputedStyle(refresh).visibility !== "visible"
+      )
+        return;
+      return { text: document.querySelector("#acceptStatus").textContent };
+    }, i);
+    try {
+      const { text } = await snapshot.jsonValue();
+      assert.match(text, /同名新版|指定新版/, i + " " + text);
+    } finally {
+      await snapshot.dispose();
+    }
   };
   const fillReason = async (text) => {
     await tap("acceptRedo");
