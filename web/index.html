@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,viewport-fit-top=cover,viewport-fit-right=cover,viewport-fit-bottom=cover,viewport-fit-left=cover,interactive-widget=resizes-visual">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10141b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="在手机上连接自己的 OMP 会话，从 Mac 继续工作。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OMP Pocket">
+<title>OMP Pocket</title>
+<link rel="icon" type="image/svg+xml" href="/omp/favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/omp/favicon-180x180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" class="defs" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h12M4 18h16"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 20h8m-4-3v3"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="enter" viewBox="0 0 24 24"><path d="M21 5v9H4m6-6-6 6 6 6"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+<symbol id="expandPage" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></symbol>
+<symbol id="shrinkPage" viewBox="0 0 24 24"><path d="M4 8h4V4m12 4h-4V4M4 16h4v4m12-4h-4v4"/></symbol>
+<symbol id="favorIcon" viewBox="0 0 24 24"><path d="m12 3 2.8 5.75 6.4.94-4.6 4.5 1.1 6.3L12 17.5l-5.7 3 1.1-6.3-4.6-4.5 6.4-.94z"/></symbol>
+<symbol id="archiveIcon" viewBox="0 0 24 24"><path d="M4 8v12h16V8M3 4h18v4H3zM9 12h6"/></symbol>
+<symbol id="pulseIcon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+<symbol id="split" viewBox="0 0 24 24"><rect x="2.8" y="4" width="18.4" height="16" rx="2.5"/><path d="M12 4v16M15 8h3m-3 4h3m-3 4h2"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.3"/><path d="M16 8V5.4A2.4 2.4 0 0 0 13.6 3H5.4A2.4 2.4 0 0 0 3 5.4v8.2A2.4 2.4 0 0 0 5.4 16H8"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M7 4h10M9 4v6l-3 3.5V15h12v-1.5L15 10V4M12 15v6"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
+<symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+<symbol id="prompt" viewBox="0 0 24 24"><path d="m6.5 5 7 7-7 7" stroke-width="2.5"/></symbol>
+<symbol id="newline" viewBox="0 0 24 24"><path d="M19 5v9H5l5-5M5 14l5 5"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+<symbol id="notifyIcon" viewBox="0 0 24 24"><path d="M5.7 10a6.3 6.3 0 0 1 12.6 0c0 5.1 2.2 5.1 2.2 7H3.5c0-1.9 2.2-1.9 2.2-7ZM10 20a2.25 2.25 0 0 0 4 0M12 3.7V2"/></symbol>
+<symbol id="saveIcon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+<symbol id="activityIcon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="shellIcon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+<symbol id="modelIcon" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5m-18 4 9 5 9-5"/></symbol>
+<symbol id="phoneIcon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></symbol>
+<symbol id="stopBlock" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+<symbol id="wrapIcon" viewBox="0 0 24 24"><path d="M3 6h17M3 11h14a3 3 0 0 1 0 6h-6m3-3-3 3 3 3M3 17h4"/></symbol>
+<symbol id="unfold" viewBox="0 0 24 24"><path d="M4 10V4h6M4 4l7 7m9 3v6h-6m6 0-7-7"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12c2-4.9 5.4-7 10-7s8 2.1 10 7c-2 4.9-5.4 7-10 7s-8-2.1-10-7Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+<symbol id="labIcon" viewBox="0 0 24 24"><path d="M8 3h8M10 3v7L4 19a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2l-6-9V3M7 15h10"/></symbol>
+<symbol id="wifi" viewBox="0 0 24 24"><path d="M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="closePanel" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+  <symbol id="leftArrow" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="dismissKeys" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="12" rx="2.5"/><path d="M6 7h.1M10 7h.1M14 7h.1M18 7h.1M7 11h10m-9 7 4 3 4-3"/></symbol>
+  <symbol id="documents" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 12h6m-3-3v6m-3 2h8"/></symbol>
+  <symbol id="annotate" viewBox="0 0 24 24"><path d="M13 4H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h2l3 3 3-3h4a3 3 0 0 0 3-3v-5M10 15l1-4 9-9 2 2-9 9-3 2Z"/></symbol>
+  <symbol id="leave" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5.5-13.5L21 12l-5.5 5.5M21 12H9"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m21 11-8.1 8.1a6.35 6.35 0 1 1-9-9l9-9a4.2 4.2 0 0 1 6 6L9 17a2.12 2.12 0 0 1-3-3l9-9"/></symbol>
+  <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></symbol>
+  <symbol id="allKeys" viewBox="0 0 24 24"><path d="M4 6h4M12 6h.1M16 6h4M4 12h.1M8 12h8M20 12h.1M4 18h4M12 18h.1M16 18h4" stroke-width="2.1"/></symbol>
+<symbol id="refreshIcon" viewBox="0 0 24 24"><path d="M21 11a9 9 0 1 0-2.5 7M21 4v7h-7"/></symbol>
+</svg>
+<div id="largeProbe" aria-hidden="true"></div>
+<div id="safeProbe" aria-hidden="true"></div>
+<main id="gate">
+ <div class="welcome">
+  <div class="brand"><img src="/omp/favicon.svg" width="32" height="32" alt="OMP"><b>omp <em>pocket</em></b></div>
+  <h1 id="gateTitle">连接 Mac</h1>
+  <p id="gateText" role="status">正在连接 Mac…</p>
+  <output id="binding" hidden></output>
+  <button id="retry" class="primary" hidden>连接隔离会话</button>
+  <button id="keepPairing" type="button" hidden>保留原绑定，停止等待</button>
+  <p id="gateDetail" hidden>在 Mac 核对编号后可保留其他设备。</p>
+ </div>
+</main>
+<div id="shell" hidden>
+  <div id="deviceStrip" aria-hidden="true">
+    <img src="/omp/favicon.svg" width="25" height="25" alt="">
+    <b id="stripSource"></b><span id="stripModel"></span><span id="stripEffort"></span>
+    <span class="stripGauge"><i></i></span><span id="stripUsage"></span>
+  </div>
+  <div class="scrim" id="scrim" hidden></div>
+  <aside id="drawer" aria-label="会话列表">
+    <div class="brand"><img src="/omp/favicon.svg" width="25" height="25" alt="OMP"><b>omp <em>pocket</em></b><button class="square mobile" aria-label="收起会话" id="closeDrawer"><svg><use href="#x"/></svg></button></div>
+    <button id="recentSide" type="button"><svg aria-hidden="true"><use href="#clock"/></svg>最近会话</button>
+    <div id="sourceSwitch" role="group" aria-label="会话来源" hidden>
+      <button id="pocketTab" aria-pressed="true">Pocket</button>
+      <button id="macTab" aria-pressed="false"><svg aria-hidden="true"><use href="#pc"/></svg>Mac<span id="macCount"></span></button>
+    </div>
+    <button id="newSide" class="newrow"><svg aria-hidden="true" class=""><use href="#plus"/></svg><span id="newSideLabel">新建</span> <kbd>/new</kbd></button>
+    <div id="filterBar"><svg aria-hidden="true" class=""><use href="#search"/></svg><input type="search" autocomplete="off" autocorrect="off" spellcheck="false" id="roomFilter" aria-label="筛选会话" placeholder="搜索会话"></div>
+    <div id="roomScroll">
+    <div id="pocketRooms">
+    <button type="button" id="projectSide" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#folder"/></svg>从项目新建<svg aria-hidden="true"><use href="#right"/></svg></button>
+    <div class="sidebarlabel">会话<span id="roomCount"></span></div>
+    <nav id="rooms"></nav>
+    <div class="sidebarlabel" id="archiveTitle" hidden>已存 <kbd>/resume</kbd></div>
+    <nav id="archive"></nav>
+    </div>
+    <div id="macRooms" hidden>
+      <div class="mac-list-head"><span id="macSummary"></span><button id="refreshMac" aria-label="刷新 Mac 会话"><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button></div>
+      <button id="managedOnly" type="button" hidden aria-pressed="false"><svg aria-hidden="true"><use href="#pc"/></svg><span>Pocket 后台</span><span id="managedCount"></span></button>
+      <nav id="desktopRows" aria-label="Mac 会话"></nav>
+      <button id="manualShare"><svg aria-hidden="true"><use href="#enter"/></svg>接入旧窗口</button>
+    </div>
+    <p id="noRoom" hidden>没有匹配的会话</p></div>
+    <div class="sidefoot"><svg><use href="#pc"/></svg><span id="source"></span><i id="macDot"></i><button id="taskSide" type="button" aria-label="任务和通知" title="任务和通知" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#notifyIcon"/></svg></button></div>
+  </aside>
+  <section id="workspace">
+    <header id="sessionHeader">
+      <button class="square" id="openDrawer" aria-label="切换会话" aria-expanded="false" aria-controls="drawer"><img class="brandicon" src="/omp/favicon.svg" width="25" height="25" alt="OMP"><svg aria-hidden="true" class="sidebarIcon"><use href="#sidebar"/></svg><i id="unread" hidden></i></button>
+      <div class="titleblock" id="sessionMeta" role="button" tabindex="0" aria-label="查看会话详情">
+        <div class="titleline"><h1 id="name"></h1><span id="mode"></span></div>
+        <div class="contextline"><i id="dot"></i><span id="hostState"></span><span id="promptPath"></span><span id="shortId"></span></div>
+      </div>
+      <button id="fitQuick" hidden type="button" title="试用横屏贴顶，12 秒后自动还原" aria-label="试用横屏贴顶"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M12 20V9m-5 5 5-5 5 5"/></svg>贴顶</button>
+      <button type="button" id="taskQuick" aria-label="待办" aria-haspopup="dialog" aria-controls="center" hidden>待办<span id="quickCount"></span></button>
+      <button id="recentOpen" type="button" aria-controls="recent" aria-haspopup="dialog" aria-label="最近会话" title="最近会话"><svg aria-hidden="true"><use href="#clock"/></svg><span>最近</span><i hidden></i></button>
+      <nav id="toolsNav" aria-label="终端操作">
+      <button class="square" id="findBtn" aria-label="查找输出" title="查找输出"><svg aria-hidden="true" class=""><use href="#search"/></svg></button>
+      <button class="square" id="refToggle" aria-label="分栏预览" aria-controls="reference" aria-expanded="false" title="预览文件、回复和代码"><svg aria-hidden="true" class=""><use href="#split"/></svg></button>
+      <button class="square" id="create" aria-label="新建工作会话" title="新建工作会话"><svg aria-hidden="true" class=""><use href="#plus"/></svg></button>
+      <button class="square" id="dockCommand" aria-controls="menu" aria-expanded="false" title="命令列表" aria-label="命令列表"><svg aria-hidden="true"><use href="#shellIcon"/></svg></button>
+      <button class="square" id="dockMac" aria-label="Mac 会话" title="Mac 会话" hidden><svg aria-hidden="true"><use href="#pc"/></svg></button>
+      <button class="square" id="dockTasks" type="button" hidden aria-label="打开任务中心" title="任务和通知" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#notifyIcon"/></svg></button>
+      <button class="square" id="dockSkills" type="button" hidden title="常用技能" aria-label="常用技能" aria-controls="quickSkills" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#favorIcon"/></svg></button>
+      <button class="square" id="dockCopy" title="复制最近回复" aria-label="复制最近回复"><svg aria-hidden="true"><use href="#copy"/></svg></button>
+      <button class="square" id="openInfo" aria-label="会话详情" title="会话详情"><svg aria-hidden="true" class=""><use href="#more"/></svg></button>
+      </nav>
+    </header>
+    <div id="reviewBar" hidden>
+      <button id="reviewLaunch" type="button" aria-haspopup="dialog" aria-controls="reviewDialog"><svg aria-hidden="true"><use href="#annotate"/></svg><span id="reviewLabel"></span></button>
+      <button id="reviewBuild" type="button" aria-haspopup="dialog" aria-controls="reviewDialog"><span>整理为草稿</span><svg aria-hidden="true"><use href="#right"/></svg></button>
+    </div>
+    <button id="acceptBar" hidden type="button" aria-haspopup="dialog" aria-controls="acceptDialog"><svg aria-hidden="true"><use href="#annotate"/></svg><span></span><strong>查看</strong><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <div hidden id="returnDigest"><button id="openDigest" type="button" aria-controls="center" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#activityIcon"/></svg><span id="sinceText"></span><svg aria-hidden="true"><use href="#right"/></svg></button><button type="button" id="dismissDigest" aria-label="关闭离开期间摘要"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+    <button type="button" id="questionOpen" hidden aria-controls="questionDialog" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#prompt"/></svg><strong id="questionStatus"></strong><span id="questionGo"></span><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <div id="banner" hidden role="status"></div>
+    <form id="find" hidden><svg aria-hidden="true"><use href="#search"/></svg><input id="query" placeholder="搜索本会话" aria-label="关键词" autocomplete="off"><span id="hits"></span><button id="prevHit" type="button" aria-label="上一个匹配"><svg aria-hidden="true" class=""><use href="#up"/></svg></button><button id="nextHit" type="submit" aria-label="下一个匹配"><svg aria-hidden="true" class=""><use href="#down"/></svg></button><button id="closeFind" type="button" aria-label="结束查找"><svg aria-hidden="true" class=""><use href="#x"/></svg></button></form>
+    <div id="feed" tabindex="0" aria-label="终端输出">
+      <div id="thread">
+        <div id="empty" hidden><div id="welcomeMark" aria-hidden="true"><svg aria-hidden="true" class=""><use href="#shellIcon"/></svg></div><strong></strong><p></p>
+         <div id="starters">
+          <button data-start="/new"><svg aria-hidden="true" class=""><use href="#plus"/></svg><span><span id="newLabel">新建会话</span><small id="newHint">独立目录 · YOLO</small></span><b>/new</b><svg aria-hidden="true" class="nextIcon"><use href="#right"/></svg></button>
+          <button id="projectHome" hidden data-start="/project"><svg aria-hidden="true"><use href="#folder"/></svg><span>从项目新建<small>选择已有项目或新建空目录</small></span><b>/project</b><svg class="nextIcon" aria-hidden="true"><use href="#right"/></svg></button>
+          <button data-start="/resume"><svg aria-hidden="true" class=""><use href="#clock"/></svg><span>恢复会话<small>最近的工作</small></span><b>/resume</b><svg aria-hidden="true" class="nextIcon"><use href="#right"/></svg></button>
+          <button id="startMac" data-start="/mac"><svg aria-hidden="true" class=""><use href="#pc"/></svg><span>Mac 会话<small>在线与历史</small></span><b>/mac</b><svg aria-hidden="true" class="nextIcon"><use href="#right"/></svg></button>
+          <button id="startIsolated" data-start="/isolated" hidden><svg aria-hidden="true"><use href="#shellIcon"/></svg><span>隔离工作区<small>独立目录 · YOLO</small></span><b>/isolated</b><svg aria-hidden="true" class="nextIcon"><use href="#right"/></svg></button>
+          <button data-start="/lab"><svg aria-hidden="true" class=""><use href="#labIcon"/></svg><span>隔离测试<small>固定回复</small></span><b>/lab</b><svg aria-hidden="true" class="nextIcon"><use href="#right"/></svg></button>
+         </div>
+        </div>
+        <button id="loadEarlier" type="button" hidden>加载更早的记录</button>
+        <section aria-label="消息" id="entries"></section>
+        <div id="stream" hidden></div>
+        <div id="progress" role="status" hidden><i class="pulse"></i><span></span><time id="progressTime" aria-hidden="true"></time></div>
+        <div id="pending" hidden></div>
+        <div id="notice" hidden></div>
+        <div id="saved" hidden><p id="savedText"></p><button id="restore">放回输入框</button></div>
+        <div id="recover" hidden><span id="recoverText"></span><button type="button" id="recoverUse">恢复</button><button type="button" id="recoverDrop" aria-label="清除本条恢复记录"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+        <button id="outputHint" type="button" hidden><svg aria-hidden="true"><use href="#documents"/></svg><span></span><svg aria-hidden="true"><use href="#right"/></svg></button>
+        <div id="clientOut" aria-live="polite"></div>
+      </div>
+    </div>
+    <footer>
+      <button id="jump" aria-label="回到最新消息" hidden><svg aria-hidden="true" class=""><use href="#down"/></svg><span id="jumpLabel">最新</span></button>
+      <div class="bottom">
+        <div id="observing" hidden><span id="observerName"></span><button type="button" id="takeHere">接手控制</button></div>
+        <div id="trialButtons" hidden><span id="receipt" role="status" hidden></span>
+          <button type="button" id="probe">测试 YOLO 写入</button>
+          <button type="button" id="slow">测试排队</button>
+        </div>
+        <div id="busyActions" hidden>
+          <div class="seg"><button id="queue" aria-pressed="true">排到下一轮</button><button id="steer" aria-pressed="false">立即补充</button></div>
+          <button id="stop"><svg aria-hidden="true" class=""><use href="#stopBlock"/></svg>停止本轮</button>
+        </div>
+        <div id="menu" hidden aria-label="命令列表">
+          <div id="menuTitle"><span id="menuScope">命令</span><button type="button" id="menuSkills" aria-label="浏览本机技能" hidden>技能<svg aria-hidden="true"><use href="#right"/></svg></button><span id="menuHint">Tab 补全　↵ 执行</span><button id="closeMenu" aria-label="关闭命令列表"><svg aria-hidden="true" class=""><use href="#x"/></svg></button></div>
+          <div role="listbox" aria-label="候选命令" id="choices"></div>
+        </div>
+        <input type="file" hidden id="filePicker" multiple aria-label="选择图片或文件">
+        <div hidden id="fileDraft"><div id="fileChips"></div><span id="uploadStatus" role="status" hidden></span><button type="button" id="abortUpload" hidden>取消</button></div>
+        <form id="composer">
+          <button type="button" id="miniKeys" aria-label="切换触屏快捷键" aria-expanded="false" aria-controls="keys" title="展开或收起快捷栏"><svg aria-hidden="true"><use href="#allKeys"/></svg></button><button hidden id="pickAttachment" type="button" title="添加图片或文件 · 最多 4 个，单个 16 MB，共 24 MB" aria-label="添加图片或文件"><svg aria-hidden="true"><use href="#clip"/></svg></button><span class="prompt" aria-hidden="true"><svg aria-hidden="true" class=""><use href="#prompt"/></svg></span>
+          <textarea id="input" maxlength="2000" aria-label="消息" rows="1" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="send" placeholder="输入消息或 / 命令" aria-controls="choices" aria-autocomplete="list"></textarea>
+          <button type="button" id="kbdDown" aria-label="收起系统键盘" title="收起系统键盘"><svg aria-hidden="true"><use href="#dismissKeys"/></svg></button>
+          <button type="submit" id="send" aria-label="发送" disabled><svg aria-hidden="true" class=""><use href="#up"/></svg></button>
+        </form>
+        <div class="keys" id="keys" role="group" aria-label="终端快捷键">
+          <button id="slash" aria-label="打开命令" title="命令列表">/</button>
+          <button id="tabKey" type="button" aria-label="Tab 补全">Tab</button>
+          <button id="leftKey" aria-label="光标左移" title="光标左移，长按连续移动"><svg aria-hidden="true"><use href="#leftArrow"/></svg></button>
+          <button id="upKey" aria-label="上一条"><svg aria-hidden="true" class=""><use href="#up"/></svg></button>
+          <button id="downKey" aria-label="下一条"><svg aria-hidden="true" class=""><use href="#down"/></svg></button>
+          <button id="rightKey" aria-label="光标右移" title="光标右移，长按连续移动"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button id="escapeKey" type="button" aria-label="Esc 取消或收起键盘" title="Esc · 关闭候选、取消命令或收起键盘">Esc</button>
+          <button id="lineKey" aria-label="插入换行"><svg aria-hidden="true" class=""><use href="#newline"/></svg></button>
+          <button id="copyKey" aria-label="复制最近回复"><svg aria-hidden="true" class=""><use href="#copy"/></svg></button>
+        </div>
+        <div id="foldActions" aria-label="折叠快捷操作">
+          <button id="foldFind"><svg aria-hidden="true"><use href="#search"/></svg>查找</button>
+          <button id="foldPin"><svg aria-hidden="true"><use href="#split"/></svg>固定输出</button>
+          <button id="foldSessions"><svg aria-hidden="true"><use href="#sidebar"/></svg>会话</button>
+          <button id="foldNext"><svg aria-hidden="true"><use href="#down"/></svg>最新</button>
+        </div>
+        <div id="statusBar"><button id="modelKey" type="button" aria-label="模型与推理设置"><svg aria-hidden="true" class=""><use href="#modelIcon"/></svg><span id="model"></span><span id="effort"></span></button><button id="usageKey" type="button" aria-label="查看上下文"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10Z"/><path d="M14 3.1A9 9 0 0 1 20.9 10H14Z"/></svg><span class="track" aria-hidden="true"><i id="meter"></i></span><span id="usage"></span></button><span id="hint"></span></div>
+      </div>
+    </footer>
+  </section>
+  <section id="reference" aria-label="分栏预览" hidden>
+    <div id="refDrag" role="separator" aria-label="调整预览大小" tabindex="0" aria-valuemin="32" aria-valuemax="64" aria-valuenow="46"></div>
+    <div class="refhead">
+      <button type="button" id="refBack" aria-label="预览目录" title="当前会话的文件和回复"><svg aria-hidden="true"><use href="#folder"/></svg></button>
+      <div class="refname"><b id="refTitle">预览</b><span id="refStatus"></span></div>
+      <button id="refNotes" type="button" aria-label="查看批注" title="查看批注" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#annotate"/></svg><span></span></button>
+      <button id="refRefresh" aria-label="重新读取预览" title="重新读取预览"><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button>
+      <button id="refFull" aria-label="全屏预览" title="全屏预览"><svg aria-hidden="true"><use href="#expandPage"/></svg></button>
+      <button id="refClose" aria-label="关闭预览" title="关闭预览"><svg aria-hidden="true"><use href="#x"/></svg></button>
+    </div>
+    <div id="refScroll" tabindex="0" aria-label="预览内容">
+      <div id="fileTabs" role="group" aria-label="预览内容类型" hidden>
+        <button type="button" data-tab="files">成果</button>
+        <button type="button" data-tab="all">代码</button>
+        <button type="button" data-tab="diff">Diff</button>
+        <button type="button" data-tab="work" id="workFiles" hidden title="用 /ls 和 /read 查看独立工作目录">工作区</button>
+      </div>
+      <div id="refOutput"></div>
+      <div id="inspector" hidden>
+        <p id="fileNote" role="status" hidden></p>
+        <div id="fileList"></div>
+      </div>
+    </div>
+    <div id="refPages" hidden></div>
+    <div id="refBottom">
+      <button type="button" id="refAnnotate" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#annotate"/></svg><span>批注</span></button>
+      <button type="button" id="refQuote" hidden title="引用到当前草稿">引用</button>
+      <button type="button" id="fileOrigin" hidden>定位原文</button>
+      <button id="refWrap" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#wrapIcon"/></svg>折行</button>
+      <button id="refCopy" aria-label="复制预览内容" title="复制预览内容"><svg aria-hidden="true"><use href="#copy"/></svg>复制</button>
+      <button id="refShare" hidden>分享</button><a id="refSave" hidden download>保存原件</a>
+      <button id="refResume" type="button" hidden>继续会话</button>
+      <button id="refForget" type="button" hidden>收起</button>
+    </div>
+  </section>
+  <aside id="actionRail" aria-label="侧边操作" hidden></aside>
+</div>
+<div id="fitPreview" hidden role="status"><span>点顶部会话标题保留，12 秒后自动还原</span><button type="button" id="cancelFit">还原</button></div>
+<dialog id="railDialog" class="pocket-sheet" aria-labelledby="railHeading">
+  <div class="rcHead"><h2 id="railHeading">右侧工具栏</h2><button id="railReset" type="button">恢复默认</button><button id="railCancel" class="square" type="button" aria-label="取消调整" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+  <div class="sheet-scroll" id="railOrder"></div>
+  <div class="sheet-commit"><span id="railNote" role="status"></span><button id="railSave" type="button">完成</button></div>
+</dialog>
+<dialog id="turnSheet" class="pocket-sheet" aria-labelledby="turnTitle">
+  <div class="rcHead">
+    <button type="button" id="turnBack" class="square" aria-label="返回队列" hidden><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <h2 id="turnTitle">待发队列</h2><span id="turnCount"></span>
+    <button id="turnClose" class="square" type="button" aria-label="关闭队列" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </div>
+  <div class="sheet-scroll" id="turnList"></div>
+  <div class="sheet-scroll" id="turnEdit" hidden>
+    <code id="turnSkill" hidden></code>
+    <textarea rows="5" id="turnText" maxlength="2000" aria-label="待发消息" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  </div>
+  <div class="sheet-commit">
+    <span id="turnNote" role="status"></span>
+    <button id="turnClear" type="button" hidden>清空</button>
+    <button id="turnResume" type="button" hidden>暂停</button>
+    <button id="turnSave" type="button" hidden>保存</button>
+  </div>
+</dialog>
+<dialog id="messageDialog" class="pocket-sheet" aria-labelledby="messageHeading">
+  <div class="rcHead"><h2 id="messageHeading">消息操作</h2><button id="messageClose" type="button" class="square" aria-label="关闭消息操作" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+  <div class="sheet-scroll">
+    <p id="messageBody"></p>
+    <button type="button" id="messageCite"><svg aria-hidden="true"><use href="#enter"/></svg>引用到草稿</button>
+    <button type="button" id="messageReuse"><svg aria-hidden="true"><use href="#refreshIcon"/></svg><span id="reuseLabel">重新编辑</span></button>
+    <button type="button" id="messageCopy"><svg aria-hidden="true"><use href="#copy"/></svg>复制全文</button>
+    <p id="messageNote" role="status"></p>
+  </div>
+</dialog>
+<dialog class="pocket-sheet" id="acceptDialog" aria-labelledby="acceptHeading">
+  <header class="rcHead">
+    <button id="acceptBack" type="button" class="square" aria-label="返回验收" hidden><svg aria-hidden="true"><use href="#leftArrow"/></svg></button>
+    <h2 id="acceptHeading" tabindex="-1" autofocus>改稿验收</h2>
+    <select id="acceptRound" aria-label="切换批次" hidden></select>
+    <button type="button" class="square" aria-label="重新核对新版" title="重新核对新版" id="acceptRefresh"><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button>
+    <button type="button" class="square" aria-label="结束跟踪" title="结束跟踪" id="acceptForget"><svg aria-hidden="true"><use href="#archiveIcon"/></svg></button>
+    <button type="button" class="square" aria-label="关闭验收" id="acceptClose"><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </header>
+  <div id="acceptOwner"></div>
+  <div id="acceptBody">
+    <nav id="acceptIndex" aria-label="本轮意见"></nav>
+    <section id="acceptDetail">
+      <div id="acceptStep">
+        <button type="button" class="square" id="acceptPrev" aria-label="上一条意见"><svg aria-hidden="true"><use href="#up"/></svg></button>
+        <span id="acceptPosition" aria-hidden="true"></span>
+        <select id="acceptJump" aria-label="跳到意见"></select>
+        <button type="button" class="square" id="acceptNext" aria-label="下一条意见"><svg aria-hidden="true"><use href="#down"/></svg></button>
+      </div>
+      <div id="acceptScroll">
+        <div id="acceptLocation"><strong id="acceptSource"></strong><span id="acceptPlace"></span></div>
+        <p id="acceptInstruction"></p>
+        <div id="acceptVersion">
+          <div id="acceptTabs" role="group" aria-label="版本对照">
+            <button type="button" data-side="old">原版</button><button type="button" data-side="new">新版</button><button type="button" data-side="both">对照</button>
+          </div>
+          <label id="acceptMatch">指定新版<svg aria-hidden="true"><use href="#down"/></svg><select id="acceptFile" aria-label="指定新版"></select></label>
+        </div>
+        <div id="acceptPreview"></div>
+        <div id="acceptMeta"><span id="acceptStatus" role="status"></span><button id="acceptOpen" type="button">打开文件</button></div>
+      </div>
+        <section id="acceptEdit" hidden><label for="acceptReason">再改要求</label>
+          <textarea id="acceptReason" aria-label="再改要求" rows="3" maxlength="600" placeholder="还要改哪里？" spellcheck="false" autocomplete="off"></textarea>
+        </section>
+    </section>
+  </div>
+  <section id="acceptCompose" class="sheet-scroll" hidden>
+    <h3 id="acceptCount"></h3>
+    <textarea id="acceptDraft" rows="10" aria-label="再改草稿" autocomplete="off" spellcheck="false"></textarea>
+    <div id="acceptLength"></div>
+    <details id="acceptStale" hidden><summary>上次编辑的草稿</summary><pre></pre></details>
+  </section>
+  <footer id="acceptFoot" class="sheet-commit">
+    <span role="status" id="acceptSummary"></span>
+      <div id="acceptControls">
+        <button id="acceptRedo" type="button">再改</button><button id="acceptPass" type="button">通过</button>
+      </div>
+    <button type="button" id="acceptPrimary">下一条</button>
+  </footer>
+</dialog>
+<dialog class="pocket-sheet" id="reviewDialog" aria-labelledby="reviewHeading">
+  <div class="rcHead">
+    <button id="reviewBack" type="button" class="square" aria-label="返回批注" hidden><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <h2 id="reviewHeading" tabindex="-1" autofocus>文件批注</h2><span id="reviewNum" hidden></span>
+    <button id="reviewAccept" type="button" hidden>验收</button>
+    <button id="reviewDemo" hidden type="button">模拟换版</button>
+    <button id="reviewRefresh" type="button" class="square" aria-label="核对原件" title="核对原件"><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button>
+    <button id="reviewClose" type="button" class="square" aria-label="关闭批注"><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </div>
+  <div id="reviewSession"></div>
+  <button id="reviewResumeEdit" type="button" hidden>继续编辑未保存的意见</button>
+  <section id="reviewList" class="sheet-scroll"></section>
+  <section id="reviewEdit" class="sheet-scroll" hidden>
+    <h3 id="reviewFile"></h3>
+    <div id="reviewPlace"></div>
+    <p id="reviewBefore" hidden></p>
+    <p id="reviewAfter" hidden></p>
+    <textarea id="reviewInput" rows="4" maxlength="600" aria-label="修改意见" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="写下希望 OMP 改什么…"></textarea>
+  </section>
+  <section id="reviewCompose" class="sheet-scroll" hidden>
+    <textarea id="reviewMessage" rows="10" aria-label="批注草稿" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div id="reviewStats"><button id="reviewCopy" type="button"><svg aria-hidden="true"><use href="#copy"/></svg>复制草稿</button><span id="reviewSize"></span></div>
+  </section>
+  <div class="sheet-commit">
+    <button id="reviewDelete" type="button" hidden>删除</button>
+    <span role="status" id="reviewNote"></span>
+    <button id="reviewPrimary" type="button">整理为草稿</button>
+  </div>
+</dialog>
+<dialog id="lineDialog" class="pocket-sheet" aria-labelledby="lineHeading">
+  <div class="rcHead"><h2 id="lineHeading">引用代码行</h2><button type="button" class="square" aria-label="取消引用" id="lineClose" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+  <div class="sheet-scroll">
+    <div id="lineRange">
+      <label>从第<input type="number" id="lineStart" min="1" inputmode="numeric" aria-label="起始行">行</label>
+      <label>到第<input type="number" id="lineEnd" min="1" inputmode="numeric" aria-label="结束行">行</label>
+    </div>
+    <pre id="lineBody"></pre>
+  </div>
+  <div class="sheet-commit"><span id="lineName"></span><button id="lineAdd" type="button">加入草稿</button></div>
+</dialog>
+<dialog id="projectDialog" class="pocket-sheet" aria-labelledby="projectHeading">
+  <div class="rcHead">
+    <button id="projectBack" class="square" aria-label="返回项目列表" type="button" hidden><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <h2 id="projectHeading">项目目录</h2>
+    <button id="projectReload" type="button" class="square" aria-label="刷新项目列表"><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button>
+    <button id="projectClose" type="button" class="square" aria-label="关闭项目" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </div>
+  <button type="button" id="projectAdd" hidden><svg aria-hidden="true"><use href="#plus"/></svg>添加项目<svg aria-hidden="true"><use href="#right"/></svg></button>
+  <div id="projectList" class="sheet-scroll"></div>
+  <div id="projectPlace" class="sheet-scroll" hidden>
+    <label for="projectName">项目名称</label>
+    <input id="projectName" type="text" maxlength="34" placeholder="例如，移动端改版" autocorrect="off" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="projectTarget projectError" enterkeyhint="done">
+    <div id="projectTarget"><svg aria-hidden="true"><use href="#folder"/></svg><code id="projectPath"></code></div>
+    <p id="projectMeaning">仅创建一个空文件夹。要使用已有目录，请在 Mac 菜单栏添加。</p>
+  </div>
+  <div id="projectDetails" class="sheet-scroll" hidden>
+    <label for="projectTitle">会话名称（可选）</label>
+    <input id="projectTitle" type="text" maxlength="34" autocomplete="off" autocorrect="off">
+    <dl id="projectSummary"></dl>
+    <div id="projectRecent"></div>
+  </div>
+  <p id="projectError" role="status"></p>
+  <div id="projectFoot" class="sheet-commit" hidden><span id="projectHint">使用项目的原生 OMP 配置和工具权限</span><button id="projectLaunch" type="button">新建会话</button></div>
+</dialog>
+<dialog id="questionDialog" class="pocket-sheet" aria-labelledby="questionHeading" aria-describedby="questionNote">
+  <div class="rcHead"><h2 id="questionHeading">回答 OMP</h2><span id="questionType"></span><button type="button" id="questionClose" aria-label="稍后回答">稍后</button></div>
+  <div id="questionScroll" class="sheet-scroll">
+    <h3 id="questionTitle" aria-live="polite" aria-atomic="true"></h3>
+    <div id="questionChoices" role="group" aria-labelledby="questionTitle"></div>
+    <textarea id="questionText" hidden rows="4" placeholder="输入回答" aria-labelledby="questionTitle" maxlength="2000" autocomplete="off" spellcheck="false"></textarea>
+  </div>
+  <div class="sheet-commit"><span id="questionNote" role="status"></span><button id="questionSend" type="button" disabled>提交回答</button></div>
+</dialog>
+<dialog id="quickSkills" aria-labelledby="quickHeading">
+  <div class="rcHead">
+    <h2 id="quickHeading">常用技能</h2>
+    <button id="quickSort" type="button" hidden aria-pressed="false">排序</button>
+    <button class="square" type="button" id="quickClose" autofocus aria-label="关闭常用技能"><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </div>
+  <label class="filter"><svg aria-hidden="true"><use href="#search"/></svg><input id="quickFilter" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="80" aria-label="搜索所有技能" placeholder="搜索所有技能"></label>
+  <p id="quickNotice" role="status" hidden></p>
+  <div id="quickList"></div>
+  <div class="quick-actions">
+    <button type="button" id="quickShortcuts"><svg aria-hidden="true"><use href="#shellIcon"/></svg>快捷命令</button>
+    <button type="button" id="quickAll">所有工具<svg aria-hidden="true"><use href="#right"/></svg></button>
+  </div>
+</dialog>
+<dialog id="shortcuts" aria-labelledby="shortHeading">
+  <div class="rcHead"><h2 id="shortHeading">快捷命令</h2><button class="square" id="shortClose" type="button" aria-label="关闭快捷命令"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+  <div class="short-body">
+   <form id="shortForm">
+    <label>命令<input type="text" autocapitalize="off" spellcheck="false" autocomplete="off" id="shortName" placeholder="如 /brief" maxlength="25" required></label>
+    <label>使用技能<select id="shortSkill" required></select></label>
+    <label>预设指令<input id="shortInstruction" type="text" placeholder="可选，不要填入密钥" maxlength="240" autocomplete="off"></label>
+    <button id="shortSave" type="submit">添加</button>
+    <span id="shortNotice" role="status"></span>
+   </form>
+   <p>在受信设备间同步。点下方命令只填入草稿，补充任务后再发送。</p>
+   <div id="shortList"></div>
+  </div>
+</dialog>
+<dialog id="recent" aria-labelledby="recentName">
+  <div class="rcHead">
+    <h2 id="recentName">切换会话</h2>
+    <button id="recentClose" class="square" type="button" aria-label="关闭会话切换"><svg aria-hidden="true"><use href="#x"/></svg></button>
+    <button id="refreshRecent" class="square" type="button" aria-label="刷新 Mac 目录" title="刷新 Mac 目录"><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button>
+    <button id="taskRecent" type="button" hidden class="square" aria-label="任务和通知" title="任务和通知"><svg aria-hidden="true"><use href="#notifyIcon"/></svg></button>
+    <button id="quickNew" class="square" type="button" aria-label="新建 Pocket 会话" title="新建 Pocket 会话"><svg aria-hidden="true"><use href="#plus"/></svg></button>
+  </div>
+  <label class="filter"><svg aria-hidden="true"><use href="#search"/></svg><input id="lookup" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="搜索最近会话" placeholder="名称、项目或编号"></label>
+  <div id="recentModes" role="group" aria-label="会话视图" hidden>
+    <button data-list="recent" aria-pressed="true">最近</button>
+    <button data-list="project" aria-pressed="false">项目</button>
+    <button data-list="body" aria-pressed="false">正文</button>
+    <button data-list="archived" aria-pressed="false">归档</button>
+  </div>
+  <div id="recents"></div>
+  <div id="editRecord" hidden>
+    <div class="manage-head"><strong id="recordTitle">管理会话</strong><button type="button" id="recordClose" aria-label="关闭会话管理"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+    <form id="recordForm"><input id="recordAlias" aria-label="显示名称" maxlength="48" placeholder="显示名称，留空恢复"><button type="submit">保存</button></form>
+    <div class="record-actions"><button id="recordPin" type="button"></button><button id="recordArchive" type="button"></button></div>
+    <small>只整理 Pocket 列表，保留原始记录和窗口。</small>
+  </div>
+</dialog>
+<dialog id="info" aria-labelledby="infoTitle">
+  <div class="dialoghead"><h2 id="infoTitle">/session</h2><button id="closeInfo" class="square" aria-label="关闭详情"><svg><use href="#x"/></svg></button></div>
+  <div id="configuration"><section class="about">
+  <dl><dt>会话</dt><dd id="infoName"></dd><dt>工作目录</dt><dd id="infoPath"></dd><dt>执行</dt><dd id="infoMode"></dd><dt>授权至</dt><dd id="infoTime"></dd></dl>
+  <p id="explain"></p><p id="trust"></p>
+  <div id="handoffRow" hidden><button type="button" id="handoffBtn"><svg aria-hidden="true"><use href="#pc"/></svg>交给 Mac 继续</button><button type="button" id="copyResume" title="复制 Mac 恢复命令" aria-label="复制 Mac 恢复命令"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+  <button id="taskInfo" type="button" hidden><svg aria-hidden="true"><use href="#notifyIcon"/></svg>任务和通知<kbd>/tasks</kbd></button>
+  <button id="healthInfo" type="button" hidden><svg aria-hidden="true"><use href="#pulseIcon"/></svg>连接与工具状态<kbd>/health</kbd></button>
+  <button id="reviewInfo" type="button" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#annotate"/></svg>文件批注<kbd>/review</kbd></button>
+  <button id="viewFiles" type="button" hidden><svg aria-hidden="true"><use href="#split"/></svg>分栏预览<kbd>/preview</kbd></button>
+  <button id="quickInfo" type="button" hidden aria-controls="quickSkills" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#favorIcon"/></svg>常用技能<svg aria-hidden="true"><use href="#right"/></svg></button>
+  <button id="skillsInfo" type="button" hidden><svg aria-hidden="true"><use href="#sliders"/></svg>本机技能与工具<kbd>/skills</kbd></button>
+  <button id="projectInfo" type="button" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#folder"/></svg>从项目新建<kbd>/project</kbd></button>
+  <button id="isolatedInfo" type="button" hidden><svg aria-hidden="true"><use href="#shellIcon"/></svg>新建隔离工作区<kbd>/isolated</kbd></button>
+  <button id="getInfo" type="button" hidden><svg aria-hidden="true"><use href="#saveIcon"/></svg>取回文件<kbd>/get</kbd></button>
+  <button id="turnInfo" type="button" aria-controls="turnSheet" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#list"/></svg>待发队列<kbd>/queue</kbd></button>
+  <button id="copyReply" type="button"><svg aria-hidden="true"><use href="#copy"/></svg>复制最近回复</button>
+  <button id="exitRoom" type="button" aria-haspopup="dialog" aria-controls="leaveRoom" hidden><svg aria-hidden="true"><use href="#leave"/></svg><span id="exitLabel">退出当前会话</span><kbd>/close</kbd></button>
+  </section><section class="preferences" aria-label="显示和输入">
+  <div class="optionrow"><button id="smaller" aria-label="缩小字号">A−</button><button id="fontSize" title="重置为 12 像素" aria-label="重置字号"></button><button id="larger" aria-label="放大字号">A+</button><button id="timeBtn">时间</button><button id="wrapBtn">折行</button></div>
+  <div class="glassrow"><span id="glassLabel">玻璃</span><div id="material" role="group" aria-labelledby="glassLabel"><button data-material="clear">通透</button><button data-material="soft">柔和</button><button data-material="solid">实色</button></div></div>
+  <button id="railSettings" type="button" aria-haspopup="dialog" aria-controls="railDialog"><span>自定义右侧工具栏</span><svg aria-hidden="true"><use href="#right"/></svg></button>
+  <button id="focusLayout" type="button" role="switch" aria-checked="false"><span>专注模式</span><i aria-hidden="true"></i></button>
+  <button id="foldTools" type="button" role="switch" aria-checked="true"><span>合并成功的工具调用</span><i aria-hidden="true"></i></button>
+  <button id="fitEdge" type="button" role="switch" hidden aria-checked="false"><span>横屏贴顶</span><i aria-hidden="true"></i></button>
+  <button id="innerRail" type="button" role="switch" hidden aria-checked="false"><span>右栏内移</span><i aria-hidden="true"></i></button>
+  <button id="saveDrafts" type="button" role="switch" aria-checked="true" hidden><span>本机加密保留草稿和批注 24 小时</span><i aria-hidden="true"></i></button>
+  <button id="autoRead" type="button" role="switch" aria-checked="true"><span>发送后收起大键盘</span><i aria-hidden="true"></i></button>
+  </section></div>
+  <div class="infoFoot"><div class="viewline"><div id="viewInfo" aria-live="polite"></div><button id="reloadPage" aria-label="重新载入界面" title="重新载入界面"><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button></div><button id="signout" class="danger">断开此设备</button>
+</div>
+</dialog>
+<dialog id="center" aria-labelledby="centerTitle">
+  <div class="rcHead"><h2 id="centerTitle" tabindex="-1" autofocus>任务中心</h2><span id="inboxCount" hidden></span><button id="inboxTry" type="button" hidden>体验待办</button>
+    <button type="button" class="square" id="centerRefresh" title="刷新文件" aria-label="刷新文件" hidden><svg aria-hidden="true"><use href="#refreshIcon"/></svg></button>
+    <button type="button" class="square" id="centerClose" aria-label="关闭任务中心"><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </div>
+  <div id="centerTabs" role="group" aria-label="任务中心">
+    <button data-panel="tasks"><svg aria-hidden="true"><use href="#activityIcon"/></svg>任务</button>
+    <button data-panel="get"><svg aria-hidden="true"><use href="#saveIcon"/></svg>成果</button>
+    <button data-panel="health"><svg aria-hidden="true"><use href="#pulseIcon"/></svg>状态</button>
+    <button data-panel="notify"><svg aria-hidden="true"><use href="#notifyIcon"/></svg>通知</button>
+  </div>
+  <div id="centerContent">
+    <section id="tasksView"><div id="acceptInbox" hidden></div><div id="taskControl" hidden><span id="deviceOwner"></span><button type="button" id="claimControl">确认接手</button></div><div id="inboxModes" role="group" aria-label="任务查看方式" hidden>
+      <button type="button" data-inbox-mode="attention" aria-pressed="true" id="openJobs">待处理</button>
+      <button type="button" data-inbox-mode="projects" aria-pressed="false" id="projectJobs">按项目</button>
+      <button type="button" data-inbox-mode="all" aria-pressed="false" id="allJobs">全部</button>
+    </div><p id="sinceSummary" hidden></p><div id="jobList"></div><div id="jobEvents"><div id="pastJobs"></div><div id="activityEvents"></div></div></section>
+    <section id="healthView" hidden>
+      <div id="statusLines" aria-live="polite"></div>
+      <button type="button" class="status-action" id="probeSearch" hidden></button>
+      <div class="status-toggle"><span>长任务保持唤醒<small>执行满 1 分钟生效，等待审批或结束时释放，最长 4 小时。屏幕仍可休眠。</small></span><button type="button" id="keepAwake" role="switch" aria-checked="false" aria-label="长任务保持唤醒"></button></div>
+      <p class="file-note">工具数量取自 Mac 默认配置，登录与可用性取决于当前项目。已获授权的可选服务才会显示测试入口。</p>
+    </section>
+    <section id="getView" hidden><p id="getLocation"></p><div id="getContent"></div><div id="recentFiles"></div></section>
+    <section id="notifyView" hidden>
+      <div id="pushOptions" role="group" aria-label="此设备的通知">
+        <button data-push="all"><span>关键节点和进度<small>长任务运行 90 秒后提醒，之后每 3 分钟一次</small></span></button>
+        <button data-push="important"><span>仅关键节点<small>等待处理、失败、停止和完成</small></span></button>
+        <button data-push="off"><span>仅应用内<small>关闭这台设备的系统通知</small></span></button>
+      </div>
+      <p id="pushDetail"></p>
+      <button id="pushTest" type="button">发送测试通知</button>
+    </section>
+    <p id="centerResult" role="status" hidden></p>
+  </div>
+</dialog>
+<dialog id="historyPreview" aria-labelledby="historyName">
+  <div class="rcHead"><h2 id="historyName">历史预览</h2><button class="square" id="dismissHistory" aria-label="关闭预览"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+  <p id="historyProject"></p>
+  <div id="historyLines" tabindex="0"></div>
+  <p id="historyFoot">预览不启动窗口。继续后沿用 Mac 权限，离开后空闲 5 分钟自动收起。</p>
+  <button id="continueHistory" class="primary" type="button">继续会话</button>
+</dialog>
+<dialog id="leaveRoom" aria-labelledby="leaveTitle" aria-describedby="leaveText">
+  <h2 id="leaveTitle">退出当前会话</h2>
+  <p id="leaveText"></p>
+  <button type="button" id="detachOnly" hidden>仅断开手机，保留后台</button>
+  <div class="leaveActions"><button type="button" id="cancelLeave">取消</button><button type="button" id="confirmLeave">确认退出</button></div>
+</dialog>
+<dialog id="handoff" aria-labelledby="handoffTitle">
+  <div class="dialoghead"><h2 id="handoffTitle">交给 Mac 继续</h2><button id="cancelHandoff" class="square" aria-label="关闭交接"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+  <p id="handoffText"></p>
+  <button id="handoffCode" title="复制恢复命令"><code></code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+  <p id="handoffHint">在 Mac 的 OMP 中输入上方命令，或用 /resume → Tab 搜索。</p>
+  <button class="primary" id="confirmHandoff">交给 Mac</button>
+</dialog>
+<div id="activityStatus" role="status" aria-live="polite"></div>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

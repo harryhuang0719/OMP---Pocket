@@ -1,0 +1,142 @@
+import { restoreIdleView } from "./upgrade-view.ts";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { existsSync, lstatSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { createService } from "../src/service.ts";
+import { accessSite, authorize, type Identity, type Site } from "../src/access.ts";
+import { connector } from "./connector.ts";
+import { Desk } from "../src/desk.ts";
+import { Devices } from "../src/devices.ts";
+import { localClient } from "../src/collab.ts";
+import { privateFolder } from "../src/workspace.ts";
+import { controlSocket } from "../src/console.ts";
+import { pilotRoom } from "./pilot.ts";
+
+async function start() {
+  process.umask(0o077);
+  const home = homedir();
+  const root = realpathSync(process.cwd());
+  if (root !== join(home, ".config/omp-pocket")) throw Error("unexpected configuration directory");
+  privateFolder(root);
+  const config = join(root, "settings.json");
+  const st = lstatSync(config);
+  if (!st.isFile() || st.nlink !== 1 || st.mode & 0o077 || st.uid !== process.getuid?.())
+    throw Error("configuration permissions");
+  const settings = (await Bun.file(config).json()) as {
+    identity: Identity;
+    site: Site;
+    discoverMac: boolean;
+    relayPort?: number;
+  };
+  const site = settings.site;
+  const host = accessSite(site).host;
+  const allow = authorize(settings.identity, undefined, site);
+  const port = settings.relayPort ?? 17864;
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || typeof settings.discoverMac !== "boolean")
+    throw Error("invalid settings");
+  const tunnel = connector(root);
+  const work = privateFolder(join(home, "Workspaces", "OMP-Pocket"));
+  const data = privateFolder(join(home, ".local/share/omp-pocket"));
+  // A Mac-only opt-in, never inferred from a phone request or the hostname.
+  const nativeNew = () => {
+    try {
+      const marker = lstatSync(join(root, "native-new.enabled"), { throwIfNoEntry: false });
+      return (
+        !!marker &&
+        marker.isFile() &&
+        marker.size === 0 &&
+        marker.nlink === 1 &&
+        marker.uid === process.getuid?.() &&
+        !(marker.mode & 0o077)
+      );
+    } catch {
+      return false;
+    }
+  };
+  const socket = join(root, "pocket.sock"),
+    owner = join(root, "control.sock");
+  if (existsSync(socket) || existsSync(owner)) throw Error("endpoint in use");
+  const devices = new Devices(root),
+    lab = pilotRoom();
+  const stats = { authorized: 0, challenge: 0, paired: 0, left: 0, command: 0, denied: 0 };
+  const app = await createService({
+    trial: {
+      socket,
+      host,
+      allow,
+      ensureRoom: async () => {
+        throw Error("no automatic grants");
+      },
+      audit(kind) {
+        stats[kind]++;
+      },
+      terminal: {
+        devices,
+        port,
+        open: (b) =>
+          new Desk(b, {
+            work,
+            data,
+            picker: { home, agent: join(home, ".omp/agent") },
+            mac: localClient(),
+            operatorRoot: root,
+            discoverMac: settings.discoverMac,
+            nativeNew,
+            lab: {
+              async start(bridge) {
+                await lab.ensureRoom(bridge);
+                return lab.session!;
+              },
+              proof: lab.proof,
+              end: lab.close,
+              reset: lab.retire,
+              pid: () => lab.fixture?.child.pid,
+            },
+          }),
+      },
+    },
+  });
+  try {
+    await restoreIdleView(root, app.desk!);
+  } catch {
+    console.error("View recovery skipped; saved OMP records remain available.");
+  }
+  let closing = false;
+  const local = controlSocket(owner, app, devices, () => stats, {
+    status: tunnel.status,
+    start: tunnel.start,
+    stop: () => void stop(),
+  });
+  async function stop() {
+    if (closing) return;
+    closing = true;
+    // Let an owner-initiated shutdown response flush, then close both endpoints.
+    local.stop(false);
+    app.revoke();
+    await Promise.all([app.desk?.shutdown(), tunnel.stop()]);
+    app.close();
+    for (const f of [socket, owner]) if (existsSync(f) && lstatSync(f).isSocket()) unlinkSync(f);
+    process.exit(0);
+  }
+  process.on("SIGHUP", () => {
+    if (!closing)
+      void app.refreshUI().then(
+        () => console.log("UI assets reloaded."),
+        () => console.error("UI assets unchanged."),
+      );
+  });
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  writeFileSync(
+    join(root, "daily.pid.json"),
+    JSON.stringify({ pid: process.pid, started: new Date().toISOString() }),
+    { mode: 0o600 },
+  );
+  tunnel?.start();
+  console.log("OMP Pocket live ready.");
+}
+if (import.meta.main)
+  start().catch(() => {
+    console.error("Live start refused.");
+    process.exit(1);
+  });

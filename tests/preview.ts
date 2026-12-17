@@ -1,0 +1,497 @@
+import { fixturePolicy } from "./search-policy.ts";
+import { join } from "node:path";
+// Browser test fixture ONLY. Fresh private Unix origin and synthetic identity, no cloud calls.
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { request } from "node:http";
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { createService } from "../src/service.ts";
+import { authorize, HOST, ISSUER } from "../src/access.ts";
+import { Desk } from "../src/desk.ts";
+import { Devices } from "../src/devices.ts";
+import { makeBridge } from "../src/collab.ts";
+import { privatePanes } from "../src/mac-windows.ts";
+import { launchFixture, until, pause } from "../scripts/fixture.ts";
+import { pilotRoom } from "../scripts/pilot.ts";
+import { createInterface } from "node:readline";
+import { artifacts } from "./artifacts.ts";
+const root = mkdtempSync("/private/tmp/opk-"),
+  socket = root + "/preview.sock";
+const id = { aud: "b".repeat(64), email: "lab-preview@example.invalid" };
+const keys = await generateKeyPair("RS256"),
+  jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(keys.publicKey)), kid: "test" }] });
+const token = await new SignJWT({ type: "app", email: id.email })
+  .setProtectedHeader({ alg: "RS256", kid: "test" })
+  .setSubject("test")
+  .setIssuedAt()
+  .setIssuer(ISSUER)
+  .setAudience([id.aud])
+  .setExpirationTime("30m")
+  .sign(keys.privateKey);
+const lab = pilotRoom();
+const macBrowse = process.argv[2] === "desktop";
+const nativeNew = process.argv[2] === "native";
+const daily = process.argv[2] === "terminal" || macBrowse || nativeNew;
+const fakeHost = daily ? makeBridge() : undefined;
+const relayPort = macBrowse ? Number(new URL(fakeHost!.relay).port) : 0;
+if (macBrowse) fakeHost!.close();
+const fixture = daily
+  ? await launchFixture(
+      macBrowse ? "ws://127.0.0.1:" + relayPort : fakeHost!.relay,
+      "control",
+      false,
+      "yolo",
+      macBrowse || nativeNew,
+    )
+  : undefined;
+const privateTest = process.argv[3] === "health" || process.argv[3] === "unlicensed";
+if (nativeNew && fixture) {
+  if (privateTest) {
+    const dirRoot = fixture.home + "/.config/omp-pocket";
+    mkdirSync(dirRoot, { recursive: true, mode: 0o700 });
+    writeFileSync(dirRoot + "/private-search.enabled", "", { mode: 0o600, flag: "wx" });
+    writeFileSync(
+      fixture.home + "/.config/omp-pocket/search.token",
+      process.argv[3] === "health" ? "offline-test-grant" : "offline-test-revoked",
+      { mode: 0o600, flag: "wx" },
+    );
+    const command = dirRoot + "/search-adapter";
+    writeFileSync(command, await Bun.file(new URL("./mock-search.py", import.meta.url)).text(), {
+      mode: 0o700,
+      flag: "wx",
+    });
+    writeFileSync(
+      fixture.agent + "/mcp.json",
+      JSON.stringify({ mcpServers: { "private-search": { command, args: ["serve"] } } }),
+      { mode: 0o600, flag: "wx" },
+    );
+  }
+  const samples = [
+    "sample-check",
+    privateTest ? "private-search" : "project-notes",
+    "code-review",
+    "code-review-tests",
+    "impeccable",
+    "release-verification-and-third-party-review",
+    "team-notes",
+    "data-analysis",
+    ...Array.from({ length: 40 }, (_, i) => "mock-service-" + String(i + 1).padStart(2, "0")),
+  ];
+  for (const name of samples) {
+    const skill = fixture.agent + "/skills/" + name;
+    mkdirSync(skill, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      skill + "/SKILL.md",
+      "---\nname: " + name + "\ndescription: Synthetic mobile command check.\n---\nOnly for local tests.\n",
+    );
+  }
+}
+const dev = new Devices(root);
+const internal = await createService({
+  lab: true,
+  trial: {
+    socket,
+    allow: authorize(id, jwks),
+    ensureRoom: lab.ensureRoom,
+    proof: lab.proof,
+    terminal: fixture
+      ? {
+          port: relayPort,
+          devices: dev,
+          open: (b) =>
+            new Desk(b, {
+              work: fixture.home + "/Workspaces/OMP-Pocket",
+              operatorRoot: fixture.home + "/.config/omp-pocket",
+              searchPolicy: privateTest ? fixturePolicy : undefined,
+              picker: { home: fixture.home, agent: fixture.agent },
+              data: root + "/data",
+              ...(macBrowse || nativeNew ? { discoverMac: true, mac: fixture } : {}),
+              nativeNew: () => nativeNew,
+              fixture,
+              model: "pocketlocal/echo-test",
+              effort: "off",
+              lab: {
+                start: async (b) => {
+                  await lab.ensureRoom(b);
+                  return lab.session!;
+                },
+                end: lab.close,
+                reset: lab.retire,
+                proof: lab.proof,
+                pid: () => lab.fixture?.child.pid,
+              },
+            }),
+        }
+      : undefined,
+  },
+});
+if (macBrowse && fixture) {
+  const outdir = fixture.home + "/tmp/Pocket-Out";
+  mkdirSync(outdir, { recursive: true, mode: 0o700 });
+  writeFileSync(outdir + "/本轮成果.txt", "only explicitly delivered");
+  writeFileSync(fixture.home + "/tmp/不应显示.txt", "private");
+  await until(() => fixture.saw("Echo Test"), "fixture loaded");
+  await pause(470);
+  await fixture.type("记住代号 OLD319");
+  await until(() => fixture.requests.length >= 1, "saved turn");
+  await pause(1150);
+  await fixture.type("/rename 归档验收");
+  await pause(480);
+  await fixture.type("/new");
+  await pause(1250);
+  await fixture.type("记住代号 NOW427");
+  await until(() => fixture.requests.some((r) => r.at(-1)?.includes("NOW427")), "live turn");
+  await pause(1150);
+  await fixture.type("/rename 当前验收");
+  await pause(470);
+  await fixture.type("/collab " + internal.bridge.relay);
+  await until(() => internal.bridge.pending() > 0, "local active room");
+}
+const test = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  maxRequestBodySize: 1100 * 1024,
+  idleTimeout: 40,
+  async fetch(req, srv) {
+    const local = "127.0.0.1:" + srv.port,
+      origin = "http://" + local;
+    if (
+      req.headers.get("host") !== local ||
+      (req.method === "POST" && req.headers.get("origin") !== origin) ||
+      req.headers.has("x-forwarded-for") ||
+      req.headers.has("cf-connecting-ip")
+    )
+      return new Response(null, { status: 403 });
+    const body = await req.text();
+    const path = new URL(req.url).pathname;
+    const headers = {
+      host: HOST,
+      origin: "https://" + HOST,
+      "content-type": req.headers.get("content-type") || "",
+      "Cf-Access-Jwt-Assertion": token,
+    };
+    return new Promise<Response>((resolve) => {
+      const upstream = request(
+        { socketPath: socket, path, method: req.method, headers, agent: false },
+        (res) => {
+          const parts: Buffer[] = [];
+          res.on("data", (chunk) => parts.push(chunk));
+          res.on("end", () => {
+            const h: Record<string, string> = {};
+            for (const name of [
+              "content-type",
+              "content-security-policy",
+              "cache-control",
+              "x-content-type-options",
+              "x-frame-options",
+            ])
+              if (res.headers[name]) h[name] = String(res.headers[name]);
+            resolve(new Response(Buffer.concat(parts), { status: res.statusCode, headers: h }));
+          });
+        },
+      );
+      req.signal.addEventListener("abort", () => upstream.destroy(), { once: true });
+      upstream.on("error", () => resolve(new Response(null, { status: 502 })));
+      upstream.end(body);
+    });
+  },
+});
+const rl = createInterface({ input: process.stdin, terminal: false });
+console.log("READY http://127.0.0.1:" + test.port + "/");
+let closing = false;
+async function end() {
+  if (closing) return;
+  closing = true;
+  rl.close();
+  test.stop(true);
+  await internal.desk?.shutdown();
+  internal.close();
+  if (!macBrowse) fakeHost?.close();
+  if (macBrowse || nativeNew)
+    Bun.spawnSync(["/opt/homebrew/bin/tmux", "-S", root + "/data/mac.tmux.sock", "kill-server"], {
+      stderr: "ignore",
+      stdout: "ignore",
+    });
+  await fixture?.close();
+  await lab.close();
+  rmSync(root, { recursive: true, force: true });
+  process.exit(0);
+}
+const ttl = setTimeout(() => void end(), 30 * 60 * 1000);
+ttl.unref();
+rl.on("close", end);
+process.on("SIGTERM", end);
+process.on("SIGINT", end);
+const seenPanes = new Set<number>();
+for await (const l of rl) {
+  if (privateTest && fixture && ["test-grant", "test-revoke"].includes(l)) {
+    writeFileSync(
+      fixture.home + "/.config/omp-pocket/search.token",
+      l === "test-grant" ? "offline-test-grant" : "offline-test-revoked",
+      { mode: 0o600 },
+    );
+    internal.bridge.change();
+    console.log("updated");
+    continue;
+  }
+  if (
+    nativeNew &&
+    fixture &&
+    (l === "project-add" || l === "project-remove" || l === "project-files" || l === "project-edit")
+  ) {
+    const root = join(fixture.home, "Projects", "Sample");
+    if (l === "project-add") {
+      mkdirSync(root, { recursive: true, mode: 0o700 });
+      internal.desk!.projects.local({
+        action: "add",
+        root,
+        name: "数据导入",
+        skills: ["code-review"],
+        thinking: "off",
+      });
+    } else if (l === "project-remove") internal.desk!.projects.local({ action: "remove", name: "数据导入" });
+    else {
+      const dir = join(root, "Pocket-Out");
+      artifacts(dir);
+      writeFileSync(
+        join(dir, "代码.ts"),
+        "// 样本检查\nconst total = 8;\nconst passed = 6;\nconst pending = total - passed;",
+      );
+      if (l === "project-edit")
+        writeFileSync(join(dir, "Table.csv"), "类别,名称,状态\n样例,项目 A,更新完毕\n");
+    }
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (
+    nativeNew &&
+    fixture &&
+    ["project-sheet", "replace-sheet", "project-patch", "project-fail", "unreadable-report"].includes(l)
+  ) {
+    const s = internal.bridge.sessions.get(internal.desk!.selected);
+    if (!s?.live || !s.info?.windowId) throw Error("no test window");
+    const dir = join(fixture.home, "Projects", "Sample", "Pocket-Out");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (l !== "replace-sheet") {
+      s.receive({ t: "event", event: { type: "agent_start" } });
+      await pause(160);
+    }
+    if (l === "project-sheet" || l === "replace-sheet") {
+      writeFileSync(
+        join(dir, "样本检查.csv"),
+        l === "replace-sheet" ? "样本,说明\nA03,已替换文件\n" : "样本,说明\nA03,日期待补\nA07,已完成\n",
+      );
+    } else if (l === "unreadable-report") writeFileSync(join(dir, "格式错误.pdf"), "invalid test data");
+    else if (l === "project-fail") s.warning("示例校验失败");
+    else
+      s.append(
+        "assistant",
+        "请复核这处变动。\n\n\x60\x60\x60diff\n@@ demo.ts @@\n-const supported = 2;\n+const supported = 3;\n\x60\x60\x60",
+      );
+    if (l !== "replace-sheet") s.receive({ t: "event", event: { type: "agent_end" } });
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (nativeNew && fixture && ["revised-files", "revised-copy", "review-request"].includes(l)) {
+    const dir = join(fixture.home, "Projects", "Sample", "Pocket-Out");
+    if (l === "review-request") {
+      const text = fixture.requests.at(-1)?.at(-1) ?? "";
+      console.log(JSON.stringify({ text, images: fixture.imageCounts.at(-1) }));
+      continue;
+    }
+    if (l === "revised-files") {
+      artifacts(dir, true);
+      writeFileSync(
+        join(dir, "代码.ts"),
+        "// 样本检查\nconst total = 8;\nconst passed = 8;\nconst pending = total - passed;",
+      );
+    } else
+      writeFileSync(join(dir, "Table-final.csv"), "类别,名称,状态,金额,备注\n样例,项目 A,终稿,1280,复核\n");
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (nativeNew && fixture && (l === "change-cell" || l === "remove-cell-file")) {
+    const csv = join(fixture.home, "Projects", "Sample", "Pocket-Out", "Table.csv");
+    if (l === "change-cell") writeFileSync(csv, "类别,名称,状态,金额,备注\n样例,项目 A,更新完毕,1280,复核\n");
+    else (await import("node:fs")).unlinkSync(csv);
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (nativeNew && fixture && (l === "older-items" || l === "more-items")) {
+    const s = internal.bridge.sessions.get(internal.desk!.selected);
+    if (!s?.live || !s.info?.windowId) throw Error("no selected native test window");
+    if (l === "older-items") {
+      for (let i = 1; i <= 168; i++)
+        s.append(i % 2 ? "mac" : "assistant", "历史记录第 " + i + " 项 · 合成数据");
+    } else for (let i = 169; i <= 180; i++) s.append("mac", "历史记录第 " + i + " 项 · 合成数据");
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (nativeNew && fixture && l === "project-questions") {
+    const target = internal.bridge.sessions.get(internal.desk!.selected);
+    if (!target?.live || !target.info?.windowId) throw Error("missing test session");
+    target.send(crypto.randomUUID(), "followUp", "分步核对配置");
+    console.log("fixture-project-questions");
+    continue;
+  }
+  if (nativeNew && l === "selection") {
+    console.log(internal.desk?.selected ? "current" : "none");
+    continue;
+  }
+  if (nativeNew && l === "processes" && fixture) {
+    // Count OS processes separately from visible guests. A detached guest
+    // disappearing from bridge.snapshot() must never make this test pass.
+    const panes = privatePanes(root + "/data/mac.tmux.sock", fixture);
+    for (const v of panes.values()) seenPanes.add(v.pid);
+    let alive = 0;
+    for (const pid of seenPanes)
+      try {
+        process.kill(pid, 0);
+        alive++;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+      }
+    console.log(JSON.stringify({ panes: panes.size, alive, seen: seenPanes.size }));
+    continue;
+  }
+  if (l.trim() === "stop") await end();
+  if (nativeNew && fixture && ["documents", "late", "replace", "flush", "grant"].includes(l)) {
+    const target = internal.bridge.sessions.get(internal.desk!.selected);
+    const key = target?.info?.macKey?.slice(0, 8) ?? "";
+    if (!target?.live || !/^[0-9a-f]{8}$/.test(key)) throw Error("native fixture not active");
+    const dir = fixture.home + "/Workspaces/OMP-Pocket/Mac-" + key + "/Pocket-Out";
+    if (l === "documents") {
+      artifacts(dir);
+      writeFileSync(
+        dir + "/Image.png",
+        await Bun.file(import.meta.dir + "/../web/omp/favicon-192x192.png").bytes(),
+      );
+    } else if (l === "late" || l === "replace") {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      writeFileSync(dir + "/Delivered.txt", l === "late" ? "receipt proof 8461" : "replacement 000");
+    } else if (l === "flush") {
+      target.receive({ t: "event", event: { type: "agent_start" } } as any);
+      await pause(80);
+      artifacts(dir);
+      writeFileSync(
+        dir + "/Image.png",
+        await Bun.file(import.meta.dir + "/../web/omp/favicon-192x192.png").bytes(),
+      );
+      target.append("assistant", "合成文件可在预览里核对。");
+      target.receive({ t: "event", event: { type: "agent_end" } } as any);
+    }
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (daily && l === "outputs" && fixture) {
+    const room = internal.bridge.snapshot().find((r) => r.info?.kind === "workspace");
+    const short = room?.info?.short;
+    if (!short || !/^[0-9a-f]{8}$/.test(short)) throw Error("test workspace unavailable");
+    const dir = fixture.home + "/Workspaces/OMP-Pocket/" + short + "/Pocket-Out";
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(dir + "/测试结果.txt", Buffer.alloc(910000, 65));
+    writeFileSync(
+      dir + "/应用图标.png",
+      await Bun.file(import.meta.dir + "/../web/omp/favicon-192x192.png").bytes(),
+    );
+    console.log("ready-files");
+    continue;
+  }
+  if (nativeNew && l === "reading" && fixture) {
+    const room = internal.bridge.sessions.get(internal.desk!.selected);
+    if (!room?.live || !room.info?.windowId) throw Error("expected temporary room");
+    room.append(
+      "assistant",
+      [
+        "## 导出预览",
+        "1. 校验",
+        "2. 导出",
+        "",
+        "| 样本 | 路径 | 记录数 | 第四列 | 第五列 | 第六列 |",
+        "|:---|---|---:|---|---|---|",
+        "| A01 | `x|y` | 420 | 未修改 | 已确认 | 预览 |",
+        "| A02 | x\\|y | 99 | <img src='https://example.invalid/test.png'> | 已确认 | 本地 |",
+        "",
+        "```txt",
+        "| 代码 | 保留 |",
+        "|---|---|",
+        "| x | y |",
+        "```",
+        "> 仅用于测试",
+      ].join("\n"),
+    );
+    console.log("ready-reading");
+    continue;
+  }
+  if (nativeNew && l === "table" && fixture) {
+    const s = internal.bridge.sessions.get(internal.desk!.selected);
+    if (!s?.live || !s.info?.windowId) throw Error("expected a temp native session");
+    s.append("phone", "只读检查本机工具的连接。");
+    for (const t of ["read", "bash", "bash", "bash", "bash"]) s.append("tool", t + "  完成  46 ms");
+    s.append(
+      "assistant",
+      [
+        "**连接检查**",
+        "",
+        "| 检查项 | 结果 |",
+        "|---|---|",
+        "| 读取配置 | 已加载 |",
+        "| 历史记录 `lookup_record` | 返回 11 条 |",
+        "| 语义查询 `query_index` | 已切换为关键词检索 |",
+        "",
+        "当前只读查询可用，部分相关结果可能遗漏。",
+      ].join("\n"),
+    );
+    console.log("ready-table");
+    continue;
+  }
+  if (nativeNew && l === "counts" && fixture) {
+    console.log(
+      JSON.stringify({
+        turns: fixture.requests.length,
+        workspaces: internal.desk?.archive().length,
+        native: internal.bridge.snapshot().filter((s) => s.info?.windowId).length,
+      }),
+    );
+    continue;
+  }
+  if (daily && l.startsWith("bind ")) {
+    dev.confirm(l.slice(5).trim());
+    internal.revoke();
+    console.log("linked");
+    continue;
+  }
+  if (daily && l.startsWith("add ")) {
+    dev.confirm(l.slice(4).trim(), true, "iPad");
+    internal.reconcile();
+    console.log("added");
+    continue;
+  }
+  if (daily && l.startsWith("revoke ")) {
+    dev.forget(l.slice(7).trim());
+    internal.reconcile();
+    console.log("revoked");
+    continue;
+  }
+  if (daily && l.trim() === "forget") {
+    dev.forget();
+    internal.revoke();
+    continue;
+  }
+  if (l.trim() === "status")
+    console.log(
+      JSON.stringify({
+        verified: !!lab.proof(),
+        live: lab.session?.live,
+        paired: internal.paired(),
+        rows: lab.session?.snapshot().rows.length,
+      }),
+    );
+  if (l.trim() === "revoke") {
+    internal.revoke();
+    console.log("revoked");
+  }
+  if (l.trim() === "mac" && lab.fixture) {
+    await lab.fixture.type("第二轮，回到 Mac。");
+    console.log("desktop");
+  }
+}

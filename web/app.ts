@@ -1,0 +1,530 @@
+import type { Auxiliary } from "./center.ts";
+import type { Activity } from "../src/activity.ts";
+import { storage } from "./storage.ts";
+import { homeScreenStep } from "./alerts.ts";
+import { marks, merge, mergeCatalog, type CatalogPage, type View } from "../src/sync.ts";
+import { createUI, $, type Send } from "./ui.ts";
+import {
+  call,
+  sleeping,
+  pair,
+  enterTrial,
+  Ended,
+  Refused,
+  type Keys,
+  AwaitingDevice,
+  newIdentity,
+} from "../src/channel.ts";
+
+// Channel keys and the local text recovery key stay non-exportable. No transcript cache.
+const daily = !!document.querySelector('meta[name="omp-terminal"]');
+const slot = daily ? "pocket-daily-slot" : "pocket-slot";
+// Keep the original device record across tabs, reconnects and UI upgrades.
+// The channel slot belongs to one tab. It must never delete a device record.
+const deviceSlot = "device-ec-v3";
+const readIdentity = () => storage<CryptoKeyPair | undefined>("readonly", (s) => s.get(deviceSlot));
+async function enrollIdentity(): Promise<CryptoKeyPair> {
+  const previous = await readIdentity();
+  if (previous) return previous;
+  const candidate = await newIdentity();
+  try {
+    // Another first-use tab may have finished between read and write. Never replace its key.
+    await storage("readwrite", (s) => s.add(candidate, deviceSlot));
+  } catch (e) {
+    const shared = await readIdentity();
+    if (!shared) throw e;
+    return shared;
+  }
+  const confirmed = await readIdentity();
+  if (!confirmed) throw Error("device storage unavailable");
+  return confirmed;
+}
+function sessionSlot() {
+  const id = sessionStorage.getItem(slot);
+  return id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null;
+}
+async function save(k: Keys) {
+  const id = crypto.randomUUID();
+  const prev = sessionSlot();
+  await storage("readwrite", (s) => {
+    if (prev) s.delete(prev);
+    return s.put(k, id);
+  });
+  sessionStorage.setItem(slot, id);
+}
+async function restore(): Promise<Keys | null> {
+  const id = sessionSlot();
+  return (id && (await storage("readonly", (s) => s.get(id)))) || null;
+}
+async function forget() {
+  const id = sessionSlot();
+  sessionStorage.removeItem(slot);
+  if (id) await storage("readwrite", (s) => s.delete(id));
+}
+const trial = document.querySelector('meta[name="omp-trial"]') !== null;
+let rows: View[] = [],
+  keys: Keys | null = null,
+  stopped = false,
+  since = 0,
+  active: AbortController | undefined;
+let presenceTimer = 0;
+function announcePresence() {
+  if (!daily || !keys || stopped) return;
+  clearTimeout(presenceTimer);
+  presenceTimer = window.setTimeout(() => {
+    if (!stopped) restart();
+  }, 85);
+}
+const ui = createUI(submit, () => void end(true), false, announcePresence, submit);
+let taskLink = daily && /^#task=([0-9a-f-]{36})?$/.test(location.hash) ? location.hash.slice(6) : undefined;
+if (daily)
+  navigator.serviceWorker?.addEventListener("message", (e) => {
+    if (
+      e.data?.type !== "pocket-task" ||
+      !/^([0-9a-f-]{36})?$/.test(e.data.room) ||
+      e.origin !== location.origin
+    )
+      return;
+    taskLink = e.data.room;
+    restart();
+  });
+document.addEventListener("visibilitychange", announcePresence);
+async function end(manual: boolean) {
+  if (stopped) return;
+  stopped = true;
+  active?.abort();
+  const device = keys;
+  keys = null;
+  rows = [];
+  ui.clear(manual ? "正在断开…" : "当前连接已结束。请重新连接 Mac。");
+  void forget().catch(() => {});
+  if (manual && device) {
+    try {
+      await call(device, { op: "leave" }, AbortSignal.timeout(4000));
+      ui.clear("本机已断开。其他设备和 Mac 任务不受影响。");
+    } catch {
+      ui.clear("本页已退出。若需撤销设备信任，请在 Mac 上管理设备。");
+    }
+  }
+  if (trial || daily) {
+    $("retry").hidden = false;
+    $<HTMLButtonElement>("retry").disabled = false;
+    $("retry").textContent = daily ? "重新连接" : "返回测试入口";
+    $("gateTitle").textContent = manual ? "已断开连接" : "连接已结束";
+    $("retry").onclick = () => {
+      if (daily)
+        try {
+          sessionStorage.setItem("pocket-connection-action", "reconnect");
+        } catch {}
+      location.reload();
+    };
+  }
+}
+function restart() {
+  since = 0;
+  active?.abort();
+}
+let recovery: Promise<boolean> | undefined;
+async function reconnect(prior: Keys) {
+  if (!daily || stopped || !prior.kid || !prior.device) return false;
+  if (prior !== keys) return !!keys;
+  if (recovery) return recovery;
+  recovery = (async () => {
+    try {
+      const identity = await readIdentity();
+      if (!identity) return false;
+      const next = await enterTrial("", AbortSignal.timeout(9000), identity, prior.kid);
+      if (stopped || keys !== prior || next.device !== prior.device) return false;
+      keys = next;
+      since = 0;
+      await save(next).catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  try {
+    return await recovery;
+  } finally {
+    recovery = undefined;
+  }
+}
+async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
+  if (!keys || stopped) throw new Error("closed");
+  try {
+    const timeout = AbortSignal.timeout(
+      q.op === "send" && q.files
+        ? 45000
+        : q.op === "health"
+          ? 55000
+          : q.op === "search"
+            ? 45000
+            : q.op === "result"
+              ? 35000
+              : q.op === "upload" || q.op === "download"
+                ? 35000
+                : q.op === "project"
+                  ? 45000
+                  : q.op === "command"
+                    ? q.line.startsWith("/compact")
+                      ? 185000
+                      : 40000
+                    : 15000,
+    );
+    const result = await call(keys, q, signal ? AbortSignal.any([timeout, signal]) : timeout);
+    if (q.op !== "receipt" && result.status === "unknown") throw new Error("unknown");
+    return result;
+  } catch (e) {
+    if (q.op === "send" && !(e instanceof Refused) && q.action !== "stop" && keys && !stopped) {
+      // A lost HTTP response does not mean the action was lost. Probe the same
+      // encrypted receipt once without sending any text, files or commands.
+      try {
+        const receipt = await call(
+          keys,
+          { op: "receipt", room: q.room, tx: q.tx },
+          AbortSignal.timeout(2500),
+        );
+        if (["observed", "sending", "queued"].includes(receipt.status)) return receipt;
+      } catch {}
+    }
+    if (e instanceof Ended) {
+      // Only poll may renew the channel. An ambiguous action is never replayed.
+      restart();
+      throw new Error("uncertain");
+    }
+    if (e instanceof Refused) throw e;
+    throw new Error("uncertain");
+  } finally {
+    if (
+      ![
+        "upload",
+        "preview",
+        "discard",
+        "resumeUpload",
+        "files",
+        "download",
+        "receipt",
+        "health",
+        "result",
+        "ping",
+        "inbox",
+        "earlier",
+        "question",
+        "projects",
+        "windows",
+        "search",
+      ].includes(q.op)
+    )
+      restart();
+  }
+}
+async function poll() {
+  let wait = 250;
+  let cached: CatalogPage | undefined;
+  let version = 0,
+    cursor = -1;
+  let activity: Activity[] = [];
+  while (keys && !stopped) {
+    const activeKeys: Keys = keys;
+    if (Date.now() > keys.expires) {
+      if (await reconnect(activeKeys)) {
+        cached = undefined;
+        version = 0;
+        cursor = -1;
+        continue;
+      }
+      await end(false);
+      return;
+    }
+    const c = new AbortController();
+    active = c;
+    const t = setTimeout(() => c.abort("timeout"), 14500);
+    try {
+      const result = await call(
+        keys,
+        {
+          op: "sync",
+          since,
+          ...(keys.delta
+            ? {
+                marks: marks(rows, version >= 7),
+                ...(cached?.catalogId
+                  ? {
+                      catalogId: cached.catalogId,
+                      ...(version >= 6 ? ui.presence() : {}),
+                      ...(version >= 7 ? { cursor, visible: !document.hidden } : {}),
+                    }
+                  : {}),
+              }
+            : {}),
+        },
+        c.signal,
+      );
+      if (stopped || c.signal.aborted) continue;
+      const directory = mergeCatalog(cached, result);
+      rows = merge(rows, result.rooms);
+      since = result.revision;
+      cached = directory;
+      version = result.version || 0;
+      if (result.activity) activity = result.activity;
+      cursor = result.activityCursor ?? -1;
+      ui.update(rows, result.lab, result.proof, {
+        ...directory,
+        serverTime: result.serverTime,
+        relay: result.relay,
+        selected: result.selected,
+        version: result.version,
+        nativeNew: result.nativeNew === true,
+        client: result.client,
+        activity,
+      });
+      if (taskLink !== undefined) {
+        ui.taskLink(taskLink);
+        taskLink = undefined;
+      }
+      wait = 250;
+    } catch (e) {
+      if (stopped) return;
+      if (e instanceof Ended) {
+        if (await reconnect(activeKeys)) {
+          cached = undefined;
+          version = 0;
+          cursor = -1;
+          continue;
+        }
+        await end(false);
+        return;
+      }
+      if (c.signal.aborted && c.signal.reason !== "timeout") continue;
+      cached = undefined;
+      if (e instanceof Error && e.message === "resync") {
+        since = 0;
+        rows = [];
+        continue;
+      }
+      ui.lost();
+      if ($("shell").hidden) $("gateText").textContent = "暂时连不上 Mac，正在重试…";
+      await new Promise((r) => setTimeout(r, wait));
+      wait = Math.min(4500, wait * 2);
+    } finally {
+      clearTimeout(t);
+    }
+  }
+}
+async function boot() {
+  const invite = trial || daily ? "" : location.hash.slice(1);
+  history.replaceState(null, "", location.pathname);
+  try {
+    if (invite) {
+      keys = await pair(invite, "", AbortSignal.timeout(8000));
+      try {
+        await save(keys);
+      } catch {
+        /* Private sessions without storage still work until reload. */
+      }
+    } else keys = await restore().catch(() => null);
+    if (daily && (!keys || (Date.now() >= keys.expires && !(await reconnect(keys))))) {
+      await dailyConnect();
+      return;
+    }
+    if (trial && (!keys || Date.now() >= keys.expires)) {
+      const text = $("gateText"),
+        button = $<HTMLButtonElement>("retry");
+      text.textContent = "连接 Mac 的隔离会话，试用 YOLO 自动写入。模型使用固定回复，请勿输入真实资料。";
+      button.hidden = false;
+      $("gateDetail").hidden = false;
+      button.onclick = async () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        button.textContent = "正在连接 Mac…";
+        try {
+          keys = await enterTrial("", AbortSignal.timeout(30000));
+          try {
+            await save(keys);
+          } catch {}
+          await poll();
+        } catch {
+          button.disabled = false;
+          button.textContent = "重新连接";
+          text.textContent = "连接未完成。请刷新页面确认登录状态，或稍后重试。";
+        }
+      };
+      return;
+    }
+    if (!keys) {
+      ui.clear("请从 Mac 上新生成的配对链接进入。");
+      return;
+    }
+    await poll();
+  } catch {
+    ui.clear("配对链接已失效或无法连接。请在 Mac 重新生成。");
+  }
+}
+async function dailyConnect() {
+  const label = $("gateText"),
+    button = $<HTMLButtonElement>("retry"),
+    detail = $("gateDetail"),
+    binding = $("binding");
+  const keep = $<HTMLButtonElement>("keepPairing");
+  const title = $("gateTitle");
+  let checking = false,
+    until = 0,
+    timer = 0,
+    paused = false;
+  let identity: CryptoKeyPair | undefined;
+  function unavailable() {
+    title.textContent = "无法读取浏览器密钥";
+    label.textContent = "请回到原来绑定的 Safari 普通窗口，允许网站保存本机数据。";
+    detail.textContent = "无需清除网站数据。清除后可能需要重新核对设备。";
+    keep.hidden = binding.hidden = true;
+    button.hidden = false;
+    button.textContent = "重新检查";
+    button.onclick = () => location.reload();
+  }
+  function pausePending(expired = false) {
+    paused = true;
+    until = 0;
+    clearTimeout(timer);
+    binding.hidden = keep.hidden = true;
+    binding.textContent = "";
+    title.textContent = expired ? "设备编号已过期" : "已停止等待";
+    label.textContent = "请回到原先绑定的 Safari 窗口。";
+    detail.textContent = expired
+      ? "如需更换设备，可重新申请编号。"
+      : "未确认的编号会在发出十分钟后失效。保留原绑定时，直接关闭本页即可。";
+    button.textContent = "重新检查本浏览器";
+    button.onclick = () => location.reload();
+  }
+  keep.onclick = () => pausePending();
+  detail.hidden = false;
+  button.hidden = true;
+  title.textContent = "连接你的 Mac";
+  try {
+    identity = await readIdentity();
+  } catch {
+    unavailable();
+    return;
+  }
+  // A local key can belong to an unconfirmed browser. This hint never authorizes a login.
+  const waitHint = "pocket-awaiting-device";
+  let awaiting = false;
+  try {
+    awaiting = localStorage.getItem(waitHint) === "1";
+  } catch {}
+  const canReconnect = !!identity && !awaiting;
+  if (canReconnect) {
+    label.textContent = "新建会话或接续 Mac 上的工作。";
+    detail.textContent = "新会话使用真实模型。原生会话沿用 Mac 权限，隔离会话在工作区自动执行工具。";
+    button.textContent = "连接我的 Mac";
+  } else if (identity) {
+    title.textContent = "本浏览器上次未完成绑定";
+    label.textContent = "已绑定的设备不受影响。";
+    detail.textContent = "如果刚在 Mac 确认过本浏览器，可继续核对。";
+    button.textContent = "继续核对";
+  } else {
+    const step = homeScreenStep();
+    title.textContent = step ? "添加到主屏幕，接收通知" : "首次连接";
+    label.textContent = step
+      ? step + "\n再从新图标进入，申请设备编号。"
+      : "申请设备编号后，在 Mac 项目目录运行\n./omp-pocket pair";
+    detail.textContent = step
+      ? "只用网页可直接申请。已配对请用原来的图标或浏览器。"
+      : "已配对请用原来的入口。连接后输入 /notify 可设置通知。";
+    button.textContent = "申请设备编号";
+  }
+  button.hidden = false;
+  async function login(quiet = false) {
+    if (stopped || checking || paused || (keys && keys.expires > Date.now())) return;
+    clearTimeout(timer);
+    if (until && Date.now() >= until) {
+      pausePending(true);
+      return;
+    }
+    if (document.hidden && quiet) {
+      timer = window.setTimeout(() => void login(true), 3000);
+      return;
+    }
+    checking = true;
+    if (!quiet) {
+      button.disabled = true;
+      button.textContent = "连接中…";
+    }
+    try {
+      if (!identity)
+        try {
+          identity = await enrollIdentity();
+        } catch {
+          unavailable();
+          return;
+        }
+      const signed = await enterTrial("", AbortSignal.timeout(22000), identity);
+      if (paused || stopped) return;
+      try {
+        localStorage.removeItem(waitHint);
+      } catch {}
+      keys = signed;
+      keep.hidden = true;
+      binding.hidden = true;
+      binding.textContent = "";
+      detail.hidden = true;
+      button.hidden = true;
+      label.textContent = "正在同步工作区…";
+      try {
+        await save(keys);
+      } catch {}
+      void poll();
+    } catch (e) {
+      if (paused || stopped) return;
+      if (e instanceof AwaitingDevice) {
+        try {
+          localStorage.setItem(waitHint, "1");
+        } catch {}
+        if (!until) until = e.until;
+        binding.textContent = e.code.slice(0, 4) + " " + e.code.slice(4);
+        binding.hidden = false;
+        title.textContent = "本浏览器尚未绑定";
+        label.textContent = "请在自己的 Mac 核对编号，其他设备可以继续使用。";
+        detail.textContent = "在 Mac 项目目录运行 ./omp-pocket pair。编号 10 分钟有效，可选择保留旧设备。";
+        keep.hidden = false;
+        button.textContent = "已在 Mac 确认";
+        if (Date.now() < until)
+          timer = window.setTimeout(() => void login(true), Math.min(4000, until - Date.now()));
+        else pausePending(true);
+      } else {
+        label.textContent = "连接未完成，请刷新确认登录，或检查 Mac 是否在线。";
+        button.textContent = "重新连接";
+        if (quiet && Date.now() < until) timer = window.setTimeout(() => void login(true), 6500);
+      }
+    } finally {
+      checking = false;
+      button.disabled = false;
+    }
+  }
+  button.onclick = () => void login();
+  try {
+    if (sessionStorage.getItem("pocket-connection-action") === "reconnect") {
+      sessionStorage.removeItem("pocket-connection-action");
+      if (canReconnect) void login();
+    }
+  } catch {}
+}
+function away() {
+  if (daily && !stopped && keys?.kid) void sleeping(keys).catch(() => {});
+}
+window.addEventListener("pagehide", () => {
+  ui.persist();
+  away();
+});
+window.addEventListener("online", restart);
+window.addEventListener("offline", () => {
+  ui.lost();
+  restart();
+});
+window.addEventListener("pageshow", () => {
+  if (keys) restart();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) restart();
+  else away();
+});
+void boot();

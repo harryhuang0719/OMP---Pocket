@@ -1,0 +1,230 @@
+// An independent site, an in-memory Access signer and an actual Unix endpoint.
+// No Cloudflare account, OMP login, network or persistent browser keys.
+import { test, expect } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { HOST, ISSUER, accessSite, authorize } from "../src/access.ts";
+import { enterTrial, AwaitingDevice, newIdentity, call } from "../src/channel.ts";
+import { controlSocket } from "../src/console.ts";
+import { createService } from "../src/service.ts";
+import { Desk } from "../src/desk.ts";
+import { Devices } from "../src/devices.ts";
+
+const site = { host: "desk.example.net", team: "my-mac" };
+test("host and team accept only DNS labels, never URLs, ports or arbitrary key servers", () => {
+  expect(accessSite(site).issuer).toBe("https://my-mac.cloudflareaccess.com");
+  for (const host of [
+    "",
+    "example.net",
+    "a..net",
+    "a.b.1",
+    "127.0.0.1",
+    "*." + site.host,
+    site.host + ":443",
+    "https://" + site.host,
+    site.host + "/",
+    "-a.b.org",
+    "a.b.org@evil",
+  ]) {
+    expect(() => accessSite({ ...site, host })).toThrow();
+  }
+  for (const team of ["", "x.y", "fake/..", "evil:8080", "https://remote", "x".repeat(64)]) {
+    expect(() => accessSite({ ...site, team })).toThrow();
+  }
+});
+
+test("self-hosted Access, Origin, browser signature and Mac control stay on the configured site", async () => {
+  const root = mkdtempSync(join("/private/tmp", "opk-site-"));
+  const socket = join(root, "web.sock");
+  const admin = join(root, "control.sock");
+  const identity = { email: "owner@example.invalid", aud: "c".repeat(64) };
+  const keys = await generateKeyPair("RS256");
+  const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(keys.publicKey)), kid: "fixture" }] });
+  const { host, issuer } = accessSite(site);
+  const sign = (iss = issuer, email = identity.email, aud = identity.aud) =>
+    new SignJWT({ type: "app", email })
+      .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+      .setIssuer(iss)
+      .setAudience([aud])
+      .setSubject("operator")
+      .setIssuedAt()
+      .setExpirationTime("3m")
+      .sign(keys.privateKey);
+  const token = await sign();
+  const devices = new Devices(root);
+  const app = await createService({
+    trial: {
+      socket,
+      host,
+      allow: authorize(identity, jwks, site),
+      ensureRoom: async () => {
+        throw Error("no automatic grants");
+      },
+      terminal: {
+        devices,
+        port: 0,
+        open: (b) => new Desk(b, { work: join(root, "work"), data: join(root, "data") }),
+      },
+    },
+  });
+  let operations = 0;
+  const control = controlSocket(admin, app, devices, () => ({}), {
+    start: () => operations++,
+    stop: () => operations++,
+    status: () => "registered",
+  });
+  const fetchOriginal = globalThis.fetch;
+  const get = (path: string, headers: Record<string, string> = {}, body?: string, local = false) =>
+    fetchOriginal("http://localhost" + path, {
+      unix: local ? admin : socket,
+      method: body ? "POST" : "GET",
+      body,
+      headers: local
+        ? { host: "pocket.local", ...headers }
+        : {
+            host,
+            origin: "https://" + host,
+            "cf-access-jwt-assertion": token,
+            "content-type": "application/jose",
+            ...headers,
+          },
+    });
+  try {
+    expect(app.origin).toBe("https://" + host);
+    expect((await get("/")).status).toBe(200);
+    const js = await (await get("/app.js")).text();
+    expect(js).toContain("./omp-pocket pair");
+    for (const value of [HOST, ISSUER, identity.email, identity.aud, token]) expect(js).not.toContain(value);
+    expect((await get("/", { host: HOST })).status).toBe(403);
+    for (const jwt of [
+      "",
+      await sign(ISSUER),
+      await sign(issuer, "other@example.invalid"),
+      await sign(issuer, identity.email, "d".repeat(64)),
+    ])
+      expect((await get("/", { "cf-access-jwt-assertion": jwt })).status).toBe(403);
+    expect((await get("/trial", { origin: "https://" + HOST }, "begin")).status).toBe(403);
+    for (const path of ["/connector", "/shutdown"]) {
+      expect((await get(path, {}, '{"confirm":true}')).status).toBe(404);
+      expect((await get(path, {}, "{}", true)).status).toBe(409);
+      expect((await get(path, { origin: app.origin }, "{}", true)).status).toBe(403);
+      expect((await get(path, { "cf-connecting-ip": "192.0.2.1" }, "{}", true)).status).toBe(403);
+    }
+    expect((await get("/skills", {}, '{"filter":""}')).status).toBe(404);
+    expect((await get("/skills", { origin: app.origin }, '{"filter":""}', true)).status).toBe(403);
+    expect((await get("/skills", {}, '{"filter":""}', true)).status).toBe(409);
+    expect(operations).toBe(0);
+    let wrongHost = true;
+    globalThis.fetch = (async (url: string, opts: RequestInit) => {
+      const res = await get(url, {}, String(opts.body));
+      if (url === "/trial" && wrongHost) return Response.json({ ...(await res.json()), host: HOST });
+      return res;
+    }) as any;
+    const key = await newIdentity();
+    await expect(enterTrial("", undefined, key)).rejects.toThrow();
+    expect(devices.state().pending).toBeNull();
+    wrongHost = false;
+    const pending = await enterTrial("", undefined, key).catch((e) => e);
+    expect(pending).toBeInstanceOf(AwaitingDevice);
+    expect((await get("/approve", {}, JSON.stringify({ code: pending.code }), true)).status).toBe(200);
+    const channel = await enterTrial("", undefined, key);
+    const snapshot = await call(channel, { op: "sync", since: 0 });
+    expect(snapshot.rooms).toEqual([]);
+    expect(snapshot.desktop).toBeUndefined();
+    expect(app.paired()).toBe(true);
+    expect(snapshot.client.control).toBeTrue();
+    const tablet = await newIdentity();
+    const prompt = await enterTrial("", undefined, tablet).catch((e) => e);
+    expect(prompt).toBeInstanceOf(AwaitingDevice);
+    expect(
+      (await get("/approve", {}, JSON.stringify({ code: prompt.code, add: true, label: "Tablet" }), true))
+        .status,
+    ).toBe(200);
+    const second = await enterTrial("", undefined, tablet);
+    const sync = (k: typeof second) => call(k, { op: "sync", since: 0 });
+    expect((await sync(second)).client.control).toBeFalse();
+    expect((await sync(channel)).client.control).toBeTrue();
+    const mutation = { op: "command", line: "/new blocked", room: "", tx: crypto.randomUUID() };
+    expect(snapshot.nativeNew).toBeFalse();
+    const mobileProject = {
+      op: "projectCreate",
+      epoch: snapshot.client.epoch,
+      tx: crypto.randomUUID(),
+      name: "QA",
+    };
+    await expect(call(channel, mobileProject)).rejects.toThrow("newMode");
+    // Registration of existing folders is never a channel operation.
+    for (const extra of [{ root: "/tmp" }, { model: "other" }, { skills: ["other"] }, { path: "folder" }])
+      await expect(call(channel, { ...mobileProject, ...extra })).rejects.toThrow("format");
+    await expect(call(channel, { ...mutation, native: true })).rejects.toThrow("newMode");
+    await expect(call(channel, { ...mutation, line: "/isolated", native: true })).rejects.toThrow("format");
+    await expect(call(channel, { ...mutation, line: "/mac", native: true })).rejects.toThrow("format");
+    expect((await sync(channel)).rooms).toHaveLength(0);
+    const review = {
+      op: "send",
+      action: "followUp",
+      review: ["a".repeat(64)],
+      text: "synthetic",
+      epoch: snapshot.client.epoch,
+      room: "synthetic",
+      tx: crypto.randomUUID(),
+    };
+    await expect(call(second, review)).rejects.toThrow("observer");
+    await expect(call(channel, { ...review, epoch: review.epoch - 1 })).rejects.toThrow("stale");
+    await expect(call(channel, { ...review, path: "not-a-file" })).rejects.toThrow("format");
+    await expect(call(second, mutation)).rejects.toThrow("observer");
+    await expect(call(second, { op: "files", room: "secret" })).rejects.toThrow("observer");
+    for (const q of [
+      { op: "earlier", room: "old", before: crypto.randomUUID(), epoch: snapshot.client.epoch },
+      { op: "queueChange", room: "old", revision: 1, edit: { kind: "clear" }, epoch: snapshot.client.epoch },
+      { op: "inbox", epoch: snapshot.client.epoch },
+      {
+        op: "organize",
+        change: { kind: "reviewTask", id: crypto.randomUUID(), read: true },
+        epoch: snapshot.client.epoch,
+      },
+      mobileProject,
+      { op: "projects", epoch: snapshot.client.epoch },
+      { op: "question", epoch: snapshot.client.epoch, key: "old", room: "old" },
+      { op: "answer", epoch: snapshot.client.epoch, key: "old", room: "old", choice: 0 },
+      { op: "preview", key: "abcdef12" },
+      { op: "search", query: "abc", cursor: "" },
+      { op: "health", probe: true },
+      { op: "result", id: crypto.randomUUID() },
+      { op: "organize", change: { kind: "keepAwake", value: true }, epoch: snapshot.client.epoch },
+      { op: "download", room: "old", key: "old", offset: 0 },
+    ])
+      await expect(call(second, q)).rejects.toThrow("observer");
+    // Keep the same signed request budget even with the extra review cases.
+    await Bun.sleep(1050);
+    await call(second, { op: "take", epoch: snapshot.client.epoch });
+    await expect(call(channel, { op: "take", epoch: snapshot.client.epoch })).rejects.toThrow("stale");
+    await expect(call(channel, mutation)).rejects.toThrow("observer");
+    expect((await sync(channel)).rooms).toHaveLength(0);
+    // The authorization matrix above + device renewal exceed the one-second
+    // request budget. Keep the production limit and start a fresh window.
+    await Bun.sleep(1050);
+    const [fresh, renewed] = await Promise.all([
+      enterTrial("", undefined, key, channel.kid),
+      enterTrial("", undefined, tablet, second.kid),
+    ]);
+    expect((await sync(renewed)).client.control).toBeTrue();
+    await expect(enterTrial("", undefined, tablet, second.kid)).rejects.toThrow();
+    await expect(sync(channel)).rejects.toThrow();
+    expect((await get("/forget", {}, JSON.stringify({ id: second.device }), true)).status).toBe(200);
+    await expect(sync(renewed)).rejects.toThrow();
+    await expect(enterTrial("", undefined, tablet, renewed.kid)).rejects.toThrow();
+    expect(devices.state().pending).toBeNull();
+    const survivor = await sync(fresh);
+    expect(survivor.client.connected).toBe(1);
+    await call(fresh, { op: "take", epoch: survivor.client.epoch });
+    expect((await sync(fresh)).client.control).toBeTrue();
+  } finally {
+    globalThis.fetch = fetchOriginal;
+    control.stop(true);
+    await app.desk?.shutdown();
+    app.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 20000);

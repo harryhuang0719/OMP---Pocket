@@ -1,0 +1,281 @@
+import { homedir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import {
+  COLLAB_PROTO,
+  encodeBase64Url,
+  packEnvelope,
+  unpackEnvelope,
+  parseCollabLink,
+  type GuestFrame,
+  type HostFrame,
+} from "@oh-my-pi/pi-wire";
+import { bindProject } from "./deliveries.ts";
+import { Fault, Session, NAME, requireThat, type Mode } from "./session.ts";
+
+/** All interaction with the local registry happens on the Mac, after its owner selects a PID. */
+export type Client = { binary: string; cwd: string; env: Record<string, string | undefined> };
+export type Host = {
+  pid: number;
+  instanceId: string;
+  sessionId: string;
+  generation: number;
+  access: Mode;
+  relayConnected: boolean;
+  busy?: boolean;
+  inputRequired?: boolean;
+  inputKind?: string | null;
+  participants?: number;
+  startedAt?: number | string;
+  cwd?: string;
+  sessionName?: string;
+};
+// A login item runs with a smaller PATH than Terminal. Preserve the selected
+// OMP and shell search order, and fill in missing per-user command directories.
+// Never evaluate shell startup files or import credentials from another process.
+export function nativePath(home: string, current: string | undefined) {
+  const dirs = (current || "").split(delimiter).filter((p) => isAbsolute(p));
+  return [
+    ...new Set([
+      ...dirs,
+      join(home, ".local/bin"),
+      join(home, ".bun/bin"),
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      "/usr/bin",
+      "/bin",
+      "/usr/sbin",
+      "/sbin",
+    ]),
+  ].join(delimiter);
+}
+export const localClient = (): Client => {
+  const home = homedir();
+  const env = { ...process.env, HOME: home, PATH: nativePath(home, process.env.PATH) };
+  const binary = Bun.which("omp", { PATH: env.PATH });
+  if (!binary) throw new Fault(503, "omp");
+  return { binary, env, cwd: process.cwd() };
+};
+function cli(client: Client, args: string[]) {
+  const p = Bun.spawnSync([client.binary, "collab", ...args, "--json"], {
+    cwd: client.cwd,
+    env: client.env,
+    stdin: "ignore",
+    stderr: "ignore",
+    stdout: "pipe",
+    timeout: 5500,
+  });
+  try {
+    requireThat(p.exitCode === 0, 503, "registry");
+    return JSON.parse(p.stdout.toString());
+  } catch {
+    throw new Fault(503, "registry");
+  }
+}
+export function hosts(client: Client) {
+  const data = cli(client, ["list"]);
+  requireThat(data.version === 1 && Array.isArray(data.hosts), 502, "version");
+  return (data.hosts as Host[]).filter(
+    (h) =>
+      h.relayConnected &&
+      typeof h.sessionId === "string" &&
+      /^[A-Za-z0-9_-]{6,100}$/.test(h.instanceId) &&
+      Number.isSafeInteger(h.generation),
+  );
+}
+const same = (a: Host, b: Host) =>
+  a.instanceId === b.instanceId &&
+  a.generation === b.generation &&
+  a.sessionId === b.sessionId &&
+  a.pid === b.pid;
+export function selectHost(client: Client, pid: number) {
+  const found = hosts(client).filter((h) => h.pid === pid);
+  requireThat(found.length === 1, 409, "pid");
+  return found[0];
+}
+
+// Wire-compatible, local-only guest. This is never sent to the phone.
+function seal(key: Uint8Array, frame: GuestFrame, peer: number) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const body = Buffer.concat([
+    iv,
+    cipher.update(JSON.stringify(frame), "utf8"),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]);
+  return packEnvelope(peer, body);
+}
+function open(key: Uint8Array, bytes: Uint8Array, peer: number): HostFrame {
+  const env = unpackEnvelope(bytes);
+  if (!env || (env.peerId !== 0 && env.peerId !== peer) || env.payload.length < 29)
+    throw new Error("envelope");
+  const msg = env.payload;
+  const decipher = createDecipheriv("aes-256-gcm", key, msg.subarray(0, 12));
+  decipher.setAuthTag(msg.subarray(-16));
+  const raw = Buffer.concat([decipher.update(msg.subarray(12, -16)), decipher.final()]);
+  return JSON.parse(raw.toString()) as HostFrame;
+}
+
+type SocketData = { room: string; peer?: number; key?: Uint8Array; session?: Session };
+type Link = Bun.ServerWebSocket<SocketData>;
+
+export function makeBridge(onChange: () => void = () => {}, port = 0) {
+  const sockets = new Map<string, Link>();
+  const sessions = new Map<string, Session>();
+  const server = Bun.serve<SocketData>({
+    hostname: "127.0.0.1",
+    port,
+    fetch(request, server) {
+      const u = new URL(request.url);
+      const m = /^\/r\/([a-zA-Z0-9_-]{10,64})$/.exec(u.pathname);
+      // This endpoint can ONLY be an OMP host, never a browser or guest.
+      if (
+        m &&
+        request.method === "GET" &&
+        !request.headers.has("origin") &&
+        request.headers.get("host") === "127.0.0.1:" + server.port &&
+        u.search === "?role=host" &&
+        sockets.size < 12 &&
+        server.upgrade(request, { data: { room: m[1] } })
+      )
+        return;
+      return new Response(null, { status: 404 });
+    },
+    websocket: {
+      maxPayloadLength: 8 * 1024 * 1024,
+      idleTimeout: 90,
+      open(ws) {
+        if (sockets.has(ws.data.room)) return ws.close(4009, "duplicate");
+        sockets.set(ws.data.room, ws);
+      },
+      message(ws, msg) {
+        const { session, key } = ws.data;
+        if (!key || !session) return;
+        try {
+          if (typeof msg === "string") throw new Error("invalid");
+          session.receive(open(key, msg, ws.data.peer!));
+        } catch {
+          session.close();
+        }
+      },
+      close(ws) {
+        if (sockets.get(ws.data.room) !== ws) return;
+        sockets.delete(ws.data.room);
+        ws.data.session?.close();
+      },
+    },
+  });
+  const relay = "ws://127.0.0.1:" + server.port;
+  function grant(
+    client: Client,
+    host: Host,
+    access: Mode,
+    alias: string,
+    lab = false,
+    selected?: { macKey: string; project: string; windowId?: string },
+  ) {
+    requireThat(/^[\p{L}\p{N} _·().-]{1,36}$/u.test(alias) && alias.trim() === alias, 400, "alias");
+    requireThat(![...sessions.values()].some((s) => s.alias === alias), 409, "alias");
+    requireThat(access === "view" || (access === "control" && host.access === "control"), 403, "view");
+    requireThat(same(host, selectHost(client, host.pid)), 409, "stale");
+    const link = cli(client, ["link", host.instanceId, ...(access === "view" ? ["--view"] : [])]);
+    requireThat(
+      link.version === 1 &&
+        link.access === access &&
+        link.instanceId === host.instanceId &&
+        link.generation === host.generation &&
+        typeof link.url === "string",
+      409,
+      "stale",
+    );
+    const parsed = parseCollabLink(link.url);
+    requireThat(
+      !("error" in parsed) &&
+        parsed.wsUrl === relay + "/r/" + parsed.roomId &&
+        !!parsed.writeToken === (access === "control"),
+      409,
+      "relay",
+    );
+    const ws = sockets.get(parsed.roomId);
+    requireThat(ws && !ws.data.session && ws.readyState === 1, 409, "room");
+    // OMP treats peer IDs as a room-local sequence. Never recycle a prior
+    // guest ID when closing and reopening a phone tab on the same host.
+    const peer = (ws.data.peer ?? 0) + 1;
+    ws.data.peer = peer;
+    const key = Uint8Array.from(parsed.key);
+    const dispatch = (frame: GuestFrame) => {
+      if (ws.readyState !== 1 || ws.sendBinary(seal(key, frame, peer)) === 0)
+        throw new Fault(503, "disconnected");
+    };
+    const session = new Session(
+      alias,
+      access,
+      host.sessionId,
+      dispatch,
+      onChange,
+      () => {
+        sessions.delete(session.id);
+        key.fill(0);
+        ws.data.key = undefined;
+        ws.data.session = undefined;
+        if (ws.readyState === 1) {
+          ws.sendText(JSON.stringify({ t: "peer-left", peer }));
+          // A catalog selection closes only the phone guest. The original
+          // Mac window remains open; reconnecting requires another selection.
+          if (!selected) ws.close(4001, "local grant ended");
+        }
+      },
+      lab,
+      selected,
+    );
+    bindProject(session, host.cwd);
+    ws.data.key = key;
+    ws.data.session = session;
+    sessions.set(session.id, session);
+    try {
+      ws.sendText(JSON.stringify({ t: "peer-joined", peer }));
+      dispatch({
+        t: "hello",
+        proto: COLLAB_PROTO,
+        name: NAME,
+        ...(parsed.writeToken ? { writeToken: encodeBase64Url(parsed.writeToken) } : {}),
+      });
+    } catch {
+      session.close();
+      throw new Fault(503, "disconnected");
+    } finally {
+      parsed.key.fill(0);
+      parsed.writeToken?.fill(0);
+    }
+    return session;
+  }
+  function sweep() {
+    for (const s of sessions.values()) {
+      if (!s.live && Date.now() - s.started > 30000) s.close();
+      s.expire();
+    }
+  }
+  const timer = setInterval(sweep, 1000);
+  timer.unref();
+  return {
+    relay,
+    grant,
+    sessions,
+    change: onChange,
+    pending: () => [...sockets.values()].filter((ws) => !ws.data.session).length,
+    snapshot() {
+      sweep();
+      return [...sessions.values()].filter((s) => s.live).map((s) => s.snapshot());
+    },
+    revoke() {
+      for (const s of [...sessions.values()]) s.close();
+    },
+    close() {
+      clearInterval(timer);
+      this.revoke();
+      server.stop(true);
+    },
+  };
+}
+export type Bridge = ReturnType<typeof makeBridge>;

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+ <key>CFBundleName</key><string>OMP Pocket</string>
+ <key>CFBundleDisplayName</key><string>OMP Pocket</string>
+ <key>CFBundleIdentifier</key><string>io.github.harryhuang0719.omp-pocket</string>
+ <key>CFBundlePackageType</key><string>APPL</string>
+ <key>CFBundleExecutable</key><string>OMP Pocket</string>
+ <key>CFBundleShortVersionString</key><string>1.5.0</string>
+ <key>CFBundleVersion</key><string>18</string>
+ <key>CFBundleIconFile</key><string>Pocket.icns</string>
+ <key>LSMinimumSystemVersion</key><string>13.0</string>
+ <key>LSUIElement</key><true/>
+ <key>NSHighResolutionCapable</key><true/>
+ <key>LSMultipleInstancesProhibited</key><true/>
+</dict></plist>

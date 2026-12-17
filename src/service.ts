@@ -1,0 +1,924 @@
+import { validQueueEdit } from "./turns.ts";
+import { browserLicense } from "./browser-license.ts";
+import { decodeProtectedHeader } from "jose";
+import { ActivityLog } from "./activity.ts";
+import { PushRegistry } from "./push.ts";
+import type { Desk } from "./desk.ts";
+import type { Devices } from "./devices.ts";
+import { updates, validMarks, validCatalogId, catalogPatch } from "./sync.ts";
+import { HOST } from "./access.ts";
+import { issueChallenge } from "./enroll.ts";
+import { chmodSync, readdirSync } from "node:fs";
+import { makeBridge, type Bridge } from "./collab.ts";
+import { Fault, requireThat } from "./session.ts";
+import { box, unbox, importKey, secret } from "./channel.ts";
+import { resolve } from "node:path";
+
+const web = resolve(import.meta.dir, "../web");
+const ttl = 60 * 60_000;
+type Device = {
+  id?: string;
+  kid?: string;
+  focus?: string;
+  held?: string[];
+  last?: number;
+  visible?: boolean;
+  presenceStamp?: number;
+  preview?: { key: string; id: string; token: string; expires: number };
+  fromPhone: CryptoKey;
+  fromMac: CryptoKey;
+  expires: number;
+  seen: Map<string, number>;
+};
+const headers: Record<string, string> = {
+  "cache-control": "no-store, private",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "x-frame-options": "DENY",
+  "cross-origin-resource-policy": "same-origin",
+  "content-security-policy":
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self' blob: data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+  "permissions-policy": "camera=(), geolocation=(), microphone=()",
+};
+const response = (body: string | Uint8Array<ArrayBuffer>, status = 200, mime = "application/jose") =>
+  new Response(body, { status, headers: { ...headers, "content-type": mime } });
+const blank = (status: number) => response("", status, "text/plain");
+const exact = (obj: any, keys: string[]) =>
+  obj &&
+  typeof obj === "object" &&
+  !Array.isArray(obj) &&
+  Object.keys(obj).sort().join(",") === keys.slice().sort().join(",");
+async function assets(trial: boolean, terminal = false) {
+  const build = await Bun.build({ entrypoints: [resolve(web, "app.ts")], target: "browser", minify: true });
+  if (!build.success) throw new Error("浏览器端构建失败");
+  let html = await Bun.file(resolve(web, "index.html")).text();
+  if (terminal) html = html.replace("<head>", '<head><meta name="omp-terminal" content="live">');
+  else if (trial) html = html.replace("<head>", '<head><meta name="omp-trial" content="isolated">');
+  const css = await Bun.file(resolve(web, "app.css")).text();
+  const license = await browserLicense();
+  const mapped = new Map<string, [string | Uint8Array<ArrayBuffer>, string]>([
+    ["/", [html, "text/html"]],
+    ["/app.css", [css, "text/css"]],
+    ["/app.js", [license + (await build.outputs[0].text()), "text/javascript"]],
+    [
+      "/manifest.webmanifest",
+      [
+        JSON.stringify({
+          name: "OMP Pocket",
+          short_name: "OMP Pocket",
+          id: "/",
+          start_url: "/",
+          display: "standalone",
+          // Let the matching document theme-color take over in either appearance.
+          orientation: "any",
+          icons: [192, 512].map((n) => ({
+            src: "/omp/favicon-" + n + "x" + n + ".png",
+            sizes: n + "x" + n,
+            type: "image/png",
+          })),
+        }),
+        "application/manifest+json",
+      ],
+    ],
+  ]);
+  for (const file of [
+    "favicon.svg",
+    "favicon-180x180.png",
+    "favicon-192x192.png",
+    "favicon-512x512.png",
+    "LICENSE",
+  ]) {
+    const type = file.endsWith("svg") ? "image/svg+xml" : file.endsWith("png") ? "image/png" : "text/plain";
+    mapped.set("/omp/" + file, [
+      new Uint8Array(await Bun.file(resolve(web, "omp", file)).arrayBuffer()),
+      type,
+    ]);
+  }
+  if (terminal) {
+    // Static PDF resources are served behind the same verified origin. No
+    // remote font, code, document viewer or arbitrary disk route is needed.
+    mapped.set("/pdf/LICENSE", [
+      await Bun.file(resolve(import.meta.dir, "../node_modules/pdfjs-dist/LICENSE")).text(),
+      "text/plain",
+    ]);
+    for (const group of ["cmaps", "standard_fonts"]) {
+      const base = resolve(import.meta.dir, "../node_modules/pdfjs-dist", group);
+      const names = readdirSync(base).filter(
+        (n) => /^[a-z0-9_-]+\.(bcmap|ttf|pfb)$/i.test(n) || n.startsWith("LICENSE"),
+      );
+      for (const n of names)
+        mapped.set("/pdf/" + group + "/" + n, [
+          new Uint8Array(await Bun.file(resolve(base, n)).arrayBuffer()),
+          "application/octet-stream",
+        ]);
+    }
+    for (const name of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {
+      const file = resolve(import.meta.dir, "../node_modules/pdfjs-dist/legacy/build", name);
+      mapped.set("/" + name, [await Bun.file(file).text(), "text/javascript"]);
+    }
+  }
+  if (terminal)
+    mapped.set("/notify.js", [await Bun.file(resolve(web, "notify.js")).text(), "text/javascript"]);
+  mapped.set("/apple-touch-icon.png", mapped.get("/omp/favicon-180x180.png")!);
+  mapped.set("/favicon.ico", mapped.get("/omp/favicon.svg")!);
+  return mapped;
+}
+export interface Trial {
+  socket: string;
+  host?: string;
+  terminal?: { devices: Devices; port: number; open: (b: Bridge) => Desk };
+  previous?: { forward: (req: Request) => Promise<Response>; retire: () => Promise<void> };
+  allow: (headers: Headers) => Promise<boolean>;
+  ensureRoom: (b: Bridge) => Promise<void>;
+  proof?: () => string | null;
+  audit?: (kind: "authorized" | "challenge" | "paired" | "left" | "command" | "denied") => void;
+}
+export async function createService(options: { lab?: boolean; now?: () => number; trial?: Trial } = {}) {
+  const trial = options.trial;
+  const accessHost = trial?.host ?? HOST;
+  if (trial && !options.lab && !trial.terminal) throw new Error("isolated test only");
+  const terminal = trial?.terminal;
+  if (terminal && (trial.previous || !terminal.devices)) throw Error("invalid endpoint");
+  let files = await assets(!!trial, !!terminal);
+  const now = options.now ?? Date.now;
+  let revision = 1;
+  const watchers = new Set<() => void>();
+  function foreground(id: string) {
+    const t = phones.get(id);
+    return !!t?.visible && (t.last ?? 0) > now() - 16500;
+  }
+  const activity = new ActivityLog((event) => {
+    notifyChange();
+    const s = bridge.sessions.get(event.room);
+    let items: ReturnType<Desk["deliveries"]["observe"]> | undefined;
+    if (desk && s && event.kind === "finished" && desk.reviews.watching(s)) {
+      try {
+        items = desk.deliveries.observe(s);
+      } catch {
+        /* no output claim without access */
+      }
+    }
+    const review = s ? desk?.reviews.observe(s, event, items) : undefined;
+    const taskId = desk?.organizer.observe(event);
+    push?.notify(taskId ? { ...event, target: taskId } : event, foreground, review);
+  }, now);
+  let scheduled = false;
+  function sample() {
+    if (!terminal) return;
+    const sessions = [...bridge.sessions.values()];
+    for (const s of sessions) if (!s.beforeClose) s.beforeClose = () => activity.flush(s.taskState);
+    activity.sample(sessions.map((s) => s.taskState));
+    desk?.organizer.sample(now());
+  }
+  function changed() {
+    if (terminal && !scheduled) {
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        sample();
+      });
+    }
+    notifyChange();
+  }
+  function notifyChange() {
+    revision++;
+    for (const wake of [...watchers]) wake();
+  }
+  const bridge = makeBridge(changed, terminal?.port ?? 0);
+  const desk = terminal?.open(bridge);
+  let invite: { key: CryptoKey; expires: number } | null = null;
+  let device: Device | null = null;
+  const phones = new Map<string, Device>();
+  const claims = new Map<string, { key: Awaited<ReturnType<typeof issueChallenge>>; resume?: string }>();
+  const push = terminal
+    ? new PushRegistry(
+        terminal.devices,
+        accessHost,
+        options.lab ? async () => new Response(null, { status: 503 }) : undefined,
+      )
+    : undefined;
+  if (desk)
+    desk.organizer.onScan = (s, items) => {
+      const review = desk.reviews.scan(s, items);
+      if (!review) return;
+      notifyChange();
+      push?.ready(s.id, review, foreground);
+    };
+  let writer = "",
+    controlVersion = 0,
+    writes = 0;
+  let lastClaim = "";
+  let entering = false;
+  let epoch = 0;
+  let attempts = 0,
+    window = now(),
+    lastSweep = 0;
+  const revoke = () => {
+    for (const s of bridge.sessions.values()) s.cancelQueued(false);
+    desk?.clearDevice();
+    epoch++;
+    claims.clear();
+    phones.clear();
+    push?.prune();
+    writer = "";
+    controlVersion++;
+    invite = null;
+    device = null;
+    changed();
+  };
+  const current = (d: Device) => (d.id ? phones.get(d.id) === d : device === d) && now() < d.expires;
+  function presence() {
+    const held = new Set<string>(),
+      watching = new Set<string>();
+    for (const t of phones.values()) {
+      for (const id of t.held ?? []) held.add(id);
+      if (t.focus && now() - (t.last ?? 0) < 90000) watching.add(t.focus);
+    }
+    // A visible window prevents automatic parking. Only actual work, drafts and transfers veto an explicit close.
+    desk?.presence([...watching], [...held]);
+  }
+  function drop(id: string) {
+    if (!phones.delete(id)) return;
+    if (id === writer) {
+      writer = "";
+      controlVersion++;
+      for (const s of bridge.sessions.values()) s.cancelQueued(false);
+      desk?.clearDevice();
+    }
+    presence();
+    changed();
+  }
+  const sweep = () => {
+    if (invite && invite.expires <= now()) invite = null;
+    if (device && device.expires <= now()) revoke();
+    for (const [id, c] of claims) if (c.key.expires <= now()) claims.delete(id);
+    for (const [id, t] of phones) if (t.expires <= now() || !terminal?.devices.trusted(id)) drop(id);
+    if (now() - lastSweep > 10000) {
+      for (const t of [device, ...phones.values()])
+        if (t) for (const [id, at] of t.seen) if (at < now() - 65000) t.seen.delete(id);
+      lastSweep = now();
+      push?.prune();
+      if (phones.size) presence();
+    }
+  };
+  const timer = setInterval(() => {
+    sweep();
+    sample();
+    desk?.background();
+  }, 1000);
+  timer.unref();
+  const wait = (sig: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        watchers.delete(done);
+        clearTimeout(handle);
+        sig.removeEventListener("abort", done);
+        resolve();
+      };
+      const handle = setTimeout(done, 8500);
+      watchers.add(done);
+      sig.addEventListener("abort", done, { once: true });
+      if (sig.aborted) done();
+    });
+  async function read(req: Request, key: CryptoKey, body?: string) {
+    const encoded = body ?? (await req.text());
+    const data = await unbox(key, encoded);
+    if (encoded.length > 24000 && (!terminal || data?.message?.op !== "upload")) throw Error("too large");
+    if (
+      !exact(data, ["id", "at", "message"]) ||
+      !Number.isSafeInteger(data.at) ||
+      Math.abs(now() - data.at) > 60000 ||
+      !/^[0-9a-f-]{36}$/.test(data.id) ||
+      typeof data.id !== "string"
+    )
+      throw new Error("packet");
+    return data;
+  }
+  async function pairDevice(req: Request) {
+    const grant = invite;
+    if (!grant) return blank(401);
+    const { id, message: m } = await read(req, grant.key);
+    if (!exact(m, ["op", "fromPhone", "fromMac"]) || m.op !== "pair" || m.fromPhone === m.fromMac)
+      return blank(401);
+    const fromPhone = await importKey(m.fromPhone, ["decrypt"]),
+      fromMac = await importKey(m.fromMac, ["encrypt"]);
+    if (grant !== invite || grant.expires <= now()) return blank(401);
+    invite = null;
+    const d = { fromPhone, fromMac, expires: now() + ttl, seen: new Map<string, number>() };
+    device = d;
+    const reply = await box(grant.key, { reply: id, value: { expires: d.expires } });
+    return current(d) ? response(reply) : blank(401);
+  }
+  async function startTrial(req: Request) {
+    if (!trial || (!terminal && entering)) return blank(409);
+    const body = await req.text();
+    const resume = terminal && /^resume:[0-9a-f-]{36}$/.test(body) ? body.slice(7) : undefined;
+    if (!resume && body !== "begin") return blank(409);
+    const generation = epoch;
+    const claim = await issueChallenge(now() + 90000, !!terminal, accessHost);
+    if (epoch !== generation) return blank(401);
+    if (claims.size >= 12) claims.delete(claims.keys().next().value!);
+    lastClaim = claim.nonce;
+    claims.set(lastClaim, { key: claim, resume });
+    trial.audit?.("challenge");
+    return response(
+      JSON.stringify({ nonce: claim.nonce, jwk: claim.jwk, host: accessHost, mux: !!terminal }),
+      200,
+      "application/json",
+    );
+  }
+  async function joinTrial(req: Request) {
+    if (!trial || (!terminal && entering)) return blank(401);
+    const payload = await req.text();
+    const cid = decodeProtectedHeader(payload).kid ?? lastClaim;
+    const grant = claims.get(cid);
+    if (!grant || grant.key.expires < now()) return blank(401);
+    const { id, fromPhone, fromMac, point } = await grant.key.consume(payload);
+    if (grant !== claims.get(cid) || grant.key.expires < now() || (!terminal && entering)) return blank(401);
+    claims.delete(cid);
+    if (!terminal) entering = true;
+    try {
+      if (terminal && desk) {
+        const auth = terminal.devices.admission(point, !!grant.resume);
+        if (!auth.trusted) {
+          return response(
+            await box(fromMac, { reply: id, value: { pending: auth.code, expires: auth.expires } }),
+          );
+        }
+        const prior = phones.get(auth.id);
+        // A sleeping, superseded tab cannot steal a newer signed channel.
+        if (grant.resume && prior && prior.kid !== grant.resume) return blank(401);
+        const ticket: Device = {
+          id: auth.id,
+          kid: id,
+          fromPhone,
+          fromMac,
+          seen: new Map<string, number>(),
+          expires: Math.min(auth.expires, now() + 24 * ttl),
+          last: now(),
+          visible: true,
+          held: prior?.held,
+          focus: prior?.focus,
+        };
+        if (!writer && !phones.size) {
+          writer = auth.id;
+          controlVersion++;
+        }
+        phones.set(auth.id, ticket);
+        changed();
+        const reply = await box(fromMac, {
+          reply: id,
+          value: { terminal: true, expires: ticket.expires, kid: id, device: auth.id },
+        });
+        if (!current(ticket)) return blank(401);
+        trial.audit?.("paired");
+        return response(reply);
+      }
+      revoke();
+      const version = epoch;
+      await trial.ensureRoom(bridge);
+      const rooms = bridge.snapshot();
+      if (version !== epoch || rooms.length !== 1 || !rooms[0].lab) return blank(503);
+      await trial.previous?.retire();
+      if (version !== epoch) return blank(401);
+      const d = {
+        fromPhone,
+        fromMac,
+        seen: new Map<string, number>(),
+        expires: Math.min(rooms[0].expires, now() + ttl),
+      };
+      device = d;
+      const reply = await box(fromMac, { reply: id, value: { expires: d.expires } });
+      if (!current(d)) return blank(401);
+      trial.audit?.("paired");
+      return response(reply);
+    } finally {
+      entering = false;
+    }
+  }
+  async function api(req: Request) {
+    const encoded = terminal ? await req.text() : undefined;
+    const key = encoded ? decodeProtectedHeader(encoded).kid : undefined;
+    const d = terminal
+      ? key
+        ? [...phones.values()].find((t) => t.kid === key)
+        : phones.get(writer)
+      : device;
+    if (!d) return trial?.previous ? await trial.previous.forward(req) : blank(401);
+    const { id, message: m, at } = await read(req, d.fromPhone, encoded);
+    if (!current(d) || d.seen.has(id) || d.seen.size >= 5500) return blank(401);
+    d.seen.set(id, at);
+    let value: unknown,
+      error: string | undefined,
+      bye = false;
+    const mutates =
+      !!d.id &&
+      [
+        "send",
+        "command",
+        "park",
+        "upload",
+        "discard",
+        "resumeUpload",
+        "files",
+        "download",
+        "preview",
+        "windows",
+        "inbox",
+        "earlier",
+        "queueChange",
+        "projects",
+        "projectCreate",
+        "project",
+        "organize",
+        "question",
+        "answer",
+        "search",
+        "result",
+        "health",
+      ].includes(m?.op);
+    if (mutates) writes++;
+    try {
+      if (mutates) requireThat(d.id === writer, 409, "observer");
+      if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
+        await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
+        if (!current(d) || req.signal.aborted || (d.id && d.id !== writer)) return blank(401);
+      }
+      if (m?.op === "sync") {
+        const presenceKeys = ["op", "since", "marks", "catalogId", "focus", "hold"];
+        const life =
+          exact(m, [...presenceKeys, "visible", "cursor"]) &&
+          typeof m.visible === "boolean" &&
+          Number.isSafeInteger(m.cursor);
+        const keep =
+          desk &&
+          (exact(m, presenceKeys) || life) &&
+          typeof m.focus === "string" &&
+          m.focus.length <= 48 &&
+          Array.isArray(m.hold) &&
+          m.hold.length <= 12 &&
+          m.hold.every((v: unknown) => typeof v === "string" && v.length <= 48);
+        const matched =
+          desk && (keep || exact(m, ["op", "since", "marks", "catalogId"])) && validCatalogId(m.catalogId);
+        const delta = (matched || exact(m, ["op", "since", "marks"])) && validMarks(m.marks);
+        requireThat((delta || exact(m, ["op", "since"])) && Number.isSafeInteger(m.since), 400, "format");
+        if (keep && at >= (d.presenceStamp ?? 0)) {
+          d.presenceStamp = at;
+          d.focus = m.focus;
+          d.held = m.hold;
+          d.visible = life ? m.visible : !!m.focus;
+          d.last = now();
+          presence();
+        }
+        if (m.since === revision) {
+          requireThat(watchers.size < 6, 429, "budget");
+          await wait(req.signal);
+          // Combine token bursts. Never resubmit commands on a poll.
+          await Bun.sleep(65);
+        }
+        if (!current(d)) return blank(401);
+        if (desk && d.id && d.id === writer) await desk.prepareLibrary();
+        const desktop = desk ? await desk.macList() : undefined;
+        if (!current(d)) return blank(401);
+        const rooms = bridge.snapshot();
+        if (d.id && d.id !== writer)
+          for (const r of rooms) {
+            // An observer never receives the text of future work.
+            delete r.queue;
+            if (r.pending) r.pending = { ...r.pending, text: "" };
+            r.saved = null;
+          }
+        if (d.id) d.last = now();
+        if (trial && !desk && (rooms.length !== 1 || !rooms[0].lab)) {
+          revoke();
+          return blank(401);
+        }
+        value = {
+          revision,
+          rooms: delta ? updates(rooms, m.marks) : rooms,
+          lab: !!options.lab,
+          proof: desk ? desk.proof : (trial?.proof?.() ?? null),
+          ...(desk
+            ? {
+                ...catalogPatch(
+                  {
+                    archive: desk.archive(),
+                    desktop,
+                    ...(d.id ? { library: desk.library(d.id === writer, d.id) } : {}),
+                  },
+                  matched ? m.catalogId : undefined,
+                ),
+                relay: desk.relay,
+                selected: desk.selected,
+                version: 16,
+                serverTime: now(),
+                nativeNew: desk.nativeNew,
+                ...(d.id && terminal
+                  ? {
+                      client: {
+                        id: d.id,
+                        control: d.id === writer,
+                        epoch: controlVersion,
+                        connected: phones.size,
+                        writer: terminal.devices.list().find((v) => v.id === writer)?.label ?? "",
+                        push: push?.config(d.id),
+                      },
+                      activityCursor: activity.latest,
+                      ...(!life || m.cursor !== activity.latest ? { activity: activity.list() } : {}),
+                    }
+                  : {}),
+              }
+            : {}),
+        };
+      } else if (m?.op === "away" && desk && d.id && exact(m, ["op"])) {
+        if (at >= (d.presenceStamp ?? 0)) {
+          d.visible = false;
+          d.focus = "";
+          d.presenceStamp = at;
+          presence();
+        }
+        value = { ok: true };
+      } else if (m?.op === "take" && desk && d.id) {
+        requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
+        requireThat(!writes && !desk.uploading(), 409, "busy");
+        if (writer !== d.id) for (const room of bridge.sessions.values()) room.pauseQueue("takeover");
+        desk.forgetAuthorization();
+        writer = d.id;
+        controlVersion++;
+        for (const t of phones.values()) t.preview = undefined;
+        value = { status: "control" };
+        changed();
+      } else if (m?.op === "push" && d.id && push) {
+        requireThat(exact(m, ["op", "mode", "subscription"]), 400, "format");
+        value = push.configure(d.id, m.mode, m.subscription);
+        changed();
+      } else if (m?.op === "pushTest" && d.id && push && exact(m, ["op"])) {
+        value = await push.test(d.id);
+      } else if (m?.op === "receipt" && desk && exact(m, ["op", "room", "tx"])) {
+        requireThat(
+          typeof m.tx === "string" && /^[0-9a-f-]{36}$/.test(m.tx) && typeof m.room === "string",
+          400,
+          "format",
+        );
+        value = { status: bridge.sessions.get(m.room)?.receiptFor(m.tx) ?? "unknown" };
+      } else if (m?.op === "resumeUpload" && desk && exact(m, ["op", "room", "ids"])) {
+        value = desk.resumeUpload(m.room, m.ids);
+      } else if (m?.op === "inbox" && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "epoch"]) &&
+            current(d) &&
+            writer === d.id &&
+            m.epoch === controlVersion &&
+            !req.signal.aborted,
+          409,
+          "stale",
+        );
+        const hints = desk.organizer.inbox();
+        try {
+          hints.projects = desk
+            .projectCards()
+            .filter((p) => p.available)
+            .map(({ id, name, keys }) => ({ id, name, keys }));
+        } catch {
+          /* Other tasks remain available with a damaged registry. */
+        }
+        value = hints;
+      } else if (m?.op === "earlier" && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "room", "before", "epoch"]) &&
+            typeof m.room === "string" &&
+            typeof m.before === "string",
+          400,
+          "format",
+        );
+        requireThat(current(d) && writer === d.id && m.epoch === controlVersion, 409, "stale");
+        const room = bridge.sessions.get(m.room);
+        requireThat(room?.live, 410, "closed");
+        value = room.earlier(m.before);
+      } else if (m?.op === "queueChange" && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "epoch", "room", "revision", "edit"]) &&
+            typeof m.room === "string" &&
+            Number.isSafeInteger(m.revision) &&
+            validQueueEdit(m.edit),
+          400,
+          "format",
+        );
+        requireThat(
+          current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        value = desk.editQueue(m.room, m.revision, m.edit);
+      } else if (m?.op === "windows" && desk && d.id) {
+        requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
+        value = { windows: desk.usage() };
+      } else if (m?.op === "projects" && desk && d.id) {
+        requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
+        requireThat(desk.nativeNew, 409, "newMode");
+        value = { projects: desk.projectCards() };
+      } else if (m?.op === "projectCreate" && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "epoch", "tx", "name"]) && typeof m.name === "string" && typeof m.tx === "string",
+          400,
+          "format",
+        );
+        value = desk.createProject(
+          m.name,
+          m.tx,
+          () => current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+        );
+      } else if (m?.op === "project" && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "epoch", "tx", "id", "title"]) &&
+            typeof m.title === "string" &&
+            m.title.length <= 34 &&
+            typeof m.id === "string",
+          400,
+          "format",
+        );
+        const active = () =>
+          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted;
+        requireThat(active(), 409, "stale");
+        value = await desk.command("", m.tx, "/new " + m.title, active, false, true, m.id);
+        trial?.audit?.("command");
+      } else if ((m?.op === "question" || m?.op === "answer") && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "epoch", "room", "key", ...(m.op === "answer" ? ["choice"] : [])]) &&
+            typeof m.room === "string" &&
+            typeof m.key === "string",
+          400,
+          "format",
+        );
+        requireThat(
+          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        const s = bridge.sessions.get(m.room);
+        requireThat(s?.live && s.access === "control" && s.info?.kind === "share" && !s.lab, 403, "view");
+        value = m.op === "question" ? s.readQuestion(m.key) : s.reply(m.key, m.choice);
+      } else if (m?.op === "organize" && desk && d.id && exact(m, ["op", "change", "epoch"])) {
+        requireThat(m.epoch === controlVersion, 409, "stale");
+        await desk.organizer.edit(
+          m.change,
+          () => current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+        );
+        value = { status: "ok", library: desk.library(true, d.id) };
+      } else if (m?.op === "search" && desk && d.id && exact(m, ["op", "query", "cursor"])) {
+        value = await desk.organizer.find(
+          m.query,
+          m.cursor,
+          () => current(d) && d.id === writer && !req.signal.aborted,
+        );
+      } else if (m?.op === "result" && desk && d.id && exact(m, ["op", "id"])) {
+        value = await desk.organizer.result(m.id, () => current(d) && d.id === writer && !req.signal.aborted);
+      } else if (m?.op === "ping" && desk && d.id && exact(m, ["op"])) {
+        value = { status: "ok" };
+      } else if (
+        m?.op === "health" &&
+        desk &&
+        d.id &&
+        exact(m, ["op", "probe"]) &&
+        typeof m.probe === "boolean"
+      ) {
+        value = await desk.diagnostics(m.probe);
+      } else if (m?.op === "files" && desk && exact(m, ["op", "room"])) {
+        const r = bridge.sessions.get(m.room);
+        requireThat(r, 410, "closed");
+        value = { files: desk.deliveries.list(r) };
+      } else if (m?.op === "download" && desk && exact(m, ["op", "room", "key", "offset"])) {
+        const r = bridge.sessions.get(m.room);
+        const valid = () => current(d) && d.id === writer && !req.signal.aborted;
+        requireThat(!!d.id && typeof m.room === "string" && typeof m.key === "string", 400, "format");
+        value = r
+          ? await desk.deliveries.read(r, m.key, m.offset, valid)
+          : await desk.organizer.read(m.room, m.key, m.offset, valid);
+      } else if (m?.op === "preview" && desk) {
+        requireThat(exact(m, ["op", "key"]) && typeof m.key === "string", 400, "format");
+        const valid = () => !!d.id && current(d) && d.id === writer && !req.signal.aborted;
+        requireThat(valid(), 403, "observer");
+        const view = await desk.preview(m.key, valid);
+        requireThat(valid(), 403, "observer");
+        const token = crypto.randomUUID();
+        d.preview = { id: view.sessionId, token, key: view.entry.key, expires: now() + 5 * 60_000 };
+        value = { entry: view.entry, preview: view.preview, token };
+      } else if (m?.op === "park" && desk) {
+        const scoped = exact(m, ["op", "key", "token", "room"]);
+        requireThat(
+          (scoped || exact(m, ["op", "key", "token"])) &&
+            typeof m.key === "string" &&
+            typeof m.token === "string",
+          400,
+          "format",
+        );
+        if (scoped) {
+          // Confirming a close also releases this device's previous preview /
+          // draft hold. Leave every other device and any newer sync untouched.
+          const guest = bridge.sessions.get(m.room);
+          requireThat(
+            guest?.live && guest.info?.macKey === m.key && guest.info?.windowId === m.token,
+            409,
+            "stale",
+          );
+          if (at >= (d.presenceStamp ?? 0)) {
+            d.presenceStamp = at;
+            d.held = d.held?.filter((id) => id !== m.room);
+            presence();
+          }
+        }
+        value = await desk.park(m.key, m.token, () => current(d) && d.id === writer && !req.signal.aborted);
+      } else if (m?.op === "upload" && desk) {
+        requireThat(exact(m, ["op", "room", "id", "name", "size", "hash", "offset", "data"]), 400, "format");
+        value = desk.piece(m);
+      } else if (m?.op === "discard" && desk) {
+        requireThat(exact(m, ["op", "room", "ids"]), 400, "format");
+        value = desk.discard(m.room, m.ids);
+      } else if (
+        m?.op === "send" &&
+        desk &&
+        d.id &&
+        (exact(m, ["op", "room", "tx", "action", "text", "review", "epoch"]) ||
+          (exact(m, ["op", "room", "tx", "action", "text", "review", "epoch", "reviewLink"]) &&
+            typeof m.reviewLink === "string"))
+      ) {
+        // No queue or implicit handoff. Resolve only server-issued file keys
+        // and revalidate the controller immediately before dispatch.
+        requireThat(
+          m.epoch === controlVersion && current(d) && writer === d.id && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        requireThat(
+          m.action === "followUp" &&
+            typeof m.room === "string" &&
+            typeof m.text === "string" &&
+            typeof m.tx === "string",
+          400,
+          "format",
+        );
+        value = desk.review(
+          m.room,
+          m.tx,
+          m.text,
+          m.review,
+          m.reviewLink === undefined ? undefined : { device: d.id, link: m.reviewLink },
+        );
+        trial?.audit?.("command");
+      } else if (m?.op === "send" && desk && exact(m, ["op", "room", "tx", "action", "text", "files"])) {
+        value = await desk.attach(
+          m.room,
+          m.tx,
+          m.action,
+          m.text,
+          m.files,
+          () => current(d) && !req.signal.aborted,
+        );
+        trial?.audit?.("command");
+      } else if (m?.op === "command" && desk) {
+        const confirmed = exact(m, ["op", "tx", "line", "room", "confirm"]);
+        const native =
+          exact(m, ["op", "tx", "line", "room", "native"]) &&
+          m.native === true &&
+          typeof m.line === "string" &&
+          /^[/／]new(?:\s|$)/i.test(m.line.trim());
+        requireThat(confirmed || native || exact(m, ["op", "tx", "line", "room"]), 400, "format");
+        let permission: false | string = false;
+        if (confirmed) {
+          const ticket = d.preview;
+          requireThat(
+            ticket && ticket.token === m.confirm && ticket.expires > now() && m.line === "/mac " + ticket.key,
+            409,
+            "previewRequired",
+          );
+          d.preview = undefined;
+          permission = ticket.id;
+        }
+        value = await desk.command(m.room, m.tx, m.line, () => current(d), permission, native);
+        trial?.audit?.("command");
+      } else if (m?.op === "send") {
+        requireThat(
+          exact(m, ["op", "room", "tx", "action", "text"]) && typeof m.room === "string",
+          400,
+          "format",
+        );
+        const s = bridge.sessions.get(m.room);
+        requireThat(s && (!trial || desk || s.lab), 410, "closed");
+        value = desk ? desk.post(m.room, m.tx, m.action, m.text) : s.send(m.tx, m.action, m.text);
+        trial?.audit?.("command");
+      } else if (m?.op === "leave" && exact(m, ["op"])) {
+        bye = true;
+        value = { ok: true };
+      } else throw new Fault(400, "action");
+    } catch (e) {
+      error = e instanceof Fault ? e.code : "rejected";
+    } finally {
+      if (mutates) writes--;
+    }
+    if (!current(d)) return blank(401);
+    if (bye) {
+      if (d.id) drop(d.id);
+      else revoke();
+      trial?.audit?.("left");
+    }
+    const payload = await box(d.fromMac, { reply: id, value, error });
+    return bye || current(d) ? response(payload) : blank(401);
+  }
+  const server = Bun.serve({
+    ...(trial ? { unix: trial.socket } : { hostname: "127.0.0.1", port: 0, idleTimeout: 35 }),
+    maxRequestBodySize: terminal ? 1100 * 1024 : 24000,
+    async fetch(req, srv) {
+      const host = trial ? accessHost : "127.0.0.1:" + srv.port;
+      const url = new URL(req.url);
+      if (url.search || req.headers.get("host") !== host) return blank(403);
+      if (trial) {
+        if (!(await trial.allow(req.headers))) {
+          trial.audit?.("denied");
+          return blank(403);
+        }
+        if (url.pathname === "/") trial.audit?.("authorized");
+      } else if (
+        url.host !== host ||
+        req.headers.has("forwarded") ||
+        req.headers.has("x-forwarded-for") ||
+        req.headers.has("cf-connecting-ip")
+      )
+        return blank(403);
+      const f = files.get(url.pathname);
+      if (req.method === "GET" && f)
+        return response(f[0], 200, f[1] + (f[1].startsWith("image/") ? "" : "; charset=utf-8"));
+      if (
+        req.method !== "POST" ||
+        !(trial ? ["/trial", "/enter", "/v1"] : ["/pair", "/v1"]).includes(url.pathname)
+      )
+        return blank(404);
+      if (
+        req.headers.get("origin") !== (trial ? "https://" : "http://") + host ||
+        req.headers.get("content-type") !== "application/jose" ||
+        !["same-origin", null].includes(req.headers.get("sec-fetch-site"))
+      )
+        return blank(403);
+      if (url.pathname !== "/v1" && Number(req.headers.get("content-length")) > 24000) return blank(413);
+      if (now() - window >= 1000) {
+        attempts = 0;
+        window = now();
+      }
+      if (++attempts > 48) return blank(429);
+      sweep();
+      try {
+        if (url.pathname === "/trial") return await startTrial(req);
+        if (url.pathname === "/enter") {
+          srv.timeout(req, 35);
+          return await joinTrial(req);
+        }
+        if (desk && url.pathname === "/v1") srv.timeout(req, 195);
+        return url.pathname === "/pair" ? await pairDevice(req) : await api(req);
+      } catch {
+        return blank(401);
+      }
+    },
+    error() {
+      return blank(400);
+    },
+  });
+  if (trial) chmodSync(trial.socket, 0o600);
+  const origin = trial ? "https://" + accessHost : "http://127.0.0.1:" + server.port;
+  return {
+    origin,
+    bridge,
+    desk,
+    async refreshUI() {
+      const next = await assets(!!trial, !!terminal);
+      files = next;
+    },
+    async issue() {
+      if (trial) throw new Error("local-only");
+      revoke();
+      const n = epoch,
+        token = secret(),
+        key = await importKey(token);
+      if (n !== epoch) throw new Fault(409, "revoked");
+      invite = { key, expires: now() + 120000 };
+      return origin + "/#" + token;
+    },
+    revoke,
+    reconcile() {
+      sweep();
+      push?.prune();
+      changed();
+    },
+    writing: (id: string) => writer === id,
+    paired: () => {
+      sweep();
+      return device !== null || !!phones.size;
+    },
+    close() {
+      clearInterval(timer);
+      revoke();
+      push?.close();
+      desk?.organizer.close();
+      bridge.close();
+      server.stop(true);
+    },
+  };
+}

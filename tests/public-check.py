@@ -1,0 +1,72 @@
+"""Offline regressions for snapshot checks. No real credentials or user config."""
+import importlib.util
+import io
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+script = Path(__file__).resolve().parents[1] / "scripts/check-public.py"
+spec = importlib.util.spec_from_file_location("public_check", script)
+scan = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scan)
+
+
+def package(*entries):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for name in scan.ROOT_FILES:
+            out.writestr("sample/" + name, "fixture")
+        for name, value in entries:
+            out.writestr(name, value)
+    buf.seek(0)
+    return buf
+
+
+class Distribution(unittest.TestCase):
+    def test_local_words_and_percent_encoding(self):
+        marker = "temporary" + "-lab-name"
+        for text in [marker.upper(), marker.replace("-", "%2D"), marker]:
+            self.assertIn("operator deny list", list(scan.issues("README.md", text.encode(), (marker,))))
+        self.assertIn("operator deny list", list(scan.issues(marker + ".md", b"", (marker,))))
+
+    def test_no_accidental_data(self):
+        for name in [".config/app/settings.json", "nested/.env.local", "device.json",
+                     "user/Pocket-Out/result.csv", "private/key.pem", "profile.sqlite", "a.log"]:
+            self.assertTrue(list(scan.issues(name, b"")), name)
+        for text in ["name@" + "personal.org", "aud=" + "a" * 64, "/Users/" + "someone/file",
+                     "https://user:" + "pass" + "@service.invalid/", "eyJ" + "a" * 83]:
+            self.assertTrue(list(scan.issues("sample.txt", text.encode())))
+        self.assertFalse(list(scan.issues("sample.txt", b"person@example.com /Users/alex/")))
+
+    def test_reject_non_files_and_unsafe_archives(self):
+        link = zipfile.ZipInfo("sample/link")
+        link.external_attr = 0o120777 << 16
+        for filename in ["sample/../x", "/absolute", "sample\\tricky", "sample/readme.MD", link]:
+            with self.assertRaises(ValueError):
+                scan.audit(scan.archived(package((filename, "fixture"))))
+        self.assertTrue(scan.audit([])[1])
+        self.assertTrue(scan.audit(scan.archived(package(("sample/.env", ""))))[1])
+        self.assertFalse(scan.audit(scan.archived(package()))[1])
+
+    def test_reject_unreviewed_image_chunks_and_extra_bytes(self):
+        blob = (scan.ROOT / "web/omp/favicon-180x180.png").read_bytes()
+        self.assertEqual(scan.image_format(blob), "png")
+        self.assertIsNone(scan.image_format(blob + b"appended"))
+        self.assertIsNone(scan.image_format(blob[:8] + (0).to_bytes(4, "big") + b"eXIf" + blob[8:]))
+        self.assertTrue(list(scan.issues("a.webp", b"not an image")))
+
+    def test_scan_index_even_after_working_copy_is_fixed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
+            source = root / "README.md"
+            source.write_text("staged value")
+            subprocess.run(["git", "add", "README.md"], cwd=root, check=True)
+            source.write_text("new value")
+            self.assertEqual(list(scan.indexed(root)), [("README.md", b"staged value")])
+
+
+if __name__ == "__main__":
+    unittest.main()

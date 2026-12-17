@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10141b" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>OMP Pocket · 使用速查</title>
+    <link rel="icon" href="web/omp/favicon.svg" />
+    <style>
+      :root {
+        --bg: #10141b;
+        --panel: #171d27;
+        --text: #e1e7f0;
+        --muted: #a7b4c6;
+        --line: #28303d;
+        --accent: #ffe669;
+        --blue: #afceff;
+        --gold: #f3c477;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.66 ui-monospace,
+          Menlo,
+          Consolas,
+          "PingFang SC",
+          monospace;
+        color-scheme: dark;
+        -webkit-font-smoothing: antialiased;
+        -webkit-text-size-adjust: 100%;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 1070px;
+        margin: 0 auto;
+        padding: 0 35px;
+      }
+      h1,
+      h2,
+      p,
+      figure {
+        margin: 0;
+      }
+      h1,
+      h2 {
+        font-weight: 590;
+      }
+      nav,
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      nav {
+        padding: 21px 0 17px;
+        border-bottom: 1px solid var(--line);
+      }
+      nav strong {
+        font-size: 19px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        letter-spacing: -0.65px;
+      }
+      nav em {
+        font-style: normal;
+        color: var(--accent);
+        margin-left: -4px;
+      }
+      a {
+        color: var(--blue);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible,
+      button:focus-visible {
+        outline: 1px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .wait {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 228px;
+        gap: 59px;
+        align-items: center;
+        padding: 26px 0;
+      }
+      h1 {
+        font-size: clamp(23px, 3.2vw, 32px);
+        line-height: 1.4;
+        letter-spacing: -0.8px;
+        margin: 0 0 8px;
+      }
+      p {
+        color: var(--muted);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+        font-size: 15px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 21px 0 5px;
+      }
+      h2 span,
+      .terminal span {
+        color: var(--accent);
+      }
+      .terminal {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: 9px 0 4px;
+        padding: 5px 9px;
+        background: var(--panel);
+        border-left: 2px solid var(--accent);
+        font-size: 14px;
+      }
+      code {
+        font: inherit;
+        color: var(--accent);
+        overflow-wrap: anywhere;
+      }
+      p code {
+        font:
+          14px ui-monospace,
+          Menlo,
+          monospace;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        color: var(--blue);
+        background: transparent;
+        border: none;
+        margin-left: auto;
+        min-width: 54px;
+        min-height: 44px;
+        font-size: 13px;
+        padding: 4px 7px;
+      }
+      button:hover {
+        background: var(--line);
+      }
+      .terminal code {
+        color: var(--text);
+      }
+      figure {
+        text-align: center;
+      }
+      figure img {
+        width: 199px;
+        height: auto;
+        display: block;
+        image-rendering: pixelated;
+        margin: 0 auto 10px;
+      }
+      figcaption strong {
+        font-size: 14px;
+        font-weight: 560;
+      }
+      figcaption span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 5px;
+      }
+      section {
+        border-top: 1px solid var(--line);
+        padding: 14px 0;
+      }
+      section h2 {
+        margin: 0 0 12px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 44px;
+      }
+      .grid div {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        min-height: 29px;
+      }
+      .grid div span {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .grid div code {
+        min-width: 129px;
+      }
+      .warning {
+        display: flex;
+        gap: 18px;
+        padding: 13px 0;
+        align-items: baseline;
+      }
+      .warning b {
+        color: var(--gold);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .warning p {
+        font-size: 14px;
+      }
+      footer {
+        font-size: 13px;
+        padding: 12px 0 20px;
+        border-top: 1px solid var(--line);
+      }
+      footer div {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      footer small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      @media (max-width: 860px) {
+        main {
+          gap: 26px;
+        }
+        .grid {
+          column-gap: 20px;
+        }
+        .grid div code {
+          min-width: 105px;
+        }
+      }
+      @media (max-width: 730px) {
+        body {
+          padding: 0 19px;
+        }
+        nav {
+          padding: 15px 0;
+        }
+        main {
+          grid-template-columns: 1fr;
+          gap: 18px;
+          padding: 22px 0;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+          gap: 3px;
+        }
+        .grid div code {
+          min-width: 115px;
+        }
+        figure img {
+          width: 150px;
+        }
+        p {
+          font-size: 14px;
+        }
+        .terminal code {
+          font-size: 12px;
+        }
+        .terminal {
+          gap: 6px;
+          padding: 4px 6px;
+        }
+        .warning {
+          display: block;
+        }
+        .warning p {
+          margin-top: 6px;
+        }
+        footer {
+          row-gap: 10px;
+        }
+        nav strong {
+          font-size: 17px;
+        }
+        button {
+          font-size: 12px;
+          min-width: 47px;
+        }
+        .wait {
+          font-size: 11px;
+        }
+      }
+
+      #walk {
+        padding: 20px 0 22px;
+      }
+      .shots {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+        gap: 34px;
+        align-items: center;
+      }
+      .shots h2 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+      .keyChoice {
+        display: flex;
+        gap: 18px;
+        border-bottom: 1px solid var(--line);
+        margin: 6px 0 14px;
+        flex-wrap: wrap;
+      }
+      .keyChoice button {
+        margin: 0;
+        padding: 0 0 3px;
+        position: relative;
+        min-width: auto;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .keyChoice button[aria-pressed="true"] {
+        color: var(--accent);
+      }
+      .keyChoice button[aria-pressed="true"]::after {
+        content: "";
+        height: 2px;
+        background: var(--accent);
+        position: absolute;
+        bottom: -1px;
+        left: 0;
+        right: 0;
+      }
+      .keyChoice button:hover {
+        color: var(--text);
+        background: transparent;
+      }
+      #how {
+        min-height: 7em;
+        line-height: 1.72;
+      }
+      #how strong {
+        color: var(--text);
+        font-weight: 575;
+      }
+      #openShot {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 272px;
+      }
+      #picture {
+        display: block;
+        max-height: 280px;
+        max-width: 100%;
+        width: auto;
+        outline: 1px solid var(--line);
+      }
+      #walk small {
+        display: block;
+        font-size: 12px;
+        text-align: center;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding: 4px 0;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--blue);
+        min-height: 44px;
+        align-content: center;
+        font-size: 14px;
+      }
+      details p {
+        margin: 0 0 14px;
+        font-size: 14px;
+      }
+      .terminal code {
+        min-width: 0;
+      }
+      @media (max-width: 860px) {
+        .shots {
+          gap: 20px;
+        }
+        .keyChoice {
+          gap: 13px;
+        }
+      }
+      @media (max-width: 730px) {
+        .shots {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        #openShot {
+          min-height: 0;
+        }
+        #picture {
+          max-height: unset;
+        }
+        #how {
+          min-height: 0;
+        }
+        .grid div code {
+          min-width: 120px;
+        }
+        .keyChoice {
+          gap: clamp(9px, 4vw, 22px);
+        }
+        .keyChoice button {
+          font-size: 13px;
+        }
+        figure {
+          display: none;
+        }
+        nav a {
+          min-height: 44px;
+          display: flex;
+          align-items: center;
+        }
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg: #fafafa;
+          --panel: #e9eff7;
+          --text: #151619;
+          --muted: #4d5260;
+          --line: #cdd7e5;
+          --accent: #625511;
+          --blue: #295177;
+          --gold: #78400d;
+        }
+      }
+      #picture {
+        border-radius: 14px;
+        outline: 0;
+        box-shadow: 0 5px 23px #05193022;
+      }
+      .keyChoice {
+        gap: 15px;
+      }
+      #openShot {
+        min-height: 260px;
+      }
+      #how {
+        min-height: 6.6em;
+      }
+      #how strong {
+        color: var(--text);
+      }
+      #walk .shots {
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      }
+      #walk .shots > div {
+        min-width: 0;
+      }
+      .terminal {
+        border: 0;
+        border-radius: 13px;
+        padding: 0 10px 0 14px;
+      }
+      .terminal span {
+        font-weight: 600;
+      }
+      .terminal button {
+        border-radius: 11px;
+      }
+      main h2 {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      }
+      #walk .shots h2,
+      .keyChoice,
+      #walk p {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      }
+      @media (max-width: 730px) {
+        #walk .shots {
+          grid-template-columns: 1fr;
+        }
+        .keyChoice {
+          gap: 6px;
+          justify-content: space-between;
+        }
+        #how {
+          min-height: 0;
+        }
+        #openShot {
+          min-height: 0;
+        }
+        #picture {
+          max-height: 350px;
+        }
+      }
+      #walk .keyChoice {
+        display: grid;
+        grid-template-columns: repeat(5,minmax(0,1fr));
+        gap: 0 2px;
+      }
+      #walk .keyChoice button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 2px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      #walk .keyChoice button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      @media (max-width: 399px) {
+        #walk .keyChoice button { font-size: 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <strong><img src="web/omp/favicon.svg" alt="OMP" width="29" height="29" />omp <em>pocket</em></strong
+      ><a href="OMP-Pocket.html">离线演示 ↗</a>
+    </nav>
+    <main>
+      <div>
+        <h1>iPhone、iPad 与 Mac</h1>
+        <p>首次部署请读 <a href="docs/INSTALL.md">Mac 安装指南</a> 或 <a href="docs/INSTALL.en.md" lang="en">English setup</a>。已有 Pocket 网址并希望接收系统通知，请先安装到主屏幕，再从图标配对。</p>
+        <h2>安装到主屏幕</h2>
+        <p>用 Safari 登录自己的 Pocket 网址，确认看到连接页。iPhone 点「共享 → 添加到主屏幕」，iPad 点「分享 → 查看更多 → 添加到主屏幕」。开启「作为网页 App 打开」后点「添加」。</p>
+        <p>从新图标进入，点「申请设备编号」。在 Mac 的 <code>~/omp-pocket</code> 目录运行下方命令，输入手机上的 8 位编号。已有图标的用户可以直接连接。</p>
+        <div class="terminal"><span>❯</span><code>./omp-pocket pair</code><button>复制</button></div>
+        <p>连上后，输入 <code>/notify</code> 选择提醒方式，允许系统通知，再点「发送测试通知」。在通知中心看到「通知已开启」即表示测试送达。</p>
+        <h2>直接新建</h2>
+        <p>点 <code>+</code>，或输入下方命令。Mac 无需先开 OMP。</p>
+        <div class="terminal"><span>❯</span><code>/new 手机工作</code><button>复制</button></div>
+        <p>新安装默认使用独立工作区，工具会自动执行并可能消耗模型额度。先用 <code>/lab</code> 试收发。若 Mac 已允许查看本机历史，可在电脑运行 <code>./omp-pocket native on</code>，让 ＋ 直接运行原生 OMP。原生工具可按权限读写本机文件和使用已登录服务。</p>
+        <p>需要隔离时输入 <code>/isolated</code>。回到原生会话，会话标题旁会显示 <code>MAC</code>。</p>
+        <h2>在项目目录开工</h2>
+        <p>启用原生新建后，输入下面的命令，点「添加项目」，输入名称即可在 Mac 上创建空项目，位置在 <code>~/Workspaces/OMP-Pocket/Projects/</code>。创建时不会启动 OMP。</p>
+        <div class="terminal"><span>❯</span><code>/project</code><button>复制</button></div>
+        <p>要使用原来的文件夹，在 Mac 菜单栏点 OMP 图标 →「添加项目…」并选择可信目录，也可用 <code>./omp-pocket project add 路径</code> 登记。手机刷新项目列表，点项目名，选已有会话或「新建会话」。<code>/new 名称</code> 沿用默认目录。</p>
+        <h2>在手机上回答问题</h2>
+        <p>当前会话的问题会直接弹出，提交后接着显示下一题。多选题点选项即可更新，确认勾选后点「下一步」。点「稍后」可收起，回到会话上方点「回答」继续。<code>/tasks</code> 可以找到其他等待中的任务，工具审批和敏感操作回 Mac 处理。</p>
+        <p>点消息右侧「…」可引用、重新编辑或要求重答。检查草稿后再发送，原记录保留。</p>
+        <h2>回来先看待办</h2>
+        <div class="terminal"><span>❯</span><code>/tasks</code><button>复制</button></div>
+        <p>点「待办」回答问题、核对暂停的队列，或直接打开新表格和代码改动。「按项目」把同一项目的结果放在一起。「全部」可以找回已看过的记录。</p>
+        <p>切回页面时，点「离开期间」查看变化。对勾表示标为已看。在「按项目」点眼睛可以改回未看。</p>
+        <p>只想先试试，可以打开 <a href="OMP-Pocket.html">离线演示</a>，输入 <code>/tasks</code>，点「体验待办」。</p>
+        <h2>一次交代多处修改</h2>
+        <div class="terminal"><span>❯</span><code>/review</code><button>复制</button></div>
+        <p>在同一会话打开 PDF，翻到目标页点「批注此页」。再从目录打开表格，点一个单元格或先后点两个对角单元格，点「批注」。</p>
+        <p>点批注图标回看位置，点「整理为草稿」检查原会话和修改要求，确认后再发送。已配对的设备默认在本机加密保留批注和验收进度 24 小时。</p>
+        <h2>改稿回来后逐条验收</h2>
+        <div class="terminal"><span>❯</span><code>/accept</code><button>复制</button></div>
+        <p>从通知或「改稿待验收」进入，对照页面和单元格。改了文件名时点「指定新版」。选择「通过」或「再改」，只把还要改的意见整理为下一条消息。</p>
+        <p>试用时，双击 <a href="OMP-Pocket.html">离线演示</a>，打开「样本检查.csv」，选 B4 到 D4，点「批注」。保留意见后点批注图标，整理为草稿并模拟发送，再逐条验收。演示数据刷新即重置。</p>
+        <h2>安排下一轮</h2>
+        <p>运行中可排最多 10 条文字任务。点消息编辑会暂停队列，保存后点「继续」。待发内容只保留在当前 Mac 服务中，升级前请先处理。</p>
+        <div class="terminal"><span>❯</span><code>/queue</code><button>复制</button></div>
+        <p>回到同一页的待答问题点「续答」，可找回点「稍后」时留下的回答。终端向上滚到顶部会加载更早记录。</p>
+        <h2>在手机上选技能</h2>
+        <div class="terminal"><span>❯</span><code>/skills</code><button>复制</button></div>
+        <p>点放大镜搜索，点技能名填入草稿，补充任务后再发送。也可以输入 <code>/skill</code> 加空格，继续输入几个字母，按 Tab 补全。Esc 收起列表。</p>
+        <p>MCP 显示注册的工具数量，CLI 列出检测到的常用命令。点名称可复制。离线演示只使用示例。</p>
+        <p>点黄色星标，或点会话标题 →「常用技能」。点名称将技能填入草稿，确认后再发送。收藏两项后可点「排序」调整顺序。</p>
+        <h2>边看成果边聊</h2>
+        <p>点分栏按钮，选择回复、表格、图片或文档。横屏和 iPad 宽窗口左右并排，窄屏上下排列。拖动中间的短线调整大小，点右上角全屏按钮放大。输入草稿会保留。</p>
+        <div class="terminal"><span>❯</span><code>/preview</code><button>复制</button></div>
+        <p>手机输入 <code>/get</code> 可查看当前项目与最近 7 天的成果。Mac 原生会话请把最终文件放到项目的 <code>Pocket-Out</code> 文件夹。PDF 支持翻页，Office 提供内容预览，核对原版式请保存原件。</p>
+        <p>PDF 和幻灯片可引用当前页。表格先点首格、再点末格，代码可选起止行。引用先写入草稿，刷新按钮可重读当前会话里的同名成果。</p>
+        <p>点会话标题 →「自定义右侧工具栏」调整显示和顺序。键盘底部保留 Tab、方向键与 Esc。</p>
+        <h2>交给 Mac</h2>
+        <p>
+          原生后台窗口可在电脑用 <code>./omp-pocket mac</code> 查看。隔离工作区在手机执行
+          <code>/handoff</code> 并确认，再把显示的恢复命令粘贴到 Mac 的 OMP。其他项目目录请在 <code>/resume</code> 按 <code>Tab</code> 搜索。
+        </p>
+        <h2>接入 Mac</h2>
+        <p>
+          在 Mac 的 OMP 里执行下方命令，手机即可接入该窗口。结束分享用 <code>/collab stop</code>。若已允许浏览历史，手机输入 <code>/mac</code>，先预览再点「继续会话」。
+        </p>
+        <div class="terminal">
+          <span>❯</span><code>/collab ws://127.0.0.1:17864</code><button>复制</button>
+        </div>
+      </div>
+      <figure>
+        <img src="web/omp/favicon-192x192.png" alt="OMP" />
+        <figcaption>
+          <strong>查看自己的入口和二维码</strong>
+          <span>在项目目录执行</span>
+          <code>./omp-pocket address</code>
+        </figcaption>
+      </figure>
+    </main>
+    <section id="walk">
+      <div class="shots">
+        <div>
+          <h2>屏幕与操作</h2>
+          <div class="keyChoice" role="group" aria-label="选择操作图例">
+            <button type="button" aria-pressed="true" data-shot="wide-code">Duo</button>
+            <button type="button" aria-pressed="false" data-shot="iphone-terminal">iPhone</button>
+            <button type="button" aria-pressed="false" data-shot="ipad-terminal">iPad</button>
+            <button type="button" aria-pressed="false" data-shot="ipad-window">浮窗</button>
+            <button type="button" aria-pressed="false" data-shot="iphone-complete">补全</button>
+            <button type="button" aria-pressed="false" data-shot="skill-browser">技能</button>
+            <button type="button" aria-pressed="false" data-shot="skill-type">技能补全</button>
+            <button type="button" aria-pressed="false" data-shot="recent-dark">最近</button>
+            <button type="button" aria-pressed="false" data-shot="history-preview">历史</button>
+            <button type="button" aria-pressed="false" data-shot="terminal/mac-browser">Mac</button>
+            <button type="button" aria-pressed="false" data-shot="manage-background">收起</button>
+            <button type="button" aria-pressed="false" data-shot="terminal/handoff">交接</button>
+            <button type="button" aria-pressed="false" data-shot="attachments">附件</button>
+            <button type="button" aria-pressed="false" data-shot="typing-tall-light">打字</button>
+            <button type="button" aria-pressed="false" data-shot="turn-editing">Esc</button>
+            <button type="button" aria-pressed="false" data-shot="terminal/details">字号</button>
+            <button type="button" aria-pressed="false" data-shot="glass-light">玻璃</button>
+            <button type="button" aria-pressed="false" data-shot="diff-dark">Diff</button>
+            <button type="button" aria-pressed="false" data-shot="preview-wide">横向分栏</button>
+            <button type="button" aria-pressed="false" data-shot="preview-phone">手机预览</button>
+            <button type="button" aria-pressed="false" data-shot="preview-ipad">平板预览</button>
+            <button type="button" aria-pressed="false" data-shot="quick-skills">常用技能</button>
+            <button type="button" aria-pressed="false" data-shot="shortcuts">快捷命令</button>
+            <button type="button" aria-pressed="false" data-shot="session-search">正文搜索</button>
+          </div>
+          <p id="how" aria-live="polite">
+            <strong>用 <code>/focus</code> 切换专注模式。</strong>短输入和方向键共用一行，长草稿会自动拓宽。连续成功的工具调用可以点开。点终端图标，可不弹键盘直接选命令。
+          </p>
+        </div>
+        <div>
+          <a id="openShot" href="docs/glass/wide-code.png" target="_blank" rel="noreferrer noopener"
+            ><img id="picture" src="docs/glass/wide-code.png" alt="Duo 内屏上的右侧操作栏"
+          /></a>
+          <small>本地示例 · 点图查看原尺寸</small>
+        </div>
+      </div>
+    </section>
+    <section>
+      <h2>常用命令</h2>
+      <div class="grid">
+        <div><code>/review</code><span>多文件批注、复核与草稿</span></div>
+        <div><code>/tasks</code><span>待办、项目与最近动态</span></div>
+        <div><code>/notify</code><span>本机进度和锁屏通知</span></div>
+        <div><code>/get</code><span>取回成果并保存或分享</span></div>
+        <div><code>/recent</code><span>最近会话与搜索</span></div>
+        <div><code>/focus</code><span>切换专注模式</span></div>
+        <div><code>/changes</code><span>会话代码和工作文件</span></div>
+        <div><code>/diff</code><span>查看回复中的补丁</span></div>
+        <div><code>/mac</code><span>Mac 在线和历史会话</span></div>
+        <div><code>./omp-pocket mac</code><span>在电脑列出后台窗口</span></div>
+        <div><code>/skills</code><span>Mac 技能和工具</span></div>
+        <div><code>/isolated</code><span>单独新建隔离工作区</span></div>
+        <div><code>/handoff</code><span>把隔离工作交给 Mac</span></div>
+        <div><code>/font 12</code><span>调整终端字号</span></div>
+        <div><code>/command</code><span>命令列表与搜索</span></div>
+        <div><code>/model</code><span>查看或选择当前模型</span></div>
+        <div><code>/resume</code><span>切换会话或恢复已保存工作</span></div>
+        <div><code>/effort high</code><span>设置推理强度</span></div>
+        <div><code>/session</code><span>工作目录、权限和会话信息</span></div>
+        <div><code>/context</code><span>查看上下文占用</span></div>
+        <div><code>/ls</code><span>列出工作区文件</span></div>
+        <div><code>/steer 内容</code><span>向当前任务追加要求</span></div>
+        <div><code>/queue 内容</code><span>排到下一轮</span></div>
+        <div><code>/stop</code><span>停止当前轮次</span></div>
+        <div><code>/close</code><span>关闭 Pocket 后台，保留历史</span></div>
+        <div><code>Esc</code><span>取消命令或收起键盘</span></div>
+        <div><code>/pin</code><span>固定最新输出</span></div>
+        <div><code>/preview</code><span>分栏预览，兼容 /split</span></div>
+        <div><code>/unpin</code><span>关闭预览</span></div>
+        <div><code>/shortcut</code><span>管理技能简写</span></div>
+        <div><code>/search 关键词</code><span>搜索已授权会话正文</span></div>
+        <div><code>/health</code><span>查看连接与长任务保活</span></div>
+        <div><code>/viewport</code><span>查看可用空间与布局</span></div>
+      </div>
+    </section>
+    <details>
+      <summary>图片、文件和语音输入</summary>
+      <p>点输入框左侧回形针，选中后可点 × 移除。窄屏打字时可点三横线展开，或先收起键盘。支持看图的模型会收到预览，其他文件以路径交给 OMP 处理。只读会话不开放上传。听写请在「设置 → 通用 → 键盘」启用。</p>
+    </details>
+    <details>
+      <summary>从右栏查看进度和通知</summary>
+      <p>合上 Duo 时，主屏幕版会使用时钟下方的空间。键盘弹出后，右栏只保留放得下的按钮。点铃铛或输入 <code>/tasks</code> 查看任务。用 <code>/notify</code> 选择「关键节点和进度」，点允许，再发送测试通知。锁屏不显示会话文字。</p>
+      <p>输入 <code>/get</code> 可取回最终成果。在 Mac 原生项目中，请把文件放进工作目录下的 <code>Pocket-Out</code> 文件夹。只读会话和测试会话无法取回文件。</p>
+    </details>
+    <details>
+      <summary>从 iPhone 换到 iPad</summary>
+      <p>用 Safari 打开 Pocket。要用主屏幕图标，先在分享菜单中选「添加到主屏幕」，再从图标进入。新图标可能需要申请设备编号。在 Mac 项目目录运行 <code>./omp-pocket add iPad</code> 核对新编号，手机继续保留。最多信任 4 台。点「接手控制」并确认后，其他设备同步查看。</p>
+    </details>
+    <details>
+      <summary>Duo 旋转后顶部留白</summary>
+      <p>竖屏自动适配系统开放的高度。若旧图标仍有留白，可以保留它，再用 Safari 添加一个新图标。新图标可能需要在 Mac 核对设备编号，可以选择保留原来的浏览器。用 <code>/viewport</code> 查看尺寸。横屏顶部有留白且标题旁出现「贴顶」时，可轻点试用。能点到顶部会话标题时，点标题保留，否则等 12 秒自动还原。</p>
+    </details>
+    <details>
+      <summary>Mac 登录与手机连接</summary>
+      <p>
+        Mac 菜单栏的 OMP
+        图标可以查看运行状态、管理会话和复制分享命令。切换「登录时自动启动」可启用或取消自动启动。用
+        <code>./omp-pocket autostart status</code> 检查设置。电脑睡眠或登录前无法连接，重启后用
+        <code>/resume</code> 打开已保存的工作。Mac 端默认可按需执行上面的分享命令。
+      </p>
+      <p>
+        保留原绑定时请使用原来的 Safari。新浏览器显示设备编号时，无需改绑。邮箱验证码只在 Cloudflare
+        登录页填写。若曾手动停服，可在 Mac 执行 <code>./omp-pocket start</code> 恢复。
+      </p>
+    </details>
+    <section class="warning">
+      <b>YOLO</b>
+      <p>
+        隔离工作区内的工具自动执行。原生会话按 Mac 权限执行，若已开启 YOLO 也会自动执行。要先试操作，可输入
+        <code>/lab</code> 进入测试环境。
+      </p>
+    </section>
+    <footer>
+      <div>
+        <a href="docs/INSTALL.md">安装</a><a href="docs/USAGE.md">使用手册</a><a href="docs/RELEASE.md">版本说明</a
+        ><a href="docs/RESTORE.md">运行与恢复</a><a href="OMP-Pocket.html">离线演示</a>
+      </div>
+      <small>OMP Pocket 1.5.0 · iPhone / iPad</small>
+    </footer>
+    <script>
+      const snippets = {
+        "wide-code": document.getElementById("how").innerHTML,
+        "iphone-terminal":
+          "<strong>左上角切换会话，点标题看详情。</strong>点代码块标题可折叠或展开，长行左右滑动，也可以用 <code>/wrap</code> 切换折行。",
+        "iphone-complete":
+          "<strong>输入 <code>/co</code>，点选命令或用 Tab 补全。</strong>键盘上方空间足够时保留完整快捷栏。横向小窗只剩一行时，候选显示在输入框旁。",
+        "ipad-terminal":
+          "<strong>宽屏可以把会话列表留在左侧。</strong>点左上角图标开关列表。按 ⌘K 搜索最近会话，输入 <code>/pin</code> 固定最新回复。",
+        "ipad-window":
+          "<strong>缩窄窗口后，点左上角的 OMP 图标打开会话。</strong>窗口按钮单独留位。调整窗口大小时，已输入的草稿仍保留在原会话。",
+        "attachments":
+          "<strong>点回形针选图或文件。</strong>最多 4 个，单个 16 MB、合计 24 MB。点发送才上传到 Mac。听写请点系统键盘的麦克风，核对文字后发送。",
+        "history-preview":
+          "<strong>看历史不会启动 OMP 进程。</strong>只有点「继续会话」才在 Mac 打开，原生工具权限不变。Mac 标签仅统计在线窗口。",
+        "manage-background":
+          "<strong>会话旁的 × 会先提示作用范围。</strong>Pocket 启动的窗口可选「关闭后台」或「仅断开手机」。点 Mac →「Pocket 后台」筛选运行中的窗口。自己开的 Mac 终端只断开手机，待审批和运行中任务会保留。",
+        "recent-dark":
+          "<strong>点时钟，可直接切换手机与 Mac 会话。</strong>按名称、项目或编号搜索。原生会话保留 Mac 权限，隔离工作区使用 YOLO。文字草稿和批注默认按会话在本机加密保留 24 小时。",
+        "glass-light":
+          "<strong>点标题或右侧省略号，选择通透、柔和或实色。</strong>系统降低透明度时优先实色。横屏时按键离边缘太近，可打开「右栏内移」。",
+        "diff-dark":
+          "<strong>分栏里用 <code>/changes</code> 看代码，<code>/diff</code> 看回复里的补丁。</strong>可复制、折行、定位原文。独立工作区还能查看文件。Mac 会话只展示已发到手机的片段。",
+        "skill-browser": "<strong>手机输入 <code>/skills</code> 浏览本机能力。</strong>切换技能、MCP、CLI，点放大镜搜索。图中是离线示例，实际清单取决于你的 Mac。",
+        "skill-type": "<strong>输入 <code>/skill</code> 和空格，再输入关键词。</strong>点一项或用方向键选中后按 Tab。补全只改草稿，确认任务后再发出。",
+        "terminal/mac-browser":
+          "<strong>一处查看 Mac 的在线与历史会话。</strong>旧窗口未自动接入时点「接入旧窗口」。历史记录按原目录恢复，审批仍在 Mac 处理。需要找到后台窗口时，在电脑终端执行 <code>./omp-pocket mac</code>。",
+        "typing-tall-light":
+          "<strong>点按 ← → 移动，长按连续移动。</strong>点左侧三行图标展开或收起整排按键。键盘较高时发送普通消息后自动收起，可在详情关闭。文字草稿默认在本机加密保留 24 小时，未发附件需重新选择。",
+        "preview-wide": "<strong>左边发任务，右边看文件。</strong>点文件夹图标切换内容，拖动中间分隔线调整宽度。",
+        "preview-phone": "<strong>手机上方看表格，下方写消息。</strong>键盘打开时，窄屏预览会暂时收起。收起键盘恢复。",
+        "preview-ipad": "<strong>在 iPad 上边读边写。</strong>调整窗口大小时，预览随可用空间切换方向。",
+        "quick-skills": "<strong>点黄色星标打开常用技能。</strong>搜索并收藏，点「排序」调整顺序。点名称只填入草稿，另一台受信设备接手后也能看到收藏顺序。",
+        "shortcuts": "<strong>把常用任务设为短命令。</strong>例如将 brief 关联到已安装的研究技能。点名称只填入输入框。",
+        "session-search": "<strong>点最近 → 正文。</strong>输入关键词后回车。历史检索不会新开会话或调用模型。",
+        "turn-editing":
+          "<strong>内屏精简栏保留 Tab、四个方向键和 Esc。</strong>小屏可以点左侧三横线展开。Esc 优先收起候选列表，普通消息会保留草稿。要退出一条会话，点会话旁的 × 或输入 <code>/close</code>。",
+        "terminal/details":
+          "<strong>正文、代码和工具输出默认 12 像素。</strong>点标题，用 A−、A+ 调整，点数字恢复默认。也可输入 <code>/font 13</code>。折叠与旋转时保留设置。",
+        "terminal/handoff":
+          "<strong>手机用 <code>/handoff</code> 交接。</strong>等待当前任务结束，确认后点按命令复制，在 Mac 的 OMP 里执行。要回手机时，先在 Mac 切换会话，再从 Pocket 用 <code>/resume</code> 选择。图中编号仅作示例。",
+      };
+      for (const btn of document.querySelectorAll("[data-shot]"))
+        btn.onclick = () => {
+          const key = btn.dataset.shot,
+            img = document.getElementById("picture");
+          for (const el of document.querySelectorAll("[data-shot]"))
+            el.setAttribute("aria-pressed", String(el === btn));
+          document.getElementById("how").innerHTML = snippets[key];
+          img.src = "docs/glass/" + key + ".png";
+          img.alt = btn.textContent + "示例";
+          document.getElementById("openShot").href = img.src;
+        };
+      for (const b of document.querySelectorAll(".terminal button"))
+        b.addEventListener("click", async () => {
+          const t = b.previousElementSibling;
+          try {
+            await navigator.clipboard.writeText(t.innerText);
+            b.textContent = "已复制";
+          } catch {
+            const r = document.createRange();
+            r.selectNodeContents(t);
+            window.getSelection().removeAllRanges();
+            window.getSelection().addRange(r);
+            b.textContent = "已选中";
+          }
+          setTimeout(() => (b.textContent = "复制"), 1500);
+        });
+    </script>
+  </body>
+</html>

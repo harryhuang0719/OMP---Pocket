@@ -1,0 +1,337 @@
+import { validProjectName } from "../src/commands.ts";
+import { $, el, glyph, toast } from "./render.ts";
+import type { ProjectCard } from "../src/projects.ts";
+import type { MacRecord } from "../src/commands.ts";
+import type { Catalog, Room } from "./ui.ts";
+import type { Auxiliary } from "./center.ts";
+
+export function projects(o: {
+  demo: boolean;
+  catalog: () => Catalog;
+  rooms: () => Room[];
+  available: () => boolean;
+  prepare: () => void;
+  send: (m: Auxiliary) => Promise<any>;
+  pick: (v: MacRecord) => void;
+  choose: (room: string) => void;
+  launch: (project: ProjectCard, title: string, epoch: number) => Promise<void>;
+}) {
+  const dialog = $<HTMLDialogElement>("projectDialog"),
+    list = $("projectList"),
+    details = $("projectDetails"),
+    error = $("projectError"),
+    name = $<HTMLInputElement>("projectTitle"),
+    submit = $<HTMLButtonElement>("projectLaunch"),
+    add = $<HTMLButtonElement>("projectAdd"),
+    reload = $<HTMLButtonElement>("projectReload"),
+    place = $("projectPlace"),
+    projectName = $<HTMLInputElement>("projectName"),
+    back = $("projectBack"),
+    heading = $("projectHeading");
+  let rev = 0,
+    epoch = 0,
+    selected: ProjectCard | undefined,
+    busy = false,
+    composing = false;
+  let known: ProjectCard[] = [];
+  function canCreate() {
+    return o.demo || (o.catalog().version ?? 0) >= 12;
+  }
+  function allowed() {
+    return o.available() && (o.demo || o.catalog().client?.epoch === epoch);
+  }
+  function reset() {
+    rev++;
+    selected = undefined;
+    busy = false;
+    composing = false;
+    known = [];
+    name.value = projectName.value = "";
+    projectName.disabled = name.disabled = submit.disabled = false;
+    add.hidden = place.hidden = true;
+    reload.hidden = false;
+    reload.disabled = true;
+    submit.textContent = "新建会话";
+    error.textContent = "";
+    $("projectPath").textContent = "";
+    list.replaceChildren();
+    $("projectSummary").replaceChildren();
+    $("projectRecent").replaceChildren();
+    details.hidden = back.hidden = $("projectFoot").hidden = true;
+    list.hidden = false;
+    heading.textContent = "项目目录";
+  }
+  function close() {
+    dialog.close();
+    reset();
+  }
+  function sync() {
+    const can = o.available();
+    for (const id of ["projectHome", "projectSide", "projectInfo"]) $(id).hidden = !can;
+    if (dialog.open && !allowed()) close();
+  }
+  function row(t: string, desc: string, icon: string, action: () => void) {
+    const entry = el("button", "preview-entry");
+    entry.type = "button";
+    const label = el("span", "");
+    label.append(el("strong", "", t), el("small", "", desc));
+    entry.append(glyph(icon), label, glyph("right"));
+    entry.onclick = () => {
+      if (allowed() && !busy) action();
+    };
+    return entry;
+  }
+  function detail(p: ProjectCard, created = false) {
+    selected = p;
+    add.hidden = place.hidden = reload.hidden = true;
+    error.textContent = "";
+    submit.textContent = "新建会话";
+    heading.textContent = p.name;
+    $("projectHint").textContent = o.demo
+      ? "示例项目，不连接 Mac。"
+      : created
+        ? "空项目已创建。启动后沿用 Mac 的 OMP 权限。"
+        : "使用项目的原生 OMP 配置和工具权限";
+    list.hidden = true;
+    name.value = "";
+    name.placeholder = p.name;
+    details.hidden = back.hidden = $("projectFoot").hidden = false;
+    submit.disabled = false;
+    const summary = $("projectSummary");
+    summary.replaceChildren();
+    for (const [k, v] of [
+      ["模型", p.model || "沿用 OMP"],
+      ["推理", p.thinking || "沿用 OMP"],
+      ["技能", p.skills.join(" · ") || "本机配置"],
+      ["成果", "Pocket-Out/"],
+    ]) {
+      summary.append(el("dt", "", k), el("dd", "", v));
+    }
+    const recent = $("projectRecent");
+    recent.replaceChildren();
+    for (const key of p.keys) {
+      const r = o.rooms().find((s) => s.info?.macKey === key);
+      const record = o.catalog().desktop?.find((x) => x.key === key);
+      if (r)
+        recent.append(
+          row(r.alias, r.working ? "运行中" : "已在线，直接接入", "pc", () => {
+            close();
+            o.choose(r.id);
+          }),
+        );
+      else if (record)
+        recent.append(
+          row(record.alias, record.state === "saved" ? "历史 · 先预览" : "查看 Mac 状态", "clock", () => {
+            close();
+            o.pick(record);
+          }),
+        );
+      if (recent.childElementCount >= 6) break;
+    }
+    if (recent.childElementCount) recent.prepend(el("h3", "", "最近会话"));
+    details.scrollTop = 0;
+    back.focus({ preventScroll: true });
+  }
+  async function open(pickId?: string) {
+    if (!o.available()) return toast("需要连接可控制的 Mac，并启用原生新建。");
+    if (!dialog.open) {
+      o.prepare();
+      dialog.showModal();
+    }
+    reset();
+    epoch = o.catalog().client?.epoch ?? 0;
+    const t = rev;
+    error.textContent = "读取项目…";
+    try {
+      const data: ProjectCard[] = (await o.send({ op: "projects", epoch })).projects;
+      if (!dialog.open || t !== rev || !allowed()) return;
+      known = data;
+      if (pickId) {
+        const p = data.find((x) => x.id === pickId && x.available);
+        if (p) {
+          detail(p);
+          return;
+        }
+      }
+      reload.disabled = false;
+      add.hidden = !canCreate();
+      error.textContent = "";
+      if (!data.length) {
+        list.append(
+          el("h3", "", "还没有项目"),
+          el(
+            "p",
+            "",
+            canCreate()
+              ? "点上方「添加项目」创建空目录。已有文件夹可在 Mac 菜单栏选择「添加项目…」，或在 Mac 的 Pocket 目录执行以下命令。"
+              : "在 Mac 菜单栏打开「项目目录…」，或在 Pocket 目录运行以下命令。",
+          ),
+          el("code", "", "./omp-pocket project add ~/Projects/App"),
+        );
+      }
+      for (const p of data) {
+        const label = p.available
+          ? [p.model || "OMP 默认配置", p.keys.length ? p.keys.length + " 条会话" : "新项目"].join(" · ")
+          : "目录已变化，请在 Mac 重新登记";
+        const b = row(p.name, label, "folder", () => detail(p));
+        b.disabled = !p.available;
+        list.append(b);
+      }
+      if (data.length)
+        list.append(
+          el(
+            "p",
+            "project-caption",
+            o.demo
+              ? "离线演示，刷新后恢复样例。"
+              : canCreate()
+                ? "已有目录请从 Mac 菜单栏「添加项目…」登记，再点右上角刷新。"
+                : "要在手机新建项目，请先更新 Mac 端。",
+          ),
+        );
+      list.scrollTop = 0;
+    } catch {
+      if (t === rev) {
+        reload.disabled = false;
+        error.textContent = "读取失败。请核对连接，点刷新重试。";
+      }
+    }
+  }
+  function updateNew() {
+    if (place.hidden || busy) return;
+    const raw = projectName.value.trim().normalize("NFC");
+    const duplicate = known.some((p) => p.name.normalize("NFC").toLowerCase() === raw.toLowerCase());
+    const valid = validProjectName(raw);
+    error.textContent =
+      !composing && raw && !valid
+        ? "请使用 1–34 个中英文、数字、空格、短横线或括号，不能输入路径。"
+        : !composing && duplicate
+          ? "已有同名项目，请换一个名称。"
+          : "";
+    projectName.setAttribute("aria-invalid", String(!!error.textContent));
+    $("projectPath").textContent = o.demo
+      ? "离线演示，不会写入 Mac"
+      : "~/Workspaces/OMP-Pocket/Projects/" + (valid ? raw : "项目名称");
+    submit.disabled = composing || !valid || duplicate;
+  }
+  add.onclick = () => {
+    if (busy || !allowed() || !canCreate()) return;
+    list.hidden = reload.hidden = add.hidden = true;
+    place.hidden = back.hidden = $("projectFoot").hidden = false;
+    heading.textContent = "新建空项目";
+    $("projectMeaning").textContent = o.demo
+      ? "示例项目只在本页保留。"
+      : "已有文件夹请在 Mac 菜单栏选择「添加项目…」。";
+    $("projectHint").textContent = o.demo ? "仅供试用。" : "创建后再选择是否启动 OMP。";
+    submit.textContent = "创建项目";
+    projectName.value = "";
+    projectName.disabled = false;
+    updateNew();
+    projectName.focus({ preventScroll: true });
+  };
+  reload.onclick = () => void open();
+  projectName.oninput = updateNew;
+  projectName.addEventListener("compositionstart", () => {
+    composing = true;
+    updateNew();
+  });
+  projectName.addEventListener("compositionend", () => {
+    composing = false;
+    updateNew();
+  });
+  projectName.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing && !composing) {
+      e.preventDefault();
+      projectName.blur();
+    }
+  };
+  async function createProject() {
+    if (!canCreate() || composing || busy || !allowed() || place.hidden) return;
+    updateNew();
+    if (submit.disabled) return;
+    const label = projectName.value.trim().normalize("NFC"),
+      t = rev;
+    busy = submit.disabled = projectName.disabled = true;
+    error.textContent = o.demo ? "正在创建示例项目…" : "正在 Mac 创建空目录…";
+    try {
+      const { id } = await o.send({ op: "projectCreate", name: label, epoch, tx: crypto.randomUUID() });
+      if (t !== rev || !allowed() || !dialog.open) return;
+      const { projects } = await o.send({ op: "projects", epoch });
+      if (t !== rev || !allowed() || !dialog.open) return;
+      const created = (projects as ProjectCard[]).find((p) => p.id === id && p.available && p.name === label);
+      if (!created) throw Error("uncertain");
+      known = projects;
+      detail(created, true);
+    } catch (e) {
+      if (t !== rev) return;
+      const code = e instanceof Error ? e.message : "";
+      error.textContent =
+        code === "projectExists"
+          ? "同名项目或文件夹已存在，请换名或返回项目列表。"
+          : code === "projectName"
+            ? "请检查项目名称。"
+            : code === "projectPath"
+              ? "工作目录不可用，请在 Mac 上检查文件夹和权限。"
+              : code === "limit"
+                ? "项目已满。可在 Mac 移除不再使用的入口。"
+                : "尚未确认创建结果。请返回列表刷新核对，避免重复创建。";
+    } finally {
+      if (t === rev) {
+        projectName.disabled = busy = false;
+        if (!place.hidden) submit.disabled = true;
+      }
+    }
+  }
+  submit.onclick = async () => {
+    if (!place.hidden) return createProject();
+    if (busy || !selected || !allowed()) return;
+    const t = rev,
+      title = name.value.trim();
+    if (title && !/^[\p{L}\p{N} _·().-]{1,34}$/u.test(title)) {
+      error.textContent = "名称可包含中英文、数字、空格和短横线。";
+      return;
+    }
+    busy = submit.disabled = name.disabled = true;
+    error.textContent = "正在 Mac 项目中启动…";
+    try {
+      await o.launch(selected, title, epoch);
+      if (t === rev) close();
+    } catch (e) {
+      const code = e instanceof Error ? e.message : "";
+      if (t === rev)
+        error.textContent =
+          code === "projectChanged"
+            ? "目录已移动或被移除。请回 Mac 核对项目目录。"
+            : code === "max"
+              ? "窗口已满。请在 Mac 列表中关闭空闲的 Pocket 后台。"
+              : code === "name"
+                ? "请使用简短的会话名称。"
+                : "未确认启动。请先查看 Mac 列表，避免重复新建。";
+    } finally {
+      name.disabled = false;
+      if (t === rev) {
+        busy = submit.disabled = false;
+      }
+    }
+  };
+  back.onclick = () => {
+    if (!busy) void open();
+  };
+  $("projectClose").onclick = close;
+  dialog.onclose = () => {
+    if (!dialog.open) reset();
+  };
+  dialog.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape" && (selected || !place.hidden) && !busy && !e.isComposing) {
+      e.preventDefault();
+      void open();
+    }
+  };
+  $("projectSide").onclick = () => void open();
+  $("projectInfo").onclick = () => {
+    $<HTMLDialogElement>("info").close();
+    void open();
+  };
+  return { open, sync, close };
+}

@@ -1,0 +1,1 @@
+The icon files are unmodified assets from the official [Oh My Pi website](https://omp.sh/) and [release v19.6.0](https://github.com/can1357/oh-my-pi/tree/v19.6.0/site/public). The SVG was compared byte-for-byte with the site's favicon.svg. The PNGs match the pinned Git tree. License and attribution are in LICENSE. OMP Pocket is an independent, self-hosted companion.

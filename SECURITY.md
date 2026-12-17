@@ -1,0 +1,39 @@
+# Security · 安全说明
+
+[中文](#中文) · [English](#english)
+
+## 中文
+
+**请通过 [harryhhx@gmail.com](mailto:harryhhx@gmail.com) 私下报告安全问题。** 写明版本、系统、影响和用示例数据复现的最少步骤。不要公开提 Issue，也不要发送真实域名、验证码、配对编号、令牌、会话正文、上传文件、密钥或整份日志。请只测试自己授权的本机环境。
+
+### 使用边界
+
+- 每套部署面向一名使用者。浏览器配对是设备授权。配对前核对设备，切换控制权前核对当前设备。能同步查看的设备也能看见内容。不要为不信任的人开通查看或控制。
+- 先在 Cloudflare Access 给整个主机名设置单个邮箱的 Allow，再发布 Tunnel。Pocket 还会校验主机名、Access 签名、签发方、应用 AUD 和邮箱。只发布 `pocket.sock`。管理套接字、协作中继和临时演练地址只留本机。[部署步骤](docs/INSTALL.md)
+- `/lab` 使用临时配置和固定回复。`/new` 默认工作区会自动执行工具并使用真实模型。原生 OMP 可按本机账号与项目权限操作文件和已登录服务。打开原生新建和 Mac 历史前，先检查设备、项目和工具权限。请勿把个人 Mac 当多人共享服务。
+- 网站、模型、MCP 和可选通知分别涉及你的服务商。提示、工具结果和附件内容可能由已配置的模型或工具处理。确认适合发送后再提交。切勿把聊天框当作密钥输入框。
+- 设备密钥、草稿和部分批注保存在设备上，配置、历史与上传文件可保留在 Mac 上。撤销信任不会删除历史文件，也不保证正在运行的工作立即停止。[数据位置与备份](docs/RESTORE.md#数据留在哪里)
+
+### 设备丢失或凭据泄漏
+
+1. 在原 Mac 执行 `cd ~/omp-pocket` 和 `./omp-pocket devices`。用 `./omp-pocket revoke 设备ID` 撤销该设备。无法确定时，`./omp-pocket revoke` 撤销全部设备。同时[撤销对应的 Access 登录](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)。
+2. 怀疑站点被误放行时，先在 Cloudflare 关闭这条发布路由，保留 Access 保护。检查正在运行的任务和已上传文件，确认可以停止后执行 `./omp-pocket stop`。
+3. 令牌泄漏时，在签发方撤销或轮换，检查使用记录。Tunnel 还要断开旧连接器，再从隐藏输入框更新。[Cloudflare 轮换步骤](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/) · [重新配置](docs/RESTORE.md#修改配置)
+
+## English
+
+**Report security issues privately to [harryhhx@gmail.com](mailto:harryhhx@gmail.com).** Include the version, platform, impact and minimal reproduction with synthetic data. Keep the report out of public issues. Omit real hostnames, one-time codes, device codes, credentials, keys, transcripts, attachments and raw logs. Test only installations you are authorized to use.
+
+### Trust model
+
+- Use one installation per person. A paired viewer can read content. A device that takes control can act with the current session's permissions. Confirm each device on the Mac. Do not share access with others.
+- Apply a single-email Access policy to the whole hostname before publishing the tunnel. Pocket also checks the host, signature, issuer, application audience and email. Route only `pocket.sock`. Keep management sockets, the collaboration relay and temporary lab links local. [Setup guide](docs/INSTALL.en.md)
+- `/lab` uses scripted replies. A fresh `/new` runs tools automatically with a real model in a separate workspace. Native sessions can act on the Mac user's files and signed-in services. Check device and project permissions before enabling native creation or history discovery.
+- Your infrastructure, model, MCP and optional push providers each have their own data practices. Configured models and tools can process prompts, tool results and file contents. Check what you send. Never paste secrets into chat.
+- Device keys, drafts and some review state live on the device. The Mac can retain settings, history and uploads. Revoking a device does not erase prior files or necessarily stop work already in progress.
+
+### Lost device or exposed credential
+
+1. On the Mac run `cd ~/omp-pocket`, then `./omp-pocket devices`. Remove the affected device with `./omp-pocket revoke DEVICE_ID`. Omit the ID to revoke all devices. Also [revoke the relevant Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/).
+2. If the site is unexpectedly exposed, disable the dedicated route in Cloudflare while keeping Access in place. Review active tasks and uploaded files. Once safe, run `./omp-pocket stop`.
+3. Rotate any affected credential at its issuer and review its use. For a [tunnel token](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/), disconnect old connectors and enter the replacement only in the hidden setup prompt.

@@ -1,0 +1,94 @@
+// Public types shared by the terminal and the signed Mac service. Nothing in
+// this projection is a file path, a process identifier or an execution token.
+import type { Delivery } from "./transfer.ts";
+import type { RoomInfo } from "./session.ts";
+
+export type SessionMark = { pinned?: true; archived?: true; title?: string; auto?: string };
+export type Shortcut = { alias: string; skill: string; instruction: string };
+export type Artifact = "sheet" | "pdf" | "slides" | "document" | "image" | "code" | "file" | "patch";
+export type InboxHints = {
+  questions: { room: string; key: string; title: string; kind: "select" | "editor" | "multi" }[];
+  projects: { name: string; keys: string[]; id: string }[];
+  filenames: Record<string, string>;
+};
+export type Ticket = {
+  id: string;
+  ref: string;
+  room: string;
+  kind: "finished" | "failed" | "stopped";
+  start: number;
+  at: number;
+  steps: number;
+  count: number;
+  reply: boolean;
+  unread?: true;
+  format?: Artifact;
+};
+export type PrivateSearch = { skill: string; alias: string; title: string };
+export type LibraryView = {
+  reviewScopes?: Record<string, { id: string; ready?: string }>;
+  search?: PrivateSearch;
+  marks: Record<string, SessionMark>;
+  favorites: string[];
+  shortcuts: Shortcut[];
+  completed: Ticket[];
+  keepAwake: boolean;
+  awake: boolean;
+  outputs?: Record<string, { at: number; count: number; total: number; stamp: string }>;
+  storageIssue?: true;
+};
+export type Organize =
+  | { kind: "pin" | "archive"; ref: string; value: boolean }
+  | { kind: "title"; ref: string; title: string }
+  | { kind: "moveFavorite"; first: string; second: string }
+  | { kind: "favorite"; skill: string; value: boolean }
+  | { kind: "shortcut"; alias: string; skill: string; instruction: string }
+  | { kind: "keepAwake"; value: boolean }
+  | { kind: "reviewTask"; id: string; read: boolean }
+  | { kind: "forgetTask"; id: string };
+// Only swap two existing favorites in the observed order. Hidden or
+// temporarily unavailable skills keep their slots. Replays are stale.
+export function moveFavorite(names: string[], first: string, second: string) {
+  const a = names.indexOf(first),
+    b = names.indexOf(second);
+  if (a < 0 || b <= a) return;
+  const result = names.slice();
+  result[a] = second;
+  result[b] = first;
+  return result;
+}
+export type Match = { ref: string; preview: string; role: "user" | "assistant"; at: number };
+export type ReadResult = { title: string; answer?: string; files: Delivery[]; missing?: boolean };
+export type Diagnostics = {
+  searchTitle?: string;
+  version: string;
+  omp: string;
+  skills?: number;
+  services: [string, number][];
+  commands: string[];
+  awake: boolean;
+  keepAwake: boolean;
+  error?: string;
+  mode: boolean;
+  probe?: "ready" | "keyword" | "unavailable" | "unknown";
+  reason?: string;
+};
+export function roomRef(s?: { info?: RoomInfo }) {
+  const i = s?.info;
+  if (i?.kind === "workspace" && /^[a-f0-9]{8}$/.test(i.short)) return "w:" + i.short;
+  if (i?.macKey && /^[a-f0-9]{8}(?:-[a-f0-9]{4})?$/.test(i.macKey)) return "m:" + i.macKey;
+  return "";
+}
+export function displayTitle(mark: SessionMark | undefined, alias: string) {
+  return (
+    mark?.title || (/^(?:Pocket [0-9a-f]{4}|Mac [0-9a-f]{6})(?: · .*)?$/i.test(alias) && mark?.auto) || alias
+  );
+}
+export const blankLibrary = (): LibraryView => ({
+  marks: {},
+  favorites: [],
+  shortcuts: [],
+  completed: [],
+  keepAwake: true,
+  awake: false,
+});

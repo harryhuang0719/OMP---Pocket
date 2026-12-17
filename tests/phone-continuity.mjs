@@ -1,0 +1,258 @@
+// Exercise native queues, answer drafts and history on a signed disposable browser.
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { resolve } from "node:path";
+import { webkit, chromium } from "playwright";
+import assert from "node:assert/strict";
+
+for (const engine of [webkit, chromium]) {
+  const name = engine.name();
+  const proc = spawn("bun", ["--no-env-file", "tests/preview.ts", "native"], {
+    cwd: resolve(import.meta.dirname, ".."),
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const events = createInterface({ input: proc.stdout });
+  const initial = once(events, "line");
+  const local = async (value) => {
+    const ready = once(events, "line");
+    proc.stdin.write(value + "\n");
+    return (await ready)[0];
+  };
+  const counts = async () => JSON.parse(await local("counts"));
+  const browser = await engine.launch(),
+    errors = [];
+  let p, origin;
+  const $ = (id) => p.locator("#" + id),
+    tap = (id) => $(id).tap();
+  const issue = async (v) => {
+    await $("input").fill(v);
+    await tap("send");
+  };
+  const shot = async (key) => {
+    if (process.env.POCKET_QA_OUT) {
+      await p.waitForTimeout(245);
+      await p.screenshot({
+        path: resolve(process.env.POCKET_QA_OUT, name + "-" + key + ".png"),
+        scale: "css",
+      });
+    }
+  };
+  const pair = async (second = false) => {
+    const tab = await browser.newPage({
+      viewport: second ? { width: 393, height: 852 } : { width: 951, height: 669 },
+      locale: "zh-CN",
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+      colorScheme: second ? "light" : "dark",
+    });
+    tab.setDefaultTimeout(17000);
+    tab.on("pageerror", (e) => errors.push(e.name));
+    tab.on("request", (r) => {
+      if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
+    });
+    await tab.goto(origin);
+    await tab.locator("#retry").tap();
+    const code = tab.locator("#binding");
+    await code.waitFor();
+    const key = (await code.textContent()).replaceAll(" ", "");
+    assert.match(key, /^[A-F0-9]{8}$/);
+    assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
+    await tab.locator("#retry").tap();
+    await tab.locator("#shell").waitFor();
+    return tab;
+  };
+  try {
+    origin = (await initial)[0].split(" ")[1];
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:/);
+    p = await pair();
+
+    const newRoom = async (name) => {
+      await issue("/new " + name);
+      await p.getByRole("heading", { name, exact: true }).waitFor({ timeout: 33000 });
+    };
+    const visit = async (name) => {
+      await p.locator("#rooms .room").filter({ hasText: name }).first().tap();
+      await p.getByRole("heading", { name, exact: true }).waitFor();
+    };
+    const idle = async () => {
+      await $("busyActions").waitFor({ state: "hidden" });
+      await $("pending").waitFor({ state: "hidden" });
+    };
+    await newRoom("待答甲");
+    await newRoom("待答乙");
+    await local("older-items");
+    const items = p.locator("#entries .line[data-row]");
+    await $("loadEarlier").waitFor();
+    await p.waitForFunction(() => document.querySelectorAll("#entries .line[data-row]").length === 60);
+    await $("input").fill("这是正常对话草稿");
+    await $("input").blur();
+    const scrollFirst = async () => {
+      await $("feed").evaluate((f) => {
+        f.scrollTop = 0;
+      });
+      await p.waitForTimeout(140);
+    };
+    await scrollFirst();
+    const first = await items.first().getAttribute("data-row");
+    const anchor = p.locator('#entries [data-row="' + first + '"]');
+    const y0 = (await anchor.boundingBox()).y;
+    await tap("loadEarlier");
+    await p.waitForFunction(() => document.querySelectorAll("#entries .line[data-row]").length === 100);
+    const y1 = (await anchor.boundingBox()).y;
+    assert(Math.abs(y0 - y1) < 4, "anchor moved " + (y1 - y0));
+    await local("more-items");
+    await p.waitForFunction(() => document.querySelectorAll("#entries .line[data-row]").length === 112);
+    assert(Math.abs((await anchor.boundingBox()).y - y1) < 5, "poll discarded current page");
+    await $("feed").evaluate((f) => {
+      f.dispatchEvent(new Event("wheel"));
+      f.scrollTop = 0;
+    });
+    await p.waitForFunction(() => document.querySelectorAll("#entries .line[data-row]").length === 152);
+    await scrollFirst();
+    await tap("loadEarlier");
+    await $("loadEarlier").waitFor({ state: "hidden" });
+    await scrollFirst();
+    assert.equal(await items.count(), 180);
+    assert.equal(new Set(await items.evaluateAll((x) => x.map((n) => n.dataset.row))).size, 180);
+    assert.match(await items.first().innerText(), /历史记录第 1 项/);
+    assert.equal(await $("input").inputValue(), "这是正常对话草稿");
+    assert.equal((await counts()).turns, 0);
+    await shot("earlier");
+    await visit("待答甲");
+    assert.equal(await items.count(), 0);
+    console.log(
+      name,
+      "PASS auto and manual scrollback across 180 rows, preserving position and drafts, no cross-room leakage",
+    );
+    const ask = async (answer) => {
+      await issue("补充项目标题");
+      await $("questionText").fill(answer);
+      await tap("questionClose");
+      await $("questionDialog").waitFor({ state: "hidden" });
+    };
+    await ask("甲的标题");
+    await visit("待答乙");
+    assert.equal(await $("input").inputValue(), "这是正常对话草稿");
+    await $("input").fill("");
+    await ask("复核稿");
+    await visit("待答甲");
+    await tap("questionOpen");
+    await $("questionText").waitFor();
+    assert.equal(await $("questionText").inputValue(), "甲的标题");
+    await tap("questionSend");
+    await idle();
+    await visit("待答乙");
+    await tap("questionOpen");
+    await $("questionText").waitFor();
+    assert.equal(await $("questionText").inputValue(), "复核稿");
+    await tap("questionSend");
+    await idle();
+    assert.equal((await counts()).turns, 4);
+    console.log(name, "PASS two real concurrent OMP questions, each recovers only its own text");
+    const panel = async () => {
+      await tap("turnOpen");
+      await $("turnSheet").waitFor();
+    };
+    const button = async (label) => p.getByRole("button", { name: label, exact: true }).tap();
+    const synced = async (label) => {
+      await p.waitForFunction(
+        (t) =>
+          document.querySelector("#turnResume")?.textContent === t &&
+          !document.querySelector("#turnResume").disabled,
+        label,
+      );
+    };
+    const queued = p.locator(".turn-row");
+    await issue("仅用于断线验证");
+    await $("busyActions").waitFor();
+    await issue("核对项目名称");
+    await panel();
+    await tap("turnResume");
+    await synced("继续");
+    await tap("turnClose");
+    await $("input").blur();
+    await tap("taskQuick");
+    await p.locator("#jobList .inboxLine").filter({ hasText: "看队列" }).tap();
+    await $("turnSheet").waitFor();
+    await synced("继续");
+    assert.equal(await queued.count(), 1);
+    await tap("turnClose");
+    for (const cmd of ["输出摘要", "检查日期", "移除本条"]) {
+      await issue(cmd);
+      await $("turnOpen").getByText(cmd, { exact: false }).count();
+      await p.waitForFunction(
+        (t) => document.querySelector("#turnOpen strong")?.textContent.includes(String(t)),
+        ["核对项目名称", "输出摘要", "检查日期", "移除本条"].indexOf(cmd) + 1,
+      );
+    }
+    await issue("/queue");
+    await synced("继续");
+    assert.equal(await queued.count(), 4);
+    await button("上移第 3 条");
+    await queued.nth(1).getByText("检查日期").waitFor();
+    await button("撤回第 4 条");
+    await p.waitForFunction(() => document.querySelectorAll(".turn-row").length === 3);
+    await button("编辑第 1 条");
+    await $("turnText").fill("/stop");
+    assert(await $("turnSave").isDisabled());
+    await $("turnText").fill("核对项目编号");
+    await tap("turnSave");
+    await queued.first().getByText("核对项目编号").waitFor();
+    await synced("继续");
+    const order = await p.locator(".turn-label strong").allTextContents();
+    assert.deepEqual(order, ["核对项目编号", "检查日期", "输出摘要"]);
+    await shot("queue");
+    await p.setViewportSize({ width: 393, height: 852 });
+    await p.waitForTimeout(320);
+    await shot("queue-phone");
+    assert.equal(await $("turnSheet").evaluate((d) => d.clientWidth >= d.scrollWidth), true);
+    await $("busyActions").waitFor({ state: "hidden" });
+    assert.equal((await counts()).turns, 5, "paused work must remain held");
+    await tap("turnResume");
+    await tap("turnClose");
+    await $("entries").getByText("输出摘要", { exact: false }).last().waitFor({ timeout: 29000 });
+    await idle();
+    await p.waitForTimeout(460);
+    const texts = await p.locator("#entries .phone .text").allTextContents();
+    assert.deepEqual(texts.slice(-3), order);
+    assert.equal((await counts()).turns, 8);
+    assert(!texts.includes("移除本条") && !texts.includes("核对项目名称"));
+    console.log(
+      name,
+      "PASS signed native queue pause, reorder, remove, edit, continue and each prompt observed once",
+    );
+    await issue("/close");
+    await tap("confirmLeave");
+    await p.waitForFunction(() => document.getElementById("name").textContent === "OMP Pocket");
+    assert.equal((await counts()).native, 1);
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    if (p) {
+      await shot("failure");
+      console.log(
+        "synthetic",
+        name,
+        await p.evaluate(() => [
+          document.getElementById("name")?.textContent,
+          document.querySelector("dialog[open]")?.id,
+          document.getElementById("projectError")?.textContent,
+          document.getElementById("toast")?.textContent,
+          document.getElementById("clientOut")?.textContent?.slice(-94),
+          document.getElementById("questionNote")?.textContent,
+        ]),
+        errors,
+      );
+    }
+    throw e;
+  } finally {
+    await browser.close();
+    if (proc.exitCode === null) {
+      const end = once(proc, "exit");
+      proc.stdin.write("stop\n");
+      await end;
+    }
+    events.close();
+  }
+}

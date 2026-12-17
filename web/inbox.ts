@@ -1,0 +1,469 @@
+import { $, el, glyph, hhmm } from "./render.ts";
+import { displayTitle, roomRef, type Ticket, type InboxHints, type Organize } from "../src/shared.ts";
+import type { Room, Catalog } from "./ui.ts";
+import type { Auxiliary } from "./center.ts";
+import { returnDigest } from "./away.ts";
+
+const emptyHints = (): InboxHints => ({ questions: [], projects: [], filenames: {} });
+type Section = "attention" | "projects" | "all";
+type Block = { key: string; name: string; open?: string; buttons: HTMLElement[] };
+export function inboxCount(rooms: Room[], tasks: Ticket[]) {
+  return (
+    rooms.filter((r) => (r.waiting ? !r.question?.sent : !!r.queue?.paused)).length +
+    tasks.filter((t) => t.unread).length
+  );
+}
+export function ticketVerb(t: Ticket, fast: boolean) {
+  if (t.kind !== "finished") return "核对";
+  if (t.count > 1) return "看成果";
+  if (fast && t.format)
+    return {
+      sheet: "看表格",
+      pdf: "看 PDF",
+      slides: "看文稿",
+      document: "看文档",
+      code: "看代码",
+      patch: "看改动",
+      image: "看图片",
+      file: "看文件",
+    }[t.format];
+  return t.count ? "看成果" : t.reply ? "看回复" : "查看";
+}
+const when = (t: number) =>
+  new Date(t).toDateString() === new Date().toDateString()
+    ? hhmm(t)
+    : new Date(t).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+export function createInbox(o: {
+  catalog: () => Catalog;
+  current: () => Room | undefined;
+  rooms: () => Room[];
+  hasDraft: (room: Room) => boolean;
+  online: () => boolean;
+  visible: () => boolean;
+  demo: boolean;
+  demoStart: () => void;
+  refresh: () => void;
+  open: () => void;
+  visit: (id: string) => void;
+  openQueue: (id: string) => void;
+  openProject: (id: string) => void;
+  show: (t: Ticket, fast?: boolean) => void;
+  manage: (c: Organize) => Promise<boolean>;
+  send: (q: Auxiliary, signal?: AbortSignal) => Promise<any>;
+}) {
+  const sheet = $("centerContent"),
+    jobs = $("jobList"),
+    past = $("pastJobs"),
+    events = $("activityEvents"),
+    modes = $("inboxModes");
+  const quick = $("taskQuick"),
+    number = $("inboxCount");
+  const digest = returnDigest({ open: o.open, demo: o.demo });
+  let mode: Section = "attention",
+    hints = emptyHints(),
+    generation = 0,
+    last = "",
+    attempt: AbortController | undefined;
+  const entitled = () => !!o.catalog().client?.control && o.online() && (o.catalog().version ?? 0) >= 14;
+  const permitted = () => entitled() && o.visible();
+  const tasks = () => o.catalog().library?.completed ?? [];
+  function clean() {
+    ++generation;
+    attempt?.abort();
+    attempt = undefined;
+    hints = emptyHints();
+    last = "";
+    jobs.replaceChildren();
+    past.replaceChildren();
+    events.replaceChildren();
+  }
+  function askHints() {
+    const c = o.catalog(),
+      who = c.client!;
+    const name = JSON.stringify([
+      who.id,
+      who.epoch,
+      o.rooms().map((r) => [r.id, r.question?.id, r.question?.sent]),
+      tasks().map((x) => x.id),
+      mode === "projects",
+    ]);
+    if (!permitted() || mode === "all" || name === last) return;
+    last = name;
+    const version = ++generation;
+    attempt?.abort();
+    const signal = (attempt = new AbortController()).signal;
+    void o
+      .send({ op: "inbox", epoch: who.epoch }, signal)
+      .then((reply: InboxHints) => {
+        if (
+          signal.aborted ||
+          version !== generation ||
+          !permitted() ||
+          o.catalog().client?.id !== who.id ||
+          o.catalog().client?.epoch !== who.epoch
+        )
+          return;
+        hints = reply;
+        draw();
+      })
+      .catch(() => {
+        // The live list still works with session labels alone.
+        if (version === generation && permitted()) last = "";
+      });
+  }
+  function project(ref: string, r?: Room) {
+    if (o.demo && r?.info?.project) return { name: r.info.project, key: "demo/" + r.info.project };
+    const k = ref.slice(2);
+    const registered = ref.startsWith("m:") ? hints.projects.find((p) => p.keys.includes(k)) : undefined;
+    if (registered) return { name: registered.name, key: "project/" + registered.id, open: registered.id };
+    if (r?.lab) return { name: "隔离测试", key: "lab" };
+    if (ref.startsWith("w:") || r?.info?.kind === "workspace")
+      return { name: "隔离工作区", key: "workspace" };
+    const label = r?.info?.project || o.catalog().desktop?.find((x) => x.key === k)?.project || "Mac";
+    const name = /^Mac-[a-f0-9]{8}$/i.test(label) ? "Pocket 原生" : label;
+    return { name, key: "unregistered/" + name };
+  }
+  function alias(ref: string, r?: Room) {
+    const c = o.catalog(),
+      key = ref.slice(2);
+    const base =
+      r?.alias ??
+      (ref.startsWith("m:")
+        ? c.desktop?.find((x) => x.key === key)?.alias
+        : c.archive?.find((x) => x.short === key)?.alias) ??
+      "会话 " + key;
+    return displayTitle(c.library?.marks[ref], base);
+  }
+  function line(title: string, desc: string, action: string, icon: string, kind: string, run: () => void) {
+    const btn = el("button", "jobEntry inboxLine");
+    btn.type = "button";
+    btn.dataset.kind = kind;
+    const mark = el("i", "inboxIcon"),
+      label = el("span", "jobLabel");
+    mark.append(glyph(icon));
+    label.append(el("strong", "", title), el("small", "", desc));
+    btn.append(mark, label, el("span", "inboxAction", action), glyph("right", "inboxChevron"));
+    btn.onclick = () => {
+      if (permitted()) run();
+    };
+    return btn;
+  }
+  function header(parent: HTMLElement, name: string, count: number, id?: string) {
+    const h = el("h3", "inboxHead");
+    if (id) {
+      const button = el("button", "", name);
+      button.type = "button";
+      button.append(glyph("right"));
+      button.title = "打开项目";
+      button.onclick = () => {
+        if (permitted()) o.openProject(id);
+      };
+      h.append(button);
+    } else h.append(el("span", "", name));
+    h.append(el("small", "", String(count)));
+    parent.append(h);
+  }
+  function roomButton(r: Room, grouped: boolean) {
+    const ref = roomRef(r),
+      name = alias(ref, r),
+      issuer = project(ref, r).name;
+    const q = r.question;
+    const hint = q && !q.sent ? hints.questions.find((a) => a.room === r.id && a.key === q.id) : undefined;
+    const ready = !!q && !q.sent && r.access === "control";
+    const draft = ready && o.hasDraft(r);
+    const queue = !!r.queue?.paused && !r.waiting;
+    const run = () => (queue ? o.openQueue(r.id) : o.visit(r.id));
+    let state = r.waiting
+      ? ready
+        ? draft
+          ? "已留草稿 · 可在手机回答"
+          : "可在手机回答"
+        : q?.sent
+          ? "等待 Mac 确认"
+          : "需在 Mac 处理"
+      : queue
+        ? "队列暂停 · " + r.queue!.items.length + " 条待发"
+        : r.stopping
+          ? "停止中"
+          : r.background
+            ? "后台运行"
+            : r.tool
+              ? "执行 " + (r.info?.executing || "工具")
+              : r.working
+                ? "运行中"
+                : r.pending
+                  ? "排队中"
+                  : "就绪";
+    if (r.working && !r.waiting && !queue && r.progress?.steps) state += " · " + r.progress.steps + " 次工具";
+    const parts = grouped ? [] : [issuer];
+    if (hint && name !== issuer) parts.push(name);
+    const describeOnly = ready && !!hint && parts.length > 0;
+    if (!describeOnly) parts.push(state);
+    if (r.access === "view") parts.push("只读");
+    const action = ready
+      ? draft
+        ? "续答"
+        : hint?.kind === "editor"
+          ? "填写"
+          : hint
+            ? "选择"
+            : "回答"
+      : queue
+        ? "看队列"
+        : r.waiting
+          ? "查看"
+          : "进入";
+    const btn = line(
+      hint?.title || name,
+      parts.join(" · "),
+      action,
+      ready ? "enter" : queue ? "list" : r.waiting ? "pc" : r.working ? "activityIcon" : "clock",
+      r.waiting || queue ? "waiting" : r.working ? "live" : "idle",
+      run,
+    );
+    btn.dataset.room = r.id;
+    if (describeOnly) btn.querySelector(".jobLabel")!.append(el("span", "inboxAssist", state));
+    if (r.working && r.progress && !r.waiting && !queue) {
+      const time = el("time", "inboxTime");
+      time.dataset.began = String(r.progress.start);
+      btn.querySelector(".inboxAction")!.replaceWith(time);
+    }
+    return btn;
+  }
+  function receipt(t: Ticket, grouped: boolean) {
+    const r = o.rooms().find((r) => roomRef(r) === t.ref),
+      name = alias(t.ref, r);
+    const filename = hints.filenames[t.id];
+    const state =
+      t.kind === "failed"
+        ? "失败"
+        : t.kind === "stopped"
+          ? "已停止"
+          : t.count
+            ? t.count + " 份成果"
+            : t.format === "patch"
+              ? "代码改动"
+              : "回复";
+    const projectName = project(t.ref, r).name;
+    const source = grouped || (!filename && name === projectName) ? "" : projectName;
+    const showState = t.kind !== "finished" || t.count > 1 || (!source && !filename);
+    const desc = [source, filename && name !== source ? name : "", showState ? state : "", when(t.at)]
+      .filter(Boolean)
+      .join(" · ");
+    const wrap = el("div", "inboxReceipt");
+    const b = line(
+      filename || name,
+      desc,
+      ticketVerb(t, true),
+      t.kind === "failed" ? "pulseIcon" : t.format === "patch" ? "shellIcon" : t.count ? "documents" : "list",
+      t.kind,
+      () => o.show(t, true),
+    );
+    b.classList.add("receipt-row");
+    b.dataset.ticket = t.id;
+    const mark = el("button", "reviewToggle");
+    mark.type = "button";
+    mark.dataset.reviewId = t.id;
+    mark.setAttribute("aria-label", (t.unread ? "标为已看" : "标为未看") + " · " + name);
+    mark.title = t.unread ? "标为已看" : "标为未看";
+    mark.append(glyph(t.unread ? "tick" : "eye"));
+    wrap.dataset.review = t.unread ? "new" : "seen";
+    mark.onclick = async () => {
+      if (mark.disabled || !permitted()) return;
+      mark.disabled = true;
+      const ok = await o.manage({ kind: "reviewTask", id: t.id, read: !!t.unread });
+      if (!ok && mark.isConnected) mark.disabled = false;
+    };
+    wrap.append(b, mark);
+    return wrap;
+  }
+  function draw() {
+    if (!permitted() || mode === "all") return;
+    askHints();
+    const top = sheet.scrollTop,
+      focus = document.activeElement as HTMLElement | null;
+    const prior = focus?.dataset.room || focus?.dataset.ticket || focus?.dataset.reviewId;
+    jobs.replaceChildren();
+    past.replaceChildren();
+    events.replaceChildren();
+    if (o.catalog().library?.storageIssue) jobs.append(el("p", "file-note", "Mac 暂时不能保存已看状态。"));
+    const rooms = o.rooms(),
+      results = tasks();
+    if (mode === "projects") {
+      const groups = new Map<string, Block>();
+      const add = (p: { name: string; key: string; open?: string }, button: HTMLElement) => {
+        let entry = groups.get(p.key);
+        if (!entry) {
+          entry = { ...p, buttons: [] };
+          groups.set(p.key, entry);
+        }
+        entry.buttons.push(button);
+      };
+      for (const r of [...rooms].sort((a, b) => Number(b.waiting) - Number(a.waiting)))
+        add(project(roomRef(r), r), roomButton(r, true));
+      for (const t of results)
+        add(
+          project(
+            t.ref,
+            rooms.find((s) => roomRef(s) === t.ref),
+          ),
+          receipt(t, true),
+        );
+      for (const p of hints.projects)
+        if (!groups.has("project/" + p.id))
+          groups.set("project/" + p.id, { name: p.name, key: p.id, open: p.id, buttons: [] });
+      for (const g of groups.values()) {
+        header(jobs, g.name, g.buttons.length, g.open);
+        jobs.append(...g.buttons);
+        if (!g.buttons.length) jobs.append(el("p", "file-note", "点项目名查看设置或开始会话。"));
+      }
+      if (!groups.size) jobs.append(el("p", "file-note", "暂无项目记录。可以从 /project 开始。"));
+    } else {
+      const section = (host: HTMLElement, title: string, items: HTMLElement[]) => {
+        if (items.length) {
+          header(host, title, items.length);
+          host.append(...items);
+        }
+      };
+      const open = results.filter((t) => t.unread);
+      section(
+        jobs,
+        "等你回答",
+        rooms.filter((r) => r.waiting && r.question && !r.question.sent).map((r) => roomButton(r, false)),
+      );
+      section(
+        jobs,
+        "需要处理",
+        rooms
+          .filter((r) => (r.waiting && !r.question) || (!r.waiting && r.queue?.paused))
+          .map((r) => roomButton(r, false)),
+      );
+      section(
+        past,
+        "未完成",
+        open.filter((t) => t.kind !== "finished").map((t) => receipt(t, false)),
+      );
+      section(
+        past,
+        "新成果",
+        open
+          .filter((t) => t.kind === "finished" && (t.count || t.format === "patch"))
+          .map((t) => receipt(t, false)),
+      );
+      section(
+        past,
+        "新回复",
+        open
+          .filter((t) => t.kind === "finished" && !t.count && t.format !== "patch")
+          .map((t) => receipt(t, false)),
+      );
+      section(
+        events,
+        "进行中",
+        rooms
+          .filter(
+            (r) =>
+              !r.queue?.paused &&
+              (!r.waiting || r.question?.sent) &&
+              (r.working || r.pending || r.question?.sent),
+          )
+          .map((r) => roomButton(r, false)),
+      );
+      if (!jobs.children.length && !past.children.length && !events.children.length) {
+        const done = el("div", "inboxDone");
+        done.append(
+          glyph("tick"),
+          el("strong", "", "暂无待处理事项"),
+          el("span", "", "查看项目或全部记录可回到之前的工作。"),
+        );
+        jobs.append(done);
+      }
+    }
+    if (prior)
+      Array.from(sheet.querySelectorAll<HTMLElement>("[data-room],[data-ticket],[data-review-id]"))
+        .find(
+          (x) =>
+            (focus?.dataset.reviewId ? x.dataset.reviewId : x.dataset.room || x.dataset.ticket) === prior,
+        )
+        ?.focus({ preventScroll: true });
+    sheet.scrollTop = top;
+  }
+  function reset() {
+    clean();
+    digest.reset();
+    mode = "attention";
+    number.hidden = quick.hidden = true;
+    modes.hidden = true;
+    badge(0);
+  }
+  function badge(n: number) {
+    const value = n > 99 ? "99+" : String(n);
+    const flag = n ? n + " 条待办" : "任务中心";
+    for (const id of ["taskSide", "dockTasks", "taskRecent", "taskInfo", "taskQuick"]) {
+      const b = $(id);
+      b.classList.toggle("attention", n > 0);
+      b.setAttribute("aria-label", flag);
+      b.title = flag;
+    }
+    number.hidden = !n;
+    number.textContent = value;
+    $("quickCount").textContent = value;
+    quick.hidden = !n || !entitled();
+    $("shell").classList.toggle("has-inbox", !quick.hidden);
+  }
+  function sync() {
+    digest.sync(o.catalog(), o.rooms(), o.online());
+    if (!entitled()) {
+      if (last || hints.questions.length) clean();
+      modes.hidden = true;
+      badge(0);
+      return;
+    }
+    badge(inboxCount(o.rooms(), tasks()));
+  }
+  function present() {
+    modes.hidden = !entitled();
+    $("inboxTry").hidden = !o.demo;
+    for (const n of modes.querySelectorAll("button[data-inbox-mode]"))
+      n.setAttribute("aria-pressed", String(n.getAttribute("data-inbox-mode") === mode));
+    if (modes.hidden || mode === "all") return false;
+    draw();
+    return true;
+  }
+  function set(which: Section) {
+    mode = which;
+    sheet.scrollTop = 0;
+    if (which === "all") clean();
+    o.refresh();
+  }
+  for (const n of modes.querySelectorAll<HTMLButtonElement>("button[data-inbox-mode]")) {
+    n.onclick = () => set(n.dataset.inboxMode as Section);
+  }
+  const example = $<HTMLButtonElement>("inboxTry");
+  example.onclick = () => {
+    if (o.demo && !example.disabled) {
+      o.demoStart();
+      example.textContent = "离线示例";
+      example.disabled = true;
+      set("attention");
+    }
+  };
+  quick.onclick = o.open;
+  return {
+    sync,
+    present,
+    reset,
+    draw,
+    enter() {
+      mode = "attention";
+      digest.hideBar();
+      last = "";
+    },
+    leave() {
+      clean();
+      digest.clear();
+      modes.hidden = true;
+      $("inboxTry").hidden = true;
+    },
+  };
+}

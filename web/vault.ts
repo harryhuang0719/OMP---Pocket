@@ -1,0 +1,265 @@
+import { storage } from "./storage.ts";
+import { box, unbox } from "../src/channel.ts";
+import type { Room } from "./ui.ts";
+import { $, toast } from "./render.ts";
+
+const prefix = "pocket-note-v1:";
+const lifetime = 24 * 3600000;
+type Note = { text: string; cursor?: number; until: number; tx?: string };
+const stamp = (s: Room) =>
+  s.info?.kind === "workspace"
+    ? "work-" + s.info.short
+    : s.info?.macKey
+      ? "mac-" + s.info.macKey
+      : "live-" + s.id;
+
+export async function localKey(id = "draft-key-v1") {
+  const prior = await storage<CryptoKey | undefined>("readonly", (s) => s.get(id));
+  if (prior) return prior;
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+    "encrypt",
+    "decrypt",
+  ]);
+  try {
+    await storage("readwrite", (s) => s.add(key, id));
+    return key;
+  } catch {
+    const shared = await storage<CryptoKey | undefined>("readonly", (s) => s.get(id));
+    if (shared) return shared;
+    throw Error("vault");
+  }
+}
+
+export function recovery(opts: {
+  active: () => Room | undefined;
+  input: HTMLTextAreaElement;
+  put: (text: string, n: number) => void;
+  lookup: (room: string, tx: string) => Promise<string>;
+}) {
+  let owner = "",
+    generation = 0;
+  let key: Promise<CryptoKey> | undefined;
+  const revisions = new Map<string, number>();
+  const checked = new Set<string>();
+  const notes = new Map<string, Note>();
+  let on = true,
+    warned = false;
+  const toggle = $("saveDrafts"),
+    bar = $("recover"),
+    copy = $("recoverText"),
+    use = $<HTMLButtonElement>("recoverUse");
+  try {
+    on = localStorage.getItem("pocket-local-drafts") !== "off";
+  } catch {}
+  function unavailable() {
+    if (!warned) toast("设备暂时无法保存草稿，请在关闭前复制文字。");
+    warned = true;
+  }
+  const slot = (r: Room, tx = false) => prefix + owner + ":" + stamp(r) + (tx ? ":pending" : ":draft");
+  const can = (s: Room | undefined): s is Room => !!owner && on && !!s && !s.lab && s.access === "control";
+  function remove(id: string) {
+    revisions.set(id, (revisions.get(id) ?? 0) + 1);
+    notes.delete(id);
+    try {
+      localStorage.removeItem(id);
+    } catch {}
+  }
+  function erase() {
+    generation++;
+    notes.clear();
+    checked.clear();
+    try {
+      for (const id of Object.keys(localStorage)) if (id.startsWith(prefix)) localStorage.removeItem(id);
+    } catch {}
+  }
+  function paint() {
+    const r = opts.active();
+    toggle.setAttribute("aria-checked", String(on));
+    bar.hidden = true;
+    if (!can(r)) return;
+    const pending = notes.get(slot(r, true)),
+      draft = pending ?? notes.get(slot(r));
+    if (!draft) return;
+    if (draft.until <= Date.now()) {
+      remove(slot(r, !!pending));
+      return;
+    }
+    copy.textContent = (pending ? "待核对 · " : "上次草稿 · ") + draft.text.slice(0, 58);
+    use.textContent = pending ? "核对回执" : "恢复";
+    use.disabled = !!opts.input.value && !pending;
+    bar.hidden = false;
+  }
+  window.addEventListener("storage", (e) => {
+    if (e.key !== "pocket-local-drafts") return;
+    const next = e.newValue !== "off";
+    if (next === on) return;
+    on = next;
+    if (!on) erase();
+    document.dispatchEvent(new CustomEvent("pocket-draft-preference", { detail: on }));
+    paint();
+  });
+  toggle.onclick = () => {
+    on = !on;
+    try {
+      localStorage.setItem("pocket-local-drafts", on ? "on" : "off");
+    } catch {}
+    document.dispatchEvent(new CustomEvent("pocket-draft-preference", { detail: on }));
+    if (!on) erase();
+    else write(opts.active(), opts.input.value);
+    paint();
+    toast(on ? "草稿和批注在本机加密保留 24 小时" : "已关闭本机草稿和批注保存");
+  };
+  function write(s: Room | undefined, text: string, tx?: string) {
+    if (!can(s)) return;
+    const id = slot(s, !!tx);
+    if (!text.trim()) {
+      if (!notes.has(id)) remove(id);
+      return;
+    }
+    const note: Note = { text, tx, until: Date.now() + lifetime, cursor: opts.input.selectionStart };
+    const rev = (revisions.get(id) ?? 0) + 1,
+      gen = generation;
+    revisions.set(id, rev);
+    if (!tx) notes.delete(id);
+    paint();
+    return (key ??= localKey())
+      .then((k) => box(k, { id, ...note }))
+      .then((cipher) => {
+        if (gen !== generation || revisions.get(id) !== rev) return;
+        localStorage.setItem(id, JSON.stringify([note.until, cipher]));
+      })
+      .catch(unavailable);
+  }
+  async function load(s: Room, id: string) {
+    const gen = generation,
+      rev = revisions.get(id);
+    try {
+      const stored = localStorage.getItem(id);
+      if (!stored) return;
+      const [until, cipher] = JSON.parse(stored);
+      if (until <= Date.now()) {
+        remove(id);
+        return;
+      }
+      const note = await unbox(await (key ??= localKey()), cipher);
+      if (gen !== generation || rev !== revisions.get(id) || !can(s)) return;
+      if (
+        note.id !== id ||
+        note.until !== until ||
+        typeof note.text !== "string" ||
+        note.text.length > 32000 ||
+        (note.tx !== undefined && typeof note.tx !== "string")
+      ) {
+        remove(id);
+        return;
+      }
+      if (note.tx && s.rows.some((row) => row.receipt === note.tx)) {
+        remove(id);
+        return;
+      }
+      notes.set(id, note);
+      paint();
+    } catch {
+      unavailable();
+    }
+  }
+  function acknowledge(s: Room, tx: string) {
+    if (!can(s)) return;
+    const id = slot(s, true),
+      pending = notes.get(id);
+    if (!pending || pending.tx === tx) {
+      remove(id);
+      paint();
+    }
+  }
+  use.onclick = async () => {
+    const r = opts.active();
+    if (!can(r)) return;
+    const pending = notes.get(slot(r, true));
+    if (pending?.tx) {
+      const tx = pending.tx;
+      use.disabled = true;
+      const status = await opts.lookup(r.id, tx).catch(() => "unknown");
+      if (opts.active()?.id !== r.id || notes.get(slot(r, true)) !== pending) return;
+      use.disabled = false;
+      if (["observed", "queued", "sending", "requested"].includes(status)) {
+        acknowledge(r, tx);
+        toast(status === "observed" ? "已进入会话" : "Mac 已收到，请等待结果");
+        return;
+      }
+      if (status === "cancelled") {
+        acknowledge(r, tx);
+        toast("这条指令已撤下");
+        return;
+      }
+      toast("未能确认，请先核对记录。不会自动重发。");
+      copy.textContent = "待核对 · " + pending.text;
+      return;
+    }
+    const id = slot(r),
+      note = notes.get(id);
+    if (!note || opts.input.value) return;
+    notes.delete(id);
+    opts.put(note.text, note.cursor ?? note.text.length);
+    paint();
+  };
+  $("recoverDrop").onclick = () => {
+    const r = opts.active();
+    if (!can(r)) return;
+    remove(slot(r, notes.has(slot(r, true))));
+    paint();
+  };
+  return {
+    sync(device: string | undefined, rooms: Room[]) {
+      if (!device) return;
+      if (device !== owner) {
+        owner = device;
+        generation++;
+        checked.clear();
+        notes.clear();
+        try {
+          for (const id of Object.keys(localStorage))
+            if (id.startsWith(prefix)) {
+              try {
+                if (JSON.parse(localStorage.getItem(id)!)[0] <= Date.now()) remove(id);
+              } catch {
+                remove(id);
+              }
+            }
+        } catch {}
+      }
+      if (!on) return;
+      for (const s of rooms)
+        if (can(s)) {
+          for (const id of [slot(s), slot(s, true)])
+            if (!checked.has(id)) {
+              checked.add(id);
+              void load(s, id);
+            }
+          const tx = notes.get(slot(s, true))?.tx;
+          if (tx && s.rows.some((x) => x.receipt === tx)) acknowledge(s, tx);
+        }
+    },
+    uncertain(s: Room, tx: string, text: string) {
+      if (!can(s)) return;
+      notes.set(slot(s, true), { text, tx, until: Date.now() + lifetime });
+      paint();
+    },
+    clear(s: Room | undefined) {
+      if (can(s)) remove(slot(s));
+      paint();
+    },
+    acknowledge,
+    write,
+    paint,
+    erase,
+    reset() {
+      owner = "";
+      generation++;
+      checked.clear();
+      notes.clear();
+      bar.hidden = true;
+      copy.textContent = "";
+    },
+  };
+}

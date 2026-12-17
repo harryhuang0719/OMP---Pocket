@@ -1,0 +1,611 @@
+import { combine, grouped, versionOf, bounded, type Annotation } from "../web/review-model.ts";
+import { inboxCount, ticketVerb } from "../web/inbox.ts";
+import { awayCounts, awayLabel } from "../web/away.ts";
+import { artifact } from "../src/organizer.ts";
+import type { Ticket } from "../src/shared.ts";
+import type { Room } from "../web/ui.ts";
+import { test, expect } from "bun:test";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, symlinkSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { ActivityLog, type Activity } from "../src/activity.ts";
+import { Library, digest, titleFrom } from "../src/library.ts";
+import { PowerGuard } from "../src/power.ts";
+import { HistorySearch, readAnswer, projectMessage, answerHash } from "../src/records.ts";
+import { Session } from "../src/session.ts";
+import { Deliveries, bindProject } from "../src/deliveries.ts";
+import { classifyRecall } from "../src/health.ts";
+import { skillRequest } from "../src/commands.ts";
+import { delimited } from "../web/document.ts";
+const scratch = () => mkdtempSync("/private/tmp/omp-library-");
+const fake = () =>
+  new Session(
+    "Mac 123456",
+    "control",
+    crypto.randomUUID(),
+    () => {},
+    () => {},
+    () => {},
+  );
+const ref = "m:12345678-f0a1",
+  uuid = crypto.randomUUID();
+const id = digest(uuid);
+const resolver = (r: string) => (r === ref ? id : undefined);
+const now = Date.now();
+const event: Activity = {
+  start: now - 2000,
+  at: now,
+  kind: "finished",
+  seq: 1,
+  room: crypto.randomUUID(),
+  steps: 3,
+};
+test("completed work outlives grants and service restarts but is private, bound and expires", () => {
+  const dir = scratch();
+  let t = now;
+  try {
+    const book = new Library(dir, () => t);
+    const k = book.record(event, ref, id, [digest("secret.docx")], answerHash("test message"))!;
+    expect(k).toHaveLength(36);
+    const restored = new Library(dir, () => t);
+    const all = restored.view(resolver);
+    expect(all.completed).toHaveLength(1);
+    expect(restored.task(k, resolver).count).toBe(1);
+    expect(restored.view(resolver, false, false).completed).toHaveLength(0);
+    expect(restored.view(() => undefined).completed).toHaveLength(0);
+    expect(() => restored.task(k, () => digest("replacement"))).toThrow("recordGone");
+    expect(JSON.stringify(all)).not.toContain(digest("secret.docx"));
+    const file = join(dir, "library-v1.json");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8")).not.toMatch(/test message|secret\.docx/);
+    t += 7 * 86400000 + 1;
+    expect(restored.view(resolver).completed.length).toBe(0);
+    for (let i = 0; i < 100; i++) restored.record({ ...event, at: t + i }, ref, id, []);
+    expect(restored.view(resolver).completed).toHaveLength(96);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("prefs only touch permitted names and installed skills, no shadowed verbs", () => {
+  const dir = scratch();
+  try {
+    const l = new Library(dir),
+      set = new Set(["local", "project-notes"]);
+    l.edit({ kind: "pin", value: true, ref }, resolver);
+    l.edit({ kind: "title", title: "我的工作", ref }, resolver);
+    l.edit({ kind: "archive", ref, value: true }, resolver);
+    expect(l.view(resolver).marks[ref].pinned).toBeFalsy();
+    expect(l.view(resolver).marks[ref].archived).toBeTrue();
+    expect(l.view(() => uuid).marks[ref]).toBeUndefined();
+    expect(() => l.edit({ kind: "title", ref, title: "name" }, () => undefined)).toThrow("stale");
+    for (const alias of [
+      "close",
+      "new",
+      "lookup",
+      "health",
+      "preview",
+      "split",
+      "notify",
+      "resume",
+      "help",
+      "/ui",
+      "..",
+      "@test",
+      "x;run",
+    ])
+      expect(() =>
+        l.edit({ kind: "shortcut", skill: "local", alias, instruction: "" }, resolver, set),
+      ).toThrow();
+    expect(() => l.edit({ kind: "favorite", skill: "other", value: true }, resolver, set)).toThrow();
+    l.edit({ kind: "favorite", skill: "local", value: true }, resolver, set);
+    l.edit({ kind: "shortcut", skill: "local", alias: "brief", instruction: "只读核对" }, resolver, set);
+    const restored = new Library(dir);
+    expect(restored.view(resolver).favorites).toEqual(["local"]);
+    expect(restored.view(resolver).shortcuts[0].alias).toBe("brief");
+    restored.edit({ kind: "favorite", skill: "project-notes", value: true }, resolver, set);
+    const move = { kind: "moveFavorite" as const, first: "project-notes", second: "local" };
+    restored.edit(move, resolver);
+    expect(new Library(dir).view(resolver).favorites).toEqual(["local", "project-notes"]);
+    expect(() => restored.edit(move, resolver)).toThrow("stale");
+    expect(() => restored.edit({ ...move, first: "other" }, resolver)).toThrow("stale");
+    expect(() => restored.edit({ ...move, first: "local" }, resolver)).toThrow("stale");
+    expect(restored.view(resolver).favorites).toEqual(["local", "project-notes"]);
+    expect(restored.view(resolver, false, false).favorites).toEqual([]);
+    expect(restored.view(resolver, false, false).shortcuts).toEqual([]);
+    restored.edit({ kind: "shortcut", skill: "", alias: "brief", instruction: "" }, resolver);
+    expect(restored.view(resolver).shortcuts).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("unsafe metadata files fail closed without repairing, unlinking or overwriting data", () => {
+  const dir = scratch();
+  try {
+    const f = join(dir, "something");
+    writeFileSync(f, "private");
+    symlinkSync(f, join(dir, "library-v1.json"));
+    const l = new Library(dir);
+    expect(l.view(resolver).storageIssue).toBeTrue();
+    expect(() => l.edit({ kind: "keepAwake", value: true }, resolver)).toThrow("library");
+    expect(readFileSync(f, "utf8")).toBe("private");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("exit at a confirmed boundary records exactly once, never when the host was still working", () => {
+  const s = fake(),
+    log: Activity[] = [];
+  const feed = new ActivityLog((e) => log.push(e));
+  const status = { ...s.taskState, live: true, working: true };
+  feed.sample([status]);
+  feed.flush(status);
+  expect(log.map((e) => e.kind)).toEqual(["started"]);
+  feed.sample([status]);
+  status.working = false;
+  feed.sample([status]);
+  feed.flush(status);
+  feed.flush(status);
+  expect(log.map((e) => e.kind)).toEqual(["started", "started", "finished"]);
+});
+test("history files never follow new or changed documents, paths or links", async () => {
+  const dir = scratch();
+  try {
+    const s = fake();
+    s.live = true;
+    s.updateInfo({ kind: "share", short: "12345678", macKey: ref.slice(2) });
+    const out = join(dir, "Pocket-Out");
+    mkdirSync(out);
+    bindProject(s, dir);
+    const target = join(out, "file.csv");
+    writeFileSync(target, "one,two\n1,2");
+    const d = new Deliveries(dir);
+    const item = d.list(s)[0];
+    const l = new Library(dir);
+    const k = l.record({ ...event, room: s.id }, ref, id, [item.key])!;
+    const t = l.task(k, resolver);
+    const src = { ref, file: "", cwd: dir, alias: "", id: uuid, last: now };
+    s.close();
+    writeFileSync(join(out, "later.csv"), "never");
+    expect(d.recover(t, src).map((q) => q.name)).toEqual(["file.csv"]);
+    expect((await d.pastFile(k, item.key, 0, () => true)).bytes.length).toBe(11);
+    await expect(d.pastFile(k, item.key, 0, () => false)).rejects.toThrow();
+    writeFileSync(target, "replacement");
+    await expect(d.pastFile(k, item.key, 0, () => true)).rejects.toThrow();
+    expect(d.recover(t, src)).toEqual([]);
+    rmSync(target);
+    symlinkSync(join(out, "later.csv"), target);
+    expect(d.recover(t, src)).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("full-text search ignores tool blobs, hidden reasoning and synthetic entries; exact result digest", async () => {
+  const dir = scratch();
+  try {
+    const file = join(dir, "test.jsonl"),
+      src = { file, id: uuid, ref, cwd: dir, alias: "a", last: now };
+    const user = (v: string) => JSON.stringify({ type: "message", message: { role: "user", content: v } });
+    const internal = [
+      { type: "message", message: { role: "user", content: "secret", synthetic: true } },
+      { type: "message", message: { role: "toolResult", content: "secret" } },
+      {
+        type: "message",
+        message: {
+          role: "assistant",
+          stopReason: "stop",
+          content: [{ type: "thinking", thinking: "secret" }],
+        },
+      },
+      { type: "title", title: "secret" },
+    ];
+    const answer = (v: string) =>
+      JSON.stringify({
+        type: "message",
+        message: {
+          role: "assistant",
+          stopReason: "stop",
+          content: [
+            { type: "text", text: v },
+            { type: "thinking", thinking: "secret" },
+          ],
+        },
+      });
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({ type: "session", cwd: dir, id: uuid }),
+        user("历史 9054"),
+        ...internal.map((x) => JSON.stringify(x)),
+        user("x".repeat(300000)),
+        answer("目标内容"),
+        answer("其他内容"),
+      ].join("\n"),
+    );
+    const search = new HistorySearch();
+    expect((await search.find("secret", "", [src], () => true)).matches.length).toBe(0);
+    expect((await search.find("历史", "", [src], () => true)).matches[0].preview).toBe("历史 9054");
+    expect(await readAnswer(src, answerHash("目标内容"), () => true)).toBe("目标内容");
+    expect(await readAnswer(src, answerHash("没有命中"), () => true)).toBe("");
+    await expect(search.find("历史", "", [src], () => false)).rejects.toThrow();
+    expect((await search.find("历史", "", [{ ...src, id: "another" }], () => true)).matches).toHaveLength(0);
+    expect(projectMessage("malformed")).toBeUndefined();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("one idle sleep assertion across multiple long tasks, released on approval, timeout, disable and exit", () => {
+  let leases = 0;
+  const guard = new PowerGuard(() => {
+    leases++;
+    return {
+      stop: () => {
+        leases--;
+      },
+    };
+  });
+  const a = fake(),
+    b = fake();
+  const state = { ...a.taskState, working: true, live: true };
+  const jobs = [
+    { id: a.id, access: a.access, lab: false, taskState: state },
+    { id: b.id, access: b.access, lab: false, taskState: state },
+  ];
+  guard.sample(jobs, true, 0);
+  guard.sample(jobs, true, 59999);
+  expect(leases).toBe(0);
+  guard.sample(jobs, true, 60000);
+  expect(leases).toBe(1);
+  state.waiting = true;
+  guard.sample(jobs, true, 70000);
+  expect(leases).toBe(0);
+  state.waiting = false;
+  guard.sample(jobs, true, 80000);
+  guard.sample(jobs, true, 150000);
+  expect(leases).toBe(1);
+  guard.sample(jobs, false, 151000);
+  expect(leases).toBe(0);
+  guard.sample(jobs, true, 4 * 3600000 + 80001);
+  expect(leases).toBe(0);
+  guard.sample([], true, 15000000);
+  guard.sample(jobs, true, 16000000);
+  guard.sample(jobs, true, 17000000);
+  expect(leases).toBe(1);
+  guard.close();
+  expect(leases).toBe(0);
+});
+test("diagnostics distinguish registration from vector and degraded recall without echoing evidence", () => {
+  expect(
+    classifyRecall({
+      missing: ["canary probe stale; degraded to lexical"],
+      evidence: [{ private: "hidden" }],
+    }),
+  ).toEqual({ probe: "keyword", reason: "没有近期有效的向量检查结果" });
+  for (const [issue, reason] of [
+    ["embedding coverage below 0.9", "覆盖率"],
+    ["daily text quota exhausted", "额度"],
+    ["embed space drift latched", "向量空间"],
+  ]) {
+    const status = classifyRecall({
+      missing: [issue + "; degraded to lexical"],
+      evidence: [{ score_vec: 0.7 }],
+    });
+    expect(status.probe).toBe("keyword");
+    expect(status.reason).toContain(reason!);
+  }
+  expect(classifyRecall({ missing: [], evidence: [{ score_vec: 0.1 }] }).probe).toBe("ready");
+  expect(classifyRecall({ missing: [], evidence: [] }).probe).toBe("unknown");
+  expect(classifyRecall({})).toEqual({ probe: "unavailable" });
+});
+test("human default titles and bounded tables", () => {
+  expect(titleFrom(skillRequest("project-notes", "请帮我查项目进度。下半句")!.text)).toBe("查项目进度");
+  for (const text of [
+    "请读 /tmp/report",
+    "密码 123",
+    "口令",
+    "附件",
+    "secret token",
+    "person@example.org",
+    "API_KEY",
+  ])
+    expect(titleFrom(text)).toBeUndefined();
+  expect(delimited('a,b,c\n"中,文","multi\nrow","a""b"', ",").rows[1]).toEqual([
+    "中,文",
+    "multi\nrow",
+    'a"b',
+  ]);
+  expect(delimited("x\n".repeat(501), ",").clipped).toBeTrue();
+});
+
+import { boundedImage } from "../web/pixels.ts";
+import { extractParts } from "../web/document.ts";
+import { zipSync, strToU8 } from "fflate";
+import { expandShortcut } from "../web/shortcuts.ts";
+
+test("only bounded pixel surfaces, bounded ZIP expansion and private aliases", () => {
+  const h = new Uint8Array(40);
+  const d = new DataView(h.buffer);
+  d.setUint32(0, 0x89504e47);
+  d.setUint32(12, 0x49484452);
+  d.setUint32(16, 512);
+  d.setUint32(20, 50);
+  expect(boundedImage(h)).toBeTrue();
+  d.setUint32(16, 6200);
+  d.setUint32(20, 4500);
+  expect(boundedImage(h)).toBeFalse();
+  expect(boundedImage(new Uint8Array(0))).toBeFalse();
+  const ok = zipSync({ "a.xml": strToU8("ok"), "../external": strToU8("unchecked") });
+  expect(Object.keys(extractParts(ok, /^a\.xml$/))).toEqual(["a.xml"]);
+  const bad = zipSync({ "a.xml": new Uint8Array(7 * 1024 * 1024) });
+  new DataView(bad.buffer).setUint32(22, 1, true);
+  expect(() => extractParts(bad, /^a\.xml$/)).toThrow();
+  const alias = { alias: "brief", instruction: "只读核验", skill: "local" };
+  expect(expandShortcut(alias, "")).toBe("/skill local 只读核验 ");
+  expect(expandShortcut(alias, "请看这份资料")).toBe("/skill local 只读核验\n请看这份资料");
+});
+test("search continuation follows saved IDs, omits withdrawn records and ignores reordering", async () => {
+  const folder = scratch();
+  try {
+    const many = Array.from({ length: 43 }, (_, i) => {
+      const item = {
+        alias: "Test",
+        cwd: folder,
+        last: now,
+        id: crypto.randomUUID(),
+        ref: "w:" + String(i).padStart(8, "0"),
+        file: join(folder, i + ".jsonl"),
+      };
+      writeFileSync(
+        item.file,
+        [
+          JSON.stringify({ type: "session", id: item.id, cwd: folder }),
+          JSON.stringify({ type: "message", message: { role: "user", content: "history " + i } }),
+        ].join("\n"),
+      );
+      return item;
+    });
+    const q = new HistorySearch(),
+      one = await q.find("history", "", many, () => true);
+    expect(one.matches).toHaveLength(32);
+    expect(one.cursor.length).toBe(36);
+    await expect(q.find("different", one.cursor, many, () => true)).rejects.toThrow("stale");
+    const two = await q.find(
+      "history",
+      one.cursor,
+      [...many].reverse().filter((s) => s.ref !== many[32].ref),
+      () => true,
+    );
+    expect(two.matches).toHaveLength(10);
+    expect(two.matches[0].ref).toBe(many[33].ref);
+    expect(two.cursor).toBe("");
+    expect(new Set(one.matches.concat(two.matches).map((m) => m.ref)).size).toBe(42);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+import { makeBridge } from "../src/collab.ts";
+import { MacCatalog, savedSessions } from "../src/mac-catalog.ts";
+
+test("uncertain leases never become free; only a confirmed ID can repeat discovery and a held session never launches", async () => {
+  const home = scratch(),
+    bridge = makeBridge(),
+    agent = join(home, "agent"),
+    binary = join(home, "local-omp");
+  mkdirSync(agent, { mode: 0o700 });
+  mkdirSync(join(home, "Workspaces"), { mode: 0o700 });
+  const logs = join(home, "calls");
+  const script = `#!/bin/sh
+[ "$1" = session ] && [ "$2" = lease ] || { echo unexpected >> calls;exit 1; }
+echo lease >> calls
+case "$(cat answer)" in
+fail) exit 1 ;;
+bad) echo '{"held":"bad","unknown":[]}' ;;
+free) echo '{"held":[],"unknown":[]}' ;;
+busy) printf '{"held":["%s"],"unknown":[]}\\n' "$5" ;;
+stale) printf '{"unknown":["%s"],"held":[]}\\n' "$5" ;;
+esac
+`;
+  writeFileSync(binary, script, { mode: 0o700 });
+  const catalog = new MacCatalog(bridge, {
+    client: { cwd: home, env: { PATH: "/usr/bin:/bin" }, binary },
+    data: join(home, "data"),
+    agent,
+    ignore: () => undefined,
+  });
+  const set = (s: string) => {
+    writeFileSync(join(home, "answer"), s);
+    writeFileSync(logs, "");
+  };
+  try {
+    set("fail");
+    await expect(
+      catalog.create({ home, agent }, join(home, "Workspaces/OMP-Pocket"), "", () => true),
+    ).rejects.toThrow("lease");
+    expect(readFileSync(logs, "utf8")).toBe("lease\nlease\n");
+    expect(savedSessions(agent).size).toBe(1);
+    const row = (await catalog.list())[0];
+    expect(row.state).toBe("unverified");
+    expect(catalog.identity(row.key)).toBeUndefined();
+    const id = [...savedSessions(agent).keys()][0];
+    for (const how of ["bad", "stale"]) {
+      set(how);
+      await expect(catalog.connect(row.key, () => true, false)).rejects.toThrow("lease");
+      expect(readFileSync(logs, "utf8")).toBe("lease\n");
+      expect(catalog.identity(row.key)).toBeUndefined();
+    }
+    set("busy");
+    await expect(catalog.connect(row.key, () => true, id)).rejects.toThrow("macHeld");
+    expect(readFileSync(logs, "utf8")).toBe("lease\n");
+    expect((await catalog.list())[0].state).toBe("held");
+    set("free");
+    expect((await catalog.list(true))[0].state).toBe("saved");
+    expect(catalog.identity(row.key)).toBe(id);
+    expect(bridge.sessions.size).toBe(0);
+  } finally {
+    catalog.shutdown();
+    bridge.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("read receipts are explicit, survive restart and remain bound to the exact source", () => {
+  const dir = scratch(),
+    load = () => new Library(dir, () => now);
+  try {
+    const book = load();
+    const ticket = book.record(event, ref, id, [digest("report.pdf")], undefined, artifact(["report.pdf"]))!;
+    expect(book.view(resolver).completed[0]).toMatchObject({ id: ticket, unread: true, format: "pdf" });
+    const change = { kind: "reviewTask", id: ticket, read: true } as const;
+    expect(() => book.edit(change, () => digest("replacement"))).toThrow("recordGone");
+    expect(() => book.edit({ ...change, read: 1 as any }, resolver)).toThrow("format");
+    expect(load().task(ticket, resolver).unread).toBeTrue();
+    book.edit(change, resolver);
+    const reopened = load();
+    expect(reopened.task(ticket, resolver).unread).toBeUndefined();
+    expect(reopened.view(resolver, false, false).completed).toHaveLength(0);
+    reopened.edit({ ...change, read: false }, resolver);
+    expect(load().task(ticket, resolver).unread).toBeTrue();
+    for (const kind of ["failed", "stopped", "finished"] as const) {
+      const old = reopened.record({ ...event, kind }, ref, id, [])!;
+      expect(!!reopened.task(old, resolver).unread).toBe(kind !== "finished");
+    }
+    const file = join(dir, "library-v1.json");
+    expect(readFileSync(file, "utf8")).not.toContain("report.pdf");
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    for (const r of data.tasks) {
+      delete r.unread;
+      delete r.format;
+    }
+    writeFileSync(file, JSON.stringify(data));
+    expect(inboxCount([], load().view(resolver).completed)).toBe(0);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+test("return digest deduplicates tickets and events; finalizing work can arrive after the user returns", () => {
+  const first = crypto.randomUUID(),
+    second = crypto.randomUUID(),
+    third = crypto.randomUUID(),
+    activity = { ...event, room: first };
+  const ticket: Ticket = {
+    ...activity,
+    kind: "finished",
+    count: 2,
+    id: uuid,
+    ref,
+    reply: true,
+    unread: true,
+  };
+  const idle = fake().snapshot();
+  const paused = { revision: 2, items: [], paused: "manual" as const };
+  const pending = { ...idle, id: third, waiting: true, question: { id: uuid, sent: false } };
+  const rooms: Room[] = [{ ...idle, id: first }, { ...idle, id: second, waiting: false }, pending];
+  const tasks = [ticket, ticket, { ...ticket, start: now + 1, at: now + 20 }, { ...ticket, at: now - 200 }];
+  const activities: Activity[] = [
+    activity,
+    { ...event, room: second, kind: "waiting" },
+    { ...event, room: third, kind: "waiting" },
+    { ...event, room: third, kind: "waiting" },
+    { ...event, room: "c", kind: "waiting" },
+    { ...event, kind: "failed", room: second, at: now + 1450 },
+    { ...event, kind: "stopped", room: third, at: now + 400 },
+    { ...event, kind: "failed", room: third, at: now + 5500 },
+  ];
+  const summary = awayCounts(now - 100, tasks, activities, rooms, {
+    at: now,
+    idle: new Set([first, second]),
+  });
+  expect(summary).toEqual({ waiting: 1, stopped: 0, failed: 1, done: 1, files: 2 });
+  expect(awayLabel(summary)).toBe("1 条待处理 · 1 项失败 · 1 项完成 · 2 份成果");
+  expect(awayLabel(awayCounts(now, [ticket], [event], rooms))).toBe("");
+  expect(
+    inboxCount(
+      [
+        pending,
+        { ...pending, question: { id: uuid, sent: true } },
+        { ...idle, working: true, queue: paused },
+        { ...pending, queue: paused },
+      ],
+      [ticket],
+    ),
+  ).toBe(4);
+});
+test("one file or a fenced patch gets the appropriate preview affordance", () => {
+  const t: Ticket = { ...event, kind: "finished", id: uuid, ref, reply: true, count: 1 };
+  for (const [name, label] of [
+    ["report.xlsx", "看表格"],
+    ["PREVIEW.PDF", "看 PDF"],
+    ["thumb.png", "看图片"],
+    ["Module.ts", "看代码"],
+    ["deck.pptx", "看文稿"],
+    ["intro.docx", "看文档"],
+  ]) {
+    expect(ticketVerb({ ...t, format: artifact([name!]) }, true)).toBe(label!);
+  }
+  expect(ticketVerb({ ...t, count: 2, format: "sheet" }, true)).toBe("看成果");
+  expect(ticketVerb({ ...t, kind: "failed", format: "image" }, true)).toBe("核对");
+  expect(ticketVerb({ ...t, count: 0, format: artifact([], "```diff\n-x\n+y\n```") }, true)).toBe("看改动");
+  expect(ticketVerb({ ...t, count: 0, format: artifact([], "展示 diff") }, true)).toBe("看回复");
+});
+
+test("file review preserves caller text and source grouping, requires the same folder and live version", () => {
+  const item: Annotation = {
+    file: { key: "r1", folder: "Pocket-Out", name: "原件.csv", modified: now, size: 20 },
+    id: uuid,
+    place: { index: 0, name: "地区", left: 0, top: 10, zoom: 1 },
+    mark: { where: "工作表「地区」 B3", excerpt: "1280\n核对" },
+    text: "请保留分组",
+  };
+  expect(versionOf(item, undefined)).toBe("unchecked");
+  expect(versionOf(item, [])).toBe("missing");
+  expect(versionOf(item, [{ ...item.file, folder: "" }])).toBe("missing");
+  expect(versionOf(item, [{ ...item.file, key: "new" }])).toBe("changed");
+  expect(versionOf(item, [item.file])).toBe("current");
+  expect(versionOf(item, [item.file, item.file])).toBe("missing");
+  const b = {
+    ...item,
+    file: { ...item.file, name: "说明.pdf", key: "r3" },
+    mark: { where: "第 2 页" },
+    text: "保留注明",
+  };
+  const text = combine([item, b, { ...item, text: "第二个问题" }]);
+  expect(grouped([item, b, item])).toHaveLength(2);
+  expect(text.match(/原件.csv/g)).toHaveLength(1);
+  expect(text).toContain("第 2 页");
+  expect(text).toContain("> 1280\n> 核对");
+  expect(text).toContain("第二个问题");
+  expect(combine([])).toBe("");
+  const h = bounded({ where: "第 2 行", excerpt: "a".repeat(779) + "🌙结尾" });
+  expect(h.excerpt).toEndWith("a…");
+  const long = Array.from({ length: 18 }, (_, i) => ({ ...item, text: "保留批注" + i, mark: h }));
+  expect(combine(long).length).toBeLessThanOrEqual(2000);
+  expect(combine(long)).toContain("保留批注17");
+  expect(combine(long.map((n) => ({ ...n, text: "x".repeat(500) }))).length).toBeGreaterThan(2000);
+});
+
+for (const existingAlias of ["review", "accept"]) {
+  test("an existing /" + existingAlias + " alias can still be edited and removed but not recreated", () => {
+    const dir = scratch();
+    const change = {
+      kind: "shortcut" as const,
+      skill: "existing",
+      alias: existingAlias,
+      instruction: "keep",
+    };
+    try {
+      const file = join(dir, "library-v1.json");
+      const b = new Library(dir, () => now);
+      const installed = new Set(["existing"]);
+      b.edit({ ...change, alias: "previous" }, resolver, installed);
+      const prior = JSON.parse(readFileSync(file, "utf8"));
+      prior.shortcuts[0].alias = existingAlias;
+      writeFileSync(file, JSON.stringify(prior));
+      const fresh = new Library(dir, () => now);
+      fresh.edit({ ...change, instruction: "still available" }, resolver, installed);
+      expect(fresh.view(resolver).shortcuts[0].instruction).toBe("still available");
+      fresh.edit({ ...change, skill: "" }, resolver);
+      expect(fresh.view(resolver).shortcuts).toHaveLength(0);
+      expect(() => fresh.edit(change, resolver, installed)).toThrow("shortcut");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

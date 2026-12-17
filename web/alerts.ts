@@ -1,0 +1,141 @@
+import { $ } from "./render.ts";
+import type { Auxiliary, Peer } from "./center.ts";
+
+function decode(value: string) {
+  const s = value.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(s + "=".repeat((4 - (s.length % 4)) % 4)), (v) => v.charCodeAt(0));
+}
+// Installation hints only. Device trust is checked separately on the Mac.
+export function homeScreenStep(): string {
+  if (
+    matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  )
+    return "";
+  const ua = navigator.userAgent;
+  const ipad =
+    /iPad/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
+    (/Macintosh/.test(ua) && /Mobile\//.test(ua));
+  if (!ipad && !/iPhone|iPod/i.test(ua)) return "";
+  const share = ipad ? "分享 → 查看更多" : "共享";
+  return "在 Safari 点「" + share + " → 添加到主屏幕」。\n开启「作为网页 App 打开」后添加。";
+}
+function capability() {
+  const step = homeScreenStep();
+  if (step) return step + "再从新图标输入 /notify 开启通知。";
+  if (
+    !isSecureContext ||
+    !("Notification" in window) ||
+    !("serviceWorker" in navigator) ||
+    !("PushManager" in window)
+  )
+    return "此浏览器暂不支持系统推送。任务中心仍会显示进度。";
+  if (Notification.permission === "denied")
+    return "通知已被系统关闭。请在系统设置里允许 OMP Pocket 发送通知。";
+  return "";
+}
+export function alerts(
+  peer: () => Peer | undefined,
+  send: (q: Auxiliary) => Promise<any>,
+  message: (s: string) => void,
+) {
+  const options = Array.from(document.querySelectorAll<HTMLButtonElement>("#pushOptions button"));
+  const test = $<HTMLButtonElement>("pushTest");
+  let busy = false;
+  function paint() {
+    const current = peer()?.push,
+      problem = current ? capability() : "此处仅预览。请连接 Mac 再启用系统通知。";
+    const active = current?.mode ?? "off";
+    const blocked =
+      active !== "off" && (!("Notification" in window) || Notification.permission !== "granted");
+    for (const button of options) {
+      button.setAttribute("aria-pressed", String(button.dataset.push === active));
+      button.disabled = busy || !current || (button.dataset.push !== "off" && !!problem);
+    }
+    test.hidden = active === "off" || !!problem || blocked;
+    test.disabled = busy;
+    $("pushDetail").textContent = busy
+      ? "正在连接推送服务…"
+      : problem ||
+        (current?.failed || blocked
+          ? "此设备的通知需要重新开启。点选上方通知模式重试。"
+          : "仅在 Pocket 退到后台后推送。锁屏只显示状态，不含会话标题、命令、正文和文件名。");
+  }
+  async function configure(mode: "off" | "important" | "all") {
+    const current = peer()?.push;
+    if (!current || busy) return;
+    message("");
+    try {
+      busy = true;
+      paint();
+      // Both prompts and test deliveries require an explicit tap, never page load.
+      if (mode === "off") {
+        await send({ op: "push", mode, subscription: null });
+        if (navigator.serviceWorker) {
+          const reg = await navigator.serviceWorker.getRegistration("/").catch(() => undefined);
+          const sub = await reg?.pushManager?.getSubscription().catch(() => undefined);
+          await sub?.unsubscribe().catch(() => false);
+        }
+        current.mode = mode;
+        current.failed = false;
+        message("已关闭此设备的系统通知。");
+        return;
+      }
+      if (capability()) throw Error("unsupported");
+      const permission =
+        Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw Error("permission");
+      const bytes = decode(current.key);
+      await navigator.serviceWorker.register("/notify.js", { scope: "/", updateViaCache: "none" });
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<never>((_, reject) => setTimeout(() => reject(Error("timeout")), 13000)),
+      ]);
+      let sub = await reg.pushManager.getSubscription();
+      const existing = sub?.options.applicationServerKey;
+      if (
+        sub &&
+        existing &&
+        (existing.byteLength !== bytes.length || new Uint8Array(existing).some((n, i) => n !== bytes[i]))
+      ) {
+        await sub.unsubscribe();
+        sub = null;
+      }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+      await send({ op: "push", mode, subscription: sub.toJSON() });
+      current.mode = mode;
+      current.failed = false;
+      message("已开启，可以发送一条测试通知。");
+    } catch (e) {
+      message(
+        e instanceof Error && e.message === "permission"
+          ? "未获通知权限，应用内提醒仍可用。"
+          : "设置未确认。请检查系统权限与网络，再试一次。",
+      );
+    } finally {
+      busy = false;
+      paint();
+    }
+  }
+  for (const b of options) b.onclick = () => void configure(b.dataset.push as "off" | "all" | "important");
+  test.onclick = async () => {
+    if (busy) return;
+    busy = true;
+    paint();
+    try {
+      await send({ op: "pushTest" });
+      message("推送服务已接收。请查看系统通知中心。");
+    } catch (e) {
+      message(
+        e instanceof Error && e.message === "pushWait"
+          ? "请间隔 10 秒再试。"
+          : "发送未确认。请重新开启通知再试。",
+      );
+    } finally {
+      busy = false;
+      paint();
+    }
+  };
+  return { paint };
+}

@@ -1,0 +1,515 @@
+import { $, el, glyph, toast } from "./render.ts";
+import { displayTitle, roomRef, type Organize, type Match } from "../src/shared.ts";
+import type { Transport } from "./downloads.ts";
+import type { Catalog, Room } from "./ui.ts";
+import type { MacRecord } from "../src/commands.ts";
+
+export const desktopState = {
+  live: "在线",
+  view: "只读",
+  saved: "历史",
+  held: "待接入",
+  unverified: "待核对",
+  missing: "目录缺失",
+};
+type Item = {
+  ref?: string;
+  project?: string;
+  canEdit?: boolean;
+  id: string;
+  title: string;
+  sub: string;
+  icon: string;
+  flag: string;
+  search: string;
+  local?: boolean;
+  current?: boolean;
+  attention?: boolean;
+  choose: () => void;
+  exit?: () => HTMLButtonElement | undefined;
+};
+type Context = {
+  rooms: Room[];
+  selected: string;
+  catalog: Catalog;
+  drafts: Map<string, string>;
+  unread: Set<string>;
+  finished: Set<string>;
+  offline: boolean;
+  locked: boolean;
+  canStart: boolean;
+};
+const stamp = (r: Room) => r.info?.short || r.id.slice(0, 8);
+const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase();
+const date = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" });
+
+// Order exists for the life of this page only. No titles, directories or drafts are persisted.
+export function recent(o: {
+  context: () => Context;
+  choose: (id: string) => void;
+  mac: (m: MacRecord) => void;
+  exitAction: (r?: Room, d?: MacRecord) => HTMLButtonElement | undefined;
+  hasFiles: (id: string) => boolean;
+  resume: (short: string) => void;
+  create: () => void;
+  refresh: () => Promise<void>;
+  beforeOpen: () => void;
+  send: Transport;
+  manage: (change: Organize) => Promise<boolean>;
+  canManage: () => boolean;
+  demo: boolean;
+  locate: (term: string) => void;
+}) {
+  const dialog = $<HTMLDialogElement>("recent"),
+    query = $<HTMLInputElement>("lookup"),
+    list = $("recents"),
+    add = $<HTMLButtonElement>("quickNew"),
+    refresh = $<HTMLButtonElement>("refreshRecent");
+  const modes = $("recentModes"),
+    edit = $("editRecord"),
+    alias = $<HTMLInputElement>("recordAlias");
+  let tab = "recent",
+    hits: Match[] = [],
+    cursor = "",
+    busy = false,
+    serial = 0,
+    summary = "",
+    editing = "";
+  const marks = () => o.context().catalog.library?.marks ?? {};
+  function closeEdit() {
+    edit.hidden = true;
+    editing = "";
+    list.hidden = false;
+    query.closest<HTMLElement>(".filter")!.hidden = false;
+    modes.hidden = !o.canManage();
+  }
+  function settings(item: Item) {
+    const key = item.ref;
+    if (!key || !o.canManage()) return;
+    editing = key;
+    edit.hidden = false;
+    list.hidden = true;
+    query.closest<HTMLElement>(".filter")!.hidden = true;
+    modes.hidden = true;
+    $("recordTitle").textContent = item.title;
+    alias.value = marks()[key]?.title || "";
+    alias.placeholder = "显示名称，留空恢复";
+    $("recordPin").textContent = marks()[key]?.pinned ? "取消置顶" : "置顶";
+    $("recordArchive").textContent = marks()[key]?.archived ? "取消归档" : "归档";
+    $("recordClose").focus({ preventScroll: true });
+  }
+  async function save(change: Organize) {
+    const before = editing;
+    if (!before) return;
+    if ((await o.manage(change)) && editing === before) {
+      closeEdit();
+      draw(true);
+      toast("会话列表已更新");
+    }
+  }
+  $("recordClose").onclick = closeEdit;
+  $("recordForm").onsubmit = (e) => {
+    e.preventDefault();
+    void save({ kind: "title", ref: editing, title: alias.value });
+  };
+  $("recordPin").onclick = () => void save({ kind: "pin", ref: editing, value: !marks()[editing]?.pinned });
+  $("recordArchive").onclick = () =>
+    void save({ kind: "archive", ref: editing, value: !marks()[editing]?.archived });
+  function invalidate() {
+    serial++;
+    busy = false;
+    hits = [];
+    cursor = "";
+    summary = "";
+  }
+  async function searchBody(more = false) {
+    const q = query.value.trim();
+    if (busy || !q || !o.canManage()) return;
+    const id = ++serial;
+    busy = true;
+    summary = "正在搜索消息正文…";
+    if (!more) {
+      hits = [];
+      cursor = "";
+    }
+    draw();
+    try {
+      const data = o.demo
+        ? {
+            matches: o.context().rooms.flatMap((r) => {
+              const x = r.rows.find(
+                (row) => ["phone", "mac", "assistant"].includes(row.role) && fold(row.text).includes(fold(q)),
+              );
+              return x
+                ? [{ ref: roomRef(r) || "d:" + r.id, preview: x.text.slice(0, 118), role: "user", at: x.at }]
+                : [];
+            }),
+            cursor: "",
+            omitted: 0,
+          }
+        : await o.send({ op: "search", query: q, cursor });
+      if (serial !== id || !o.canManage()) return;
+      hits.push(...data.matches);
+      cursor = data.cursor;
+      summary = hits.length + " 条会话" + (data.omitted ? " · 部分记录不可读取" : "");
+      if (more) limit += 32;
+    } catch {
+      if (id === serial) summary = "搜索未完成。请稍后重试。";
+    } finally {
+      if (serial === id) {
+        busy = false;
+        draw();
+      }
+    }
+  }
+  function mode(which: string) {
+    tab = which;
+    invalidate();
+    for (const node of modes.querySelectorAll<HTMLButtonElement>("button"))
+      node.setAttribute("aria-pressed", String(node.dataset.list === tab));
+    query.placeholder = tab === "body" ? "输入关键词后回车搜索" : "会话、项目或编号";
+    limit = 32;
+    draw(true);
+    if (tab === "body") {
+      if (query.value.trim()) void searchBody();
+      else query.focus({ preventScroll: true });
+    }
+  }
+  for (const btn of modes.querySelectorAll<HTMLButtonElement>("button"))
+    btn.onclick = () => mode(btn.dataset.list!);
+  let order: string[] = [],
+    limit = 32;
+  const touch = (id: string) => {
+    if (id) order = [id, ...order.filter((v) => v !== id)].slice(0, 16);
+  };
+  function activeItem(r: Room, ctx: Context): Item {
+    const read = r.access === "view",
+      mac = r.info?.kind === "share",
+      current = r.id === ctx.selected;
+    const sub = mac
+      ? [r.info?.windowId ? "Mac 后台" : "Mac", read ? "只读" : "原权限", r.info?.project]
+          .filter(Boolean)
+          .join(" · ")
+      : r.lab
+        ? "隔离测试"
+        : read
+          ? "Pocket · 只读"
+          : "隔离 · YOLO";
+    const flag = r.waiting
+      ? "待处理"
+      : r.stopping
+        ? "停止中"
+        : r.working
+          ? "运行中"
+          : r.queue?.paused
+            ? "队列暂停"
+            : r.queue?.items.length
+              ? "待发 " + r.queue.items.length + " 条"
+              : ctx.finished.has(r.id)
+                ? "已结束"
+                : ctx.drafts.get(r.id)?.trim() || o.hasFiles(r.id)
+                  ? "草稿"
+                  : ctx.unread.has(r.id)
+                    ? "新消息"
+                    : current
+                      ? "当前"
+                      : "就绪";
+    return {
+      id: r.id,
+      ref: roomRef(r) || (o.demo ? "d:" + r.id : ""),
+      project: r.info?.project || (mac ? "Mac" : "隔离工作区"),
+      canEdit: !read && !r.lab,
+      title: r.alias,
+      sub,
+      flag,
+      icon: read ? "eye" : mac ? "pc" : "phoneIcon",
+      local: true,
+      exit: () => o.exitAction(r),
+      current,
+      attention: r.waiting || ctx.unread.has(r.id),
+      search: [stamp(r), r.info?.macKey].join(" "),
+      choose: () => {
+        if (r.id !== o.context().selected) o.choose(r.id);
+      },
+    };
+  }
+  function draw(reset = false) {
+    if (!dialog.open) return;
+    const ctx = o.context(),
+      target = fold(query.value.trim()),
+      top = reset ? 0 : list.scrollTop;
+    const previous = list.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.id
+      : "";
+    const online = ctx.rooms.slice().sort((a, b) => {
+      const rank = (id: string) => {
+        const i = order.indexOf(id);
+        return i === -1 ? order.length : i;
+      };
+      return rank(a.id) - rank(b.id);
+    });
+    const linked = new Set(online.map((r) => r.info?.macKey).filter(Boolean));
+    const desk = (ctx.catalog.desktop ?? []).filter((d) => !linked.has(d.key));
+    const macItem = (d: MacRecord): Item => ({
+      id: "mac:" + d.key,
+      ref: "m:" + d.key,
+      project: d.project,
+      canEdit: d.state === "saved",
+      title: d.alias,
+      flag: d.windowId ? "后台" : desktopState[d.state],
+      exit: () => o.exitAction(undefined, d),
+      search: d.key,
+      icon: {
+        live: "pc",
+        view: "eye",
+        saved: "clock",
+        held: "lock",
+        unverified: "refreshIcon",
+        missing: "folder",
+      }[d.state],
+      sub: [
+        "Mac",
+        d.state === "live" || d.state === "saved" ? "原权限" : "",
+        d.project,
+        d.state === "saved" && d.last ? date.format(d.last) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      choose: () => o.mac(d),
+    });
+    const archive = (ctx.catalog.archive ?? []).filter((a) => !a.active);
+    let groups: [string, Item[]][] = [
+      ["最近使用", online.map((r) => activeItem(r, ctx))],
+      ["Mac 在线", desk.filter((d) => d.state === "live" || d.state === "view").map(macItem)],
+      [
+        "已保存的 Pocket",
+        archive.map((a) => ({
+          id: "saved:" + a.short,
+          ref: "w:" + a.short,
+          project: "隔离工作区",
+          canEdit: true,
+          title: a.alias,
+          sub: "隔离 · YOLO · " + date.format(a.last),
+          icon: "clock",
+          flag: "已存",
+          search: a.short,
+          choose: () => o.resume(a.short),
+        })),
+      ],
+      ["Mac 历史", desk.filter((d) => d.state !== "live" && d.state !== "view").map(macItem)],
+    ];
+    const managed = o.canManage();
+    if (!managed) {
+      if (editing) closeEdit();
+      tab = "recent";
+      invalidate();
+    }
+    modes.hidden = !managed || !!editing;
+    const all = groups.flatMap((x) => x[1]);
+    const get = (item: Item) => (item.ref ? marks()[item.ref] : undefined);
+    for (const item of all) item.title = displayTitle(get(item), item.title);
+    if (tab === "archived") groups = [["已归档", all.filter((x) => get(x)?.archived)]];
+    else if (tab === "body") {
+      const rows = hits.flatMap((h) => {
+        const item = all.find((x) => x.ref === h.ref);
+        return item ? [{ ...item, sub: h.preview, flag: item.flag }] : [];
+      });
+      groups = [[summary || "对话正文", rows]];
+    } else if (tab === "project") {
+      const by = new Map<string, Item[]>();
+      for (const item of all)
+        if (!get(item)?.archived) {
+          const label = /^Mac-[a-f0-9]{8}$/.test(item.project ?? "") ? "Pocket 原生" : item.project || "其他";
+          const a = by.get(label) ?? [];
+          a.push(item);
+          by.set(label, a);
+        }
+      groups = [...by].sort(([a], [b]) => a.localeCompare(b, "zh-CN"));
+    } else {
+      const pinned = all.filter((x) => get(x)?.pinned);
+      groups = [
+        ["置顶", pinned],
+        ...groups.map(([k, items]): [string, Item[]] => [
+          k,
+          items.filter((x) => !get(x)?.archived && !get(x)?.pinned),
+        ]),
+      ];
+    }
+    const fragment = document.createDocumentFragment();
+    if (tab === "body") {
+      const search = el("button", "body-go", busy ? "正在搜索…" : "搜索正文");
+      search.type = "button";
+      search.disabled = !target || busy;
+      search.onclick = () => void searchBody();
+      fragment.append(search);
+    }
+    let total = 0,
+      focusTarget: HTMLElement | undefined;
+    for (const [label, items] of groups) {
+      let first = true;
+      for (const item of items) {
+        if (
+          tab !== "body" &&
+          target &&
+          !fold([item.title, item.sub, item.flag, item.search].join(" ")).includes(target)
+        )
+          continue;
+        if (++total > limit) continue;
+        if (first) {
+          fragment.append(el("h3", "", label));
+          first = false;
+        }
+        const b = el("button", "record"),
+          caption = el("span", "rcTitle");
+        b.type = "button";
+        b.dataset.id = item.id;
+        b.disabled = ctx.locked || (!item.local && ctx.offline);
+        b.setAttribute("aria-current", String(!!item.current));
+        caption.append(el("strong", "", item.title), el("small", "", item.sub));
+        b.append(
+          glyph(get(item)?.pinned ? "pin" : item.icon),
+          caption,
+          el("span", "rcRight" + (item.attention ? " attention" : ""), item.flag),
+        );
+        b.onclick = () => {
+          dialog.close();
+          item.choose();
+          if (tab === "body" && item.local) o.locate(query.value.trim());
+        };
+        if (previous === item.id) focusTarget = b;
+        const exit = item.exit?.();
+        const editable = managed && item.ref && item.canEdit;
+        if (exit || editable) {
+          const strip = el("div", "actionPair");
+          strip.append(b);
+          if (editable) {
+            const more = el("button", "recordMore");
+            more.type = "button";
+            more.setAttribute("aria-label", "管理 " + item.title);
+            more.append(glyph("more"));
+            more.onclick = () => settings(item);
+            strip.append(more);
+          }
+          if (exit) strip.append(exit);
+          fragment.append(strip);
+        } else fragment.append(b);
+      }
+    }
+    if (!total)
+      fragment.append(
+        el(
+          "p",
+          "no",
+          tab === "body"
+            ? summary || "搜索可查看的用户消息和最终答复。"
+            : tab === "archived"
+              ? "暂无归档。"
+              : target
+                ? "无匹配，试试项目名或编号。"
+                : "还没有会话。",
+        ),
+      );
+    if (tab === "body" && cursor) {
+      const more = el("button", "moreRecords", "继续搜索");
+      more.disabled = busy;
+      more.onclick = () => void searchBody(true);
+      fragment.append(more);
+    }
+    if (total > limit) {
+      const more = el("button", "moreRecords", "再显示 " + Math.min(total - limit, 32) + " 条");
+      more.dataset.id = "more";
+      more.onclick = () => {
+        limit += 32;
+        draw();
+        list.querySelectorAll<HTMLButtonElement>(".record")[limit - 32]?.focus({ preventScroll: true });
+      };
+      fragment.append(more);
+    }
+    list.replaceChildren(fragment);
+    list.scrollTop = top;
+    focusTarget?.focus({ preventScroll: true });
+    add.hidden = !ctx.canStart;
+    add.disabled = ctx.offline || ctx.locked;
+    refresh.hidden = !ctx.catalog.desktop;
+    refresh.disabled = ctx.offline || refresh.getAttribute("aria-busy") === "true";
+  }
+  function show(term = "", search = false, body = false) {
+    if (dialog.open || document.querySelector("dialog[open]")) return;
+    o.beforeOpen();
+    query.value = term;
+    limit = 32;
+    closeEdit();
+    dialog.showModal();
+    mode(body && o.canManage() ? "body" : "recent");
+    (search ? query : $("recentClose")).focus({ preventScroll: true });
+  }
+  query.oninput = () => {
+    if (tab === "body") invalidate();
+    limit = 32;
+    draw(true);
+  };
+  refresh.onclick = async () => {
+    refresh.disabled = true;
+    refresh.setAttribute("aria-busy", "true");
+    try {
+      await o.refresh();
+    } finally {
+      refresh.setAttribute("aria-busy", "false");
+      draw();
+    }
+  };
+  add.onclick = () => {
+    dialog.close();
+    o.create();
+  };
+  $("recentClose").onclick = () => dialog.close();
+  $("recentOpen").onclick = () => show();
+  $("recentSide").onclick = () => show();
+  dialog.onclose = () => {
+    if (!dialog.open) {
+      invalidate();
+      closeEdit();
+      query.value = "";
+      list.replaceChildren();
+    }
+  };
+  dialog.onclick = (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      dialog.close();
+  };
+  dialog.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229 || editing) return;
+    if (tab === "body" && e.key === "Enter" && document.activeElement === query) {
+      e.preventDefault();
+      void searchBody();
+      return;
+    }
+    const matches = Array.from(
+      list.querySelectorAll<HTMLButtonElement>(".record:not(:disabled),.moreRecords"),
+    );
+    const i = matches.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Enter" && document.activeElement === query) {
+      e.preventDefault();
+      matches[0]?.click();
+    }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      if (e.key === "ArrowUp" && i <= 0) query.focus();
+      else matches[Math.min(matches.length - 1, i + (e.key === "ArrowUp" ? -1 : 1))]?.focus();
+    }
+  };
+  return {
+    show,
+    touch,
+    draw,
+    reset() {
+      order = [];
+      dialog.close();
+      list.replaceChildren();
+      query.value = "";
+    },
+  };
+}

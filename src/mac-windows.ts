@@ -1,0 +1,185 @@
+import { createHash } from "node:crypto";
+import { lstatSync } from "node:fs";
+import type { Client, Host } from "./collab.ts";
+import type { Session } from "./session.ts";
+
+export const GRACE_MS = 5 * 60_000;
+type Pane = { pid: number; attached: boolean; changed: string };
+export type WindowEntry = {
+  key: string;
+  host: Host;
+  token: string;
+  activity: string;
+  fileStamp?: number;
+  attached: boolean;
+  room?: Session;
+};
+export type WindowUsage = {
+  token: string;
+  state: WindowHint | "protected";
+  idleMs: number;
+  memoryMB?: number;
+};
+export function resourceUsage(w: WindowEntry): number | undefined {
+  const result = Bun.spawnSync(["/bin/ps", "-p", String(w.host.pid), "-o", "rss="], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: 1000,
+  });
+  const kb = Number(result.stdout.toString().trim());
+  if (result.exitCode === 0 && Number.isSafeInteger(kb) && kb > 0) return Math.ceil(kb / 1024);
+}
+export type WindowHint = "active" | "busy" | "waiting" | "attached" | "idle";
+
+export function privatePanes(socket: string, client: Client) {
+  const result = new Map<string, Pane>();
+  const binary = Bun.which("tmux");
+  if (!binary) return result;
+  try {
+    const f = lstatSync(socket);
+    if (!f.isSocket() || f.uid !== process.getuid?.() || (f.mode & 0o077) !== 0) return result;
+    const response = Bun.spawnSync(
+      [
+        binary,
+        "-S",
+        socket,
+        "-f",
+        "/dev/null",
+        "list-panes",
+        "-a",
+        "-F",
+        "#{session_name}\t#{pane_pid}\t#{session_attached}\t#{session_windows}\t#{window_panes}\t#{pane_dead}\t#{pane_in_mode}\t#{session_activity}\t#{session_created}\t#{pane_id}",
+      ],
+      { cwd: client.cwd, env: client.env, stdin: "ignore", stderr: "ignore", stdout: "pipe", timeout: 1800 },
+    );
+    if (response.exitCode !== 0) return result;
+    for (const line of response.stdout.toString().split("\n")) {
+      const fields = line.split("\t");
+      const [name, pid, attached, windows, panes, dead, mode, activity, created, pane] = fields;
+      if (
+        fields.length !== 10 ||
+        !/^mac-[a-f0-9-]{36}$/i.test(name) ||
+        windows !== "1" ||
+        panes !== "1" ||
+        dead !== "0" ||
+        !/^\d+$/.test(pid) ||
+        !/^\d+$/.test(activity) ||
+        !/^%\d+$/.test(pane) ||
+        !/^\d+$/.test(created)
+      )
+        continue;
+      result.set(name.slice(4), {
+        pid: Number(pid),
+        attached: attached !== "0" || mode !== "0",
+        changed: [created, pane, activity].join("."),
+      });
+    }
+  } catch {}
+  return result;
+}
+// Validate the native OMP process and the exact resume arguments independently
+// of the tmux name. There is never a phone-supplied PID, shell string or path.
+export function ownedWindow(
+  host: Host,
+  pane: Pane | undefined,
+  saved: { file: string; last: number } | undefined,
+  client: Client,
+  overlay: string,
+  args: string[],
+  room?: Session,
+): WindowEntry | undefined {
+  if (
+    !saved ||
+    !pane ||
+    pane.pid !== host.pid ||
+    !Number.isSafeInteger(pane.pid) ||
+    pane.pid < 2 ||
+    !host.relayConnected
+  )
+    return;
+  const proc = Bun.spawnSync(["/bin/ps", "-ww", "-p", String(pane.pid), "-o", "command="], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: 1500,
+  });
+  const expected = [
+    client.binary,
+    "--config",
+    overlay.replace(".yml", "-" + host.access + ".yml"),
+    "--offline",
+    "--no-title",
+    ...args,
+    "--resume",
+    saved.file,
+  ].join(" ");
+  if (proc.exitCode !== 0 || proc.stdout.toString().trimEnd().trimStart() !== expected) return;
+  const token = createHash("sha256")
+    .update(
+      JSON.stringify([
+        host.instanceId,
+        host.generation,
+        host.sessionId,
+        host.pid,
+        host.startedAt,
+        pane.changed.split(".").slice(0, 2),
+      ]),
+    )
+    .digest("hex")
+    .slice(0, 32);
+  if (room && (!room.live || room.info?.windowId !== token)) return;
+  return {
+    key: host.sessionId.slice(0, 13).toLowerCase(),
+    host,
+    room,
+    token,
+    attached: pane.attached,
+    // OMP can touch its journal without a user turn. A changed mtime guards the
+    // final close check, but must not reset five minutes of observed inactivity.
+    activity: pane.changed + "." + (room?.activityMark ?? "detached"),
+    fileStamp: saved.last,
+  };
+}
+export function windowState(w: WindowEntry): WindowHint {
+  const r = w.room,
+    h = w.host;
+  if (w.attached || h.participants !== (r ? 2 : 1)) return "attached";
+  if (h.inputRequired !== false || h.inputKind != null || r?.needsInput) return "waiting";
+  if (h.busy !== false || (r && !r.releasable)) return "busy";
+  return "idle";
+}
+export class IdleWindows {
+  private since = new Map<string, { at: number; seen: number; activity: string }>();
+  forget(token: string) {
+    this.since.delete(token);
+  }
+  reset() {
+    this.since.clear();
+  }
+  elapsed(w: WindowEntry, now: number) {
+    const mark = this.since.get(w.token);
+    if (!mark || mark.activity !== w.activity || now < mark.seen || now - mark.seen > 45000) return 0;
+    return Math.max(0, now - mark.at);
+  }
+  eligible(entries: WindowEntry[], active: (w: WindowEntry) => boolean, now: number) {
+    const tokens = new Set(entries.map((e) => e.token));
+    for (const token of this.since.keys()) if (!tokens.has(token)) this.forget(token);
+    const ready: WindowEntry[] = [];
+    for (const w of entries) {
+      if (active(w) || windowState(w) !== "idle") {
+        this.forget(w.token);
+        continue;
+      }
+      const sample = this.since.get(w.token);
+      // Never count a sleeping Mac, a failed check, or unobserved activity as idle time.
+      if (!sample || sample.activity !== w.activity || now - sample.seen > 45000 || now < sample.seen) {
+        this.since.set(w.token, { at: now, seen: now, activity: w.activity });
+      } else {
+        sample.seen = now;
+        if (now - sample.at >= GRACE_MS) ready.push(w);
+      }
+    }
+    return ready;
+  }
+}
