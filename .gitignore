@@ -95,6 +95,10 @@ coverage/
 /docs/showcase/*
 !/docs/showcase/cover-zh.webp
 !/docs/showcase/cover-en.webp
+!/docs/showcase/language-zh.webp
+!/docs/showcase/language-en.webp
+!/docs/showcase/ubuntu-zh.webp
+!/docs/showcase/ubuntu-en.webp
 !/docs/showcase/settings-en.webp
 !/docs/showcase/settings-zh.webp
 !/docs/showcase/code-zh.webp
