@@ -2,6 +2,21 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 1.7.0 · 跨轮引用 / Quote across turns
+
+以前要把一个问题和几轮之后的答复放在一起，得来回翻找。现在输入 `/quote`，勾选需要的内容，点「已选」就能按原顺序核对。
+
+- `/quote 日期` 可按关键词找问答。在「对话目录」点「多选」，或从消息旁的「…」→「多选引用」开始。筛选与翻页保留勾选。
+- 复制可取得完整选文。追加到草稿时保留原有文字，过长会明确提示使用摘录。整理引用不会调用模型。
+- 切换会话或控制设备时清空当前选择。保留原有同名技能快捷命令。使用已有主屏幕图标，在会话标题里刷新即可。
+
+Enter `/quote` to select questions and replies, even across pages. **Selected** previews them in conversation order. Filter by keyword with `/quote date`, or start from **Select messages** next to a message.
+
+- Copy keeps the complete selected text. **Quote in draft** preserves your existing text. If space is tight, review the excerpts before adding them. Nothing is sent automatically.
+- The selection clears when you change sessions or another device takes control. Existing shortcuts named `/quote` still work. Reload from the session title in your current Home Screen app.
+
+[使用步骤](USAGE.md#跨轮引用) · [升级与回退](RESTORE.md#更新与回退) · [English setup](INSTALL.en.md#update-or-stop)
+
 ## 1.6.0 · 对话目录 / Conversation outline
 
 想回头看上一个问题，点会话标题 →「对话目录」。用 `/outline 日期` 找相关问答，点回复查看原文。长对话中可点「返回原处」继续之前的阅读，草稿和选区保留。

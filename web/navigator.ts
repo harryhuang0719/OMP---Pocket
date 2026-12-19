@@ -4,6 +4,7 @@ import { readAnchor, restoreAnchor, type Anchor } from "./viewport.ts";
 import { revealMatch } from "./history.ts";
 import { excerpt, filterTurns, turnsFor, type Stop, type Turn } from "./outline.ts";
 import type { Row } from "../src/transcript.ts";
+import { quoteSelection, type QuoteAccess } from "./quote-selection.ts";
 
 const pageSize = 32;
 const highlightName = "pocket-hit";
@@ -34,6 +35,7 @@ function textRange(line: HTMLElement, needle: string) {
 }
 
 export function conversationNavigation(o: {
+  quote: QuoteAccess;
   dismiss: () => void;
   rows: () => Row[];
   load: () => Promise<void>;
@@ -61,6 +63,16 @@ export function conversationNavigation(o: {
   const entry = (id: string) =>
     $("entries").querySelector<HTMLElement>('.line[data-row="' + CSS.escape(id) + '"]');
 
+  const selection = quoteSelection({
+    ...o.quote,
+    rows: o.rows,
+    redraw: () => draw(false, true),
+    close: () => {
+      closePanel();
+      closeFind();
+      forget();
+    },
+  });
   function forget() {
     origin = undefined;
     back.hidden = true;
@@ -140,6 +152,7 @@ export function conversationNavigation(o: {
   }
   function clearPanel() {
     generation++;
+    selection.reset();
     filter.value = "";
     list.replaceChildren();
     turns = [];
@@ -193,13 +206,14 @@ export function conversationNavigation(o: {
     );
     button.append(glyph(reply ? "newline" : "prompt"), label);
     if (showTime) button.append(time);
-    button.onclick = () => go(row.id);
+    selection.bind(button, row, () => go(row.id));
     return button;
   }
   function draw(resetScroll = false, track = false) {
     if (!panel.open) return;
     const term = filter.value.trim();
     const results = filterTurns(turns, term);
+    selection.paint(quantity(results.length, " 轮"));
     const fragment = document.createDocumentFragment();
     const focus = list.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.target
@@ -214,7 +228,6 @@ export function conversationNavigation(o: {
         : undefined;
     const top = at?.getBoundingClientRect().top;
 
-    $("outlineCount").textContent = quantity(results.length, " 轮");
     $("outlineErase").hidden = !term;
     if (!results.length) {
       fragment.append(
@@ -248,15 +261,27 @@ export function conversationNavigation(o: {
     more.disabled = fetching || (!local && earlier.disabled);
     more.textContent = local ? msg("显示更多问答") : earlier.textContent;
   }
-  function outline(value = "") {
+  function outline(value = "", selectionRequest?: { id?: string }) {
     remember();
     o.dismiss();
     if (!form.hidden) query.blur();
     filter.value = value;
     limit = pageSize;
     turns = turnsFor(o.rows());
+    if (selectionRequest) selection.begin(selectionRequest.id);
+    const startSelection = selectionRequest?.id;
+    if (startSelection) {
+      const initial = turns.findIndex(
+        (t) => t.prompt?.id === startSelection || t.replies.some((r) => r.id === startSelection),
+      );
+      if (initial >= limit) limit = initial + 1;
+    }
     panel.showModal();
     draw(true);
+    if (startSelection)
+      list
+        .querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+        ?.scrollIntoView({ block: "nearest" });
     $("outlineClose").focus({ preventScroll: true });
   }
 
@@ -299,7 +324,7 @@ export function conversationNavigation(o: {
   $("outlineClose").onclick = closePanel;
   panel.oncancel = (e) => {
     e.preventDefault();
-    closePanel();
+    if (!selection.cancel()) closePanel();
   };
   panel.addEventListener("close", () => {
     if (!panel.open) clearPanel();

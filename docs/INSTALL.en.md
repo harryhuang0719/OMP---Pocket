@@ -170,6 +170,7 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Check or resume the service | `./omp-pocket status`, `./omp-pocket start`, then `./omp-pocket check` |
 | Share a running OMP window | Enter `/attach` in Pocket. Run the displayed `/collab` command in the OMP window on that Mac. Leave its local address private |
 | Add an iPad | Request a code on the iPad. Run `./omp-pocket add iPad` and verify the code on the Mac. Only one device controls at a time |
+| Quote across turns | Type `/quote date`, tap questions or replies, then preview with **Selected**. Copy the full text or append it to your draft. You decide when to send. |
 | Jump within a conversation | Tap the session title → **Conversation outline**, or enter `/outline words`. Tap a question or a reply. **Go back** restores your reading position. `/find` also searches tool output. |
 | Browse native history | If you chose `y` in step 6, type `/mac`. Preview first. Tap **Resume session** to resume a saved record |
 | Use Mac tools by default | With history enabled, run `./omp-pocket native on` on the Mac. `/new` now uses native OMP and its local file and tool permissions. Use `/skills` in a writable native session. Run `./omp-pocket native off` to restore the default for future sessions |

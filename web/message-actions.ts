@@ -9,6 +9,7 @@ export function messageActions(o: {
   visible: () => Row[];
   prepare: () => void;
   fill: (v: string) => void;
+  select: (id: string) => void;
 }) {
   const dialog = $<HTMLDialogElement>("messageDialog"),
     body = $("messageBody"),
@@ -92,6 +93,12 @@ export function messageActions(o: {
     close();
     o.fill(value);
   }
+  $("messageSelect").onclick = () => {
+    if (!entry || !valid() || !o.allowed()) return close();
+    const id = entry.id;
+    close();
+    o.select(id);
+  };
   $("messageCopy").onclick = () => {
     if (valid()) {
       const v = plain;

@@ -1,7 +1,7 @@
 import { msg } from "./locale.ts";
 import { $, el, glyph, toast } from "./render.ts";
 import type { LibraryView, Organize, Shortcut } from "../src/shared.ts";
-import { parseLine } from "../src/commands.ts";
+import { parseLine, legacyShortcut } from "../src/commands.ts";
 
 export function shortcuts(o: {
   view: () => LibraryView;
@@ -116,8 +116,7 @@ export function shortcuts(o: {
       .trim();
     if (
       !/^[a-z][a-z0-9-]{0,23}$/.test(alias) ||
-      (parseLine("/" + alias)?.spec &&
-        !((editing === "review" || editing === "accept" || editing === "outline") && alias === editing)) ||
+      (parseLine("/" + alias)?.spec && !(legacyShortcut(editing) && alias === editing)) ||
       !list.value
     ) {
       text.textContent = msg("请选择技能，命令名以字母开头，不能覆盖内置命令。");

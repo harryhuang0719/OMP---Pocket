@@ -322,11 +322,19 @@ for (const engine of [webkit, chromium]) {
     await issue("/outline");
     await $("outlineSheet").waitFor();
     assert.equal(await $("outlineCount").innerText(), "30 轮");
+    await tap("outlineToggle");
+    await p.locator("#outlineList .outline-answer").first().tap();
     await $("outlineQuery").fill("第 85 项");
     await p.locator("#outlineList .outline-empty").waitFor();
     await tap("outlineMore");
     const choice = p.locator("#outlineList .outline-question").filter({ hasText: "第 85 项" });
     await choice.waitFor();
+    await choice.tap();
+    await tap("quoteReview");
+    const quote = await $("quotePreview").inputValue();
+    assert.match(quote, /第 85 项[\s\S]*第 168 项/);
+    assert.equal((await counts()).turns, 8);
+    await tap("outlineToggle");
     await choice.tap();
     await $("readBack").waitFor();
     await p.waitForFunction(() =>
@@ -341,6 +349,28 @@ for (const engine of [webkit, chromium]) {
     await tap("confirmLeave");
     await p.waitForFunction(() => document.getElementById("name").textContent === "OMP Pocket");
     assert.equal((await counts()).native, 1);
+    // Takeover clears the previous controller's checked rows and the preview.
+    await p.setViewportSize({ width: 951, height: 669 });
+    await p.waitForTimeout(320);
+    await visit("待答甲");
+    await tap("openInfo");
+    await tap("outlineInfo");
+    await tap("outlineToggle");
+    await p.locator("#outlineList button[data-target]").first().tap();
+    await tap("quoteReview");
+    await $("quotePreview").waitFor();
+    assert((await $("quotePreview").inputValue()).length > 0);
+    const other = await pair(true);
+    await other.locator("#observing").waitFor();
+    await other.locator("#takeHere").tap();
+    await other.locator("#claimControl").tap();
+    await $("observing").waitFor();
+    await $("outlineSheet").waitFor({ state: "hidden" });
+    assert.equal(await $("quotePreview").inputValue(), "");
+    assert.equal(await $("outlineList").textContent(), "");
+    assert.equal(await other.locator("#quotePreview").inputValue(), "");
+    assert.equal((await counts()).turns, 8);
+    console.log(name, "PASS cross-page quote ordering and private selection reset on controller transfer");
     assert.deepEqual(errors, []);
   } catch (e) {
     if (p) {

@@ -10,11 +10,11 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[1.6.0 · Conversation outline](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.6.0)**　Which row had a missing date? Try [`/outline date`](#find-that-exchange) and tap the reply to jump straight to the table.
+**[1.7.0 · Quote across turns](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.7.0)**　[Choose several messages](#bring-several-replies-into-one-draft) and add them to one follow-up.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/OMP-Pocket-1.6.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.7.0/OMP-Pocket-1.7.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
@@ -24,7 +24,7 @@ Bring your own model account, domain, email and Cloudflare account. Pick the com
 
 | Computer | Download | Start here |
 | --- | --- | --- |
-| Apple silicon Mac | [1.6.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/OMP-Pocket-1.6.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
+| Apple silicon Mac | [1.7.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.7.0/OMP-Pocket-1.7.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.7.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
 | Ubuntu 22.04, 24.04 or 26.04 | [Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Install under your Linux home folder](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md) |
 | WSL2 on Windows | [Same Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Check Ubuntu and systemd first](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md#1-choose-the-computer) |
 
@@ -53,6 +53,17 @@ The Linux download above is pinned to [`3f69fb6`](https://github.com/harryhuang0
 </details>
 
 **Pair once.** Get a reply from OMP on your computer. Use a domain you control, limit Cloudflare Access to your own email and connect the tunnel. In Safari, sign in and choose **Share → Add to Home Screen**. Turn on **Open as Web App**. Launch the new icon, request a device code and verify it on your computer with `./omp-pocket pair`. Already paired? Keep using the original icon.
+
+## Bring several replies into one draft
+
+Open **Import review** in the offline demo. Enter `/quote`, pick the last reply, then the first question. Tap **Selected 2** to see which comes first.
+
+<p align="center">
+  <a href="docs/showcase/pick-en.webp"><img width="286" src="docs/showcase/pick-en.webp" alt="Three messages selected across two turns"></a>
+  <a href="docs/showcase/cite-en.webp"><img width="286" src="docs/showcase/cite-en.webp" alt="Preview in conversation order, with speakers and times"></a>
+</p>
+
+Already writing? Tap the three dots beside a message and choose **Select messages**. Your draft stays at the top. Filter older turns with `/quote date`. Copy keeps the full text. **Quote in draft** adds the selection so you can finish your question before you send it.
 
 ## Find that exchange
 
@@ -93,6 +104,7 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 | `/new` | Start a session. Use `/project` to choose a registered directory |
 | `/attach` | Get the command to run in an OMP window on your computer to share that session |
 | `/mac` | Preview history if the host allows it. Only **Resume session** starts a background window |
+| `/quote` | Select messages, preview them and append them in conversation order |
 | `/outline` | Jump between questions and replies. Use `/find` to include tool output |
 | `/tasks` | See questions, progress and results. Enable alerts with `/notify`. System approvals and sign-ins stay on the computer |
 | `/queue` | Reorder pending messages. Use `/steer` to add instructions to a running task |

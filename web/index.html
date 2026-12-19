@@ -290,6 +290,7 @@
   <div class="sheet-scroll">
     <p id="messageBody"></p>
     <button type="button" id="messageCite"><svg aria-hidden="true"><use href="#enter"/></svg>引用到草稿</button>
+    <button type="button" id="messageSelect" aria-controls="outlineSheet" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#outlineIcon"/></svg>多选引用</button>
     <button type="button" id="messageReuse"><svg aria-hidden="true"><use href="#refreshIcon"/></svg><span id="reuseLabel">重新编辑</span></button>
     <button type="button" id="messageCopy"><svg aria-hidden="true"><use href="#copy"/></svg>复制全文</button>
     <p id="messageNote" role="status"></p>
@@ -450,6 +451,7 @@
   <div class="rcHead">
     <h2 id="outlineName">对话目录</h2>
     <span id="outlineCount" aria-live="polite"></span>
+    <button id="outlineToggle" type="button" aria-pressed="false" aria-controls="quoteActions" hidden>多选</button>
     <button id="outlineClose" type="button" class="square" aria-label="关闭对话目录" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button>
   </div>
   <div class="filter">
@@ -459,6 +461,13 @@
   </div>
   <ol id="outlineList" aria-labelledby="outlineName"></ol>
   <button id="outlineMore" type="button" hidden>显示更多问答</button>
+  <textarea id="quotePreview" hidden readonly spellcheck="false" aria-label="引用预览" rows="8"></textarea>
+  <div id="quoteActions" hidden>
+    <div id="quoteStatus" role="status" hidden></div>
+    <button type="button" id="quoteReview" aria-controls="quotePreview" aria-expanded="false"><span id="quoteCount" aria-live="polite"></span><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button type="button" id="quoteCopy" aria-label="复制全文" title="复制全文"><svg aria-hidden="true"><use href="#copy"/></svg></button>
+    <button type="button" id="quoteAdd">引用到草稿</button>
+  </div>
 </dialog>
 <dialog id="recent" aria-labelledby="recentName">
   <div class="rcHead">

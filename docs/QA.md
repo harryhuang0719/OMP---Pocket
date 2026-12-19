@@ -24,6 +24,7 @@ bun run project:test
 bun run mac:questions
 bun run mobile:work
 bun run mobile:continuity
+bun run quotes:test
 bun run inbox:demo
 bun run inbox:test
 bun run review:demo
@@ -76,6 +77,12 @@ bun run browser:webkit
 
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
+
+## 1.7.0 跨轮引用
+
+- `bun run check` 检查按原会话顺序组合、身份和版本核对、超长文本、跨天时间、命令保护、同名旧快捷命令和 Unicode 边界。
+- `bun run quotes:test` 在 WebKit 和 Chromium 里测六组视口，包含英文、中文、搜索、键盘、复制失败、取消和接着写。测试只读演示数据，剪贴板使用本地替身。
+- `bun run mobile:continuity` 在带签名的临时会话里跨页选择，再让第二台测试设备接手，确认旧预览清除、新设备没有继承选文、推理计数未增长。
 
 ## 1.6.0 对话目录与阅读位置
 

@@ -40,6 +40,7 @@ import { reference } from "./reference.ts";
 import type { Session, Action } from "../src/session.ts";
 import {
   parseLine,
+  legacyShortcut,
   expandPrivate,
   skillDraft,
   skillRequest,
@@ -718,13 +719,17 @@ export function createUI(
       }
     },
   });
+  const quoteAccess = {
+    search: () => book().search,
+    fill: (v: string) => editorUI.fill(v, false),
+    allowed: () => !!current() && current()?.access === "control" && center.allowed() && !offline && canStart,
+  };
   const messages = messageActions({
+    ...quoteAccess,
     current: () => selected,
     visible: visibleRows,
-    search: () => book().search,
     prepare: beforePanel,
-    fill: (v) => editorUI.fill(v, false),
-    allowed: () => !!current() && current()?.access === "control" && center.allowed() && !offline && canStart,
+    select: (id: string) => navigation.outline("", { id }),
   });
   const queueUI = turns({
     current,
@@ -841,6 +846,7 @@ export function createUI(
     send: () => void deliver(immediate ? "steer" : "followUp"),
     resize,
     scopes: () => canStart,
+    canQuote: quoteAccess.allowed,
     nativeNew: () => !!catalog.nativeNew,
     canBrowse,
     closeSkills,
@@ -904,6 +910,7 @@ export function createUI(
   cover.observe($("menu"), { box: "border-box" });
   const layout = viewport({ pinned: () => pinned, pin, reflow: resize, closeDrawer: () => drawer(false) });
   const navigation = conversationNavigation({
+    quote: quoteAccess,
     dismiss: () => editorUI.dismiss(),
     rows: visibleRows,
     load: older.load,
@@ -1952,7 +1959,7 @@ export function createUI(
   async function command(raw: string, preserve = false, confirmed = "") {
     let c = parseLine(expandPrivate(raw, canBrowse() ? book().search : undefined));
     // Keep pre-existing skill shortcuts usable. The session menu still opens each panel.
-    if (c && (!c.spec || ["review", "accept", "outline"].includes(c.name)) && canBrowse()) {
+    if (c && (!c.spec || legacyShortcut(c.name)) && canBrowse()) {
       const alias = book().shortcuts.find((t) => t.alias === c?.name);
       if (alias) {
         const expanded = expandShortcut(alias, c.args);
@@ -2107,9 +2114,11 @@ export function createUI(
       fillCommand(args);
       return;
     }
-    if (name === "outline") {
+    if (name === "outline" || name === "quote") {
+      if (name === "quote" && !quoteAccess.allowed())
+        return toast(offline ? msg("请先重新连接。") : errors.view);
       if (!preserve) enter();
-      navigation.outline(args);
+      navigation.outline(args, name === "quote" ? {} : undefined);
       return;
     }
     if (name === "find") {

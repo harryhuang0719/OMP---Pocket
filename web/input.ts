@@ -19,6 +19,7 @@ export function editor(actions: {
   attached: () => boolean;
   resize: () => void;
   scopes: () => boolean;
+  canQuote: () => boolean;
   nativeNew: () => boolean;
   skillNames: () => Promise<string[]>;
   canBrowse: () => boolean;
@@ -145,7 +146,12 @@ export function editor(actions: {
     const s = actions.current(),
       kind = s?.info?.kind;
     return definitions.filter((c) => {
-      if (c.name === "outline") return !!s && !actions.book().shortcuts.some((v) => v.alias === c.name);
+      if (c.name === "outline" || c.name === "quote")
+        return (
+          !!s &&
+          (c.name === "outline" || actions.canQuote()) &&
+          !actions.book().shortcuts.some((v) => v.alias === c.name)
+        );
       if (c.name === "review" || c.name === "accept")
         return (
           !!s && s.access === "control" && !s.lab && !actions.book().shortcuts.some((v) => v.alias === c.name)
