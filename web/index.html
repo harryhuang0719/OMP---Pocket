@@ -19,6 +19,8 @@
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" class="defs" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="outlineIcon" viewBox="0 0 24 24"><path d="M4 5h1m4 0h11M4 12h1m4 0h8M4 19h1m4 0h11"/></symbol>
+  <symbol id="returnIcon" viewBox="0 0 24 24"><path d="M10 5 4 11l6 6M5 11h9a6 6 0 0 1 6 6v2"/></symbol>
   <symbol id="list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h12M4 18h16"/></symbol>
   <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></symbol>
   <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -151,7 +153,7 @@
     <div hidden id="returnDigest"><button id="openDigest" type="button" aria-controls="center" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#activityIcon"/></svg><span id="sinceText"></span><svg aria-hidden="true"><use href="#right"/></svg></button><button type="button" id="dismissDigest" aria-label="关闭离开期间摘要"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
     <button type="button" id="questionOpen" hidden aria-controls="questionDialog" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#prompt"/></svg><strong id="questionStatus"></strong><span id="questionGo"></span><svg aria-hidden="true"><use href="#right"/></svg></button>
     <div id="banner" hidden role="status"></div>
-    <form id="find" hidden><svg aria-hidden="true"><use href="#search"/></svg><input id="query" placeholder="搜索本会话" aria-label="关键词" autocomplete="off"><span id="hits"></span><button id="prevHit" type="button" aria-label="上一个匹配"><svg aria-hidden="true" class=""><use href="#up"/></svg></button><button id="nextHit" type="submit" aria-label="下一个匹配"><svg aria-hidden="true" class=""><use href="#down"/></svg></button><button id="closeFind" type="button" aria-label="结束查找"><svg aria-hidden="true" class=""><use href="#x"/></svg></button></form>
+    <form id="find" hidden><button type="button" id="outlineFromFind" aria-controls="outlineSheet" aria-haspopup="dialog" aria-label="查看对话目录" title="查看对话目录"><svg aria-hidden="true"><use href="#outlineIcon"/></svg></button><input id="query" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="搜索本会话" aria-label="关键词" autocomplete="off"><span id="hits" aria-live="polite"></span><button id="prevHit" type="button" aria-label="上一个匹配"><svg aria-hidden="true" class=""><use href="#up"/></svg></button><button id="nextHit" type="submit" aria-label="下一个匹配"><svg aria-hidden="true" class=""><use href="#down"/></svg></button><button id="closeFind" type="button" aria-label="结束查找"><svg aria-hidden="true" class=""><use href="#x"/></svg></button></form>
     <div id="feed" tabindex="0" aria-label="终端输出">
       <div id="thread">
         <div id="empty" hidden><div id="welcomeMark" aria-hidden="true"><svg aria-hidden="true" class=""><use href="#shellIcon"/></svg></div><strong></strong><p></p>
@@ -177,6 +179,7 @@
       </div>
     </div>
     <footer>
+      <button id="readBack" type="button" aria-label="回到查找前的位置" hidden><svg aria-hidden="true"><use href="#returnIcon"/></svg><span>返回原处</span></button>
       <button id="jump" aria-label="回到最新消息" hidden><svg aria-hidden="true" class=""><use href="#down"/></svg><span id="jumpLabel">最新</span></button>
       <div class="bottom">
         <div id="observing" hidden><span id="observerName"></span><button type="button" id="takeHere">接手控制</button></div>
@@ -443,6 +446,20 @@
    <div id="shortList"></div>
   </div>
 </dialog>
+<dialog id="outlineSheet" class="pocket-sheet" aria-labelledby="outlineName">
+  <div class="rcHead">
+    <h2 id="outlineName">对话目录</h2>
+    <span id="outlineCount" aria-live="polite"></span>
+    <button id="outlineClose" type="button" class="square" aria-label="关闭对话目录" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </div>
+  <div class="filter">
+    <svg aria-hidden="true"><use href="#search"/></svg>
+    <input id="outlineQuery" aria-label="搜索提问和回复" placeholder="搜索提问和回复" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <button id="outlineErase" type="button" class="square" aria-label="清空搜索" hidden><svg aria-hidden="true"><use href="#x"/></svg></button>
+  </div>
+  <ol id="outlineList" aria-labelledby="outlineName"></ol>
+  <button id="outlineMore" type="button" hidden>显示更多问答</button>
+</dialog>
 <dialog id="recent" aria-labelledby="recentName">
   <div class="rcHead">
     <h2 id="recentName">切换会话</h2>
@@ -480,6 +497,7 @@
   <div id="handoffRow" hidden><button type="button" id="handoffBtn"><svg aria-hidden="true"><use href="#pc"/></svg>交给 Mac 继续</button><button type="button" id="copyResume" title="复制 Mac 恢复命令" aria-label="复制 Mac 恢复命令"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
   <button id="taskInfo" type="button" hidden><svg aria-hidden="true"><use href="#notifyIcon"/></svg>任务和通知<kbd>/tasks</kbd></button>
   <button id="healthInfo" type="button" hidden><svg aria-hidden="true"><use href="#pulseIcon"/></svg>连接与工具状态<kbd>/health</kbd></button>
+  <button id="outlineInfo" type="button" hidden aria-controls="outlineSheet" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#outlineIcon"/></svg>对话目录<kbd>/outline</kbd></button>
   <button id="reviewInfo" type="button" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#annotate"/></svg>文件批注<kbd>/review</kbd></button>
   <button id="viewFiles" type="button" hidden><svg aria-hidden="true"><use href="#split"/></svg>分栏预览<kbd>/preview</kbd></button>
   <button id="quickInfo" type="button" hidden aria-controls="quickSkills" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#favorIcon"/></svg>常用技能<svg aria-hidden="true"><use href="#right"/></svg></button>

@@ -189,5 +189,5 @@ export function scrollback(o: {
     },
     { passive: true },
   );
-  return { sync, reset, rows };
+  return { sync, reset, rows, load };
 }

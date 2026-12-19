@@ -1,7 +1,7 @@
 import { fixturePolicy } from "./search-policy.ts";
 import { join } from "node:path";
 // Browser test fixture ONLY. Fresh private Unix origin and synthetic identity, no cloud calls.
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createService } from "../src/service.ts";
@@ -288,6 +288,20 @@ for await (const l of rl) {
         "请复核这处变动。\n\n\x60\x60\x60diff\n@@ demo.ts @@\n-const supported = 2;\n+const supported = 3;\n\x60\x60\x60",
       );
     if (l !== "replace-sheet") s.receive({ t: "event", event: { type: "agent_end" } });
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (nativeNew && fixture && ["rescan", "replace-book", "alternate-book"].includes(l)) {
+    const dir = join(fixture.home, "Projects", "Sample", "Pocket-Out");
+    if (l === "replace-book") {
+      // Only the spreadsheet changes. Keep the other file's approval intact.
+      const previous = join(root, "replaced");
+      artifacts(previous);
+      copyFileSync(join(previous, "Book.xlsx"), join(dir, "Book.xlsx"));
+    } else if (l === "alternate-book") {
+      copyFileSync(join(dir, "Book.xlsx"), join(dir, "Another.xlsx"));
+    } else writeFileSync(join(dir, "unrelated-update.txt"), "another file");
+    Object.assign(internal.desk!.organizer, { nextScan: 0 });
     console.log("fixture-" + l);
     continue;
   }

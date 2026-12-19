@@ -2,6 +2,24 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 1.6.0 · 对话目录 / Conversation outline
+
+想回头看上一个问题，点会话标题 →「对话目录」。用 `/outline 日期` 找相关问答，点回复查看原文。长对话中可点「返回原处」继续之前的阅读，草稿和选区保留。
+
+- `/find` 可以带着关键词切到目录。查到的那条消息仍在时，新回复不会重置选择。向上翻看旧消息时，也能留在原位。
+- 修复了关闭后台后立即新建偶尔显示找不到会话的问题。只刷新列表，建会话、启动进程和提交任务都不会因这次刷新重复执行。
+- iPad 转屏时会等候正确的屏幕尺寸。验收时其他文件变化不再打断当前点击，提交前仍核对原件。
+- 更新前先保存未发的内容，按[更新步骤](RESTORE.md#更新与回退)更新 Mac。继续使用原主屏幕图标，点会话标题 → 底部刷新。菜单栏应用需单独重新构建。
+
+Tap the session title and choose **Conversation outline**, or type `/outline date`. Jump to a question or reply. Use **Go back** in long conversations to return to your reading position with your draft intact.
+
+- Carry a query from `/find` into the outline. New replies keep the selected match in place while the message remains available.
+- Opening a session immediately after closing a background window now refreshes stale listings. The refresh never replays a launch or a prompt.
+- Fixes tablet rotation and missed taps during document review. Pocket still verifies each file before approval.
+- [Update the Mac host](INSTALL.en.md#update-or-stop), then reload from the session menu in your existing Home Screen app. Rebuild the optional menu bar app separately.
+
+[安装说明](INSTALL.md) · [English setup](INSTALL.en.md) · [回看长对话](USAGE.md#回看长对话)
+
 ## 1.5.1 · 中英文切换 / English and Chinese
 
 点会话标题或「…」，在顶部的「语言」选 **自动、中文、English**。首次配对页也有这三个选项。自动跟随浏览器，iPhone、iPad 和不同浏览器分别保存选择。

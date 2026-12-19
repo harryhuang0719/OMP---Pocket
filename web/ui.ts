@@ -12,6 +12,7 @@ import {
 } from "./locale.ts";
 import { turns } from "./queue.ts";
 import { maxHeld } from "../src/turns.ts";
+import { conversationNavigation } from "./navigator.ts";
 import { scrollback } from "./scrollback.ts";
 import { messageActions } from "./message-actions.ts";
 import { projects } from "./projects.ts";
@@ -256,8 +257,6 @@ export function createUI(
   const defaultFont = 12;
   let catalog: Catalog = {},
     font: number = defaultFont;
-  let matches: HTMLElement[] = [],
-    hit = 0;
   const anchors = new Map<string, Anchor>();
   const busyRooms = new Set<string>(),
     finished = new Set<string>();
@@ -580,7 +579,7 @@ export function createUI(
     $("pending").replaceChildren();
     $("clientOut").replaceChildren();
     editorUI.reset();
-    closeFind();
+    navigation.reset();
     if (info.open) info.close();
     if ($("drawer").classList.contains("open")) drawer(false);
     render();
@@ -620,6 +619,7 @@ export function createUI(
     resize();
   }
   function clearScreen() {
+    navigation.reset();
     refs.clearFor(selected);
     cleared.set(selected, new Set((current()?.rows ?? []).map((r) => r.id)));
     $("clientOut").replaceChildren();
@@ -903,6 +903,21 @@ export function createUI(
   });
   cover.observe($("menu"), { box: "border-box" });
   const layout = viewport({ pinned: () => pinned, pin, reflow: resize, closeDrawer: () => drawer(false) });
+  const navigation = conversationNavigation({
+    dismiss: () => editorUI.dismiss(),
+    rows: visibleRows,
+    load: older.load,
+    unpin: () => {
+      pinned = false;
+    },
+    keep: () => layout.keep(),
+    pin,
+  });
+  const { find, closeFind } = navigation;
+  $("outlineInfo").onclick = () => {
+    info.close();
+    navigation.outline();
+  };
   function resumeRef(ref: string) {
     const attached = rooms.find((r) => roomRef(r) === ref);
     if (attached) return choose(attached.id);
@@ -1652,13 +1667,21 @@ export function createUI(
             : "";
     emptyHelp.hidden = !emptyHelp.textContent;
     const key = JSON.stringify(rows.map((r) => r.id));
-    if (lastRows !== key) {
+    const changed = lastRows !== key;
+    if (changed) {
       let open = expanded.get(selected);
       if (!open) expanded.set(selected, (open = new Set()));
       reconcile($("entries"), rows, open, fold, refs.pin, messages.open);
       lastRows = key;
-      if (!$("find").hidden) locate(false);
     }
+    const peer = catalog.client;
+    navigation.sync(
+      JSON.stringify([selected, s?.access, peer?.id, peer?.epoch, peer?.control, offline]),
+      changed,
+      rows,
+    );
+    $("outlineInfo").hidden = !s;
+    $("outlineFromFind").hidden = !s;
     const stream = s?.stream || "";
     if (lastStream !== stream) {
       if (!stream) $("stream").replaceChildren();
@@ -1928,9 +1951,8 @@ export function createUI(
   }
   async function command(raw: string, preserve = false, confirmed = "") {
     let c = parseLine(expandPrivate(raw, canBrowse() ? book().search : undefined));
-    // Keep existing /review and /accept shortcuts usable. The review panel is
-    // always accessible from the file and session controls.
-    if (c && (!c.spec || ["review", "accept"].includes(c.name)) && canBrowse()) {
+    // Keep pre-existing skill shortcuts usable. The session menu still opens each panel.
+    if (c && (!c.spec || ["review", "accept", "outline"].includes(c.name)) && canBrowse()) {
       const alias = book().shortcuts.find((t) => t.alias === c?.name);
       if (alias) {
         const expanded = expandShortcut(alias, c.args);
@@ -2083,6 +2105,11 @@ export function createUI(
     }
     if (name === "command") {
       fillCommand(args);
+      return;
+    }
+    if (name === "outline") {
+      if (!preserve) enter();
+      navigation.outline(args);
       return;
     }
     if (name === "find") {
@@ -2313,52 +2340,6 @@ export function createUI(
     editorUI.fill(filter ? "/command " + filter : "/", false);
     editorUI.list(filter, true);
   }
-  function closeFind() {
-    if ($("find").hidden) return;
-    $("find").hidden = true;
-    $("findBtn").setAttribute("aria-expanded", "false");
-    document.body.classList.remove("find-keyboard");
-    for (const m of matches) m.classList.remove("matched", "selected");
-    matches = [];
-    hit = 0;
-    $<HTMLInputElement>("query").value = "";
-  }
-  function find(text: string) {
-    editorUI.dismiss();
-    $("find").hidden = false;
-    $("findBtn").setAttribute("aria-expanded", "true");
-    const q = $<HTMLInputElement>("query");
-    q.value = text;
-    q.focus({ preventScroll: true });
-    locate(true);
-  }
-  function locate(scroll: boolean) {
-    for (const m of matches) m.classList.remove("matched", "selected");
-    const query = $<HTMLInputElement>("query").value.toLocaleLowerCase();
-    matches = Array.from(document.querySelectorAll<HTMLElement>("#entries .line")).filter(
-      (n) => query && n.querySelector(".text")?.textContent?.toLocaleLowerCase().includes(query),
-    );
-    for (const n of matches) n.classList.add("matched");
-    hit = Math.max(0, matches.length - 1);
-    focusMatch(scroll);
-  }
-  function focusMatch(scroll = true) {
-    $("hits").textContent = $<HTMLInputElement>("query").value
-      ? (matches.length ? hit + 1 : 0) + "/" + matches.length
-      : "";
-    for (const id of ["prevHit", "nextHit"]) $<HTMLButtonElement>(id).disabled = !matches.length;
-    for (const m of matches) m.classList.remove("selected");
-    const m = matches[hit];
-    if (m) {
-      revealMatch(m);
-      m.classList.add("selected");
-      if (scroll) {
-        pinned = false;
-        feed.scrollTop +=
-          m.getBoundingClientRect().top - feed.getBoundingClientRect().top - feed.clientHeight * 0.3;
-      }
-    }
-  }
   $("sessionMeta").onclick = () => $("openInfo").click();
   $("sessionMeta").onkeydown = (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -2403,27 +2384,6 @@ export function createUI(
     } else editorUI.list(input.value.trim().slice(1), true);
     resize();
   };
-  $("findBtn").onclick = () => ($("find").hidden ? find("") : closeFind());
-  input.addEventListener("focus", () => {
-    if (!$("find").hidden && !$<HTMLInputElement>("query").value.trim()) closeFind();
-  });
-  $("query").addEventListener("blur", () =>
-    requestAnimationFrame(() => {
-      if (!$<HTMLInputElement>("query").value.trim() && !$("find").contains(document.activeElement))
-        closeFind();
-    }),
-  );
-  $("closeFind").onclick = closeFind;
-  $("query").oninput = () => locate(true);
-  $("find").onsubmit = (e) => {
-    e.preventDefault();
-    if (matches.length) hit = (hit + 1) % matches.length;
-    focusMatch();
-  };
-  $("prevHit").onclick = () => {
-    if (matches.length) hit = (hit + matches.length - 1) % matches.length;
-    focusMatch();
-  };
   $("probe").onclick = () => void deliver("followUp", testWrite);
   $("slow").onclick = () => void deliver("followUp", testSlow);
   $("restore").onclick = () => {
@@ -2442,7 +2402,6 @@ export function createUI(
     render();
   };
   $("stop").onclick = () => void deliver("stop");
-  $("jump").onclick = pin;
   $("foldSessions").onclick = () => drawer(true);
   $("foldNext").onclick = pin;
   $("foldFind").onclick = () => find("");
@@ -2880,7 +2839,7 @@ export function createUI(
       notices.clear();
       input.value = "";
       previousInputText = "";
-      closeFind();
+      navigation.reset();
       submitted.clear();
       editorUI.dismiss();
       $("shell").hidden = true;

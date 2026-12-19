@@ -120,6 +120,56 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await $("input").inputValue(), "这是正常对话草稿");
     assert.equal((await counts()).turns, 0);
     await shot("earlier");
+    await $("feed").evaluate((f) => {
+      f.scrollTop = Math.floor(f.scrollHeight * 0.35);
+    });
+    await p.waitForTimeout(210);
+    const draft = "这是正常对话草稿";
+    assert.equal(await $("input").inputValue(), draft);
+    await $("input").evaluate((el) => {
+      el.setSelectionRange(2, 4);
+      el.blur();
+    });
+    await p.waitForTimeout(200);
+    const previous = await $("feed").evaluate((f) => f.scrollTop);
+    await tap("findBtn");
+    await $("query").fill("合成数据");
+    await tap("prevHit");
+    const selectedHit = await p.locator("#entries .selected").getAttribute("data-row");
+    const selectedText = await p.locator("#entries .selected").innerText();
+    assert.match(selectedText, /第 179 项/);
+    await local("more-items");
+    await p.waitForFunction(() => document.querySelectorAll("#entries .line[data-row]").length >= 192);
+    assert.equal(await p.locator("#entries .selected").getAttribute("data-row"), selectedHit);
+    await tap("outlineFromFind");
+    assert.equal(await $("outlineQuery").inputValue(), "合成数据");
+    await $("outlineQuery").fill("第 12 项");
+    await p.locator("#outlineList .outline-answer").first().tap();
+    await $("readBack").waitFor();
+    await p.waitForFunction(() =>
+      document.querySelector("#entries .located")?.textContent?.includes("第 12 项"),
+    );
+    await shot("turn-jump");
+    await tap("readBack");
+    await p.waitForFunction((y) => Math.abs(document.querySelector("#feed").scrollTop - y) < 6, previous);
+    assert.equal(await $("input").inputValue(), draft);
+    assert.deepEqual(await $("input").evaluate((e) => [e.selectionStart, e.selectionEnd]), [2, 4]);
+    await tap("openInfo");
+    await tap("outlineInfo");
+    await $("outlineSheet").waitFor();
+    assert.equal(await p.locator("#outlineList li.outline-pair").count(), 32);
+    await tap("outlineMore");
+    assert.equal(await p.locator("#outlineList li.outline-pair").count(), 64);
+    await $("outlineQuery").fill("第 10 项");
+    await tap("outlineClose");
+    assert.equal(await $("outlineQuery").inputValue(), "");
+    assert.equal(await $("outlineList").textContent(), "");
+    assert.equal((await counts()).turns, 0);
+    console.log(
+      name,
+      "PASS exact result and return position survive incoming replies, paging, and draft selection",
+    );
+
     // Layout has already scrolled, but WebKit can deliver its scroll event after
     // the next poll. Hold just that event until the real preview update arrives.
     await tap("jump");
@@ -262,6 +312,31 @@ for (const engine of [webkit, chromium]) {
       name,
       "PASS signed native queue pause, reorder, remove, edit, continue and each prompt observed once",
     );
+    await issue("/close");
+    await tap("confirmLeave");
+    await p.waitForFunction(() => document.getElementById("name").textContent === "OMP Pocket");
+    assert.equal((await counts()).native, 1);
+    await newRoom("目录分页");
+    await local("older-items");
+    await p.waitForFunction(() => document.querySelectorAll("#entries .line[data-row]").length === 60);
+    await issue("/outline");
+    await $("outlineSheet").waitFor();
+    assert.equal(await $("outlineCount").innerText(), "30 轮");
+    await $("outlineQuery").fill("第 85 项");
+    await p.locator("#outlineList .outline-empty").waitFor();
+    await tap("outlineMore");
+    const choice = p.locator("#outlineList .outline-question").filter({ hasText: "第 85 项" });
+    await choice.waitFor();
+    await choice.tap();
+    await $("readBack").waitFor();
+    await p.waitForFunction(() =>
+      document.querySelector("#entries .located")?.textContent?.includes("第 85 项"),
+    );
+    await tap("readBack");
+    await $("readBack").waitFor({ state: "hidden" });
+    assert.equal(await items.count(), 100);
+    assert.equal((await counts()).turns, 8);
+    console.log(name, "PASS filtered outline reaches an earlier authorized page without starting a turn");
     await issue("/close");
     await tap("confirmLeave");
     await p.waitForFunction(() => document.getElementById("name").textContent === "OMP Pocket");

@@ -159,7 +159,7 @@ exec /bin/sleep 80
         self.assertIn("Request device code", self.run_cli("address"))
 
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 1.5.1", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 1.6.0", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("Mac 终端", self.run_cli("setup", False))

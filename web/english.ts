@@ -1,6 +1,18 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
   当前会话: "Session",
+  对话目录: "Conversation outline",
+  按提问或回复跳转: "Jump to a question or reply",
+  关闭对话目录: "Close conversation outline",
+  搜索提问和回复: "Search questions and replies",
+  查看对话目录: "Open conversation outline",
+  返回原处: "Go back",
+  回到查找前的位置: "Return to previous reading position",
+  显示更多问答: "Show more turns",
+  提问: "Question",
+  " 轮": " turns",
+  "已加载的问答中没有匹配项。": "No matches in the loaded conversation.",
+  "这里会列出本次对话的提问和回复。": "Questions and replies from this session will appear here.",
   "已执行 ": "Ran ",
   "在手机上连接自己的 OMP 会话，从 Mac 继续工作。": "Continue your OMP sessions on your phone or Mac.",
   "连接 Mac": "Connect to Mac",

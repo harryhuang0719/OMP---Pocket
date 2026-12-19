@@ -39,6 +39,7 @@ export function localizedLabels<T extends Record<string, string>>(labels: T): Re
 }
 
 const singular = {
+  " 轮": " turn",
   " 个工具": " tool",
   " 个文件": " file",
   " 次工具": " tool call",

@@ -233,7 +233,7 @@ export class Library {
             /^[a-z][a-z0-9-]{0,23}$/.test(alias) &&
             !protectedAlias(alias) &&
             (!reserved.has(alias) ||
-              ((alias === "review" || alias === "accept") &&
+              ((alias === "review" || alias === "accept" || alias === "outline") &&
                 this.data.shortcuts.some((x) => x.alias === alias))) &&
             clean(instruction, 240) &&
             typeof skill === "string",

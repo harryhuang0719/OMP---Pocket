@@ -117,7 +117,7 @@ export function shortcuts(o: {
     if (
       !/^[a-z][a-z0-9-]{0,23}$/.test(alias) ||
       (parseLine("/" + alias)?.spec &&
-        !((editing === "review" || editing === "accept") && alias === editing)) ||
+        !((editing === "review" || editing === "accept" || editing === "outline") && alias === editing)) ||
       !list.value
     ) {
       text.textContent = msg("请选择技能，命令名以字母开头，不能覆盖内置命令。");

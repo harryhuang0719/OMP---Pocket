@@ -46,6 +46,7 @@ export const definitions = [
   D("stop", "停止本轮", "all", "", ["abort"]),
   D("cancel", "撤回队首，暂停剩余任务", "all"),
   D("history", "查看当前会话的输入历史", "screen"),
+  D("outline", "按提问或回复跳转", "screen", "[关键词]"),
   D("find", "搜索当前终端输出", "screen", "[关键词]"),
   D("pin", "预览最近回复", "screen"),
   D("split", "分栏预览文件、回复和代码", "screen", "", ["preview"]),

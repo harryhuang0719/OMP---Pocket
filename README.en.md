@@ -10,9 +10,11 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
+**[1.6.0 · Conversation outline](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.6.0)**　Which row had a missing date? Try [`/outline date`](#find-that-exchange) and tap the reply to jump straight to the table.
+
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.5.1/OMP-Pocket-1.5.1.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/OMP-Pocket-1.6.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
@@ -22,13 +24,13 @@ Bring your own model account, domain, email and Cloudflare account. Pick the com
 
 | Computer | Download | Start here |
 | --- | --- | --- |
-| Apple silicon Mac | [1.5.1 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.5.1/OMP-Pocket-1.5.1.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.5.1/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
+| Apple silicon Mac | [1.6.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/OMP-Pocket-1.6.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
 | Ubuntu 22.04, 24.04 or 26.04 | [Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Install under your Linux home folder](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md) |
 | WSL2 on Windows | [Same Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Check Ubuntu and systemd first](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md#1-choose-the-computer) |
 
 **First time on a Mac?** Follow the [setup guide](docs/INSTALL.en.md). [Step 4](docs/INSTALL.en.md#4-choose-your-own-domain) walks you through buying a domain or using one you already control.
 
-**1.5.1 · Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
+**Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
 
 <details>
 <summary>See the same session in Chinese and English</summary>
@@ -51,6 +53,17 @@ The Linux download above is pinned to [`3f69fb6`](https://github.com/harryhuang0
 </details>
 
 **Pair once.** Get a reply from OMP on your computer. Use a domain you control, limit Cloudflare Access to your own email and connect the tunnel. In Safari, sign in and choose **Share → Add to Home Screen**. Turn on **Open as Web App**. Launch the new icon, request a device code and verify it on your computer with `./omp-pocket pair`. Already paired? Keep using the original icon.
+
+## Find that exchange
+
+Open **Import review** in the demo and enter `/outline date`. Tap a question or a reply to jump to the original message. You can also tap the session title and choose **Conversation outline** while keeping your draft. Try `A03` to find the exact row.
+
+<p align="center">
+  <a href="docs/showcase/outline-en.webp"><img width="292" src="docs/showcase/outline-en.webp" alt="Two matches for date in the conversation outline"></a>
+  <a href="docs/showcase/result-en.webp"><img width="292" src="docs/showcase/result-en.webp" alt="Selecting A03 jumps to the corresponding table row"></a>
+</p>
+
+In a long conversation, **Go back** returns to your previous reading position. **Latest** follows incoming messages. When connected, load earlier messages in the outline to reach older turns.
 
 ## Catch the missing date
 
@@ -80,6 +93,7 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 | `/new` | Start a session. Use `/project` to choose a registered directory |
 | `/attach` | Get the command to run in an OMP window on your computer to share that session |
 | `/mac` | Preview history if the host allows it. Only **Resume session** starts a background window |
+| `/outline` | Jump between questions and replies. Use `/find` to include tool output |
 | `/tasks` | See questions, progress and results. Enable alerts with `/notify`. System approvals and sign-ins stay on the computer |
 | `/queue` | Reorder pending messages. Use `/steer` to add instructions to a running task |
 | `/preview` | Read files alongside the conversation. Narrow screens stack the panes. Use `/get` to retrieve originals |

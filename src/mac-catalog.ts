@@ -159,6 +159,7 @@ export class MacCatalog {
   private index = new Map<string, Candidate>();
   private connected = new Map<string, Session>();
   private refreshed = 0;
+  private revision = 0;
   private flight?: Promise<void>;
   private opening = false;
   private closed = false;
@@ -471,6 +472,7 @@ export class MacCatalog {
     return held;
   }
   private async scan() {
+    const revision = this.revision;
     const files = savedSessions(this.cfg.agent);
     const panes = privatePanes(this.mux, this.cfg.client);
     const active = new Map(this.active().map((h) => [h.sessionId, h]));
@@ -478,6 +480,9 @@ export class MacCatalog {
     const reached = await this.held(
       [...files.keys()].filter((id) => !active.has(id) && !this.connected.get(id)?.live),
     );
+    // Writing a journal or closing a window may have invalidated the file and
+    // host snapshot while the lease probe ran. Never publish that stale scan.
+    if (this.closed || this.revision !== revision) return;
     const next = new Map<string, Candidate>();
     // UUIDv7 sessions created in one minute can share eight leading digits.
     // Do not change an existing selection's key when another window appears.
@@ -514,8 +519,12 @@ export class MacCatalog {
   async list(force = false): Promise<MacRecord[]> {
     if (this.closed) return [];
     if (force || !this.refreshed || time() - this.refreshed >= 7000) {
-      if (!this.flight) this.flight = this.scan().finally(() => (this.flight = undefined));
-      await this.flight;
+      // All waiting readers share the replacement scan. Only discovery is
+      // repeated, never creation, process launch or a message.
+      do {
+        if (!this.flight) this.flight = this.scan().finally(() => (this.flight = undefined));
+        await this.flight;
+      } while (!this.closed && !this.refreshed);
     }
     return [...this.index.values()]
       .filter((x) => !this.connected.get(x.id)?.live)
@@ -574,6 +583,7 @@ export class MacCatalog {
     });
   }
   invalidate() {
+    this.revision++;
     this.refreshed = 0;
   }
   private tmux(args: string[], cwd = this.cfg.client.cwd) {
@@ -797,7 +807,7 @@ export class MacCatalog {
         throw new Fault(409, "macStart");
       }
       if (s.info?.windowId) this.idle.forget(s.info.windowId);
-      this.refreshed = 0;
+      this.invalidate();
       return s;
     } finally {
       this.opening = false;

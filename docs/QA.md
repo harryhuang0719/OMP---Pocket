@@ -28,6 +28,7 @@ bun run inbox:demo
 bun run inbox:test
 bun run review:demo
 bun run readme:test
+bun run outline:test
 bun run language:test
 bun run public:test
 bun run review:test
@@ -75,6 +76,13 @@ bun run browser:webkit
 
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
+
+## 1.6.0 对话目录与阅读位置
+
+- `bun run outline:test` 在 WebKit 和 Chromium 里打开打包好的离线演示。覆盖中文和英文、320 至 1194 像素、查找带词转入目录、键盘收起、选中文字、清屏及网络访问检查。
+- `bun run mobile:continuity` 使用临时身份、原生 OMP 和固定回复。检查翻页、追踪新消息时保持选中项、返回之前的行、保留草稿和选择区。关闭后立即新建，再从目录取更早一页，核对模型轮数没有增加。
+- `bun run check` 包含目录分组和会话列表刷新竞态。并发读取只重新扫描一次，仍检查新会话的占用状态，拒绝接管正在使用的窗口。
+- `bun run screens` 覆盖平板返回横屏时残留的正方形尺寸。`bun run approval:test` 用无关文件更新和原件替换两种情况检查验收按钮。
 
 ## 1.5.1 语言切换
 

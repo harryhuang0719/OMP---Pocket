@@ -10,9 +10,11 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
+**[1.6.0 · 对话目录](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.6.0)**　上次是哪一行缺了日期？试试 [`/outline 日期`](#先找回那轮对话)，点回复跳回原表。
+
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.5.1/OMP-Pocket-1.5.1.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/OMP-Pocket-1.6.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 想马上动手？试试[找出一处漏填的日期](#a03-的日期去哪了)或[引用一行代码追问](#再看一眼代码)。
 
@@ -22,13 +24,13 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 | 电脑 | 下载 | 从这里开始 |
 | --- | --- | --- |
-| Apple 芯片 Mac | [1.5.1 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.5.1/OMP-Pocket-1.5.1.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.5.1/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
+| Apple 芯片 Mac | [1.6.0 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/OMP-Pocket-1.6.0.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.6.0/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
 | Ubuntu 22.04、24.04、26.04 | [Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [在 Linux 主目录安装](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md) |
 | Windows 上的 WSL2 | [同一份 Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [先确认 Ubuntu 和 systemd](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md#开始前) |
 
 **第一次装 Mac 版**　从[安装指南](docs/INSTALL.md)开始。还没有域名？[第 4 步](docs/INSTALL.md#4-购买或复用自己的域名)会带你选购域名，已有域名也能用。
 
-**1.5.1 · 切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
+**切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
 
 <details>
 <summary>中英文切换前后，同一条会话长什么样？</summary>
@@ -51,6 +53,17 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 </details>
 
 **手机配对**　先在电脑上让 OMP 回答一句话，再用自己控制的域名设置 Cloudflare Access，只允许自己的邮箱登录，然后接入 Tunnel。用 Safari 登录，点「分享 → 添加到主屏幕」，打开「作为网页 App 打开」。从新图标申请编号，在电脑上用 `./omp-pocket pair` 核对。原来已经配对的设备继续用原图标。
+
+## 先找回那轮对话
+
+在演示里的「数据导入复核」输入 `/outline 日期`，分别点提问或回复，就能回到对应的原文。也可以点会话标题 →「对话目录」，不必收起手头的草稿。把关键词换成 `A03`，就能直接看到那行缺了什么。
+
+<p align="center">
+  <a href="docs/showcase/outline-zh.webp"><img width="292" src="docs/showcase/outline-zh.webp" alt="在对话目录里搜索日期，两个相关回合按时间倒序排列"></a>
+  <a href="docs/showcase/result-zh.webp"><img width="292" src="docs/showcase/result-zh.webp" alt="点回复回到原表，A03 在表格中高亮"></a>
+</p>
+
+翻长对话时，点「返回原处」回到跳转前读到的那一行。点「最新」跟上新消息。连上电脑后，如果目录只显示近期内容，可以继续加载更早记录。[回看长对话](docs/USAGE.md#回看长对话)
 
 ## A03 的日期去哪了？
 
@@ -80,6 +93,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 | `/new` | 直接新建会话。想指定已登记的工作目录，用 `/project` |
 | `/attach` | 在要分享的 OMP 窗口运行手机显示的命令，接入当前会话 |
 | `/mac` | 电脑允许查看历史后，点一条记录可以预览，点「继续会话」才启动后台 |
+| `/outline` | 按提问、回复跳转。用 `/find` 一起查找工具输出 |
 | `/tasks` | 查看待答问题、进度和成果。用 `/notify` 开启提醒。系统审批和登录留在电脑 |
 | `/queue` | 调整待发顺序。用 `/steer` 给当前任务补充要求 |
 | `/preview` | 边聊边看代码、表格和文档。宽屏左右分栏，窄屏上下排列。用 `/get` 取回原件 |
