@@ -520,10 +520,11 @@ export function createUI(
   function syncFeedPosition() {
     if (layout.changing()) return;
     lastFeedTop = feed.scrollTop;
-    pinned = !older.detached() && feed.scrollHeight - lastFeedTop - feed.clientHeight < followThreshold;
+    const atEnd = !older.detached() && feed.scrollHeight - lastFeedTop - feed.clientHeight < followThreshold;
+    pinned = atEnd && !reader.holding();
     if (pinned) $("jumpLabel").textContent = msg("最新");
     layout.keep();
-    $("jump").hidden = pinned;
+    $("jump").hidden = atEnd;
     reader.moved();
     reader.queue();
   }
@@ -909,6 +910,7 @@ export function createUI(
     return selectedRoom?.lab && isEnglish() ? rows.map(testRoomLine) : rows;
   }
   function jumpRow(row: { id: string }) {
+    reader.releaseFirst();
     const n = Array.from($("entries").querySelectorAll<HTMLElement>(".line[data-row]")).find(
       (item) => item.dataset.row === row.id,
     );
@@ -925,13 +927,20 @@ export function createUI(
     feed.style.setProperty("--cover-feed", Math.ceil(menuHeight) + "px");
   });
   cover.observe($("menu"), { box: "border-box" });
-  const layout = viewport({ pinned: () => pinned, pin, reflow: resize, closeDrawer: () => drawer(false) });
+  const layout = viewport({
+    pinned: () => pinned,
+    pin,
+    reflow: resize,
+    closeDrawer: () => drawer(false),
+    alignFirst: (): boolean => reader.alignFirst(),
+  });
   const navigation = conversationNavigation({
     quote: quoteAccess,
     dismiss: () => editorUI.dismiss(),
     rows: visibleRows,
     load: older.load,
     unpin: () => {
+      reader.releaseFirst();
       pinned = false;
     },
     keep: () => layout.keep(),

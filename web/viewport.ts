@@ -115,6 +115,7 @@ export function restoreAnchor(feed: HTMLElement, a: Anchor) {
 }
 export function viewport(opts: {
   pinned: () => boolean;
+  alignFirst: () => boolean;
   pin: () => void;
   reflow: () => void;
   closeDrawer: () => void;
@@ -1016,7 +1017,8 @@ export function viewport(opts: {
     opts.reflow();
     // Apply the anchor during this frame, before paint. Follow-up geometry
     // events are folded together; an unchanged frame never scrolls twice.
-    const clamped = !shell.hidden && prev && !opts.pinned() && !!restoreAnchor(feed, prev);
+    const clamped =
+      !shell.hidden && !opts.pinned() && !opts.alignFirst() && prev && !!restoreAnchor(feed, prev);
     clearTimeout(settle);
     settle = window.setTimeout(() => {
       if (token !== revision) return;

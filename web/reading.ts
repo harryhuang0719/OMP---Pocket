@@ -67,7 +67,8 @@ export function reading(o: {
     notice = false;
   type Spot = { point: Point; offset: number; portion: number };
   let origin: Spot | undefined;
-  let atFirst = false;
+  let atFirst = false,
+    holdFirst = false;
   const node = (id: string) =>
     $("entries").querySelector<HTMLElement>('.line[data-row="' + CSS.escape(id) + '"]');
   const owner = () =>
@@ -86,6 +87,23 @@ export function reading(o: {
   const divider = el("button", "unread-divider");
   divider.type = "button";
   divider.id = "unreadDivider";
+  // A tall screen may show the entire unread section. The browser clamps
+  // the jump to the bottom, but a turn or a keyboard can hide the start.
+  // Keep the first message in view only until the reader moves on.
+  function holding() {
+    return holdFirst && atFirst && divider.isConnected;
+  }
+  function releaseFirst() {
+    holdFirst = false;
+  }
+  function alignFirst() {
+    if (!holding()) return false;
+    const compact = feed.clientHeight < 108;
+    const start = compact ? (divider.nextElementSibling ?? divider) : divider;
+    feed.scrollTop +=
+      start.getBoundingClientRect().top - feed.getBoundingClientRect().top - (compact ? 3 : 8);
+    return true;
+  }
   const ahead = $<HTMLButtonElement>("newMessages"),
     back = $<HTMLButtonElement>("returnPlace");
   const recent = () => o.current()?.rows ?? [];
@@ -103,6 +121,7 @@ export function reading(o: {
   }
   function acknowledge() {
     incoming.clear(recent());
+    releaseFirst();
     atFirst = false;
     divider.remove();
     ahead.hidden = true;
@@ -304,7 +323,7 @@ export function reading(o: {
       }
       if (!star) {
         incoming.restore(old?.seen, result.unread, result.through);
-        atFirst = !!old?.following && !!result.unread;
+        atFirst = holdFirst = !!old?.following && !!result.unread;
         drawDivider();
         if (old?.following && !result.unread) {
           o.latest();
@@ -323,7 +342,7 @@ export function reading(o: {
         target.classList.add("located");
         window.setTimeout(() => target.classList.remove("located"), 1700);
       } else if (old?.following && divider.isConnected) {
-        feed.scrollTop += divider.getBoundingClientRect().top - feed.getBoundingClientRect().top - 10;
+        alignFirst();
       } else if (old)
         restoreAnchor(feed, {
           id: result.anchor,
@@ -409,10 +428,10 @@ export function reading(o: {
         });
       } else {
         if (from && !origin) origin = from;
-        atFirst = true;
+        atFirst = holdFirst = true;
         drawDivider();
-        const start = divider.isConnected ? divider : target;
-        feed.scrollTop += start.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8;
+        if (!alignFirst())
+          feed.scrollTop += target.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8;
       }
       o.keep();
     } catch {
@@ -430,10 +449,12 @@ export function reading(o: {
   // by Pocket must never mark messages as read on its own.
   let manualUntil = 0,
     manualTop = 0;
+  feed.addEventListener("pointerdown", releaseFirst, { passive: true });
   for (const event of ["wheel", "touchmove", "keydown"])
     feed.addEventListener(
       event,
       () => {
+        releaseFirst();
         manualUntil = performance.now() + 1100;
         manualTop = feed.scrollTop;
       },
@@ -560,6 +581,9 @@ export function reading(o: {
     dismiss,
     seek,
     moved,
+    holding,
+    releaseFirst,
+    alignFirst,
     unread: () => move(),
     drawDivider,
   };

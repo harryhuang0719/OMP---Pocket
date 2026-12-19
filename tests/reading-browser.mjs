@@ -249,6 +249,23 @@ for (const type of [webkit, chromium]) {
           await $("unreadDivider").evaluate((e) => e.nextElementSibling.textContent),
           en ? /How many copies/ : /重连后/,
         );
+        // The entire batch can fit on a tall device. A clamped initial
+        // jump must keep the first message, not follow the end on rotation.
+        const inView = () =>
+          $("unreadDivider").evaluate((d) => {
+            const frame = document.getElementById("feed").getBoundingClientRect();
+            const first = d.nextElementSibling.getBoundingClientRect();
+            return first.top >= frame.top - 2 && first.top + Math.min(30, first.height) <= frame.bottom + 1;
+          });
+        for (const size of [
+          { width: width < 600 ? 852 : 1024, height: width < 600 ? 280 : 460 },
+          { width, height },
+        ]) {
+          await p.setViewportSize(size);
+          await p.waitForTimeout(350);
+          assert(await inView(), "first new message should survive a shorter viewport and return");
+          assert(await geometry(), "return control should stay above the composer on rotation");
+        }
         await tap("returnPlace");
         assert(Math.abs((await $("feed").evaluate((f) => f.scrollTop)) - from) < 3);
         assert.equal(await $("input").inputValue(), en ? "A separate draft" : "这里只是草稿");

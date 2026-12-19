@@ -6,13 +6,13 @@
 
 - 点新消息数或输入 `/unread`，从第一条开始读。点「返回原处」接着看上文，点「最新」跳到末尾。跳转保留输入框里的草稿。
 - 一次收到很多回复时，当前页留在原处。向下滑到页尾可以接着读。工具调用和命令回执不计入消息数。
-- 阅读长对话时减少逐行测量。修复折叠时阅读区高度变化，以及跳转后立即滑动偶尔无法翻页的问题。
+- 阅读长对话时减少逐行测量。跳转后旋转手机，第一条新消息仍在视野内。修复折叠时阅读区高度变化，以及跳转后立即滑动偶尔无法翻页的问题。
 
 [操作与截图](USAGE.md#从第一条新消息读起) · [更新主机并刷新原图标](RESTORE.md#更新与回退)
 
 - Tap the count or type `/unread` to start at the first new message. **Go back** restores your previous line. **Latest** takes you to the end. Your draft stays put.
 - A burst of replies keeps the current page in view. Scroll down for the next page. Tool calls and command results stay out of the count.
-- Long conversations need fewer layout measurements. Folding the screen keeps the reading area stable, and scrolling immediately after a jump loads the next page reliably.
+- Long conversations need fewer layout measurements. The first new message stays in view when you rotate your phone. Scrolling immediately after a jump now loads the next page.
 
 [Try the sample](INSTALL.en.md#catch-up-in-order) · [Update the host and refresh the original icon](INSTALL.en.md#update-or-stop)
 
