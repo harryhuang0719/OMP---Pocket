@@ -2,7 +2,6 @@ import type { CallReceipt, RunView } from "../src/run-log.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Delivery } from "../src/transfer.ts";
 import type { Auxiliary } from "./center.ts";
-import { roomRef } from "../src/shared.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import { msg, quantity, localizedLabels } from "./locale.ts";
 
@@ -47,6 +46,11 @@ export function timeline(o: {
     request: AbortController | undefined,
     clock = 0;
   let log: RunView | undefined;
+  const unavailable = new Set<string>();
+  let cycle = 0;
+  const notice = el("p", "trace-note");
+  notice.id = "traceNotice";
+  notice.setAttribute("role", "status");
   const access = () => {
     const s = o.current(),
       peer = o.catalog().client;
@@ -61,6 +65,9 @@ export function timeline(o: {
     request?.abort();
     request = undefined;
     log = undefined;
+    cycle++;
+    unavailable.clear();
+    notice.textContent = "";
     session = signature = "";
     files.replaceChildren();
     list.replaceChildren();
@@ -109,24 +116,24 @@ export function timeline(o: {
   async function file(key: string, name: string) {
     const start = session,
       room = o.current(),
-      turn = log?.start;
-    if (!room || !start || access() !== start) return;
+      turn = log?.start,
+      version = cycle;
+    const valid = () =>
+      version === cycle && session === start && panel.open && access() === start && turn === log?.start;
+    if (!room || !start || !valid() || unavailable.has(key)) return;
     try {
       const { files: items } = await o.send({ op: "files", room: room.id });
-      if (
-        session !== start ||
-        !panel.open ||
-        access() !== start ||
-        turn !== log?.start ||
-        !log?.files.some((f) => f.key === key && f.name === name)
-      )
-        return;
+      if (!valid()) return;
       const f: Delivery | undefined = items.find((v: Delivery) => v.key === key && v.name === name);
-      if (!f) throw Error("stale");
+      if (!f || !log?.files.some((v) => v.key === key && v.name === name)) {
+        unavailable.add(key);
+        paint();
+        return;
+      }
       close();
       o.preview(f);
     } catch {
-      if (session === start) status.textContent = msg("文件已变化，请从成果列表重新打开。");
+      if (valid()) status.textContent = msg("进度暂不可用，请刷新。");
     }
   }
   function paint() {
@@ -174,30 +181,19 @@ export function timeline(o: {
     list.replaceChildren(...data.sort((a, b) => a.at - b.at).map((x) => x.line));
     if (!data.length) list.append(el("li", "trace-empty", msg("任务开始后，这里会显示执行记录。")));
     files.replaceChildren();
-    if (log.files.length) {
-      files.append(el("h3", "", msg("本轮文件")));
-      for (const item of log.files) {
-        const button = el("button", "trace-file");
-        button.type = "button";
-        button.append(glyph("documents"), el("span", "", item.name), glyph("right"));
-        button.onclick = () => void file(item.key, item.name);
-        files.append(button);
-      }
+    const currentFiles = log.files.filter((item) => !unavailable.has(item.key));
+    if (currentFiles.length || unavailable.size || log.missing) files.append(el("h3", "", msg("本轮文件")));
+    for (const item of currentFiles) {
+      const button = el("button", "trace-file");
+      button.type = "button";
+      button.append(glyph("documents"), el("span", "", item.name), glyph("right"));
+      button.onclick = () => void file(item.key, item.name);
+      files.append(button);
     }
-    if (!log.files.length) {
-      const t = o
-        .catalog()
-        .library?.completed.find(
-          (t) => t.room === r.id && t.start === start && t.count && t.ref === roomRef(r),
-        );
-      if (t) {
-        const link = el("button", "trace-file", quantity(t.count, " 个文件"));
-        link.onclick = () => {
-          close();
-          o.center();
-        };
-        files.append(link);
-      }
+    // A replaced file should never turn into another action under the finger.
+    if (unavailable.size || log.missing) {
+      notice.textContent = msg("文件已变化，请从成果列表重新打开。");
+      files.append(notice);
     }
     scroll.scrollTop = followLatest ? scroll.scrollHeight : y;
     tick();
@@ -246,6 +242,10 @@ export function timeline(o: {
       .send({ op: "runLog", room: r.id, epoch: c.client!.epoch }, ctl.signal)
       .then((v: RunView) => {
         if (!valid()) return;
+        if (log?.start !== v.start) unavailable.clear();
+        else
+          for (const item of log.files)
+            if (!v.files.some((f) => f.key === item.key)) unavailable.add(item.key);
         log = v;
         paint();
       })

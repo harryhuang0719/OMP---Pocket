@@ -12,6 +12,7 @@ export type RunView = {
   end?: number;
   calls: CallReceipt[];
   files: Pick<Delivery, "key" | "name">[];
+  missing?: boolean;
   skipped: number;
   result?: "failed" | "stopped";
 };

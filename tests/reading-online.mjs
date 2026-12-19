@@ -253,9 +253,25 @@ for (const engine of [webkit, chromium]) {
     await issue("/progress");
     await p.locator(".trace-file").filter({ hasText: "样本检查.csv" }).waitFor();
     await local("replace-sheet");
-    await p.locator(".trace-file").first().tap();
-    await $("traceState").filter({ hasText: "文件已变化" }).waitFor();
-    assert(!(await $("refOutput").textContent()).includes("已替换文件"));
+    // A fresh catalog may arrive on either side of the tap. Wait for an
+    // already announced invalidation or check the still visible file.
+    await p.evaluate(() => document.querySelector(".trace-file")?.click());
+    const stale = async () => {
+      await $("traceNotice").filter({ hasText: "文件已变化" }).waitFor();
+      assert(await $("traceSheet").isVisible());
+      assert(await $("center").isHidden());
+      assert.equal(await p.locator(".trace-file").count(), 0);
+      assert(!(await $("refOutput").textContent()).includes("已替换文件"));
+    };
+    await stale();
+    await tap("traceRefresh");
+    await stale();
+    // Reopening forces a new runLog request. No cached warning can mask
+    // accidentally replacing the old file button with a different action.
+    await tap("traceClose");
+    await issue("/progress");
+    await stale();
+    await shot("reader-replaced");
     await tap("traceClose");
     await openBooks();
     await p.locator("#bookList .book-note").waitFor();
