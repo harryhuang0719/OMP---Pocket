@@ -174,7 +174,7 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
         self.assertIn("Request device code", self.run_cli("address"))
 
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 1.8.1", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 1.9.0", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", self.run_cli("setup", False))

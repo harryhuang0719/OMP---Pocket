@@ -10,13 +10,13 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[1.8.1 · Rotation and drafts](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.8.1)**　Turn your phone and keep typing. Tap **Restore** above the input without losing your place in a long conversation. [See how](docs/INSTALL.en.md#bookmarks-and-reading-position)
+**[1.9.0 · Catch up in order](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.9.0)**　You paused at message 22. Now there are 84 more. Jump to the first new one, then go right back to 22. [Try it](#pick-up-where-you-left-off)
 
 > **Linux development branch.** Use Code → Download ZIP here to try this revision. The Linux links below retain the earlier pinned build.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/OMP-Pocket-1.8.1.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.9.0/OMP-Pocket-1.9.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
@@ -26,7 +26,7 @@ Bring your own model account, domain, email and Cloudflare account. Pick the com
 
 | Computer | Download | Start here |
 | --- | --- | --- |
-| Apple silicon Mac | [1.8.1 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/OMP-Pocket-1.8.1.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
+| Apple silicon Mac | [1.9.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.9.0/OMP-Pocket-1.9.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.9.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
 | Ubuntu 22.04, 24.04 or 26.04 | [Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Install under your Linux home folder](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md) |
 | WSL2 on Windows | [Same Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Check Ubuntu and systemd first](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md#1-choose-the-computer) |
 
@@ -60,18 +60,16 @@ The Linux download above is pinned to [`3f69fb6`](https://github.com/harryhuang0
 
 ## Pick up where you left off
 
-“Which message said to keep the originals?”
-
-Press and hold that message and add a note like “originals”. Later, type `/bookmarks originals`. Tap the result to return to the message, or choose **Quote** to bring it into a draft alongside other replies.
+You scroll up to check one detail. Six more messages arrive. Tap **6 new** or type `/unread` to read from the divider. **Go back** takes you to the line you were checking, with your draft intact. Just want the result? Tap **Latest**.
 
 <p align="center">
-  <a href="docs/showcase/books-en.webp"><img width="286" src="docs/showcase/books-en.webp" alt="Two saved messages with notes and a link back to each original"></a>
-  <a href="docs/showcase/work-en.webp"><img width="286" src="docs/showcase/work-en.webp" alt="A failed search followed by a check that is still running"></a>
+  <a href="docs/showcase/arrivals-en.webp"><img width="286" src="docs/showcase/arrivals-en.webp" alt="Six new messages while a draft stays in the composer"></a>
+  <a href="docs/showcase/first-en.webp"><img width="286" src="docs/showcase/first-en.webp" alt="First new message marked in the conversation, with Go back above the draft"></a>
 </p>
 
-The left screen shows the offline demo. On the right, a test session shows **a search failed but the next check is running**. Tap the timer or type `/progress` to see what happened.
+**Try it offline.** Open `OMP-Pocket.html`, tap the session title and choose **Try new messages**. Type a few words, then try both buttons. Replay the sample whenever you like.
 
-Once connected, Pocket remembers your place on this device for seven days and marks new messages when you return. Reopen the original session to see the full text. Bookmarks and notes stay on this device. Reloading the offline demo clears its sample bookmarks.
+Once connected, Pocket can remember your place on this device for seven days. Hold a message to save a note, then [find the original](docs/showcase/books-en.webp) with `/bookmarks`. Tap the timer or use `/progress` to [see what ran](docs/showcase/work-en.webp).
 
 ## Bring several replies into one draft
 
@@ -123,6 +121,7 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 | `/new` | Start a session. Use `/project` to choose a registered directory |
 | `/attach` | Get the command to run in an OMP window on your computer to share that session |
 | `/mac` | Preview history if the host allows it. Only **Resume session** starts a background window |
+| `/unread` | Jump to the first new message and keep your place |
 | `/bookmarks` | Find a note, reopen the original or quote it |
 | `/progress` | Check the latest run and its files |
 | `/quote` | Select messages, preview them and append them in conversation order |

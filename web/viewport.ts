@@ -46,24 +46,62 @@ export function segmentLayout(rects: readonly Rect[], w: number, h: number) {
     };
 }
 export type Anchor = { id: string; portion: number; offset: number; fallback: number };
-export function readAnchor(feed: HTMLElement): Anchor | undefined {
-  const top = feed.getBoundingClientRect().top;
-  for (const node of feed.querySelectorAll<HTMLElement>(".line[data-row]")) {
-    const r = node.getBoundingClientRect();
-    if (!r.height || r.bottom <= top + 1 || !node.dataset.row) continue;
-    const offset = r.top - top;
-    return {
-      id: node.dataset.row,
-      portion: offset < 0 ? -offset / r.height : 0,
-      offset: Math.max(0, offset),
-      fallback: feed.scrollTop,
-    };
+// Only the reading pane is ordered. Skip complete rows and folded tool
+// groups by their bottom edge, then inspect the first visible group.
+function firstRow(parent: Element, top: number): HTMLElement | undefined {
+  const children = parent.children;
+  let low = 0,
+    high = children.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    const bounds = children[middle].getBoundingClientRect();
+    if (!bounds.height) break;
+    if (bounds.bottom <= top + 1) low = middle + 1;
+    else high = middle;
+  }
+  for (let i = low; i < children.length; i++) {
+    const child = children[i] as HTMLElement;
+    const rect = child.getBoundingClientRect();
+    if (!rect.height || rect.bottom <= top + 1) continue;
+    if (child.classList.contains("line") && child.dataset.row) return child;
+    if (child.classList.contains("batch")) {
+      const group = child.querySelector(".runBody:not([hidden])");
+      const found = group && firstRow(group, top);
+      if (found) return found;
+    }
   }
 }
+export function readAnchor(feed: HTMLElement): Anchor | undefined {
+  const top = feed.getBoundingClientRect().top;
+  const root = feed.querySelector("#entries");
+  let node = root && firstRow(root, top);
+  if (!node) {
+    // A long local command can take up the whole viewport below the transcript.
+    const candidates = root
+      ? feed.querySelectorAll<HTMLElement>(
+          "#clientOut .line[data-row], #stream .line[data-row], #pending .line[data-row]",
+        )
+      : feed.querySelectorAll<HTMLElement>(".line[data-row]");
+    for (const candidate of candidates) {
+      const rect = candidate.getBoundingClientRect();
+      if (rect.height && rect.bottom > top + 1 && candidate.dataset.row) {
+        node = candidate;
+        break;
+      }
+    }
+  }
+  if (!node?.dataset.row) return;
+  const r = node.getBoundingClientRect();
+  const offset = r.top - top;
+  return {
+    id: node.dataset.row,
+    portion: offset < 0 ? -offset / r.height : 0,
+    offset: Math.max(0, offset),
+    fallback: feed.scrollTop,
+  };
+}
 export function restoreAnchor(feed: HTMLElement, a: Anchor) {
-  const n = Array.from(feed.querySelectorAll<HTMLElement>(".line[data-row]")).find(
-    (x) => x.dataset.row === a.id,
-  );
+  const n = feed.querySelector<HTMLElement>('.line[data-row="' + CSS.escape(a.id) + '"]');
   if (!n) {
     feed.scrollTop = a.fallback;
     return;
@@ -77,6 +115,7 @@ export function restoreAnchor(feed: HTMLElement, a: Anchor) {
 }
 export function viewport(opts: {
   pinned: () => boolean;
+  alignFirst: () => boolean;
   pin: () => void;
   reflow: () => void;
   closeDrawer: () => void;
@@ -922,7 +961,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 1.8.1";
+      " · 1.9.0";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +
@@ -978,13 +1017,16 @@ export function viewport(opts: {
     opts.reflow();
     // Apply the anchor during this frame, before paint. Follow-up geometry
     // events are folded together; an unchanged frame never scrolls twice.
-    const clamped = !shell.hidden && prev && !opts.pinned() && !!restoreAnchor(feed, prev);
+    const clamped =
+      !shell.hidden && !opts.pinned() && !opts.alignFirst() && prev && !!restoreAnchor(feed, prev);
     clearTimeout(settle);
     settle = window.setTimeout(() => {
       if (token !== revision) return;
       inTransition = false;
       if (!shell.hidden && !opts.pinned())
-        $("jump").hidden = feed.scrollHeight - feed.clientHeight - feed.scrollTop < 1;
+        $("jump").hidden =
+          !feed.classList.contains("past-window") &&
+          feed.scrollHeight - feed.clientHeight - feed.scrollTop < 1;
       if (clamped) saved = prev;
       else remembered();
     }, 80);

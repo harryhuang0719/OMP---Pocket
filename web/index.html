@@ -40,6 +40,8 @@
 <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.3"/><path d="M16 8V5.4A2.4 2.4 0 0 0 13.6 3H5.4A2.4 2.4 0 0 0 3 5.4v8.2A2.4 2.4 0 0 0 5.4 16H8"/></symbol>
 <symbol id="pin" viewBox="0 0 24 24"><path d="M7 4h10M9 4v6l-3 3.5V15h12v-1.5L15 10V4M12 15v6"/></symbol>
 <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="firstNew" viewBox="0 0 24 24"><path d="M20.5 10v6a2 2 0 0 1-2 2H10l-5.4 3v-3.2a2 2 0 0 1-1.6-2V7a2 2 0 0 1 2-2h7"/><circle cx="18.5" cy="5.5" r="2.5" fill="currentColor" stroke="none"/><path d="M7 10h7M7 13.5h4"/></symbol>
+<symbol id="latestLine" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M5 20h14"/></symbol>
 <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
 <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
 <symbol id="prompt" viewBox="0 0 24 24"><path d="m6.5 5 7 7-7 7" stroke-width="2.5"/></symbol>
@@ -181,9 +183,13 @@
       </div>
     </div>
     <footer>
+      <nav id="readTools" aria-label="对话导航">
+        <button id="readBack" type="button" aria-label="回到查找前的位置" hidden><svg aria-hidden="true"><use href="#returnIcon"/></svg><span>返回原处</span></button>
+        <button id="returnPlace" type="button" aria-label="回到查看新消息前的位置" hidden><svg aria-hidden="true"><use href="#returnIcon"/></svg><span>返回原处</span></button>
+        <button id="newMessages" type="button" aria-label="跳到第一条新消息" hidden><svg aria-hidden="true"><use href="#firstNew"/></svg><span id="newCount"></span></button>
+        <button id="jump" aria-label="回到最新消息" hidden><svg aria-hidden="true" class=""><use href="#latestLine"/></svg><span id="jumpLabel">最新</span></button>
+      </nav>
       <div id="recover" hidden><span id="recoverText"></span><button type="button" id="recoverUse">恢复</button><button type="button" id="recoverDrop" aria-label="清除本条恢复记录"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
-      <button id="readBack" type="button" aria-label="回到查找前的位置" hidden><svg aria-hidden="true"><use href="#returnIcon"/></svg><span>返回原处</span></button>
-      <button id="jump" aria-label="回到最新消息" hidden><svg aria-hidden="true" class=""><use href="#down"/></svg><span id="jumpLabel">最新</span></button>
       <div class="bottom">
         <div id="observing" hidden><span id="observerName"></span><button type="button" id="takeHere">接手控制</button></div>
         <div id="trialButtons" hidden><span id="receipt" role="status" hidden></span>
@@ -543,6 +549,7 @@
   <button id="healthInfo" type="button" hidden><svg aria-hidden="true"><use href="#pulseIcon"/></svg>连接与工具状态<kbd>/health</kbd></button>
   <button class="reader-action" type="button" id="bookInfo" aria-haspopup="dialog" aria-controls="books" hidden><svg aria-hidden="true"><use href="#bookmarkIcon"/></svg>消息收藏<kbd>/bookmarks</kbd></button>
   <button class="reader-action" type="button" id="traceInfo" aria-haspopup="dialog" aria-controls="traceSheet" hidden><svg aria-hidden="true"><use href="#activityIcon"/></svg>任务进度<kbd>/progress</kbd></button>
+  <button class="reader-action" type="button" id="tryUnread" hidden><svg aria-hidden="true"><use href="#firstNew"/></svg>体验新消息跳转<kbd>/unread</kbd></button>
   <button id="outlineInfo" type="button" hidden aria-controls="outlineSheet" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#outlineIcon"/></svg>对话目录<kbd>/outline</kbd></button>
   <button id="reviewInfo" type="button" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#annotate"/></svg>文件批注<kbd>/review</kbd></button>
   <button id="viewFiles" type="button" hidden><svg aria-hidden="true"><use href="#split"/></svg>分栏预览<kbd>/preview</kbd></button>

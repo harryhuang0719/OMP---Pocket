@@ -520,10 +520,12 @@ export function createUI(
   function syncFeedPosition() {
     if (layout.changing()) return;
     lastFeedTop = feed.scrollTop;
-    pinned = !older.detached() && feed.scrollHeight - lastFeedTop - feed.clientHeight < followThreshold;
+    const atEnd = !older.detached() && feed.scrollHeight - lastFeedTop - feed.clientHeight < followThreshold;
+    pinned = atEnd && !reader.holding();
     if (pinned) $("jumpLabel").textContent = msg("最新");
     layout.keep();
-    $("jump").hidden = pinned;
+    $("jump").hidden = atEnd;
+    reader.moved();
     reader.queue();
   }
   function pin() {
@@ -908,6 +910,7 @@ export function createUI(
     return selectedRoom?.lab && isEnglish() ? rows.map(testRoomLine) : rows;
   }
   function jumpRow(row: { id: string }) {
+    reader.releaseFirst();
     const n = Array.from($("entries").querySelectorAll<HTMLElement>(".line[data-row]")).find(
       (item) => item.dataset.row === row.id,
     );
@@ -924,13 +927,20 @@ export function createUI(
     feed.style.setProperty("--cover-feed", Math.ceil(menuHeight) + "px");
   });
   cover.observe($("menu"), { box: "border-box" });
-  const layout = viewport({ pinned: () => pinned, pin, reflow: resize, closeDrawer: () => drawer(false) });
+  const layout = viewport({
+    pinned: () => pinned,
+    pin,
+    reflow: resize,
+    closeDrawer: () => drawer(false),
+    alignFirst: (): boolean => reader.alignFirst(),
+  });
   const navigation = conversationNavigation({
     quote: quoteAccess,
     dismiss: () => editorUI.dismiss(),
     rows: visibleRows,
     load: older.load,
     unpin: () => {
+      reader.releaseFirst();
       pinned = false;
     },
     keep: () => layout.keep(),
@@ -954,6 +964,11 @@ export function createUI(
     hidden: (id) => cleared.has(id),
     keep: () => layout.keep(),
     locate: older.locate,
+    count: older.count,
+    prepare: () => {
+      editorUI.dismiss();
+      navigation.reset();
+    },
     latest: pin,
     setPosition: () => {
       pinned = false;
@@ -1794,6 +1809,14 @@ export function createUI(
     // before changing the DOM, so a poll cannot take a reader back to the end.
     // A taller transcript alone is not evidence of an upward scroll.
     if (pinned && selected && feed.scrollTop < lastFeedTop && feed.clientHeight) syncFeedPosition();
+    older.beforeSync(rs, meta, pinned);
+    const old = current(),
+      next = rs.find((r) => r.id === old?.id);
+    if (old && next && old.historyRevision !== next.historyRevision) {
+      reader.clear();
+      anchors.delete(old.id);
+      pinned = true;
+    }
     const initialCount = rooms.length;
     for (const r of rs) {
       const delivered = files.delivered(r);
@@ -1815,7 +1838,7 @@ export function createUI(
       const id = r.rows.at(-1)?.id || "";
       if (latest.has(r.id) && latest.get(r.id) !== id && id) {
         if (r.id !== selected) unread.add(r.id);
-        else if (!pinned) $("jumpLabel").textContent = msg("新消息");
+        else if (!pinned && (!center.allowed() || r.lab)) $("jumpLabel").textContent = msg("新消息");
       }
       // Save only transitions. A snapshot loaded on entry must never be
       // mistaken for a newly completed task, even on a reconnect.
@@ -1933,6 +1956,7 @@ export function createUI(
         if (selected === id && input.value === raw) {
           if (raw.trim()) remember(raw);
           enter();
+          reader.dismiss();
           pin();
           if (readAfterSend && layout.largeKeyboard()) input.blur();
         }
@@ -1976,6 +2000,7 @@ export function createUI(
       remember(raw);
       enter();
       immediate = false;
+      reader.dismiss();
       pin();
     }
     render();
@@ -2161,6 +2186,14 @@ export function createUI(
     }
     if (name === "command") {
       fillCommand(args);
+      return;
+    }
+    if (name === "unread") {
+      if (args) return toast(errors.args);
+      if (!quoteAccess.allowed() || current()?.lab)
+        return toast(offline ? msg("请先重新连接。") : errors.view);
+      if (!preserve) enter();
+      await reader.unread();
       return;
     }
     if (name === "bookmarks" || name === "progress") {
@@ -2871,11 +2904,22 @@ export function createUI(
     if (anchor) restoreAnchor(feed, anchor);
     else if (pinned) pin();
     trace.paint();
+    reader.drawDivider();
   });
   layout.measure();
   prefs();
   return {
     update,
+    positionDemo(id: string, lineId: string) {
+      if (!demo || !rooms.some((r) => r.id === id)) return;
+      choose(id);
+      reader.dismiss();
+      const line = $("entries").querySelector<HTMLElement>('.line[data-row="' + CSS.escape(lineId) + '"]');
+      if (!line) return;
+      pinned = false;
+      feed.scrollTop += line.getBoundingClientRect().top - feed.getBoundingClientRect().top - 10;
+      layout.keep();
+    },
     lost() {
       reader.remember();
       offline = true;

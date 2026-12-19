@@ -205,6 +205,81 @@ for (const type of [webkit, chromium]) {
           assert.equal(await $("ratioLabel").textContent(), "46%");
           await tap("refClose");
         }
+        await $("input").fill(en ? "Keep this here" : "留在原来的会话");
+        await $("input").blur();
+        const originalName = await $("name").textContent();
+        const sample = async () => {
+          await tap("openInfo");
+          await tap("tryUnread");
+          await $("newMessages").waitFor();
+          assert.equal(await $("newCount").innerText(), en ? "6 new" : "6 条新消息");
+        };
+        await sample();
+        assert.equal(await $("input").inputValue(), "");
+        const geometry = () =>
+          p.evaluate(() => {
+            const box = (id) => document.getElementById(id).getBoundingClientRect();
+            const nav = box("readTools");
+            const visible = [...document.querySelectorAll("#readTools button")]
+              .map((el) => ({ el, b: el.getBoundingClientRect() }))
+              .filter((x) => x.b.height > 0);
+            return (
+              nav.top >= box("feed").bottom - 1 &&
+              nav.bottom <= box("composer").top + 1 &&
+              visible.length > 0 &&
+              visible.every(
+                ({ el, b }) =>
+                  b.left >= nav.left - 1 &&
+                  b.right <= nav.right + 1 &&
+                  b.height >= 36 &&
+                  el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)),
+              )
+            );
+          });
+        assert(await geometry(), "new messages stay out of the transcript");
+        await shot("entry");
+        await $("input").fill(en ? "A separate draft" : "这里只是草稿");
+        await $("input").blur();
+        const from = await $("feed").evaluate((f) => f.scrollTop);
+        await tap("newMessages");
+        await $("returnPlace").waitFor();
+        assert(await geometry(), "Go back must remain tappable");
+        await shot("detail");
+        assert.match(
+          await $("unreadDivider").evaluate((e) => e.nextElementSibling.textContent),
+          en ? /How many copies/ : /重连后/,
+        );
+        // The entire batch can fit on a tall device. A clamped initial
+        // jump must keep the first message, not follow the end on rotation.
+        const inView = () =>
+          $("unreadDivider").evaluate((d) => {
+            const frame = document.getElementById("feed").getBoundingClientRect();
+            const first = d.nextElementSibling.getBoundingClientRect();
+            return first.top >= frame.top - 2 && first.top + Math.min(30, first.height) <= frame.bottom + 1;
+          });
+        for (const size of [
+          { width: width < 600 ? 852 : 1024, height: width < 600 ? 280 : 460 },
+          { width, height },
+        ]) {
+          await p.setViewportSize(size);
+          await p.waitForTimeout(350);
+          assert(await inView(), "first new message should survive a shorter viewport and return");
+          assert(await geometry(), "return control should stay above the composer on rotation");
+        }
+        await tap("returnPlace");
+        assert(Math.abs((await $("feed").evaluate((f) => f.scrollTop)) - from) < 3);
+        assert.equal(await $("input").inputValue(), en ? "A separate draft" : "这里只是草稿");
+        await tap("jump");
+        await $("readTools").waitFor({ state: "hidden" });
+        await sample();
+        await issue("/unread");
+        await $("returnPlace").waitFor();
+        await tap("returnPlace");
+        if (!(await $("drawer").isVisible())) await tap("openDrawer");
+        await p.locator("#rooms .room").filter({ hasText: originalName }).first().tap();
+        assert.equal(await $("input").inputValue(), en ? "Keep this here" : "留在原来的会话");
+        assert((await $("returnPlace").isHidden()) && (await $("newMessages").isHidden()));
+        console.log(type.name(), width, "PASS new messages, return, drafts and sample replay");
         assert.deepEqual(errors, []);
         console.log(type.name(), width, "PASS add, long press, find, cite, edit, progress and hotkeys");
       } catch (e) {

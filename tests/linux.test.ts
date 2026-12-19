@@ -40,7 +40,15 @@ import {
 } from "../scripts/connector.ts";
 import { fixtureEnv, until } from "../scripts/fixture.ts";
 import { clients, LSOF_CANDIDATES, lsofPath, lsofPeers, resetLsofWarning } from "../src/desktop.ts";
-import { ownedWindow, procArgv, procRssKiB, resourceUsage, type WindowEntry } from "../src/mac-windows.ts";
+import {
+  ownedWindow,
+  procArgv,
+  procStamp,
+  exitedChild,
+  procRssKiB,
+  resourceUsage,
+  type WindowEntry,
+} from "../src/mac-windows.ts";
 import { COLLAB_PROTO } from "@oh-my-pi/pi-wire";
 import { question, answer } from "../src/questions.ts";
 import { Fault, Session } from "../src/session.ts";
@@ -484,6 +492,35 @@ describe("task 6: procfs", () => {
       expect(procArgv(1005, root)).toBeUndefined();
       expect(procArgv(1007, root)).toBeUndefined();
       expect(procArgv(1008, root)).toEqual(["\uFEFF" + ARGV[0], ...ARGV.slice(1)]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("Linux only accepts an unreaped exit with the original process start time", () => {
+    const root = fakeProc({ [PID]: {} });
+    const stat = join(root, String(PID), "stat");
+    const sample = (state: string, start = "35841", id = PID) =>
+      id + " (omp ) Z test\n) " + state + " " + "0 ".repeat(18) + start + " 34 02\n";
+    const write = (data: string) => {
+      writeFileSync(stat, data);
+      return procStamp(PID, root);
+    };
+    try {
+      expect(procStamp(PID, root)).toBeUndefined();
+      const live = write(sample("S"));
+      expect(live).toEqual({ state: "S", start: "35841" });
+      const dead = write(sample("Z"));
+      expect(exitedChild(live, dead)).toBe(true);
+      expect(exitedChild(dead, dead)).toBe(false);
+      expect(exitedChild(undefined, dead)).toBe(false);
+      expect(exitedChild(live, write(sample("Z", "35842")))).toBe(false);
+      for (const state of ["R", "S", "I", "T", "D", "X"])
+        expect(exitedChild(live, write(sample(state)))).toBe(false);
+      for (const bad of ["", "4242 () Z 0", sample("Z", "abc"), sample("Z", "35841", PID + 1)]) {
+        expect(write(bad)).toBeUndefined();
+        expect(exitedChild(live, procStamp(PID, root))).toBe(false);
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -33,6 +33,34 @@ export function procArgv(pid: number, procRoot: string = PROC_ROOT): string[] | 
     return strictUtf8.decode(raw.subarray(0, raw.length - 1)).split("\0");
   } catch {}
 }
+// A Linux child may be dead but still waiting for its parent to reap it.
+// Field 22 is stable for the life of this process. The command name in
+// field 2 can contain spaces, newlines and closing parentheses.
+type ProcStamp = { state: string; start: string };
+export function procStamp(pid: number, root: string = PROC_ROOT): ProcStamp | undefined {
+  if (!Number.isSafeInteger(pid) || pid < 2) return;
+  try {
+    const line = readFileSync(root + "/" + pid + "/stat", "utf8");
+    const end = line.lastIndexOf(") ");
+    if (!line.startsWith(pid + " (") || end < String(pid).length + 2) return;
+    const fields = line
+      .slice(end + 2)
+      .trimEnd()
+      .split(" ");
+    const state = fields[0],
+      start = fields[19];
+    if (
+      fields.length >= 20 &&
+      /^[A-Za-z]$/.test(state) &&
+      fields.slice(1, 19).every((v) => /^-?\d+$/.test(v)) &&
+      /^\d+$/.test(start)
+    )
+      return { state, start };
+  } catch {}
+}
+export function exitedChild(before?: ProcStamp, after?: ProcStamp) {
+  return !!before && before.state !== "Z" && after?.state === "Z" && before.start === after.start;
+}
 export function procRssKiB(pid: number, procRoot: string = PROC_ROOT): number | undefined {
   try {
     const m = /^VmRSS:\s+(\d+) kB$/m.exec(readFileSync(procRoot + "/" + pid + "/status", "utf8"));

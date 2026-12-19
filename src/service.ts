@@ -513,7 +513,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 17,
+                version: 18,
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal
@@ -610,7 +610,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           "closed",
         );
         requireThat(desk.organizer.reviewScope(session, d.id) === m.scope, 409, "stale");
-        value = session.locate(m.point, m.seen);
+        value = session.locate(m.point, m.seen, m.mode);
       } else if (m?.op === "earlier" && desk && d.id) {
         requireThat(
           exact(m, ["op", "room", "before", "epoch"]) &&

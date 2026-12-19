@@ -611,10 +611,17 @@ export class Session {
     this.scheduleQueued();
     this.change();
   }
-  locate(point: import("./reading.ts").LocationRequest["point"], seen?: import("./reading.ts").Point) {
+  locate(
+    point: import("./reading.ts").LocationRequest["point"],
+    seen?: import("./reading.ts").Point,
+    mode?: import("./reading.ts").LocationRequest["mode"],
+  ) {
     this.expire();
     requireThat(this.live && !this.ended && !this.lab && this.access === "control", 410, "closed");
-    const page = this.items.locate(this.id, point, seen);
+    const page =
+      mode === "count" && !("after" in point)
+        ? this.items.changes(this.id, point)
+        : this.items.locate(this.id, point, seen, mode === "place");
     requireThat(page, 409, "historyChanged");
     return page;
   }
@@ -791,6 +798,7 @@ export class Session {
       tool: this.runningTools.size > 0,
       stopping: this.stopRequested,
       rows: this.items.tail(),
+      ...(this.items.generation ? { historyRevision: this.items.generation } : {}),
       ...(this.items.more ? { earlier: true } : {}),
       ...(this.items.truncated ? { clipped: true } : {}),
       stream: this.stream,

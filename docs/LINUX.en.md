@@ -2,7 +2,7 @@
 
 [简体中文](LINUX.md) · [README](../README.en.md) · [Set up your domain](INSTALL.en.md) · [Security](../SECURITY.md)
 
-**Development branch based on 1.8.1. The branch name still includes 1.5.1. The pinned 1.5.1 download is unchanged.** A phone or tablet controls OMP on one computer. In this build the **Mac** tab and `/mac` point to the host running Pocket, including a Linux host. Running OMP in Windows and Pocket in Ubuntu will give you two different sets of sessions.
+**Development branch based on 1.9.0. The branch name still includes 1.5.1. The pinned 1.5.1 download is unchanged.** A phone or tablet controls OMP on one computer. In this build the **Mac** tab and `/mac` point to the host running Pocket, including a Linux host. Running OMP in Windows and Pocket in Ubuntu will give you two different sets of sessions.
 
 For a five-minute tour, open `OMP-Pocket.html` on your computer. The sample files and conversations work offline. To run real tasks, you need your own OMP provider account, domain, email and Cloudflare account. The repository contains no deployment credentials.
 
@@ -100,6 +100,10 @@ Follow [steps 4–8 of the setup guide](INSTALL.en.md) for the domain, Access ap
 5. In Safari, sign in and add the site to the Home Screen. Open the new icon, request a device code and run `./omp-pocket pair` on Linux. Confirm that the code matches **that icon**. Test `/lab` before granting any wider access.
 
 ## 5. Understand what is running
+
+Tap the message count or type `/unread` to read from the first new message. **Go back** restores your previous line. **Latest** jumps to the end.
+
+To release an idle window started by Pocket, tap the title and choose **Close session & window**. Wait for **Window closed. History saved.** before handing control to another device. Choose **Disconnect and keep running** to leave the window open. Terminals you opened yourself stay under your control.
 
 | Action | What to expect |
 | --- | --- |

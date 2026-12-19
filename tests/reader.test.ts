@@ -16,10 +16,17 @@ test("locations accept only typed content pointers, never a query, note or file 
   const point = await pointer(room, line("A"));
   const q = { op: "locate", epoch: 4, room, point, scope: "e".repeat(64) };
   expect(validLocation(q)).toBe(true);
+  expect(validLocation({ ...q, mode: "count" })).toBe(true);
+  expect(validLocation({ ...q, mode: "place", seen: point })).toBe(true);
   expect(validLocation({ ...q, seen: point })).toBe(true);
   expect(validLocation({ ...q, point: { after: point.id } })).toBe(true);
   for (const patch of [
     { point: null },
+    { mode: "text" },
+    { mode: "place" },
+    { mode: "count", seen: point },
+    { mode: "count", point: { after: point.id } },
+    { mode: "place", seen: point, point: { after: point.id } },
     { point: [] },
     { point: { after: point.id }, seen: point },
     { scope: "x" },
@@ -84,6 +91,12 @@ test("a long tool-only gap cannot swallow the first unread reply", async () => {
   const point = await pointer(room, last);
   const page = t.locate(room, point, point);
   expect(page?.anchor).toBe(answer.id);
+  const place = t.locate(room, point, point, true);
+  expect(place?.anchor).toBe(last.id);
+  expect(place?.unread).toEqual({ first: answer.id, count: 1 });
+  expect(t.changes(room, point)).toEqual({ through: answer.id, unread: { first: answer.id, count: 1 } });
+  expect(t.changes(room, { ...point, stamp: "c".repeat(64) })).toBeUndefined();
+  expect(t.changes(room, { ...point, id: crypto.randomUUID() })).toBeUndefined();
   expect(page?.unread).toEqual({ first: answer.id, count: 1 });
   expect(page?.more).toBe(true);
   expect(t.locate(room, point)?.anchor).toBe(last.id);
@@ -197,4 +210,117 @@ test("Duo cover rejects unrelated windows and accessory-only keyboard navigation
     expect(keys.measure(p)).toBeUndefined();
     expect(keys.measure({ ...p, view: 32, ...other })).toBeUndefined();
   }
+});
+
+test("deep scroll anchors avoid querying layout for every preceding line", async () => {
+  const { readAnchor } = await import("../web/viewport.ts");
+  let measures = 0;
+  const children = Array.from({ length: 4096 }, (_, i) => ({
+    dataset: { row: "r" + i },
+    classList: { contains: (s: string) => s === "line" },
+    getBoundingClientRect() {
+      measures++;
+      const top = 52 + (i - 3760) * 30 - 5;
+      return { top, bottom: top + 24, height: 24 };
+    },
+  }));
+  const sample = {
+    getBoundingClientRect: () => ({ top: 52 }),
+    scrollTop: 91823,
+    querySelector: (query: string) => (query === "#entries" ? { children } : null),
+  } as unknown as HTMLElement;
+  expect(readAnchor(sample)).toEqual({ id: "r3760", offset: 0, portion: 5 / 24, fallback: 91823 });
+  expect(measures).toBeLessThan(20);
+});
+
+test("active counts are local on an overlapping tail, and stale count responses cannot cross a room change", async () => {
+  const { arrivals } = await import("../web/arrivals.ts");
+  const first = line("before", "phone");
+  let visible = [first],
+    calls = 0;
+  const started = Promise.withResolvers<void>(),
+    pending = Promise.withResolvers<import("../src/reading.ts").Changes>();
+  const counts = arrivals({
+    rows: () => visible,
+    count: () => {
+      calls++;
+      started.resolve();
+      return pending.promise;
+    },
+    changed: () => {},
+  });
+  counts.clear(visible);
+  visible.push(line("read  1 ms", "tool"));
+  counts.observe(room, false);
+  expect(counts.mark()).toBeUndefined();
+  const answer = line("new");
+  visible.push(answer, line("info", "output"));
+  counts.observe(room, false);
+  counts.observe(room, false);
+  expect(counts.mark()).toEqual({ first: answer.id, count: 1 });
+  expect(calls).toBe(0);
+  visible = [line("after 60")];
+  counts.observe(room, false);
+  await started.promise;
+  expect(calls).toBe(1);
+  const tail = visible[0];
+  counts.clear([]);
+  pending.resolve({ through: tail.id, unread: { first: answer.id, count: 92 } });
+  await pending.promise;
+  await Promise.resolve();
+  expect(counts.mark()).toBeUndefined();
+  expect(counts.base()).toBeUndefined();
+  visible = [line("different session")];
+  counts.observe(crypto.randomUUID(), false);
+  expect(counts.mark()).toBeUndefined();
+});
+
+test("a reset invalidates earlier locations and changes the page generation", async () => {
+  const t = new Transcript(),
+    old = line("same words");
+  t.push(old);
+  const seen = await pointer(room, old),
+    rev = t.generation;
+  t.clearTail();
+  t.push(line(old.text));
+  expect(t.generation).toBeGreaterThan(rev);
+  expect(t.changes(room, seen)).toBeUndefined();
+  const change = t.generation;
+  t.clear();
+  expect(t.generation).toBeGreaterThan(change);
+});
+
+test("a second full window during a count refreshes the same reading boundary without polling", async () => {
+  const { arrivals } = await import("../web/arrivals.ts");
+  const before = line("before"),
+    first = line("first unseen"),
+    second = line("next tail");
+  let visible = [before];
+  const started = Promise.withResolvers<void>(),
+    inFlight = Promise.withResolvers<import("../src/reading.ts").Changes>(),
+    done = Promise.withResolvers<void>();
+  const points: string[] = [];
+  const counts = arrivals({
+    rows: () => visible,
+    count: async (point) => {
+      points.push(point.id);
+      if (points.length === 1) {
+        started.resolve();
+        return inFlight.promise;
+      }
+      return { through: second.id, unread: { first: first.id, count: 170 } };
+    },
+    changed: () => done.resolve(),
+  });
+  counts.clear(visible);
+  visible = [first];
+  counts.observe(room, false);
+  await started.promise;
+  visible = [second];
+  counts.observe(room, false);
+  inFlight.resolve({ through: first.id, unread: { first: first.id, count: 84 } });
+  await done.promise;
+  expect(counts.mark()).toEqual({ first: first.id, count: 170 });
+  counts.observe(room, false);
+  expect(points).toEqual([before.id, before.id]);
 });

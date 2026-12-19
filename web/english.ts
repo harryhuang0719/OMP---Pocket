@@ -1,5 +1,40 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
+  体验新消息跳转: "Try new messages",
+  发布前复核: "Preflight",
+  "断网时，那条消息到底发出去了吗？": "Did the message go through before the connection dropped?",
+  "先看回执。电脑收到过，就不要再发一次。":
+    "Check the receipt first. If the computer has it, do not send it again.",
+  "把这个规则放进测试清单。": "Add that rule to the test plan.",
+  "已加入。先测最容易重复发送的情况。\n\n1. 点击发送\n2. 电脑收到后断网\n3. 手机重连，核对回执":
+    "Added. Start with the most likely duplicate.\n\n1. Tap Send\n2. Disconnect after the host receives it\n3. Reconnect and check the receipt",
+  "也测一下没有送到的情况。": "Check a message that never arrived too.",
+  "会保留原文，等你确认后再处理。测试时用同一段文字，分别记录两次操作的回执。":
+    "The draft stays on the phone until you decide. Use the same wording for both tests and compare the receipts.",
+  "如果有附件呢？": "What happens to attachments?",
+  "图片和文件分开测。先确认文件有没有传完，再检查消息有没有送达。":
+    "Test images and files separately. Check whether the upload finished before checking the message.",
+  "测试里要保留原文件。": "Keep the original files intact.",
+  "只用样本副本。\n\n| 样本 | 检查项 |\n| --- | --- |\n| .png | 重传 |\n| .csv | 同名替换 |\n| .pdf | 中途取消 |":
+    "Use sample copies only.\n\n| Type | Check |\n| --- | --- |\n| .png | Retry |\n| .csv | Replacement |\n| .pdf | Cancel |",
+  "再看一下设备接管。": "Check the handoff to another device.",
+  "iPad 接手后，手机仍能看对话。两边的草稿各自保留。":
+    "The phone can still read the conversation after the iPad takes over. Each device keeps its own draft.",
+  "先列出待核对的项目，等测试结果。": "List any remaining checks while the tests run.",
+  "还要看三项。\n\n- 回执是否对应同一条消息\n- 切换设备时草稿是否保留\n- 连接恢复后是否有重复消息":
+    "Three checks left.\n\n- The receipt matches the message\n- Each device keeps its draft\n- No duplicate appears after reconnecting",
+  "重连后，电脑收到了几次？": "How many copies arrived after reconnecting?",
+  "只收到一次。原消息已送达，重连时找回了回执。":
+    "Just one. The message arrived, and the phone recovered its receipt after reconnecting.",
+  "没送到的那条呢？": "And the undelivered one?",
+  "仍在草稿里，没有自动重发。": "Still in the draft. It was not sent again.",
+  "最后看一下 iPad 上的草稿。": "One last check on the iPad draft.",
+  "两台设备的草稿都在，互相看不到。\n\n| 检查项 | 结果 |\n| --- | --- |\n| 重复消息 | 0 条 |\n| 未发草稿 | 已保留 |\n| 设备接管 | 通过 |":
+    "Both drafts survived and stayed private.\n\n| Check | Result |\n| --- | --- |\n| Duplicates | None |\n| Unsent draft | Kept |\n| Handoff | Passed |",
+  对话导航: "Conversation navigation",
+  回到查看新消息前的位置: "Return to where you were reading",
+  跳到第一条新消息: "Jump to the first new message",
+  没有新消息: "No new messages",
   "移除失败，请重试。": "Could not remove bookmarks. Try again.",
   本机收藏已清空: "Bookmarks cleared on this device",
   清空本机收藏: "Clear bookmarks on this device",

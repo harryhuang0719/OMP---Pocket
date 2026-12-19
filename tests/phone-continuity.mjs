@@ -76,6 +76,18 @@ for (const engine of [webkit, chromium]) {
       await p.locator("#rooms .room").filter({ hasText: name }).first().tap();
       await p.getByRole("heading", { name, exact: true }).waitFor();
     };
+    const confirmPark = async () => {
+      await tap("confirmLeave");
+      // The room can disappear on the next sync before the independent
+      // process and lease checks have finished. Require the close receipt
+      // before opening another room or transferring control.
+      await p.waitForFunction(
+        () =>
+          document.getElementById("name").textContent === "OMP Pocket" &&
+          document.getElementById("toast").textContent === "后台窗口已关闭，历史已保留",
+      );
+      assert.equal((await counts()).native, 1);
+    };
     const idle = async () => {
       await $("busyActions").waitFor({ state: "hidden" });
       await $("pending").waitFor({ state: "hidden" });
@@ -313,9 +325,7 @@ for (const engine of [webkit, chromium]) {
       "PASS signed native queue pause, reorder, remove, edit, continue and each prompt observed once",
     );
     await issue("/close");
-    await tap("confirmLeave");
-    await p.waitForFunction(() => document.getElementById("name").textContent === "OMP Pocket");
-    assert.equal((await counts()).native, 1);
+    await confirmPark();
     await newRoom("目录分页");
     await local("older-items");
     await p.waitForFunction(() => document.querySelectorAll("#entries .line[data-row]").length === 60);
@@ -346,9 +356,7 @@ for (const engine of [webkit, chromium]) {
     assert.equal((await counts()).turns, 8);
     console.log(name, "PASS filtered outline reaches an earlier authorized page without starting a turn");
     await issue("/close");
-    await tap("confirmLeave");
-    await p.waitForFunction(() => document.getElementById("name").textContent === "OMP Pocket");
-    assert.equal((await counts()).native, 1);
+    await confirmPark();
     // Takeover clears the previous controller's checked rows and the preview.
     await p.setViewportSize({ width: 951, height: 669 });
     await p.waitForTimeout(320);

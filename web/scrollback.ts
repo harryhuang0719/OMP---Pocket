@@ -1,4 +1,4 @@
-import type { Point, WindowPage } from "../src/reading.ts";
+import type { Point, Changes, WindowPage } from "../src/reading.ts";
 import { msg } from "./locale.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
@@ -71,6 +71,62 @@ export function scrollback(o: {
       : more
         ? msg("加载更早的记录")
         : msg("已到本次可读范围的开头");
+  }
+  // Capture a page before a rolling 60-row update replaces the row
+  // under the reader. A reset or a different grant invalidates that page.
+  function beforeSync(next: Room[], catalog: Catalog, pinned: boolean) {
+    const old = o.current();
+    const grant = (c: Catalog, id: string) => c.library?.reviewScopes?.[id]?.id;
+    const prior = o.catalog();
+    const sameController =
+      catalog.client?.control &&
+      prior.client?.control &&
+      catalog.client.id === prior.client.id &&
+      catalog.client.epoch === prior.client.epoch;
+    const sameHistory = (a: Room, b?: Room) =>
+      !!b &&
+      a.id === b.id &&
+      a.historyRevision === b.historyRevision &&
+      a.access === b.access &&
+      grant(catalog, a.id) === grant(prior, a.id);
+    for (const [id] of pages) {
+      const before = o.rooms().find((r) => r.id === id);
+      if (
+        !sameController ||
+        !before ||
+        !sameHistory(
+          before,
+          next.find((r) => r.id === id),
+        )
+      ) {
+        if (room === id) cancel();
+        pages.delete(id);
+      }
+    }
+    if (
+      !old ||
+      !sameController ||
+      pinned ||
+      !active() ||
+      !old.rows.length ||
+      old.access !== "control" ||
+      !grant(prior, old.id) ||
+      (catalog.version ?? 0) < 18
+    )
+      return;
+    const live = next.find((r) => r.id === old.id);
+    if (!live?.earlier || !sameHistory(old, live) || !live.rows.length || old.rows[0].id === live.rows[0].id)
+      return;
+    const last = old.rows.at(-1)!.id;
+    const p = pages.get(old.id) ?? {
+      rows: old.rows.slice(),
+      more: !!old.earlier,
+      clipped: !!old.clipped,
+      last,
+    };
+    if (!live.rows.some((row) => row.id === p.last)) p.detached = true;
+    pages.set(old.id, p);
+    while (pages.size > 4) pages.delete(pages.keys().next().value!);
   }
   function sync() {
     const r = o.current(),
@@ -186,7 +242,25 @@ export function scrollback(o: {
       p.last = tail.at(-1)!.id;
     }
   }
-  async function locate(point: Point | { after: string }, id: string, valid: () => boolean, seen?: Point) {
+  // A discontinuous sync can skip the entire live window. Count from
+  // the verified checkpoint without changing pages or fetching any text.
+  async function count(point: Point, id: string, signal: AbortSignal) {
+    if (!active() || !id || signal.aborted || (o.catalog().version ?? 0) < 18) return;
+    const who = scope,
+      owner = room;
+    const result = (await o.send(
+      { op: "locate", room, scope: id, epoch: o.catalog().client!.epoch, point, mode: "count" },
+      signal,
+    )) as Changes;
+    if (active() && room === owner && scope === who && !signal.aborted) return result;
+  }
+  async function locate(
+    point: Point | { after: string },
+    id: string,
+    valid: () => boolean,
+    seen?: Point,
+    keepPosition = false,
+  ) {
     if (!active() || !valid() || !id) return;
     const first = "after" in point ? pages.get(room) : undefined;
     const owner = room,
@@ -196,7 +270,15 @@ export function scrollback(o: {
     label();
     try {
       const page = (await o.send(
-        { op: "locate", room, scope: id, epoch: o.catalog().client!.epoch, point, ...(seen ? { seen } : {}) },
+        {
+          op: "locate",
+          room,
+          scope: id,
+          epoch: o.catalog().client!.epoch,
+          point,
+          ...(seen ? { seen } : {}),
+          ...(keepPosition && seen && (o.catalog().version ?? 0) >= 18 ? { mode: "place" as const } : {}),
+        },
         c.signal,
       )) as WindowPage;
       if (request !== c || !active() || room !== owner || who !== scope || !valid()) return;
@@ -238,7 +320,7 @@ export function scrollback(o: {
       label();
     }
   }
-  forward.onclick = () => {
+  function loadNext() {
     const p = pages.get(room),
       owner = room;
     const id = o.catalog().library?.reviewScopes?.[room]?.id;
@@ -246,7 +328,8 @@ export function scrollback(o: {
     void locate({ after: p.last }, id, () => room === owner && detached()).catch(() => {
       if (owner === room && active()) toast(msg("记录已变化，保留当前可见内容。"));
     });
-  };
+  }
+  forward.onclick = loadNext;
   function latest() {
     if (!detached()) return;
     cancel();
@@ -254,17 +337,43 @@ export function scrollback(o: {
     o.paint();
   }
   button.onclick = () => void load();
-  // Trigger only on user scroll towards the top; resize, IME and reflow never
-  // pull the whole session by themselves. The button also covers a short feed.
-  for (const event of ["touchstart", "pointerdown", "wheel", "keydown"])
-    feed.addEventListener(
-      event,
-      () => {
-        armed = true;
-        prev = feed.scrollTop;
-      },
-      { passive: true },
-    );
+  // One page per gesture in either direction. A resize, IME or a
+  // programmatic jump must not start walking the entire transcript.
+  let forwardIntent = false;
+  let dragY: number | undefined;
+  function arm(forward = false) {
+    armed = true;
+    prev = feed.scrollTop;
+    forwardIntent = forward;
+  }
+  feed.addEventListener("pointerdown", () => arm(), { passive: true });
+  feed.addEventListener(
+    "touchstart",
+    (e) => {
+      dragY = e.touches[0]?.clientY;
+      arm();
+    },
+    { passive: true },
+  );
+  feed.addEventListener(
+    "touchmove",
+    (e) => {
+      const y = e.touches[0]?.clientY;
+      if (dragY !== undefined && y !== undefined && Math.abs(dragY - y) > 8) forwardIntent = dragY > y;
+    },
+    { passive: true },
+  );
+  feed.addEventListener("wheel", (e) => arm(e.deltaY > 0), { passive: true });
+  feed.addEventListener("keydown", (e) =>
+    arm(e.target === feed && ["PageDown", "End", "ArrowDown", " "].includes(e.key)),
+  );
+  feed.addEventListener("scrollend", () => {
+    // A pending scroll still belongs to the new gesture. WebKit may
+    // finish an earlier jump after scrollTop changed but before "scroll".
+    if (feed.scrollTop !== prev) return;
+    armed = false;
+    forwardIntent = false;
+  });
   feed.addEventListener(
     "scroll",
     () => {
@@ -272,10 +381,20 @@ export function scrollback(o: {
       if (armed && top <= 45 && top < prev && !request) {
         armed = false;
         void load();
+      } else if (
+        armed &&
+        forwardIntent &&
+        top > prev &&
+        feed.scrollHeight - feed.clientHeight - top <= 70 &&
+        detached() &&
+        !request
+      ) {
+        forwardIntent = armed = false;
+        loadNext();
       }
       prev = top;
     },
     { passive: true },
   );
-  return { sync, reset, rows, load, locate, latest, detached };
+  return { beforeSync, sync, reset, rows, load, count, locate, latest, detached };
 }

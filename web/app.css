@@ -1186,7 +1186,7 @@ footer {
   border-top: 1px solid var(--line);
   z-index: 2;
 }
-:is(#jump, #readBack) {
+:is(#jump, #readBack, #returnPlace, #newMessages) {
   position: absolute;
   right: 13px;
   top: -49px;
@@ -1198,7 +1198,7 @@ footer {
   box-shadow: 0 5px 18px #05080e66;
   font-size: 13px;
 }
-:is(#jump, #readBack) svg {
+:is(#jump, #readBack, #returnPlace, #newMessages) svg {
   width: 15px;
 }
 #trialButtons,
@@ -2373,7 +2373,7 @@ body.type-mode #menu {
 body.type-mode .option {
   scroll-snap-align: start;
 }
-body.type-mode :is(#jump, #readBack) {
+body.type-mode :is(#jump, #readBack, #returnPlace, #newMessages) {
   min-height: 34px;
   top: -42px;
 }
@@ -2495,7 +2495,9 @@ body.type-mode.tiny #busyActions .seg button {
 body.type-mode.tiny #workspace:has(#busyActions:not([hidden])) #choices {
   max-height: min(88px, max(44px, calc(var(--usable-height) - var(--composer-height) - 46px)));
 }
-body.type-mode.tiny #workspace:has(#busyActions:not([hidden])) :is(#jump, #readBack) {
+body.type-mode.tiny
+  #workspace:has(#busyActions:not([hidden]))
+  :is(#jump, #readBack, #returnPlace, #newMessages) {
   top: -37px;
 }
 body.type-mode.micro:not(.inline-keys)
@@ -2756,7 +2758,7 @@ body.type-mode #sessionHeader #toolsNav {
 #actionRail #toolsNav,
 dialog,
 #menu,
-:is(#jump, #readBack) {
+:is(#jump, #readBack, #returnPlace, #newMessages) {
   background-color: var(--sheet);
   -webkit-backdrop-filter: saturate(170%) blur(26px);
   backdrop-filter: saturate(170%) blur(26px);
@@ -2999,7 +3001,7 @@ body:not(.type-mode) #keys button {
 .option {
   border-radius: 10px;
 }
-:is(#jump, #readBack) {
+:is(#jump, #readBack, #returnPlace, #newMessages) {
   border: 0;
   border-radius: 22px;
 }
@@ -3120,7 +3122,7 @@ body:has(dialog[open]) #toast {
   dialog,
   #menu,
   #drawer.open,
-  :is(#jump, #readBack) {
+  :is(#jump, #readBack, #returnPlace, #newMessages) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -3184,7 +3186,7 @@ body.type-mode #shell.status-top:not(.dual) #workspace > #sessionHeader {
 body.type-mode #shell.status-top:not(.dual) #thread {
   padding-right: max(var(--left), calc(148px - 64px));
 }
-body.type-mode #shell.status-top:not(.dual) :is(#jump, #readBack) {
+body.type-mode #shell.status-top:not(.dual) :is(#jump, #readBack, #returnPlace, #newMessages) {
   right: 18px;
 }
 #shell.has-tools.dual:not(.in-ribbon):not(.book):not(.docked) #reference {
@@ -3655,7 +3657,8 @@ body.rotating *::before,
 body.rotating *::after {
   transition: none !important;
 }
-body.rotating :is(#composer, #toolsNav, :is(#jump, #readBack), #menu, #drawer.open) {
+body.rotating
+  :is(#composer, #toolsNav, :is(#jump, #readBack, #returnPlace, #newMessages), #menu, #drawer.open) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -4401,7 +4404,7 @@ body #gate {
 body:not(.type-mode) #shell #composer,
 body dialog,
 body #menu,
-body :is(#jump, #readBack) {
+body :is(#jump, #readBack, #returnPlace, #newMessages) {
   background-color: var(--lens-surface);
   background-image: var(--lens-light);
   -webkit-backdrop-filter: var(--optic);
@@ -4475,7 +4478,7 @@ body #drawer #newSide {
 }
 body #menu,
 body dialog,
-body :is(#jump, #readBack) {
+body :is(#jump, #readBack, #returnPlace, #newMessages) {
   background-color: var(--lens-pane);
 }
 body dialog {
@@ -5172,7 +5175,7 @@ body:not(.shallow) #workspace #menuTitle {
 body:not(.shallow) #workspace #choices {
   border-radius: 15px;
 }
-#workspace:has(#menu:not([hidden])) :is(#jump, #readBack) {
+#workspace:has(#menu:not([hidden])) :is(#jump, #readBack, #returnPlace, #newMessages) {
   visibility: hidden;
 }
 #info #exitRoom {
@@ -5771,7 +5774,7 @@ body.installed:not(.keyboard) #shell.status-side.has-tools #workspace > footer {
    Keep composition and editing live while iOS owns the rest of the screen. */
 body.single-line #shell #workspace > #sessionHeader,
 body.single-line #workspace #banner,
-body.single-line #workspace :is(#jump, #readBack),
+body.single-line #workspace :is(#jump, #readBack, #returnPlace, #newMessages),
 body.single-line #workspace #miniKeys {
   display: none;
 }
@@ -10175,10 +10178,92 @@ html:lang(en) button {
   overflow-anchor: none;
 }
 
-/* The reading position and the live edge are different destinations. */
+/* Keep the normal scroll controls out of flow. Hiding “Latest” on a
+   taller screen must not resize the feed and lose its clamped anchor.
+   Reserve a row only for the first-new / return trip. */
+#readTools {
+  display: contents;
+}
 #workspace #readBack {
   left: max(10px, var(--left));
   right: auto;
+}
+#readTools:has(:is(#newMessages, #returnPlace):not([hidden])) {
+  max-width: 1180px;
+  margin-inline: auto;
+  padding: 3px max(9px, var(--left));
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  background: linear-gradient(110deg, var(--frost), transparent);
+  border-bottom: 1px solid var(--line);
+}
+#readTools:not(:has(button:not([hidden]))),
+#readBack:not([hidden]) ~ #returnPlace,
+#workspace:has(#menu:not([hidden])) #readTools,
+body.single-line #readTools,
+body.tiny.type-mode #workspace:has(#busyActions:not([hidden])) #readTools {
+  display: none;
+}
+#workspace #readTools:has(:is(#newMessages, #returnPlace):not([hidden])) button {
+  position: static;
+}
+#workspace #readTools button {
+  padding: 0 13px;
+  color: var(--text);
+  min-height: 38px;
+  gap: 6px;
+  white-space: nowrap;
+  font: 530 13px/1.35 var(--ui);
+  touch-action: manipulation;
+}
+#workspace #readTools button svg {
+  height: 17px;
+  width: 17px;
+  flex: none;
+  color: var(--accent);
+}
+#workspace #readTools :is(#readBack, #returnPlace) {
+  margin-right: auto;
+}
+#workspace #readTools #newMessages {
+  color: var(--on-accent);
+  background-color: var(--accent-bg);
+  background-image: linear-gradient(165deg, rgba(255, 255, 255, 0.28), transparent 63%);
+  font-weight: 630;
+  font-variant-numeric: tabular-nums;
+}
+#workspace #readTools #newMessages svg {
+  color: inherit;
+}
+#workspace #readTools #newMessages:active {
+  background-color: var(--pressed);
+}
+#workspace #readTools #newMessages:focus-visible {
+  outline-offset: -4px;
+  outline-color: var(--on-accent);
+}
+#readTools:not(:has(:is(#returnPlace, #readBack):not([hidden]))) #newMessages {
+  margin-inline-end: auto;
+}
+@container workspace (max-width:340px) {
+  #workspace #readTools button {
+    padding-inline: 10px;
+    min-width: 40px;
+  }
+  #readTools:has(#newMessages:not([hidden])) :is(#jump, #returnPlace, #readBack) span {
+    display: none;
+  }
+}
+body.type-mode.shallow #readTools {
+  padding-block: 0;
+}
+body.type-mode.shallow #workspace #readTools button {
+  min-height: 32px;
+}
+body.type-mode.tiny #readTools {
+  display: none;
 }
 #find {
   padding-inline-start: max(3px, calc(var(--left) - 9px));

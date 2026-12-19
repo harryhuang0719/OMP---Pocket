@@ -472,8 +472,11 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
         "bun run setup:test": UNITTEST_OK,
         "bun run public:test": UNITTEST_OK,
         "bun run mobile:continuity": tuple(
-            rf"^{engine} PASS delayed scroll survives sync, return to latest follows new rows$"
-            for engine in ("webkit", "chromium")
+            rf"^{engine} PASS {scenario}$"
+            for engine in ("webkit", "chromium") for scenario in (
+                "delayed scroll survives sync, return to latest follows new rows",
+                "cross-page quote ordering and private selection reset on controller transfer",
+            )
         ),
         "bun run approval:test": tuple(
             rf"^{engine} PASS all approved, local review erased, no third model call$"
@@ -493,14 +496,20 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
             for engine in ("webkit", "chromium") for width in (320, 393, 466, 669, 951, 1194)
         ),
         "bun run reading:test": tuple(
-            rf"^{engine} {width} PASS add, long press, find, cite, edit, progress and hotkeys$"
+            rf"^{engine} {width} PASS {label}$"
             for engine in ("webkit", "chromium") for width in (320, 393, 466, 669, 951, 1194)
+            for label in (
+                "add, long press, find, cite, edit, progress and hotkeys",
+                "new messages, return, drafts and sample replay",
+            )
         ),
         "bun run reading:live": tuple(
             rf"^{engine} PASS {label}$"
             for engine in ("webkit", "chromium") for label in (
                 "encrypted bookmark, read position reload, forward page and 12 unread",
                 "live timeline, hidden tool payload, no local notes on takeover",
+                "84 new across pages, refresh, 5 live, first new, draft, exact return and latest",
+                "active burst, loss of reading scope and history reset",
             )
         ),
         "bun run language:test": tuple(
@@ -517,7 +526,7 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
         "bun run menu:test": UNITTEST_OK,
         "bun run linux:cli": UNITTEST_OK,
         "bun run linux:e2e": UNITTEST_OK,
-        "bun run linux:real": BUN_OK,
+        "bun run linux:real": BUN_OK + (r"a zombie keeps its PID until its own parent collects it",),
         "bun test tests/mac-sips.test.ts": BUN_OK,
         "bun run e2e": (r'"checks":\s*[1-9]',),
     }.get(label, ())

@@ -146,7 +146,7 @@ export function editor(actions: {
     const s = actions.current(),
       kind = s?.info?.kind;
     return definitions.filter((c) => {
-      if (c.name === "bookmarks" || c.name === "progress")
+      if (c.name === "bookmarks" || c.name === "progress" || c.name === "unread")
         return (
           (c.name === "bookmarks" ? actions.scopes() : !!s && !s.lab && actions.canQuote()) &&
           !actions.book().shortcuts.some((v) => v.alias === c.name)

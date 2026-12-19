@@ -127,6 +127,11 @@ const initial = rooms.map((r) => ({ room: r, rows: [...r.rows] }));
 // later message or a title the user chose, even if it matches an example.
 onLanguageChange(() => {
   const next = samplesForLanguage();
+  if (readingDemo && rooms.includes(readingDemo)) {
+    if (!renamed.has(readingDemo)) readingDemo.alias = msg("发布前复核");
+    const translated = readingLines();
+    exampleRows.forEach((r, i) => (r.text = translated[i].text));
+  }
   initial.forEach(({ room, rows }, i) => {
     if (!renamed.has(room)) room.alias = next.rooms[i].alias;
     rows.forEach((r, j) => (r.text = next.rooms[i].rows[j].text));
@@ -149,10 +154,86 @@ const update = () => {
   }
   ui.update(rooms, false, null, {
     desktop: desktops,
-    version: 17,
+    version: 18,
     serverTime: Date.now(),
     client: localClient,
   });
+};
+// Explicitly requested, local-only. Never change the sample the reader
+// was editing and never dispatch an OMP command for this walkthrough.
+const tryUnread = document.getElementById("tryUnread") as HTMLButtonElement;
+tryUnread.hidden = false;
+let readingDemo: Room | undefined,
+  exampleRows: Room["rows"] = [];
+function readingLines() {
+  return [
+    row("mac", msg("断网时，那条消息到底发出去了吗？"), -630000),
+    row("assistant", msg("先看回执。电脑收到过，就不要再发一次。"), -600000),
+    row("mac", msg("把这个规则放进测试清单。"), -570000),
+    row(
+      "assistant",
+      msg("已加入。先测最容易重复发送的情况。\n\n1. 点击发送\n2. 电脑收到后断网\n3. 手机重连，核对回执"),
+      -540000,
+    ),
+    row("mac", msg("也测一下没有送到的情况。"), -510000),
+    row(
+      "assistant",
+      msg("会保留原文，等你确认后再处理。测试时用同一段文字，分别记录两次操作的回执。"),
+      -480000,
+    ),
+    row("mac", msg("如果有附件呢？"), -450000),
+    row("assistant", msg("图片和文件分开测。先确认文件有没有传完，再检查消息有没有送达。"), -420000),
+    row("mac", msg("测试里要保留原文件。"), -390000),
+    row(
+      "assistant",
+      msg(
+        "只用样本副本。\n\n| 样本 | 检查项 |\n| --- | --- |\n| .png | 重传 |\n| .csv | 同名替换 |\n| .pdf | 中途取消 |",
+      ),
+      -360000,
+    ),
+    row("mac", msg("再看一下设备接管。"), -330000),
+    row("assistant", msg("iPad 接手后，手机仍能看对话。两边的草稿各自保留。"), -300000),
+    row("mac", msg("先列出待核对的项目，等测试结果。"), -270000),
+    row(
+      "assistant",
+      msg("还要看三项。\n\n- 回执是否对应同一条消息\n- 切换设备时草稿是否保留\n- 连接恢复后是否有重复消息"),
+      -240000,
+    ),
+    row("mac", msg("重连后，电脑收到了几次？"), -210000),
+    row("assistant", msg("只收到一次。原消息已送达，重连时找回了回执。"), -180000),
+    row("mac", msg("没送到的那条呢？"), -150000),
+    row("assistant", msg("仍在草稿里，没有自动重发。"), -120000),
+    row("mac", msg("最后看一下 iPad 上的草稿。"), -90000),
+    row(
+      "assistant",
+      msg(
+        "两台设备的草稿都在，互相看不到。\n\n| 检查项 | 结果 |\n| --- | --- |\n| 重复消息 | 0 条 |\n| 未发草稿 | 已保留 |\n| 设备接管 | 通过 |",
+      ),
+      -60000,
+    ),
+  ];
+}
+tryUnread.onclick = () => {
+  if (readingDemo && rooms.includes(readingDemo)) {
+    if (
+      readingDemo.rows.length !== exampleRows.length ||
+      readingDemo.working ||
+      readingDemo.rows.some((r, i) => r !== exampleRows[i])
+    ) {
+      toast(msg("刷新离线演示可重置示例任务。"));
+      return;
+    }
+  } else {
+    readingDemo = base("demo-d", msg("发布前复核"));
+    exampleRows = readingLines();
+    rooms.push(readingDemo);
+  }
+  const sample = readingDemo;
+  sample.rows = exampleRows.slice(0, -6);
+  update();
+  ui.positionDemo(sample.id, sample.rows[0].id);
+  sample.rows = exampleRows.slice();
+  update();
 };
 function setQueue(s: Room, next: QueueView) {
   s.queue = next.items.length ? next : undefined;
