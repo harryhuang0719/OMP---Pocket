@@ -1,3 +1,4 @@
+import { RunLog } from "./run-log.ts";
 import { Transcript } from "./transcript.ts";
 import {
   applyQueueEdit,
@@ -90,6 +91,7 @@ export class Session {
   private actions = 0;
   private result: "failed" | "stopped" | undefined;
   private steps = 0;
+  private readonly log = new RunLog();
   private turnBegan = 0;
   // Native OMP can detach a long bash tool and end the assistant turn before
   // the job completes. Keep only opaque job IDs. Never forward payloads or args.
@@ -145,6 +147,10 @@ export class Session {
       tool: this.info?.executing,
       live: this.live && !this.ended,
     };
+  }
+  runLog() {
+    const { start, steps, result } = this.taskState;
+    return { ...this.log.snapshot(), start, steps, result };
   }
   get activityMark() {
     return this.id + "." + this.actions + "." + (this.items.last?.id ?? "");
@@ -354,7 +360,12 @@ export class Session {
       window: numeric(s.contextUsage?.contextWindow),
       yolo: this.lab ? true : undefined,
     };
-    if (!this.working && (s.isStreaming || s.isCompacting || s.isRetrying)) this.turnBegan = Date.now();
+    if (!this.working && (s.isStreaming || s.isCompacting || s.isRetrying)) {
+      this.turnBegan = Date.now();
+      this.result = undefined;
+      this.steps = 0;
+      this.log.begin();
+    }
     if (s.isStreaming) this.resetGuard();
     this.working = s.isStreaming || !!s.isCompacting || !!s.isRetrying || !!s.isAborting;
     if (s.isAborting) {
@@ -362,6 +373,8 @@ export class Session {
       this.interrupted("stopped");
     }
     if (!this.working) {
+      if (this.turnBegan && !this.running) this.log.stop(Date.now());
+      this.info.executing = undefined;
       this.stream = "";
       this.runningTools.clear();
       this.stopRequested = false;
@@ -517,6 +530,9 @@ export class Session {
         const e = f.event;
         switch (e.type) {
           case "agent_start":
+            this.log.begin();
+            this.runningTools.clear();
+            if (this.info) this.info.executing = undefined;
             this.result = undefined;
             this.steps = 0;
             this.turnBegan = Date.now();
@@ -526,6 +542,8 @@ export class Session {
             this.notice = "";
             break;
           case "agent_end":
+            this.log.stop(Date.now());
+            if (this.info) this.info.executing = undefined;
             this.actions++;
             this.working = false;
             this.stopRequested = false;
@@ -535,16 +553,27 @@ export class Session {
           case "tool_execution_start":
             this.actions++;
             if (!this.runningTools.has(e.toolCallId)) this.steps++;
-            this.runningTools.set(e.toolCallId, Date.now());
-            if (this.info)
-              this.info.executing = /^[a-zA-Z0-9_.:-]{1,48}$/.test(e.toolName) ? e.toolName : "tool";
+            if (!this.runningTools.has(e.toolCallId)) this.runningTools.set(e.toolCallId, Date.now());
+            this.log.start(e.toolCallId, e.toolName, this.runningTools.get(e.toolCallId)!);
+            if (this.info) this.info.executing = this.log.executing;
             break;
           case "tool_execution_end": {
             const background =
               e.toolName === "bash" && this.trackJob((e.result as { details?: unknown } | null)?.details);
             const began = this.runningTools.get(e.toolCallId);
             this.runningTools.delete(e.toolCallId);
-            if (this.info && !this.runningTools.size) this.info.executing = undefined;
+            this.log.finish(
+              e.toolCallId,
+              background
+                ? "background"
+                : e.isError === true
+                  ? "failed"
+                  : e.isError === false
+                    ? "done"
+                    : "ended",
+              Date.now(),
+            );
+            if (this.info) this.info.executing = this.log.executing;
             // RPC workspaces already append their own receipts. For selected
             // native hosts only the tool name, outcome and elapsed time travel.
             if (this.selectedMac && began !== undefined) {
@@ -581,6 +610,13 @@ export class Session {
     }
     this.scheduleQueued();
     this.change();
+  }
+  locate(point: import("./reading.ts").LocationRequest["point"], seen?: import("./reading.ts").Point) {
+    this.expire();
+    requireThat(this.live && !this.ended && !this.lab && this.access === "control", 410, "closed");
+    const page = this.items.locate(this.id, point, seen);
+    requireThat(page, 409, "historyChanged");
+    return page;
   }
   earlier(cursor: string) {
     this.expire();

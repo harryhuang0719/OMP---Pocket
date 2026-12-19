@@ -18,7 +18,9 @@ export type Peer = {
 };
 export type Auxiliary =
   | { op: "ping" }
+  | { op: "runLog"; room: string; epoch: number }
   | { op: "inbox"; epoch: number }
+  | import("../src/reading.ts").LocationRequest
   | { op: "earlier"; room: string; before: string; epoch: number }
   | {
       op: "queueChange";

@@ -2419,7 +2419,7 @@ class VerifyRunner(unittest.TestCase):
         ):
             self.assertIn("bun run " + name, verify.LINUX_SUITE)
         qa = verify.qa_commands((APP / "docs/QA.md").read_text())  # PP-21: six phone suites moved over from NOT_RUN
-        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (34, 23, 57))  # 1.5.1 also checks localization, the README and distribution safety
+        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (38, 23, 61))  # 1.8.0 adds offline and paired reading checks
         for label in verify.LINUX_SUITE + verify.QA_DESCRIBED + (
             "bun run linux:e2e",
             "bun run linux:real",

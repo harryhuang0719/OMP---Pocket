@@ -210,6 +210,8 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         "ping",
         "inbox",
         "earlier",
+        "locate",
+        "runLog",
         "question",
         "projects",
         "windows",

@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { randomUUID, createHash } from "node:crypto";
-import { definitions, skillName, skillEcho } from "./commands.ts";
+import { definitions, skillName, skillEcho, legacyShortcut } from "./commands.ts";
 import { Fault, requireThat } from "./session.ts";
 import type { Activity } from "./activity.ts";
 import {
@@ -233,8 +233,7 @@ export class Library {
             /^[a-z][a-z0-9-]{0,23}$/.test(alias) &&
             !protectedAlias(alias) &&
             (!reserved.has(alias) ||
-              ((alias === "review" || alias === "accept") &&
-                this.data.shortcuts.some((x) => x.alias === alias))) &&
+              (legacyShortcut(alias) && this.data.shortcuts.some((x) => x.alias === alias))) &&
             clean(instruction, 240) &&
             typeof skill === "string",
           400,

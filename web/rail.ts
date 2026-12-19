@@ -10,6 +10,7 @@ const rows = [
   ["dockMac", "Mac 会话", "pc"],
   ["dockTasks", "任务中心", "notifyIcon"],
   ["dockCopy", "复制回复", "copy"],
+  ["dockBooks", "消息收藏", "bookmarkIcon"],
 ];
 const defaults = rows.map((x) => x[0]),
   key = "pocket-right-tools-v1";
@@ -18,9 +19,10 @@ const fresh = () => defaults.map((id) => ({ id, show: true }));
 export function railOrder(value: unknown): Item[] | undefined {
   if (
     !Array.isArray(value) ||
-    value.length !== defaults.length ||
+    (value.length !== defaults.length &&
+      !(value.length === defaults.length - 1 && value.every((x) => x?.id !== "dockBooks"))) ||
     value.some((x) => !x || !defaults.includes(x.id) || typeof x.show !== "boolean") ||
-    new Set(value.map((x) => x.id)).size !== defaults.length
+    new Set(value.map((x) => x.id)).size !== value.length
   )
     return;
   return value.map(({ id, show }) => ({ id, show }));
@@ -35,6 +37,7 @@ export function rightTools(measure: () => void) {
     draft: Item[] = [];
   try {
     pref = railOrder(JSON.parse(localStorage.getItem(key) ?? "null"));
+    if (pref && pref.length < defaults.length) pref.push({ id: "dockBooks", show: true });
   } catch {}
   function paint() {
     nav.classList.toggle("personal", !!pref);
@@ -53,20 +56,26 @@ export function rightTools(measure: () => void) {
       findBtn: 3,
       create: 4,
       dockTasks: 5,
-      dockMac: 6,
-      dockCopy: 6,
-      refToggle: 7,
+      dockMac: 9,
+      dockCopy: 9,
+      refToggle: 6,
       dockSkills: 8,
+      dockBooks: 7,
     };
     const visible = pref?.filter((x) => x.show && !$(x.id).hidden).map((x) => x.id);
+    // In landscape the status cluster and the lower system gesture handle
+    // leave room for six actions and More. The task center has its own entry.
+    const ribbon = (visible ?? defaults).filter((id) => id !== "dockTasks" && !$(id).hidden);
+    const overflow = new Set(ribbon.slice(6));
     for (const b of Array.from(nav.children)) {
       const i = visible && b.id !== "openInfo" ? visible.indexOf(b.id) + 2 : (priorities[b.id] ?? 9);
       b.classList.toggle("cover-overflow", count > 0 && i > count);
+      b.classList.toggle("ribbon-overflow", overflow.has(b.id));
     }
   }
   paint();
   new MutationObserver(() => {
-    if (pref && slots) limit(slots);
+    limit(slots);
   }).observe(nav, { attributes: true, attributeFilter: ["hidden"], subtree: true });
   function draw() {
     list.replaceChildren();
@@ -74,7 +83,7 @@ export function rightTools(measure: () => void) {
     // advertise a switch for a control the device cannot see in this mode.
     const visible = draft
       .map((_, i) => i)
-      .filter((i) => !["dockCopy", "dockMac"].includes(draft[i].id) || !$(draft[i].id).hidden);
+      .filter((i) => !["dockCopy", "dockMac", "dockBooks"].includes(draft[i].id) || !$(draft[i].id).hidden);
     visible.forEach((i, position) => {
       const { id, show } = draft[i];
       const [, title, icon] = rows.find((r) => r[0] === id)!;

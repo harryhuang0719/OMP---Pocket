@@ -10,9 +10,9 @@ export type Spot = { row: number; col: number };
 export const column = (col: number) =>
   (col < 26 ? "" : String.fromCharCode(64 + Math.floor(col / 26))) + String.fromCharCode(65 + (col % 26));
 const singleLine = (s: string) => s.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, " ").trim();
-export function quoteExcerpt(h: Highlight) {
+export function quoteExcerpt(h: Highlight, limit = 780) {
   const body = h.excerpt?.replace(/[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, "").trimEnd() ?? "";
-  const cut = body.length > 780 ? body.slice(0, 780).replace(/[\ud800-\udbff]$/u, "") + "…" : body;
+  const cut = body.length > limit ? body.slice(0, limit).replace(/[\ud800-\udbff]$/u, "") + "…" : body;
   return cut
     ? cut
         .split("\n")
@@ -41,8 +41,8 @@ export function locationLabel(where: string, file = ""): string {
         ? "Latest reply"
         : where;
 }
-export function quote(source: string, h: Highlight) {
-  const cut = quoteExcerpt(h);
+export function quote(source: string, h: Highlight, limit = 780) {
+  const cut = quoteExcerpt(h, limit);
   const label = [singleLine(source), singleLine(locationLabel(h.where, source))].filter(Boolean).join(" · ");
   return (isEnglish() ? "[Quote · " + label + "]" : "【引用 · " + label + "】") + (cut ? "\n" + cut : "");
 }

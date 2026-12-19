@@ -210,6 +210,10 @@ test("custom controls are an allowlist, cannot hide the menu or feed CSS into th
     "refToggle",
   ].map((id) => ({ id, show: true }));
   expect(railOrder(rows)).toEqual(rows);
+  const withBookmarks = [...rows, { id: "dockBooks", show: false }];
+  expect(railOrder(withBookmarks)).toEqual(withBookmarks);
+  expect(railOrder(withBookmarks.slice(1))).toBeUndefined();
+  expect(railOrder([...rows, { id: "dockTasks", show: false }])).toBeUndefined();
   expect(railOrder([...rows, { id: "openInfo", show: false }])).toBeUndefined();
   expect(railOrder(rows.map((r) => ({ ...r, id: "dockCommand" })))).toBeUndefined();
   expect(railOrder([...rows.slice(1), { id: "openInfo", show: false }])).toBeUndefined();

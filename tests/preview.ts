@@ -328,6 +328,38 @@ for await (const l of rl) {
     console.log("fixture-" + l);
     continue;
   }
+  if (nativeNew && fixture && ["run-start", "run-settle", "run-end"].includes(l)) {
+    const target = internal.bridge.sessions.get(internal.desk!.selected);
+    if (!target?.live || !target.info?.windowId) throw Error("no selected native test window");
+    const call = (toolName: string, phase: "start" | "end", isError = false) => {
+      target.receive({
+        t: "event",
+        event: {
+          type: phase === "start" ? "tool_execution_start" : "tool_execution_end",
+          toolName,
+          toolCallId: "hidden-id-" + toolName,
+          isError,
+          args: { path: "confidential-demo-input" },
+          result: { text: "confidential-demo-output" },
+        },
+      } as any);
+    };
+    if (l === "run-start") {
+      target.receive({ t: "event", event: { type: "agent_start" } });
+      call("read", "start");
+      call("search", "start");
+    } else if (l === "run-settle") {
+      call("search", "end", true);
+      call("read", "end");
+      call("check", "start");
+    } else {
+      call("check", "end");
+      target.append("assistant", "复查完成。");
+      target.receive({ t: "event", event: { type: "agent_end" } });
+    }
+    console.log("fixture-" + l);
+    continue;
+  }
   if (nativeNew && fixture && (l === "older-items" || l === "more-items")) {
     const s = internal.bridge.sessions.get(internal.desk!.selected);
     if (!s?.live || !s.info?.windowId) throw Error("no selected native test window");

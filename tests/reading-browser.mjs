@@ -1,0 +1,214 @@
+// The offline example must stay local, including any notes.
+import { webkit, chromium } from "playwright";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import assert from "node:assert/strict";
+const source = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href;
+const windows = [
+  [320, 568, "en-US"],
+  [393, 852, "zh-CN"],
+  [466, 678, "en-US"],
+  [669, 951, "zh-CN"],
+  [951, 669, "en-US"],
+  [1194, 834, "zh-CN"],
+];
+for (const type of [webkit, chromium]) {
+  const browser = await type.launch();
+  try {
+    for (const [width, height, locale] of windows) {
+      const en = locale === "en-US";
+      const p = await browser.newPage({
+        locale,
+        colorScheme: width === 393 || width === 669 ? "light" : "dark",
+        viewport: { width, height },
+        isMobile: true,
+        hasTouch: true,
+        offline: true,
+        reducedMotion: "reduce",
+      });
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(e.message));
+      p.on("request", (r) => {
+        if (!/^(file:|data:|blob:)/.test(r.url())) errors.push("network");
+      });
+      const $ = (id) => p.locator("#" + id),
+        tap = (id) => $(id).tap();
+      const shot = async (label) => {
+        if (process.env.POCKET_QA_OUT) {
+          await p.waitForTimeout(220);
+          await p.screenshot({
+            path: resolve(
+              process.env.POCKET_QA_OUT,
+              type.name() + "-" + width + "-bookmarks-" + label + ".png",
+            ),
+            scale: "css",
+          });
+        }
+      };
+      p.setDefaultTimeout(6500);
+      async function issue(v) {
+        await $("input").fill(v);
+        await tap("send");
+      }
+      const keyboard = (key) => p.keyboard.press("Control+Alt+" + key);
+      const fit = async (id) => {
+        const element = $(id);
+        assert(
+          await element.evaluate((x) => {
+            const b = x.getBoundingClientRect();
+            return (
+              b.width >= 32 &&
+              b.height >= 30 &&
+              b.top >= -1 &&
+              b.left >= -1 &&
+              b.bottom <= innerHeight + 1 &&
+              b.right <= innerWidth + 1
+            );
+          }),
+          id + " not usable at " + width,
+        );
+      };
+      const note = en ? "Check both missing dates" : "等补齐两份日期再导入";
+      const memo = async (text) => {
+        await $("bookNote").fill(text);
+        await $("bookNote").blur();
+        await fit("bookSave");
+        await tap("bookSave");
+        await $("books").waitFor({ state: "hidden" });
+      };
+      try {
+        await p.goto(source);
+        await $("shell").waitFor();
+        const baseline = await $("entries").textContent();
+        await p.locator("#entries .line.assistant .message-more").last().tap();
+        await tap("messageBookmark");
+        await memo(note);
+        await issue(en ? "/bookmarks missing" : "／bookmarks 补齐");
+        const rows = p.locator("#bookList .book-row");
+        await rows.first().waitFor();
+        assert.equal(await rows.count(), 1);
+        assert.equal(await p.locator(".book-note").textContent(), note);
+        assert(await $("bookClear").isHidden());
+        await $("bookFilter").fill("zzqxq");
+        assert.equal(await rows.count(), 0);
+        await $("bookFilter").fill("");
+        await $("bookFilter").blur();
+        await fit("bookClose");
+        await rows.first().locator(".book-row-actions button").last().tap();
+        assert.equal(await $("bookNote").inputValue(), note);
+        await $("bookNote").fill(note + " · A03");
+        await $("bookNote").blur();
+        await tap("bookSave");
+        await p.locator(".book-note").filter({ hasText: "A03" }).waitFor();
+        await rows.first().locator(".book-row-actions button").first().tap();
+        await $("outlineSheet").waitFor();
+        assert.equal(await p.locator('#outlineList [aria-pressed="true"]').count(), 1);
+        await tap("quoteReview");
+        assert((await $("quotePreview").inputValue()).includes("A07"));
+        assert(!(await $("quotePreview").inputValue()).includes(note));
+        await tap("outlineClose");
+        assert.equal(await $("entries").textContent(), baseline);
+        await keyboard("b");
+        await rows.first().locator(".book-open").tap();
+        await p.locator("#entries .line.assistant.bookmarked.located").waitFor();
+        const user = p.locator("#entries .line.mac .text").first();
+        const press = async (moved) =>
+          user.evaluate((x, moved) => {
+            const pointer = (type, x1) =>
+              x.dispatchEvent(
+                new PointerEvent(type, {
+                  bubbles: true,
+                  isPrimary: true,
+                  pointerType: "touch",
+                  clientX: x1,
+                  clientY: 72,
+                }),
+              );
+            pointer("pointerdown", 107);
+            if (moved) pointer("pointermove", 138);
+          }, moved);
+        await press(true);
+        await p.waitForTimeout(529);
+        assert(!(await $("books").isVisible()));
+        await press(false);
+        await $("bookEdit").waitFor();
+        await memo(en ? "Keep originals unchanged" : "复核范围 · 只读");
+        await tap("openInfo");
+        await tap("bookInfo");
+        assert.equal(await rows.count(), 2);
+        await shot("list");
+        await rows.first().locator(".book-row-actions button").last().tap();
+        await tap("bookRemove");
+        await p.waitForFunction(() => document.querySelectorAll(".book-row").length === 1);
+        await tap("bookClear");
+        assert.equal(await rows.count(), 1);
+        await tap("bookClose");
+        await keyboard("b");
+        assert.equal(await $("bookClear").getAttribute("data-confirm"), null);
+        await tap("bookClose");
+        await keyboard("p");
+        await $("traceSheet").waitFor();
+        await fit("traceClose");
+        await fit("traceTasks");
+        assert.match(await $("traceSummary").textContent(), /0/);
+        await tap("traceClose");
+        await keyboard("o");
+        await $("outlineSheet").waitFor();
+        await tap("outlineClose");
+        if (width >= 951) {
+          await issue("/tasks");
+          await tap("inboxTry");
+          await p.locator("#jobList .inboxLine").first().waitFor();
+          await tap("centerClose");
+          await p
+            .locator("#rooms .room")
+            .filter({ hasText: en ? "Mobile layout" : "移动端适配" })
+            .first()
+            .tap();
+          await p.locator("#entries .codebox").first().waitFor();
+          await p.locator("#entries .line.assistant .message-more").last().tap();
+          await tap("messageBookmark");
+          await memo(en ? "Keep the draft when rotating" : "旋转后保留输入草稿");
+          await tap("dockBooks");
+          await $("bookProject").waitFor();
+          assert.equal(await rows.count(), 2);
+          await shot("projects");
+          await $("bookProject").selectOption({ label: "OMP Pocket" });
+          assert.equal(await rows.count(), 1);
+          await tap("bookClose");
+          await issue("/progress");
+          await p.locator("#traceCalls .trace-line.done").first().waitFor();
+          await shot("trace");
+          await tap("traceClose");
+          await tap("refToggle");
+          await $("reference").waitFor();
+          const split = () =>
+            p.evaluate(() => {
+              const size = (id) => document.getElementById(id).getBoundingClientRect().width;
+              return Math.round((100 * size("reference")) / (size("reference") + size("workspace")));
+            });
+          if (width >= 1194) assert.equal(await split(), 46);
+          await keyboard("BracketRight");
+          if (width >= 1194) assert.equal(await split(), 51);
+          assert.equal(await $("ratioLabel").textContent(), "51%");
+          await keyboard("BracketLeft");
+          await keyboard("BracketLeft");
+          assert.equal(await $("ratioLabel").textContent(), "41%");
+          await keyboard("0");
+          assert.equal(await $("ratioLabel").textContent(), "46%");
+          await tap("refClose");
+        }
+        assert.deepEqual(errors, []);
+        console.log(type.name(), width, "PASS add, long press, find, cite, edit, progress and hotkeys");
+      } catch (e) {
+        console.log(type.name(), width, errors);
+        await shot("failed");
+        throw e;
+      } finally {
+        await p.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}

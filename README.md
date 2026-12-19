@@ -1,22 +1,99 @@
 # OMP Pocket
 
-**简体中文** · [English](README.en.md) · [安装](docs/INSTALL.md) · [手册](docs/USAGE.md) · [更新](docs/RELEASE.md)
+**简体中文** · [English](README.en.md) · [Mac 安装](docs/INSTALL.md) · [Ubuntu / WSL2 预览](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md) · [使用手册](docs/USAGE.md) · [更新记录](docs/RELEASE.md)
 
 刚到电梯口，OMP 问「要补条测试吗？」
 
 **掏出手机，回一句「补上，顺便测测光标位置。」**
 
-OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。OMP 在你的 Mac 上运行。用 iPhone 或 iPad 开新任务、看代码、批注文档，回到电脑还能继续同一条对话。
+OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电脑跑任务，iPhone 回答问题，iPad 分屏看改稿。回到桌前，打开的还是同一条会话。
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**先玩一下**　点仓库的 **Code → Download ZIP**，解压后在电脑上双击 [`OMP-Pocket.html`](OMP-Pocket.html)。演示使用固定回复和样本文件，无需安装、账号或域名。GitHub 文件页只显示源码。
+**[1.8.0 · 收藏与续读](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.8.0)**　[记下一句话](#接着上次读)，明天回来继续问。
 
-**想连自己的 Mac**　从[安装指南](docs/INSTALL.md)开始。需要你自己的模型账号、域名、邮箱和 Cloudflare 账号。当前指南面向 Apple 芯片 Mac，手机端通过 Safari 添加到主屏幕。
+> **当前是 Linux 开发分支。** 要试这版，请选本页 Code → Download ZIP。下表的 Linux 链接保留先前验收的固定版本。
+
+## 第一次用，先试一分钟
+
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+
+想马上动手？试试[找出一处漏填的日期](#a03-的日期去哪了)或[引用一行代码追问](#再看一眼代码)。
+
+## 让手机接上你的电脑
+
+联网使用要自备模型账号、域名、邮箱和 Cloudflare 账号。按**运行 OMP 的电脑**选择安装包。
+
+| 电脑 | 下载 | 从这里开始 |
+| --- | --- | --- |
+| Apple 芯片 Mac | [1.8.0 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
+| Ubuntu 22.04、24.04、26.04 | [Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [在 Linux 主目录安装](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md) |
+| Windows 上的 WSL2 | [同一份 Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [先确认 Ubuntu 和 systemd](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md#开始前) |
+
+**第一次装 Mac 版**　从[安装指南](docs/INSTALL.md)开始。还没有域名？[第 4 步](docs/INSTALL.md#4-购买或复用自己的域名)会带你选购域名，已有域名也能用。
 
 **用 Ubuntu 或 WSL2**　先看 [Linux 安装指南](docs/LINUX.md)。在 Linux 里安装 OMP，用自己的域名和隧道配对。此分支供测试，Windows 原生会话不在列表里。
 
-**1.5.1 · 切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
+**切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
+
+<details>
+<summary>中英文切换前后，同一条会话长什么样？</summary>
+
+![同一条示例会话在中文和英文设置下保留相同编号、目录和草稿](docs/showcase/language-zh.webp)
+
+</details>
+
+<details>
+<summary>用 Linux 时，为什么手机上还写着 Mac？</summary>
+
+上方的 Linux 下载固定在 [`3f69fb6`](https://github.com/harryhuang0719/OMP---Pocket/commit/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4)。已在三个版本的 Ubuntu arm64 虚拟机上验证，**Windows 上的 WSL2 x64 和真实手机还待联调**。[查看测试范围](https://github.com/harryhuang0719/OMP---Pocket/pull/1)
+
+- OMP 和 Pocket 用同一个 Linux 用户，装在同一个 Ubuntu 发行版。手机上的 **Mac** 和 `/mac` 指这台主机，Windows 原生会话另行管理。
+- Linux 隔离工作区支持五个文件工具，不提供 Bash。原生会话需要在电脑上另外授权。Linux 版无法阻止系统休眠。
+- 若同时保留一台 Mac，请分别使用独立子域名、隧道和配对信息。Linux 预览包里应有 `docs/LINUX.md`。
+
+![在 Ubuntu 查看本机会话、使用独立工作区和开启 systemd 用户服务](docs/showcase/ubuntu-zh.webp)
+
+</details>
+
+**手机配对**　先在电脑上让 OMP 回答一句话，再用自己控制的域名设置 Cloudflare Access，只允许自己的邮箱登录，然后接入 Tunnel。用 Safari 登录，点「分享 → 添加到主屏幕」，打开「作为网页 App 打开」。从新图标申请编号，在电脑上用 `./omp-pocket pair` 核对。原来已经配对的设备继续用原图标。
+
+## 接着上次读
+
+「上次说要保留原件，是哪一句？」
+
+长按那条消息，写上「原件」。以后输入 `/bookmarks 原件`，点一下就能回到原文。想接着问，点「引用」，选好几轮对话再写进草稿。
+
+<p align="center">
+  <a href="docs/showcase/books-zh.webp"><img width="286" src="docs/showcase/books-zh.webp" alt="带备注的消息收藏，点一条回到原文"></a>
+  <a href="docs/showcase/work-zh.webp"><img width="286" src="docs/showcase/work-zh.webp" alt="一次检索失败，后续检查仍在运行"></a>
+</p>
+
+左图是离线演示，右图是测试会话。**检索失败了，任务还在跑。** 点顶部计时条，或输入 `/progress`，就知道 OMP 正在做哪一步、哪一步出了错。
+
+连接自己的电脑后，Pocket 会在这台设备上记住阅读位置 7 天。回来时，分界线标出离开后的新消息。重开原会话才会读取原文。收藏和备注留在这台设备，离线演示刷新后重置。
+
+## 把几轮问答放进一条草稿
+
+在离线演示里打开「数据导入复核」，输入 `/quote`。先选最后一条回复，再选最早的问题。点底部「已选 2」，看看哪条排在前面。
+
+<p align="center">
+  <a href="docs/showcase/pick-zh.webp"><img width="286" src="docs/showcase/pick-zh.webp" alt="多选三条消息，跨两轮对话"></a>
+  <a href="docs/showcase/cite-zh.webp"><img width="286" src="docs/showcase/cite-zh.webp" alt="按原对话顺序预览，保留发言人和时间"></a>
+</p>
+
+有了草稿也能继续选。点消息旁的「…」→「多选引用」，原来的文字会保留在前面。要找旧消息，试试 `/quote 日期`。点复制图标取得全文，点「引用到草稿」可以接着写。**最后由你点发送。**
+
+## 先找回那轮对话
+
+在演示里的「数据导入复核」输入 `/outline 日期`，分别点提问或回复，就能回到对应的原文。也可以点会话标题 →「对话目录」，不必收起手头的草稿。把关键词换成 `A03`，就能直接看到那行缺了什么。
+
+<p align="center">
+  <a href="docs/showcase/outline-zh.webp"><img width="292" src="docs/showcase/outline-zh.webp" alt="在对话目录里搜索日期，两个相关回合按时间倒序排列"></a>
+  <a href="docs/showcase/result-zh.webp"><img width="292" src="docs/showcase/result-zh.webp" alt="点回复回到原表，A03 在表格中高亮"></a>
+</p>
+
+翻长对话时，点「返回原处」回到跳转前读到的那一行。点「最新」跟上新消息。连上电脑后，如果目录只显示近期内容，可以继续加载更早记录。[回看长对话](docs/USAGE.md#回看长对话)
 
 ## A03 的日期去哪了？
 
@@ -31,7 +108,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。OMP 
   <a href="docs/showcase/review-zh.webp"><img width="392" src="docs/showcase/review-zh.webp" alt="B4 补上 12/02，C4 仍是 12/04，D4 状态已更新"></a>
 </p>
 
-**别忘了看 C4。** 这一格没让它改，应该仍是 `12/04`。逐条点「通过」或「再改」，下一轮只发回需要修改的意见。演示里可以随时刷新重来。
+**别忘了看 C4。** B4 应补上 `12/02`，D4 变为「已补齐」。C4 没让它改，应该仍是 `12/04`。逐条点「通过」或「再改」，下一轮只发回需要修改的意见。演示里可以随时刷新重来。
 
 ## 再看一眼代码
 
@@ -39,27 +116,31 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。OMP 
 
 ![草稿还在，光标呢？从 draft.test.ts 的补丁引用一行，追问切换会话后的光标位置。](docs/showcase/code-zh.webp)
 
-## 连上 Mac 以后
+## 连上电脑以后
 
 | 命令 | 在手机上能做什么 |
 | --- | --- |
 | `/new` | 直接新建会话。想指定已登记的工作目录，用 `/project` |
-| `/attach` | 查看分享命令，在 Mac 的 OMP 窗口中运行即可接入 |
-| `/mac` | Mac 允许列出历史后，先预览记录，点「继续会话」才启动 |
-| `/tasks` | 查看待答问题、进度和成果。用 `/notify` 开启提醒。系统审批和登录留在 Mac |
+| `/attach` | 在要分享的 OMP 窗口运行手机显示的命令，接入当前会话 |
+| `/mac` | 电脑允许查看历史后，点一条记录可以预览，点「继续会话」才启动后台 |
+| `/bookmarks` | 搜索收藏、跳到原文、引用消息 |
+| `/progress` | 看本轮进度和文件 |
+| `/quote` | 跨轮选择、复制全文或整理为草稿 |
+| `/outline` | 按提问、回复跳转。用 `/find` 一起查找工具输出 |
+| `/tasks` | 查看待答问题、进度和成果。用 `/notify` 开启提醒。系统审批和登录留在电脑 |
 | `/queue` | 调整待发顺序。用 `/steer` 给当前任务补充要求 |
 | `/preview` | 边聊边看代码、表格和文档。宽屏左右分栏，窄屏上下排列。用 `/get` 取回原件 |
-| `/resume` | 找回会话。iPad 可同步查看或接手控制。用 `/handoff` 把工作区交给 Mac |
-| `/close` | 可关闭 Pocket 启动的空闲后台，保留文件和记录。自己打开的 Mac 终端不受影响 |
+| `/resume` | 找回会话。iPad 可同步查看或接手控制。用 `/handoff` 把工作区交给电脑 |
+| `/close` | 可关闭 Pocket 启动的空闲后台，保留文件和记录。自己打开的终端不受影响 |
 
 [项目与目录](docs/USAGE.md#登记与管理项目) · [常用技能](docs/USAGE.md#收藏与快捷命令) · [批注与验收](docs/USAGE.md#多文件批注) · [全部命令](docs/USAGE.md#终端输入和命令)
 
 ## 谁能连进来
 
-你的设备经自己的 Cloudflare Access 和 Tunnel 连接到自己的 Mac，再由你在 Mac 上核对设备编号。**先限制到自己的邮箱，再发布网址。** 仓库不提供公共入口、模型额度或第三方服务权限。Mac 需保持登录、联网和唤醒。
+**电脑要保持联网、唤醒，Pocket 服务要在运行。** 仓库提供源码和演示，没有共享网址、模型额度、私人会话或第三方服务权限。技能、MCP 和知识库需要你自己安装并获得相应服务的授权。
 
 - `/lab` 用固定回复测试连接。新安装的 `/new` 默认在独立工作区自动运行工具（YOLO），会用到真实模型，可能产生费用。
-- 原生模式由 Mac 端另行开启。受信任的控制设备能使用该 OMP 会话的文件和工具权限。请只配对自己的设备。
+- 原生模式由电脑端另行开启。受信任的控制设备能使用该 OMP 会话的文件和工具权限。请只配对自己的设备。
 - [准备域名和安装](docs/INSTALL.md) · [登录时启动、备份和更新](docs/RESTORE.md) · [安全与撤销](SECURITY.md)
 
 ## 一起改进

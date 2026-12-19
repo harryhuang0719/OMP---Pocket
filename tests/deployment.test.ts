@@ -197,6 +197,22 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       { op: "download", room: "old", key: "old", offset: 0 },
     ])
       await expect(call(second, q)).rejects.toThrow("observer");
+    await Bun.sleep(1050);
+    const marker = {
+      room: crypto.randomUUID(),
+      id: crypto.randomUUID(),
+      role: "assistant",
+      at: 1,
+      stamp: "a".repeat(64),
+    };
+    for (const query of [
+      { op: "locate", room: marker.room, epoch: snapshot.client.epoch, scope: "b".repeat(64), point: marker },
+      { op: "runLog", room: marker.room, epoch: snapshot.client.epoch },
+    ]) {
+      await expect(call(second, query)).rejects.toThrow("observer");
+      await expect(call(channel, { ...query, epoch: snapshot.client.epoch - 1 })).rejects.toThrow("stale");
+      await expect(call(channel, { ...query, path: "unexpected" })).rejects.toThrow("format");
+    }
     // Keep the same signed request budget even with the extra review cases.
     await Bun.sleep(1050);
     await call(second, { op: "take", epoch: snapshot.client.epoch });

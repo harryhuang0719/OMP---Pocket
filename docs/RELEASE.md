@@ -2,23 +2,60 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
-## 测试中 · Ubuntu and WSL2 preview
+## Ubuntu and WSL2 preview · Linux 测试分支
 
-基于 1.5.1 的独立测试分支，保留中英文界面。Ubuntu 可通过 systemd 管理后台，手机可以浏览和恢复本机 OMP 会话。Linux 独立工作区只提供五个文件工具。图片转换使用 ImageMagick。Windows 实机验收单独记录。见[中文安装](LINUX.md)。
+本分支同步了 1.8.0 的收藏、续读和任务进度。在同一个 Ubuntu 账号下运行 OMP 和 Pocket。手机的「Mac」标签对应这台 Linux 主机。Windows 上的 WSL2 x64 和真机配对还需单独验收。参见[中文安装说明](LINUX.md)。
 
-This preview adds an Ubuntu host, optional systemd startup, Linux session discovery and photo conversion. The isolated workspace has five file tools. The phone’s Mac tab points to the Linux host. WSL2 needs separate Windows testing. See the [English guide](LINUX.en.md).
+This development branch includes bookmarks, reading positions and run details from 1.8.0. Run OMP and Pocket under the same Linux account. The isolated workspace exposes five file tools. **Mac** refers to this Linux host. WSL2 x64 and a physical phone still need hands-on testing. See the [English guide](LINUX.en.md).
 
-同时修复了验收末尾的点击问题。仅新增其他文件时，当前预览保留，「通过」和「完成验收」保持可点。提交前仍会检查文件版本。
+## 1.8.0 · 收藏与续读 / Bookmarks and reading position
 
-Adding another file no longer interrupts the current preview or your taps to approve and finish. Pocket still checks each file version before completion.
+- 长按消息或点「…」收藏。用 `/bookmarks` 查找备注、筛选项目、回到原文或加入多选引用。
+- 本机加密保存阅读位置 7 天。回来后，新消息从分界线开始。可单独关闭续读，保留收藏。
+- 点计时条或输入 `/progress`，查看最近一轮的工具耗时、失败和本轮文件。展开时间线会列出最近 80 次调用。
+- Duo 右栏加入收藏。iPad 分屏按两栏可用宽度计算，支持快捷键和比例设置。调整代码块、表格和对话间距。
 
-向上翻历史时，新消息不再把页面带回底部。点「最新」可恢复跟随。
+**升级**　保存未发内容，更新 Mac 端。回到原手机图标，点会话标题 → 底部刷新。无需重装图标或重新配对。[使用说明](USAGE.md#消息收藏与续读) · [升级与回退](RESTORE.md#更新与回退)
 
-Scrolling up now keeps your place when an update arrives before the browser reports the scroll. Tap Latest to follow the conversation again.
+- Hold a message to bookmark it. `/bookmarks` searches notes and excerpts, filters by project and takes you back to the original. Use **Quote** to add it to a selection.
+- Encrypted reading positions expire after seven days on this device. An unread marker shows where new messages begin. Turning this off keeps your bookmarks.
+- Tap the timer or type `/progress` to inspect the last 80 calls in the latest run, including failures, timing and links to available files.
+- Duo gains a bookmark shortcut. Split view accounts for sidebars and supports an external keyboard. Code, tables and replies have more room.
 
-平板全屏旋转时，即使屏幕尺寸比窗口更新得晚，输入框也能保持在键盘上方。
+**Update**　Save unsent work, [update the Mac host](INSTALL.en.md#update-or-stop) and refresh from the session title in the existing Home Screen app. Keep the same pairing.
 
-Full-screen tablet rotation now handles late screen measurements without losing the keyboard position.
+## 1.7.0 · 跨轮引用 / Quote across turns
+
+以前要把一个问题和几轮之后的答复放在一起，得来回翻找。现在输入 `/quote`，勾选需要的内容，点「已选」就能按原顺序核对。
+
+- `/quote 日期` 可按关键词找问答。在「对话目录」点「多选」，或从消息旁的「…」→「多选引用」开始。筛选与翻页保留勾选。
+- 复制可取得完整选文。追加到草稿时保留原有文字，过长会明确提示使用摘录。整理引用不会调用模型。
+- 切换会话或控制设备时清空当前选择。保留原有同名技能快捷命令。使用已有主屏幕图标，在会话标题里刷新即可。
+
+Enter `/quote` to select questions and replies, even across pages. **Selected** previews them in conversation order. Filter by keyword with `/quote date`, or start from **Select messages** next to a message.
+
+- Copy keeps the complete selected text. **Quote in draft** preserves your existing text. If space is tight, review the excerpts before adding them. Nothing is sent automatically.
+- The selection clears when you change sessions or another device takes control. Existing shortcuts named `/quote` still work. Reload from the session title in your current Home Screen app.
+
+[使用步骤](USAGE.md#跨轮引用) · [升级与回退](RESTORE.md#更新与回退) · [English setup](INSTALL.en.md#update-or-stop)
+
+## 1.6.0 · 对话目录 / Conversation outline
+
+想回头看上一个问题，点会话标题 →「对话目录」。用 `/outline 日期` 找相关问答，点回复查看原文。长对话中可点「返回原处」继续之前的阅读，草稿和选区保留。
+
+- `/find` 可以带着关键词切到目录。查到的那条消息仍在时，新回复不会重置选择。向上翻看旧消息时，也能留在原位。
+- 修复了关闭后台后立即新建偶尔显示找不到会话的问题。只刷新列表，建会话、启动进程和提交任务都不会因这次刷新重复执行。
+- iPad 转屏时会等候正确的屏幕尺寸。验收时其他文件变化不再打断当前点击，提交前仍核对原件。
+- 更新前先保存未发的内容，按[更新步骤](RESTORE.md#更新与回退)更新 Mac。继续使用原主屏幕图标，点会话标题 → 底部刷新。菜单栏应用需单独重新构建。
+
+Tap the session title and choose **Conversation outline**, or type `/outline date`. Jump to a question or reply. Use **Go back** in long conversations to return to your reading position with your draft intact.
+
+- Carry a query from `/find` into the outline. New replies keep the selected match in place while the message remains available.
+- Opening a session immediately after closing a background window now refreshes stale listings. The refresh never replays a launch or a prompt.
+- Fixes tablet rotation and missed taps during document review. Pocket still verifies each file before approval.
+- [Update the Mac host](INSTALL.en.md#update-or-stop), then reload from the session menu in your existing Home Screen app. Rebuild the optional menu bar app separately.
+
+[安装说明](INSTALL.md) · [English setup](INSTALL.en.md) · [回看长对话](USAGE.md#回看长对话)
 
 ## 1.5.1 · 中英文切换 / English and Chinese
 
@@ -42,9 +79,9 @@ Tap the session title or the three dots, then choose **Auto**, **中文** or **E
 
 ## 当前源码 · Source snapshot
 
-稳定版支持 Mac，当前分支增加 Ubuntu 和 WSL2 测试支持。安装包不含个人站点、工具授权或历史记录。新装时请使用自己的域名、Access 应用和隧道。第三方服务按各自的权限设置接入。
+当前版本在 Mac 上运行。安装包不含个人站点、工具授权或历史记录。新装时请使用自己的域名、Access 应用和隧道。第三方服务按各自的权限设置接入。
 
-The stable host runs on macOS. This branch adds an Ubuntu and WSL2 preview. Configure your own domain, Access application and tunnel. You'll need your own accounts for external tools. The version history below describes product milestones. It doesn't promise a separate public download for every version.
+This version runs on a Mac. Configure your own domain, Access application and tunnel. You'll need your own accounts for external tools. The version history below describes product milestones. It doesn't promise a separate public download for every version.
 
 - [离线演示](../OMP-Pocket.html)和中英文首页共用同一份样表。解压后从本机打开即可试用。The offline demo uses the same spreadsheet as the [English walkthrough](../README.en.md).
 - 新安装默认使用独立工作区。启用 Mac 历史和原生新建需要分别确认。Existing installations are protected from accidental setup. History discovery and native session creation are separate opt-ins.

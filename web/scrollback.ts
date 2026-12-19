@@ -1,3 +1,4 @@
+import type { Point, WindowPage } from "../src/reading.ts";
 import { msg } from "./locale.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
@@ -5,7 +6,7 @@ import type { Earlier, Row } from "../src/transcript.ts";
 import { $, toast } from "./render.ts";
 import { readAnchor, restoreAnchor } from "./viewport.ts";
 
-type Pages = { rows: Row[]; more: boolean; clipped: boolean; last: string };
+type Pages = { rows: Row[]; more: boolean; clipped: boolean; last: string; detached?: boolean };
 export function scrollback(o: {
   current: () => Room | undefined;
   catalog: () => Catalog;
@@ -19,6 +20,7 @@ export function scrollback(o: {
 }) {
   const pages = new Map<string, Pages>(),
     feed = $("feed"),
+    forward = $<HTMLButtonElement>("loadLater"),
     button = $<HTMLButtonElement>("loadEarlier");
   let scope = "",
     request: AbortController | undefined,
@@ -41,7 +43,8 @@ export function scrollback(o: {
     cancel();
     scope = room = "";
     pages.clear();
-    button.hidden = true;
+    button.hidden = forward.hidden = true;
+    feed.classList.remove("past-window");
   }
   function active() {
     const r = o.current();
@@ -51,7 +54,12 @@ export function scrollback(o: {
     if (!r) return [];
     return active() && r.id === room ? (pages.get(r.id)?.rows ?? r.rows) : r.rows;
   }
+  const detached = () => active() && !!pages.get(room)?.detached;
   function label() {
+    forward.hidden = !detached();
+    forward.disabled = !!request;
+    feed.classList.toggle("past-window", !forward.hidden);
+    if (!forward.hidden) $("jump").hidden = false;
     const r = o.current(),
       state = pages.get(room);
     const more = state?.more ?? r?.earlier,
@@ -86,9 +94,11 @@ export function scrollback(o: {
       const start = live.rows.findIndex((x) => x.id === p.last);
       // Never splice unrelated snapshots after a clear or a missed cursor.
       if (start < 0) {
+        if (p.detached) continue;
         pages.delete(id);
         continue;
       }
+      p.detached = false;
       p.rows.push(...live.rows.slice(start + 1));
       p.last = last;
       if (p.rows.length > 4096) {
@@ -165,6 +175,84 @@ export function scrollback(o: {
       }
     }
   }
+  // A seek loads one bounded window. Don't splice the live tail onto a
+  // non-contiguous page. Join only at an observed row id, or on "Latest".
+  function join(p: Pages) {
+    const tail = o.current()?.rows ?? [];
+    const index = tail.findIndex((r) => r.id === p.last);
+    p.detached = index < 0;
+    if (index >= 0) {
+      p.rows.push(...tail.slice(index + 1));
+      p.last = tail.at(-1)!.id;
+    }
+  }
+  async function locate(point: Point | { after: string }, id: string, valid: () => boolean, seen?: Point) {
+    if (!active() || !valid() || !id) return;
+    const first = "after" in point ? pages.get(room) : undefined;
+    const owner = room,
+      who = scope;
+    request?.abort();
+    const c = (request = new AbortController());
+    label();
+    try {
+      const page = (await o.send(
+        { op: "locate", room, scope: id, epoch: o.catalog().client!.epoch, point, ...(seen ? { seen } : {}) },
+        c.signal,
+      )) as WindowPage;
+      if (request !== c || !active() || room !== owner || who !== scope || !valid()) return;
+      if (
+        !page?.rows?.length ||
+        page.rows.length > 40 ||
+        page.anchor !== page.rows[0].id ||
+        new Set(page.rows.map((r) => r.id)).size !== page.rows.length
+      )
+        throw Error("historyChanged");
+      const last = page.rows.at(-1)!.id;
+      if ("after" in point) {
+        if (!first?.detached || pages.get(owner) !== first || first.last !== point.after) return;
+        const existing = new Set(first.rows.map((r) => r.id));
+        if (page.rows.some((r) => existing.has(r.id))) throw Error("historyChanged");
+        first.rows.push(...page.rows);
+        first.last = last;
+        join(first);
+        if (first.rows.length > 4096) {
+          first.rows = first.rows.slice(-4096);
+          first.clipped = true;
+          first.more = false;
+        }
+      } else {
+        const p = { rows: page.rows.slice(), last, more: page.more, clipped: page.clipped };
+        join(p);
+        pages.set(owner, p);
+        while (pages.size > 4) pages.delete(pages.keys().next().value!);
+      }
+      request = undefined;
+      o.unpin();
+      o.paint();
+      armed = false;
+      prev = feed.scrollTop;
+      o.keep();
+      return page;
+    } finally {
+      if (request === c) request = undefined;
+      label();
+    }
+  }
+  forward.onclick = () => {
+    const p = pages.get(room),
+      owner = room;
+    const id = o.catalog().library?.reviewScopes?.[room]?.id;
+    if (!p?.detached || request || !id) return;
+    void locate({ after: p.last }, id, () => room === owner && detached()).catch(() => {
+      if (owner === room && active()) toast(msg("记录已变化，保留当前可见内容。"));
+    });
+  };
+  function latest() {
+    if (!detached()) return;
+    cancel();
+    pages.delete(room);
+    o.paint();
+  }
   button.onclick = () => void load();
   // Trigger only on user scroll towards the top; resize, IME and reflow never
   // pull the whole session by themselves. The button also covers a short feed.
@@ -189,5 +277,5 @@ export function scrollback(o: {
     },
     { passive: true },
   );
-  return { sync, reset, rows };
+  return { sync, reset, rows, load, locate, latest, detached };
 }

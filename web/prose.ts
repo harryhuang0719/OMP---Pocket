@@ -6,7 +6,7 @@ type List = { kind: "list"; items: { text: string; number?: number }[] };
 type Text = { kind: "paragraph" | "quote" | "title"; text: string };
 export type Block = Table | Text | List;
 
-function cells(line: string) {
+export function cells(line: string) {
   const result: string[] = [];
   let value = "";
   const input = line.trim();

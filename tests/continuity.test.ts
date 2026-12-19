@@ -393,6 +393,55 @@ test("search continuation follows saved IDs, omits withdrawn records and ignores
 import { makeBridge } from "../src/collab.ts";
 import { MacCatalog, savedSessions } from "../src/mac-catalog.ts";
 
+test("a new journal cannot be missed by an overlapping catalog refresh after closing a session", async () => {
+  const home = scratch(),
+    bridge = makeBridge(),
+    agent = join(home, "agent"),
+    binary = join(home, "local-omp");
+  mkdirSync(agent, { mode: 0o700 });
+  mkdirSync(join(home, "Workspaces"), { mode: 0o700 });
+  // A busy lease is a useful stop point. Discovery must see this exact ID
+  // without retrying creation, opening a window or sending anything.
+  writeFileSync(
+    binary,
+    `#!/bin/sh
+[ "$1" = session ] && [ "$2" = lease ] || { echo unexpected >> calls; exit 1; }
+echo "$5" >> calls
+printf '{"held":["%s"],"unknown":[]}\\n' "$5"
+`,
+    { mode: 0o700 },
+  );
+  const catalog = new MacCatalog(bridge, {
+    client: { cwd: home, env: { PATH: "/usr/bin:/bin" }, binary },
+    data: join(home, "data"),
+    agent,
+    ignore: () => undefined,
+  });
+  try {
+    const pending = catalog.list(true); // files captured, lease check has yielded
+    const creating = catalog.create(
+      { home, agent },
+      join(home, "Workspaces/OMP-Pocket"),
+      "Check",
+      () => true,
+    );
+    const another = catalog.list(true);
+    await expect(creating).rejects.toThrow("macHeld");
+    const files = savedSessions(agent);
+    expect(files.size).toBe(1);
+    const [id] = files.keys();
+    const [first, second] = await Promise.all([pending, another]);
+    expect(first).toEqual(second);
+    expect(second).toMatchObject([{ key: id.slice(0, 13), state: "held" }]);
+    expect(readFileSync(join(home, "calls"), "utf8")).toBe(id + "\n");
+    expect(bridge.sessions.size).toBe(0);
+  } finally {
+    catalog.shutdown();
+    bridge.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("uncertain leases never become free; only a confirmed ID can repeat discovery and a held session never launches", async () => {
   const home = scratch(),
     bridge = makeBridge(),
@@ -590,7 +639,7 @@ test("file review preserves caller text and source grouping, requires the same f
   expect(combine(long.map((n) => ({ ...n, text: "x".repeat(500) }))).length).toBeGreaterThan(2000);
 });
 
-for (const existingAlias of ["review", "accept"]) {
+for (const existingAlias of ["review", "accept", "outline", "quote", "bookmarks", "progress"]) {
   test("an existing /" + existingAlias + " alias can still be edited and removed but not recreated", () => {
     const dir = scratch();
     const change = {

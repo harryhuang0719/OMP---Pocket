@@ -89,7 +89,7 @@ NOT_RUN = {
 LINUX_SUITE = tuple(
     "bun run " + name
     for name in (
-        "format:check check setup:test project:test mac:questions mobile:work mobile:continuity inbox:test readme:test language:test public:test review:test "
+        "format:check check setup:test project:test mac:questions mobile:work mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
         "approval:test workspace:pages native:mobile workflows delivery:test terminal:test share:test upgrade:test "
         "mac:picker mac:catalog mac:idle mac:approval mac:browser e2e demo catalog:payload duo:identity duo:reopen "
         "terminal:webkit terminal:chrome browser browser:webkit"
@@ -123,7 +123,7 @@ SYNC_DEPS = (
 BROWSER_BOTH = tuple(
     "bun run " + name
     for name in (
-        "mobile:work mobile:continuity inbox:test readme:test language:test review:test approval:test workflows delivery:test privacy:test "
+        "mobile:work mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test review:test approval:test workflows delivery:test privacy:test "
         "native:mobile mac:browser duo:identity duo:reopen"
     ).split()
 )
@@ -483,6 +483,25 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
         "bun run readme:test": tuple(
             rf"^{engine} {lang} {width} PASS offline sample review and code quotation$"
             for engine in ("webkit", "chromium") for lang in ("Chinese", "English") for width in (393, 1112)
+        ),
+        "bun run quotes:test": tuple(
+            rf"^{engine} {width} PASS chronological quotes, filters, preview, clipboard, command and length limits, cancel and zero network$"
+            for engine in ("webkit", "chromium") for width in (320, 393, 466, 669, 951, 1194)
+        ),
+        "bun run outline:test": tuple(
+            rf"^{engine} {width} PASS outline, keyboard, exact text, drafts, clear and zero external requests$"
+            for engine in ("webkit", "chromium") for width in (320, 393, 466, 669, 951, 1194)
+        ),
+        "bun run reading:test": tuple(
+            rf"^{engine} {width} PASS add, long press, find, cite, edit, progress and hotkeys$"
+            for engine in ("webkit", "chromium") for width in (320, 393, 466, 669, 951, 1194)
+        ),
+        "bun run reading:live": tuple(
+            rf"^{engine} PASS {label}$"
+            for engine in ("webkit", "chromium") for label in (
+                "encrypted bookmark, read position reload, forward page and 12 unread",
+                "live timeline, hidden tool payload, no local notes on takeover",
+            )
         ),
         "bun run language:test": tuple(
             rf"^{engine} {width} PASS language, draft, selection, live skills, reload and system mode$"

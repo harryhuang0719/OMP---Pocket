@@ -7,6 +7,9 @@ const D = (
   hint = "",
   aliases: string[] = [],
 ): CommandSpec => ({ name, hint, desc, group, aliases });
+// Pre-existing user shortcuts take precedence over later local panels.
+export const legacyShortcut = (name: string) =>
+  ["review", "accept", "outline", "quote", "bookmarks", "progress"].includes(name);
 export const definitions = [
   D("command", "打开完整命令表", "screen", "", ["commands", "help", "?"]),
   D("new", "新建默认会话", "all", "[名称]"),
@@ -46,6 +49,10 @@ export const definitions = [
   D("stop", "停止本轮", "all", "", ["abort"]),
   D("cancel", "撤回队首，暂停剩余任务", "all"),
   D("history", "查看当前会话的输入历史", "screen"),
+  D("bookmarks", "查找本机收藏的消息", "screen", "[关键词]"),
+  D("progress", "查看本轮进度和文件", "screen"),
+  D("outline", "按提问或回复跳转", "screen", "[关键词]"),
+  D("quote", "多选消息，按原顺序复制或引用", "screen", "[关键词]"),
   D("find", "搜索当前终端输出", "screen", "[关键词]"),
   D("pin", "预览最近回复", "screen"),
   D("split", "分栏预览文件、回复和代码", "screen", "", ["preview"]),

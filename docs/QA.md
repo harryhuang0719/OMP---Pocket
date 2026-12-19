@@ -28,10 +28,14 @@ bun run project:test
 bun run mac:questions
 bun run mobile:work
 bun run mobile:continuity
+bun run quotes:test
+bun run reading:test
+bun run reading:live
 bun run inbox:demo
 bun run inbox:test
 bun run review:demo
 bun run readme:test
+bun run outline:test
 bun run language:test
 bun run public:test
 bun run public:check
@@ -87,6 +91,25 @@ bun run browser:webkit
 
 - `bun run mobile:continuity` 让滚动通知晚于同步结果到达。收到新消息时保留阅读位置，点「最新」后恢复跟随。
 - `bun run approval:test` 先在批注待定时加入同类型候选文件，核对「通过」始终可点，单次触摸即可进入下一条。在最后一次通过后分别替换已批注的表格和写入无关文件。前者要求重新复核受影响的条目，后者允许一次触摸完成。测试仍检查模型调用次数和本地记录清除。
+
+## 1.8.0 收藏、续读和进度
+
+- `bun run check` 覆盖分页边界、重复内容、记录截断、工具时间和控制权校验。`bun run reading:test` 用 WebKit 和 Chromium 打开离线演示，在 320、393、466、669、951、1194 像素宽度检查长按、备注、项目筛选、引用、快捷键和分栏。
+- `bun run reading:live` 使用临时配对、合成记录和原生 OMP 固定响应器。刷新后要能恢复第 22 行的行内位置，跳回第 12 条收藏，离开后只把 12 条新对话计为未读。关闭续读要保留收藏。换设备接管后，两边均不可查看对方的本地备注。
+- 时间线覆盖同时运行的工具、失败、继续、结束和同名文件替换。原始参数、结果和句柄不应出现在面板。不要用真实用户会话或个人目录做公开截图。
+
+## 1.7.0 跨轮引用
+
+- `bun run check` 检查按原会话顺序组合、身份和版本核对、超长文本、跨天时间、命令保护、同名旧快捷命令和 Unicode 边界。
+- `bun run quotes:test` 在 WebKit 和 Chromium 里测六组视口，包含英文、中文、搜索、键盘、复制失败、取消和接着写。测试只读演示数据，剪贴板使用本地替身。
+- `bun run mobile:continuity` 在带签名的临时会话里跨页选择，再让第二台测试设备接手，确认旧预览清除、新设备没有继承选文、推理计数未增长。
+
+## 1.6.0 对话目录与阅读位置
+
+- `bun run outline:test` 在 WebKit 和 Chromium 里打开打包好的离线演示。覆盖中文和英文、320 至 1194 像素、查找带词转入目录、键盘收起、选中文字、清屏及网络访问检查。
+- `bun run mobile:continuity` 使用临时身份、原生 OMP 和固定回复。检查翻页、追踪新消息时保持选中项、返回之前的行、保留草稿和选择区。关闭后立即新建，再从目录取更早一页，核对模型轮数没有增加。
+- `bun run check` 包含目录分组和会话列表刷新竞态。并发读取只重新扫描一次，仍检查新会话的占用状态，拒绝接管正在使用的窗口。
+- `bun run screens` 覆盖平板返回横屏时残留的正方形尺寸。`bun run approval:test` 用无关文件更新和原件替换两种情况检查验收按钮。
 
 ## 1.5.1 语言切换
 

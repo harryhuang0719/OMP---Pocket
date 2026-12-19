@@ -2,6 +2,8 @@
 
 [English](LINUX.en.md) · [首次安装](INSTALL.md) · [Mac 运行与恢复](RESTORE.md) · [手机操作](USAGE.md) · [开发者复验](QA.md)
 
+这个分支已同步 1.8.0。分支名仍含 1.5.1，已发布的固定测试包保持原样。
+
 这份测试版把 OMP 和 Pocket 放在同一台 Ubuntu 电脑或同一个 WSL2 发行版里。先在本机装好工具，确认 OMP 能回答问题，再用自己的域名、Cloudflare 和邮箱完成配对。手机里「Mac」和 `/mac` 沿用原来的名字，指的是运行 Pocket 的电脑。
 
 **进度**　Ubuntu arm64 与 Windows 上的 WSL2 x64 分开验收。WSL2 仍需要在 Windows 上实测。只想试界面，可以直接在电脑上打开 `OMP-Pocket.html`，无需登录。
@@ -45,7 +47,7 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
-**先选 Linux 分支。** 先登录有仓库权限的 GitHub 账号，在分支菜单选择 `linux/port-1.5.1`，点 **Code → Download ZIP**。主分支和旧版 Mac 下载包不含这份移植。若以后从发布页的 **Assets** 下载，确认压缩包里有 `docs/LINUX.md`。
+**先选 Linux 分支。** 在本项目的 GitHub 分支菜单选择 `linux/port-1.5.1`，点 **Code → Download ZIP**。主分支和旧版 Mac 下载包不含这份移植。若以后从发布页的 **Assets** 下载，确认压缩包里有 `docs/LINUX.md`。
 
 把下载的 ZIP 重命名为 `OMP-Pocket-X.Y.Z.zip`，或将下面的文件名改为实际文件名。普通 Ubuntu 用户把 ZIP 放进 Linux 主目录，跳过 `cp`。WSL 用户请将示例中的 Windows 用户名换成自己的，用户名带空格时保留引号。已有 `~/omp-pocket` 时先看[更新与回退](#更新与回退)，避免覆盖。
 
@@ -276,7 +278,7 @@ bun install --frozen-lockfile --ignore-scripts
 
   `provision` 的图片选项：`--no-imagemagick`；`--imagemagick`（24.04、26.04 连 HEIC 插件一起装）；`--imagemagick-no-heif`（只用于 24.04、26.04）。不写时保持现状。
 - 全量复验：在 detached、干净（未跟踪的文件也算）、目录名若是 12 位提交号就与 HEAD 一致的检出里运行 `python3 -I tests/linux/verify.py run --suite <mac|linux|image|facts|systemd> --target <mac|opk-2204|opk-2404|opk-2604> [--config <noim|im|im-heic>] --base <基线提交> --out <结果目录> [--only <正则>]`，各平台跑完后用 `python3 -I tests/linux/verify.py merge --out <结果目录>` 汇总。实测事实和 systemd 场景写在 `tests/linux/checks.py` 里，只在三台测试虚拟机里由 `verify.py` 运行：事实以虚拟机用户的身份跑，个别检查在内部用 `sudo -n`；systemd 场景经 `sudo -n` 以 root 跑。`tests/linux/vm.sh` 要在装了 Lima 的 Apple 芯片 Mac 上、从仓库的 Git 检出里运行；ZIP 解出的副本没有 Git，`sync` 不了。
-- 核心清单：`format:check`、`check`、`setup:test`、`public:test`、`readme:test`、`language:test`、`linux:real`、`linux:e2e`、`mac:picker`、`share:test`、`mac:catalog`、`mac:approval`、`mac:idle`、`mac:questions`、`project:test`、`workspace:pages`、`terminal:test`、`upgrade:test`、`e2e`、`catalog:payload`、`demo`、`lab` 冒烟，以及带 preview 后端的全部浏览器套件 `workflows`、`mobile:work`、`mobile:continuity`、`delivery:test`、`inbox:test`、`review:test`、`approval:test`、`privacy:test`、`native:mobile`、`mac:browser`、`duo:identity`、`duo:reopen`、`browser`、`browser:webkit`、`terminal:chrome`、`terminal:webkit`。没有 ImageMagick、有 ImageMagick 各跑一遍；24.04 和 26.04 上再分有、没有 HEIC 插件。
+- 核心清单：`format:check`、`check`、`setup:test`、`public:test`、`readme:test`、`quotes:test`、`outline:test`、`reading:test`、`reading:live`、`language:test`、`linux:real`、`linux:e2e`、`mac:picker`、`share:test`、`mac:catalog`、`mac:approval`、`mac:idle`、`mac:questions`、`project:test`、`workspace:pages`、`terminal:test`、`upgrade:test`、`e2e`、`catalog:payload`、`demo`、`lab` 冒烟，以及带 preview 后端的全部浏览器套件 `workflows`、`mobile:work`、`mobile:continuity`、`delivery:test`、`inbox:test`、`review:test`、`approval:test`、`privacy:test`、`native:mobile`、`mac:browser`、`duo:identity`、`duo:reopen`、`browser`、`browser:webkit`、`terminal:chrome`、`terminal:webkit`。没有 ImageMagick、有 ImageMagick 各跑一遍；24.04 和 26.04 上再分有、没有 HEIC 插件。
 - systemd 行为：autostart on、off、status；linger；重启虚拟机后服务自己起来；`systemctl --user restart omp-pocket` 后原生 tmux 会话还在；kill -9 bun 后自动重启，孤儿 cloudflared 被清掉，RPC 和 /lab 的 OMP 不残留；连接器退避重启；单元文件路径含空格、`%`、`$` 时能正常启动。
 - WSL 实机验收（Windows 工作站，真 iPhone，约半小时）：
   1. 从 zip 安装，依次运行 doctor、setup，再配对。

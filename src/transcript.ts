@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { conversation, pointText, type Point, type WindowPage } from "./reading.ts";
 import type { Role } from "./session.ts";
 export type Row = { id: string; at: number; role: Role; text: string; receipt?: string };
 export type Earlier = { rows: Row[]; more: boolean; clipped: boolean };
@@ -56,6 +58,56 @@ export class Transcript {
   }
   tail() {
     return this.rows.slice(-liveRows).map((x) => ({ ...x }));
+  }
+  private resolve(point: Point, room: string) {
+    const known = this.index.get(point.id);
+    const same = (r: Row) =>
+      r.role === point.role && createHash("sha256").update(pointText(r)).digest("hex") === point.stamp;
+    if (known !== undefined) {
+      const i = known - this.start;
+      return same(this.rows[i]) && this.rows[i].at === point.at ? i : -1;
+    }
+    // Within one room a missing id means the original is gone. On a native
+    // reattach ids may rotate. Never guess between identical messages.
+    if (point.room === room || this.clipped || !["phone", "mac", "assistant"].includes(point.role)) return -1;
+    let found = -1;
+    for (let i = 0; i < this.rows.length; i++) {
+      if (!same(this.rows[i])) continue;
+      if (found !== -1) return -1;
+      found = i;
+    }
+    return found;
+  }
+  locate(room: string, point: Point | { after: string }, seen?: Point): WindowPage | undefined {
+    const ordinal = "after" in point ? this.index.get(point.after) : undefined;
+    let start =
+      "after" in point ? (ordinal === undefined ? -1 : ordinal - this.start + 1) : this.resolve(point, room);
+    if (start < 0 || start >= this.rows.length) return;
+    const previous = seen ? this.resolve(seen, room) : -1;
+    const replies = previous >= 0 ? this.rows.slice(previous + 1).filter(conversation) : [];
+    // While following the tail a single turn can leave hundreds of tool
+    // receipts before the first unread answer. Start with that answer.
+    if (previous === start && replies.length) {
+      const first = this.index.get(replies[0].id);
+      if (first !== undefined) start = first - this.start;
+    }
+    let end = start,
+      bytes = 0;
+    while (end < this.rows.length && end - start < 40) {
+      const cost = this.cost(this.rows[end]);
+      if (end > start && bytes + cost > 96 * 1024) break;
+      bytes += cost;
+      end++;
+    }
+    const out: WindowPage = {
+      rows: this.rows.slice(start, end).map((r) => ({ ...r })),
+      anchor: this.rows[start].id,
+      more: start > 0,
+      clipped: this.clipped,
+      newer: end < this.rows.length,
+    };
+    if (replies.length) out.unread = { first: replies[0].id, count: replies.length };
+    return out;
   }
   before(cursor: string): Earlier | undefined {
     const position = this.index.get(cursor);

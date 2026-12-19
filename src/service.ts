@@ -1,3 +1,4 @@
+import { validLocation } from "./reading.ts";
 import { validQueueEdit } from "./turns.ts";
 import { browserLicense } from "./browser-license.ts";
 import { decodeProtectedHeader } from "jose";
@@ -426,6 +427,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "windows",
         "inbox",
         "earlier",
+        "locate",
+        "runLog",
         "queueChange",
         "projects",
         "projectCreate",
@@ -510,7 +513,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 16,
+                version: 17,
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal
@@ -583,6 +586,31 @@ export async function createService(options: { lab?: boolean; now?: () => number
           /* Other tasks remain available with a damaged registry. */
         }
         value = hints;
+      } else if (m?.op === "runLog" && desk && d.id) {
+        requireThat(exact(m, ["op", "room", "epoch"]) && typeof m.room === "string", 400, "format");
+        requireThat(
+          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        const session = bridge.sessions.get(m.room);
+        requireThat(session?.live, 410, "closed");
+        value = desk.organizer.runView(session);
+      } else if (m?.op === "locate" && desk && d.id) {
+        requireThat(validLocation(m), 400, "format");
+        requireThat(
+          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        const session = bridge.sessions.get(m.room);
+        requireThat(
+          session?.live && !session.ended && !session.lab && session.access === "control",
+          410,
+          "closed",
+        );
+        requireThat(desk.organizer.reviewScope(session, d.id) === m.scope, 409, "stale");
+        value = session.locate(m.point, m.seen);
       } else if (m?.op === "earlier" && desk && d.id) {
         requireThat(
           exact(m, ["op", "room", "before", "epoch"]) &&

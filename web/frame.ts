@@ -78,7 +78,7 @@ export function coverControls(
     w - left - right >= 310;
   if (!cover) return 0;
   // Reserve the complete upper status cluster, plus room for glass endcaps.
-  return Math.max(0, Math.min(8, Math.floor((h - 178 - 20) / 46)));
+  return Math.max(0, Math.min(9, Math.floor((h - 178 - 20) / 46)));
 }
 export function screenGeometry(w: number, h: number) {
   // iOS can return natural orientation during a rotation. Prefer the screen
