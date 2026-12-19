@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { conversation, pointText, type Point, type WindowPage } from "./reading.ts";
+import { conversation, pointText, type Point, type Changes, type WindowPage } from "./reading.ts";
 import type { Role } from "./session.ts";
 export type Row = { id: string; at: number; role: Role; text: string; receipt?: string };
 export type Earlier = { rows: Row[]; more: boolean; clipped: boolean };
@@ -13,6 +13,10 @@ export class Transcript {
   private clipped = false;
   private index = new Map<string, number>();
   private start = 0;
+  private revision = 0;
+  get generation() {
+    return this.revision;
+  }
   static readonly maxRows = 4096;
   static readonly maxBytes = 6 * 1024 * 1024;
   private cost(r: Row) {
@@ -34,6 +38,7 @@ export class Transcript {
     }
   }
   clearTail() {
+    this.revision++;
     const tail = this.rows.splice(Math.max(0, this.rows.length - liveRows));
     for (const r of tail) {
       this.index.delete(r.id);
@@ -41,6 +46,7 @@ export class Transcript {
     }
   }
   clear() {
+    this.revision++;
     this.rows = [];
     this.bytes = 0;
     this.index.clear();
@@ -78,17 +84,38 @@ export class Transcript {
     }
     return found;
   }
-  locate(room: string, point: Point | { after: string }, seen?: Point): WindowPage | undefined {
+  private changesAfter(previous: number): Changes {
+    const changes: Changes = { through: this.rows.at(-1)!.id };
+    if (previous >= 0) {
+      for (let i = previous + 1; i < this.rows.length; i++) {
+        const row = this.rows[i];
+        if (!conversation(row)) continue;
+        if (!changes.unread) changes.unread = { first: row.id, count: 0 };
+        changes.unread.count++;
+      }
+    }
+    return changes;
+  }
+  changes(room: string, point: Point): Changes | undefined {
+    const prior = this.resolve(point, room);
+    return prior < 0 ? undefined : this.changesAfter(prior);
+  }
+  locate(
+    room: string,
+    point: Point | { after: string },
+    seen?: Point,
+    keepPosition = false,
+  ): WindowPage | undefined {
     const ordinal = "after" in point ? this.index.get(point.after) : undefined;
     let start =
       "after" in point ? (ordinal === undefined ? -1 : ordinal - this.start + 1) : this.resolve(point, room);
     if (start < 0 || start >= this.rows.length) return;
     const previous = seen ? this.resolve(seen, room) : -1;
-    const replies = previous >= 0 ? this.rows.slice(previous + 1).filter(conversation) : [];
+    const changes = this.changesAfter(previous);
     // While following the tail a single turn can leave hundreds of tool
     // receipts before the first unread answer. Start with that answer.
-    if (previous === start && replies.length) {
-      const first = this.index.get(replies[0].id);
+    if (!keepPosition && previous === start && changes.unread) {
+      const first = this.index.get(changes.unread.first);
       if (first !== undefined) start = first - this.start;
     }
     let end = start,
@@ -99,15 +126,14 @@ export class Transcript {
       bytes += cost;
       end++;
     }
-    const out: WindowPage = {
+    return {
+      ...changes,
       rows: this.rows.slice(start, end).map((r) => ({ ...r })),
       anchor: this.rows[start].id,
       more: start > 0,
       clipped: this.clipped,
       newer: end < this.rows.length,
     };
-    if (replies.length) out.unread = { first: replies[0].id, count: replies.length };
-    return out;
   }
   before(cursor: string): Earlier | undefined {
     const position = this.index.get(cursor);

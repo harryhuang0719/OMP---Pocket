@@ -170,6 +170,7 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Check or resume the service | `./omp-pocket status`, `./omp-pocket start`, then `./omp-pocket check` |
 | Share a running OMP window | Enter `/attach` in Pocket. Run the displayed `/collab` command in the OMP window on that Mac. Leave its local address private |
 | Add an iPad | Request a code on the iPad. Run `./omp-pocket add iPad` and verify the code on the Mac. Only one device controls at a time |
+| Read new messages in order | Tap the count or type `/unread`. Tap **Go back** to return to your previous line. |
 | Find a saved message | Hold the message, add a note, then use `/bookmarks` or `/bookmarks keyword` to return to it. |
 | Inspect the last run | Tap the timer or use `/progress`. The timeline shows up to 80 recent calls and links to files from this turn. |
 | Quote across turns | Type `/quote date`, tap questions or replies, then preview with **Selected**. Copy the full text or append it to your draft. You decide when to send. |
@@ -183,6 +184,23 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 
 Native mode can use the Mac's signed-in tools and files outside the workspace. External services require your own installation and permissions. Turning native creation off leaves existing sessions and history access unchanged.
 
+## Catch up in order
+
+Scroll up in a session you control. If new messages arrive, the count appears above the composer. Only human and assistant messages count. Tool calls and command results are excluded.
+
+- Tap **6 new** or type `/unread` to start at the divider. Pocket handles the command locally without starting a model turn.
+- Tap **Go back** to pick up at your previous line. Your draft stays in the composer. The return shortcut lasts only while you stay in this session on this page.
+- Scroll down to the end of an older page to load the next one, or tap **Load newer messages**. Tap **Latest** to skip ahead and clear the count. Tap the divider to dismiss the count where you are.
+
+<p align="center">
+  <a href="showcase/arrivals-en.webp"><img width="286" src="showcase/arrivals-en.webp" alt="Six new messages while a draft stays in the composer"></a>
+  <a href="showcase/first-en.webp"><img width="286" src="showcase/first-en.webp" alt="First new message marked in the conversation, with Go back above the draft"></a>
+</p>
+
+*To try the sample offline, open `OMP-Pocket.html`, tap the session title and choose **Try new messages**. Dismiss the keyboard if the screen is too short for the controls.*
+
+With **Remember my place for 7 days** enabled, reopen the same session to continue reading. If you left at the end, Pocket starts at the new messages. A cleared or expired record, a different browser or a change in control can prevent a return to that line.
+
 ## Bookmarks and reading position
 
 **Resume a draft.** Open your original Home Screen app and connect. When an encrypted draft is available, **Restore** sits above the input, even several pages back. It restores the text and cursor without sending it or moving you to the latest reply. For a message with uncertain delivery, check the receipt before trying to send again.
@@ -195,7 +213,7 @@ Native mode can use the Mac's signed-in tools and files outside the workspace. E
 
 Bookmarks stay in this browser, encrypted with its local key. Notes and excerpts are separate from Mac session history. Select **Edit note** to remove one, or clear all from the unfiltered list. Quoting inserts the original text, never the private note. If a session has closed, reopen it to see its text. A missing or ambiguous source will not jump to a different message.
 
-Pocket saves your position for seven days in writable sessions. The divider counts new questions and answers, excluding commands and tool receipts. Disable **Remember my place for 7 days** to erase positions and keep bookmarks. Changing browsers or deleting website data can make local saves unavailable.
+Disable **Remember my place for 7 days** to erase positions and keep bookmarks. Changing browsers or deleting website data can make local saves unavailable.
 
 With an external keyboard, hold **Command + Option** or **Ctrl + Alt** and press **B** for bookmarks, **O** for the outline, or **P** for progress. Use the same modifiers with **[** or **]** to resize the preview or **0** to reset it. Old shortcuts keep their names. If one overlaps, use the session menu.
 

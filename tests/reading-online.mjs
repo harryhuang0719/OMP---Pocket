@@ -320,6 +320,142 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await other.locator(".book-row").count(), 0);
     assert.equal((await counts()).turns, 0);
     console.log(name, "PASS live timeline, hidden tool payload, no local notes on takeover");
+    // Repeat on the second browser with its own reading boundary.
+    const firstPhone = p;
+    p = other;
+    await tap("bookClose");
+    const markerCount = async (n) => {
+      await p.waitForFunction(
+        (n) => {
+          const b = document.querySelector("#newMessages");
+          return !b.hidden && b.textContent.includes(String(n));
+        },
+        n,
+        { timeout: 5600 },
+      );
+    };
+    const pointAt = async (i) => {
+      await row(i).evaluate((el) => {
+        const f = document.getElementById("feed");
+        f.scrollTop += el.getBoundingClientRect().top - f.getBoundingClientRect().top + 5;
+      });
+      await p.waitForTimeout(540);
+      assert(Math.abs((await position(i)) + 5) < 3, "initial line " + i);
+    };
+    const jumpTarget = async () => {
+      await $("unreadDivider").waitFor({ timeout: 5000 });
+      await $("returnPlace").waitFor({ timeout: 5000 });
+      const loc = await $("unreadDivider").evaluate((d) => [
+        d.nextElementSibling?.textContent,
+        d.getBoundingClientRect().top - document.getElementById("feed").getBoundingClientRect().top,
+      ]);
+      assert.match(loc[0], /第 169 项/);
+      assert(Math.abs(loc[1] - 8) < 3, "first message edge " + loc);
+    };
+    async function returnTo22() {
+      await tap("returnPlace");
+      await row(22).waitFor({ timeout: 4300 });
+      await p.waitForTimeout(300);
+      assert(Math.abs((await position(22)) + 5) < 3, "exactly back at 22, not the tail");
+      assert(await $("returnPlace").isHidden());
+    }
+    await newRoom("长对话");
+    await local("older-items");
+    await row(168).waitFor();
+    for (let n of [69, 29, 1]) {
+      await tap("loadEarlier");
+      await row(n).waitFor();
+    }
+    await pointAt(22);
+    await p.goto("about:blank");
+    await local("arrival-tools");
+    await local("arrival-burst");
+    await p.goto(origin);
+    await p.locator("#shell:visible,#retry:visible").first().waitFor();
+    if (await $("retry").isVisible()) await tap("retry");
+    await row(22).waitFor();
+    await markerCount(84);
+    assert.equal(await p.locator("#entries .line").count(), 40);
+    assert(await $("unreadDivider").isHidden());
+    assert(Math.abs((await position(22)) + 5) < 3);
+    await shot("new-84");
+    await p.waitForTimeout(520);
+    await load();
+    await row(22).waitFor();
+    await markerCount(84);
+    await $("input").fill("留在这里的草稿");
+    await $("input").blur();
+    await tap("newMessages");
+    await jumpTarget();
+    await shot("new-first");
+    await returnTo22();
+    assert.equal(await $("input").inputValue(), "留在这里的草稿");
+    await markerCount(84);
+    await local("arrival-tools");
+    await p.waitForTimeout(470);
+    await markerCount(84);
+    await local("arrival-tail");
+    await markerCount(89);
+    await issue("/unread");
+    await jumpTarget();
+    assert.match(await $("unreadDivider").textContent(), /89/);
+    await returnTo22();
+    await markerCount(89);
+    await tap("newMessages");
+    await jumpTarget();
+    // A deliberate downward gesture loads the next page without jumping.
+    await $("feed").evaluate((f) => {
+      f.dispatchEvent(new WheelEvent("wheel", { deltaY: 823 }));
+      f.scrollTop = f.scrollHeight;
+      // WebKit can deliver the jump's scrollend before the new scroll event.
+      f.dispatchEvent(new Event("scrollend"));
+    });
+    await row(220).waitFor({ timeout: 4500 });
+    await row(257).waitFor({ timeout: 4500 });
+    await returnTo22();
+    await tap("jump");
+    await row(257).waitFor({ timeout: 4300 });
+    assert(await $("newMessages").isHidden());
+    assert(await $("returnPlace").isHidden());
+    assert(await $("unreadDivider").isHidden());
+    await p.waitForTimeout(430);
+    await load();
+    await row(257).waitFor();
+    assert(await $("newMessages").isHidden());
+    assert(await $("unreadDivider").isHidden());
+    assert.equal((await counts()).turns, 0);
+    console.log(name, "PASS 84 new across pages, refresh, 5 live, first new, draft, exact return and latest");
+    // A single foreground batch larger than the whole 60-row projection
+    // must preserve a page that the reader has never explicitly paged.
+    await pointAt(225);
+    await local("arrival-live");
+    await markerCount(84);
+    assert(Math.abs((await position(225)) + 5) < 3);
+    await tap("newMessages");
+    await $("unreadDivider").waitFor();
+    assert.match(await $("unreadDivider").evaluate((d) => d.nextElementSibling.textContent), /第 258 项/);
+    await tap("returnPlace");
+    await row(225).waitFor();
+    await markerCount(84);
+    await local("arrival-clear");
+    await p.locator("#entries").filter({ hasText: "新的记录周期" }).waitFor();
+    assert.equal(await row(225).count(), 0);
+    for (const b of ["newMessages", "returnPlace", "unreadDivider"]) assert(await $(b).isHidden());
+    await local("older-items");
+    await row(168).waitFor();
+    await pointAt(127);
+    await local("arrival-live");
+    await markerCount(84);
+    await tap("newMessages");
+    await $("returnPlace").waitFor();
+    await firstPhone.locator("#takeHere").tap();
+    await firstPhone.locator("#claimControl").tap();
+    await $("observing").waitFor();
+    for (const b of ["returnPlace", "newMessages", "unreadDivider"]) assert(await $(b).isHidden());
+    assert.equal(await $("newCount").textContent(), "");
+    assert.equal((await counts()).turns, 0);
+    console.log(name, "PASS active burst, loss of reading scope and history reset");
+
     assert.deepEqual(errors, []);
   } catch (e) {
     if (p) {

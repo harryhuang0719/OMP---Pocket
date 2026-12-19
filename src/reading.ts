@@ -10,12 +10,17 @@ export type LocationRequest = {
   scope: string;
   point: Point | { after: string };
   seen?: Point;
+  mode?: "count" | "place";
 };
-export type WindowPage = Earlier & {
-  newer: boolean;
-  anchor: string;
+export type Changes = {
+  through: string;
   unread?: { first: string; count: number };
 };
+export type WindowPage = Earlier &
+  Changes & {
+    newer: boolean;
+    anchor: string;
+  };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const conversation = (row: Row) =>
   row.role === "phone" || row.role === "assistant" || row.role === "mac";
@@ -48,10 +53,15 @@ export function validLocation(input: unknown): input is LocationRequest {
     typeof p.scope !== "string" ||
     !/^[a-f0-9]{64}$/.test(p.scope) ||
     !Number.isSafeInteger(p.epoch) ||
-    Object.keys(p).some((k) => !["op", "room", "scope", "epoch", "point", "seen"].includes(k))
+    Object.keys(p).some((k) => !["op", "room", "scope", "epoch", "point", "seen", "mode"].includes(k))
   )
     return false;
   if (p.seen !== undefined && !validPoint(p.seen)) return false;
+  if (p.mode !== undefined) {
+    if (!validPoint(p.point)) return false;
+    if (p.mode === "count") return !p.seen;
+    return p.mode === "place" && !!p.seen;
+  }
   return (
     validPoint(p.point) ||
     (!p.seen &&

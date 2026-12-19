@@ -362,6 +362,31 @@ for await (const l of rl) {
     console.log("fixture-" + l);
     continue;
   }
+  if (
+    nativeNew &&
+    fixture &&
+    ["arrival-burst", "arrival-tail", "arrival-tools", "arrival-live", "arrival-clear"].includes(l)
+  ) {
+    const s = internal.bridge.sessions.get(internal.desk!.selected);
+    if (!s?.live || !s.info?.windowId) throw Error("missing native fixture");
+    if (l === "arrival-clear") {
+      s.clearLines();
+      s.append("assistant", "新的记录周期");
+    } else if (l === "arrival-tools") {
+      s.append("command", "/context");
+      s.append("output", "tool summary");
+      for (let i = 0; i < 4; i++) s.append("tool", "read  完成  9 ms");
+    } else {
+      const start = l === "arrival-burst" ? 169 : l === "arrival-live" ? 258 : 253;
+      const end = l === "arrival-tail" ? 257 : start + 83;
+      for (let i = start; i <= end; i++) {
+        if (i % 7 === 1) s.append("tool", "read  完成  9 ms");
+        s.append(i % 2 ? "mac" : "assistant", "历史记录第 " + i + " 项 · 合成数据");
+      }
+    }
+    console.log("fixture-" + l);
+    continue;
+  }
   if (nativeNew && fixture && (l === "older-items" || l === "more-items")) {
     const s = internal.bridge.sessions.get(internal.desk!.selected);
     if (!s?.live || !s.info?.windowId) throw Error("no selected native test window");
