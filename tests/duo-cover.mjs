@@ -147,7 +147,23 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
         },
         [v, reverse ? 84 : 0, reverse ? 0 : 84],
       );
-      await p.waitForTimeout(240);
+      // Slow WebKitGTK frames can still show the pre-keyboard sheet at
+      // 240ms. Wait for Pocket to consume this exact viewport sample and
+      // finish its transition. The hit tests below run without retries.
+      await p.waitForFunction(
+        ({ width, visible, modal }) => {
+          const info = document.getElementById("viewInfo");
+          const sheet = document.getElementById("books");
+          return (
+            document.documentElement.clientWidth === width &&
+            info.title.includes(" · 可视 " + visible + " + ") &&
+            !document.body.classList.contains("rotating") &&
+            (!modal || !sheet.getAnimations().some((effect) => effect.playState === "running"))
+          );
+        },
+        { width: w, visible: v, modal },
+        { timeout: 3000 },
+      );
       const m = await p.evaluate((modal) => {
         const d = (id) => document.getElementById(id);
         const box = (id) => d(id).getBoundingClientRect();
