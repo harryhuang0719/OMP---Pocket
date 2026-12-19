@@ -312,7 +312,7 @@ export class RPC {
           type: f.type,
           toolCallId: f.toolCallId,
           toolName: name,
-          ...(f.type === "tool_execution_start" ? { args: null } : { result: null }),
+          ...(f.type === "tool_execution_start" ? { args: null } : { result: null, isError: f.isError }),
         } as any,
       });
       if (f.type === "tool_execution_start") this.activity.set(f.toolCallId, Date.now());

@@ -10,6 +10,9 @@ export function messageActions(o: {
   prepare: () => void;
   fill: (v: string) => void;
   select: (id: string) => void;
+  canSave: () => boolean;
+  bookmark: (row: Row) => void;
+  has: (id: string) => boolean;
 }) {
   const dialog = $<HTMLDialogElement>("messageDialog"),
     body = $("messageBody"),
@@ -48,6 +51,8 @@ export function messageActions(o: {
     entry = row;
     owner = o.current();
     const assistant = row.role === "assistant";
+    $("messageBookmark").hidden = !o.canSave();
+    $("bookmarkLabel").textContent = o.has(row.id) ? msg("编辑收藏") : msg("收藏消息");
     plain = assistant ? row.text : (skillEcho(row.text)?.command ?? row.text);
     $("messageHeading").textContent =
       (assistant ? msg("OMP 回复") : row.role === "mac" ? msg("Mac 输入") : msg("我的消息")) +
@@ -93,6 +98,12 @@ export function messageActions(o: {
     close();
     o.fill(value);
   }
+  $("messageBookmark").onclick = () => {
+    if (!entry || !valid() || !o.allowed() || !o.canSave()) return close();
+    const target = entry;
+    close();
+    o.bookmark(target);
+  };
   $("messageSelect").onclick = () => {
     if (!entry || !valid() || !o.allowed()) return close();
     const id = entry.id;

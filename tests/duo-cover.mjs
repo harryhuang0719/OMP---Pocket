@@ -86,7 +86,11 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
       assert(state.keys.includes("Tab") && state.keys.includes("Esc"));
     };
     const first = await layout(466, 678);
-    verify(first, 8);
+    verify(first, 9);
+    await p.locator("#dockBooks").tap();
+    await p.locator("#books .book-empty").waitFor();
+    await p.locator("#bookClose").tap();
+    assert(await p.locator("#dockSkills").isVisible());
     // Installed WebKit can still report non-unit scale after focusing a
     // field. Opening/closing a pane must not depend on a fresh resize event.
     await p.evaluate(() =>

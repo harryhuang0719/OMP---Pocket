@@ -170,6 +170,8 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Check or resume the service | `./omp-pocket status`, `./omp-pocket start`, then `./omp-pocket check` |
 | Share a running OMP window | Enter `/attach` in Pocket. Run the displayed `/collab` command in the OMP window on that Mac. Leave its local address private |
 | Add an iPad | Request a code on the iPad. Run `./omp-pocket add iPad` and verify the code on the Mac. Only one device controls at a time |
+| Find a saved message | Hold the message, add a note, then use `/bookmarks` or `/bookmarks keyword` to return to it. |
+| Inspect the last run | Tap the timer or use `/progress`. The timeline shows up to 80 recent calls and links to files from this turn. |
 | Quote across turns | Type `/quote date`, tap questions or replies, then preview with **Selected**. Copy the full text or append it to your draft. You decide when to send. |
 | Jump within a conversation | Tap the session title → **Conversation outline**, or enter `/outline words`. Tap a question or a reply. **Go back** restores your reading position. `/find` also searches tool output. |
 | Browse native history | If you chose `y` in step 6, type `/mac`. Preview first. Tap **Resume session** to resume a saved record |
@@ -180,6 +182,14 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Lost a device | On the Mac use `./omp-pocket devices`, then `./omp-pocket revoke DEVICE_ID` with the ID shown. [Revoke the Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) as well |
 
 Native mode can use the Mac's signed-in tools and files outside the workspace. External services require your own installation and permissions. Turning native creation off leaves existing sessions and history access unchanged.
+
+## Bookmarks and reading position
+
+Bookmarks stay in this browser, encrypted with its local key. Notes and excerpts are separate from Mac session history. Select **Edit note** to remove one, or clear all from the unfiltered list. Quoting inserts the original text, never the private note. If a session has closed, reopen it to see its text. A missing or ambiguous source will not jump to a different message.
+
+Pocket saves your position for seven days in writable sessions. The divider counts new questions and answers, excluding commands and tool receipts. Disable **Remember my place for 7 days** to erase positions and keep bookmarks. Changing browsers or deleting website data can make local saves unavailable.
+
+With an external keyboard, hold **Command + Option** or **Ctrl + Alt** and press **B** for bookmarks, **O** for the outline, or **P** for progress. Use the same modifiers with **[** or **]** to resize the preview or **0** to reset it. Old shortcuts keep their names. If one overlaps, use the session menu.
 
 ## Troubleshooting
 

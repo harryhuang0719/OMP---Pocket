@@ -1,0 +1,66 @@
+import type { Row, Earlier } from "./transcript.ts";
+
+// Page requests carry a location in the already-visible transcript, never a
+// path, a bookmark note or the message itself.
+export type Point = { room: string; id: string; role: Row["role"]; at: number; stamp: string };
+export type LocationRequest = {
+  op: "locate";
+  room: string;
+  epoch: number;
+  scope: string;
+  point: Point | { after: string };
+  seen?: Point;
+};
+export type WindowPage = Earlier & {
+  newer: boolean;
+  anchor: string;
+  unread?: { first: string; count: number };
+};
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const conversation = (row: Row) =>
+  row.role === "phone" || row.role === "assistant" || row.role === "mac";
+export function validPoint(value: unknown): value is Point {
+  const p = value as Point;
+  return (
+    !!p &&
+    typeof p === "object" &&
+    !Array.isArray(p) &&
+    Object.keys(p).length === 5 &&
+    typeof p.room === "string" &&
+    uuid.test(p.room) &&
+    typeof p.id === "string" &&
+    uuid.test(p.id) &&
+    typeof p.stamp === "string" &&
+    /^[a-f0-9]{64}$/.test(p.stamp) &&
+    Number.isSafeInteger(p.at) &&
+    p.at >= 0 &&
+    ["phone", "mac", "assistant", "command", "output", "tool", "error"].includes(p.role)
+  );
+}
+export function validLocation(input: unknown): input is LocationRequest {
+  const p = input as LocationRequest;
+  if (
+    !p ||
+    typeof p !== "object" ||
+    p.op !== "locate" ||
+    typeof p.room !== "string" ||
+    !uuid.test(p.room) ||
+    typeof p.scope !== "string" ||
+    !/^[a-f0-9]{64}$/.test(p.scope) ||
+    !Number.isSafeInteger(p.epoch) ||
+    Object.keys(p).some((k) => !["op", "room", "scope", "epoch", "point", "seen"].includes(k))
+  )
+    return false;
+  if (p.seen !== undefined && !validPoint(p.seen)) return false;
+  return (
+    validPoint(p.point) ||
+    (!p.seen &&
+      !!p.point &&
+      typeof p.point === "object" &&
+      Object.keys(p.point).length === 1 &&
+      "after" in p.point &&
+      typeof p.point.after === "string" &&
+      uuid.test(p.point.after))
+  );
+}
+export const pointText = (r: Row) => JSON.stringify([r.role, r.text]);

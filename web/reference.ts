@@ -853,17 +853,28 @@ export function reference(o: {
   function ratio(value: number) {
     const n = Math.max(32, Math.min(63, Math.round(value)));
     shell.style.setProperty("--preview-fraction", n + "%");
+    shell.style.setProperty("--preview-scale", String(n / 100));
     try {
       localStorage.setItem("pocket-preview-ratio", String(n));
     } catch {}
     bar.setAttribute("aria-valuenow", String(n));
+    $("ratioLabel").textContent = n + "%";
     o.layout.schedule();
   }
   try {
     const saved = Number(localStorage.getItem("pocket-preview-ratio"));
     if (saved >= 32 && saved <= 63) ratio(saved);
   } catch {}
-  bar.ondblclick = () => ratio(46);
+  function adjust(change: number) {
+    o.layout.keep();
+    ratio(change ? Number(bar.getAttribute("aria-valuenow")) + change : 46);
+  }
+  $("splitCycle").onclick = () => {
+    const n = Number(bar.getAttribute("aria-valuenow"));
+    ratio(n === 46 ? 50 : n === 50 ? 60 : n === 60 ? 40 : 46);
+  };
+  $("ratioLabel").textContent = bar.getAttribute("aria-valuenow") + "%";
+  bar.ondblclick = () => adjust(0);
   bar.onkeydown = (e) => {
     const n = Number(bar.getAttribute("aria-valuenow"));
     if (["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"].includes(e.key)) {
@@ -889,6 +900,7 @@ export function reference(o: {
   return {
     update,
     toggle,
+    adjust,
     codes,
     pinLatest: latest,
     hide: () => close(),

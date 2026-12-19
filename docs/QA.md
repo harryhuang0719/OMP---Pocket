@@ -25,6 +25,8 @@ bun run mac:questions
 bun run mobile:work
 bun run mobile:continuity
 bun run quotes:test
+bun run reading:test
+bun run reading:live
 bun run inbox:demo
 bun run inbox:test
 bun run review:demo
@@ -77,6 +79,12 @@ bun run browser:webkit
 
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
+
+## 1.8.0 收藏、续读和进度
+
+- `bun run check` 覆盖分页边界、重复内容、记录截断、工具时间和控制权校验。`bun run reading:test` 用 WebKit 和 Chromium 打开离线演示，在 320、393、466、669、951、1194 像素宽度检查长按、备注、项目筛选、引用、快捷键和分栏。
+- `bun run reading:live` 使用临时配对、合成记录和原生 OMP 固定响应器。刷新后要能恢复第 22 行的行内位置，跳回第 12 条收藏，离开后只把 12 条新对话计为未读。关闭续读要保留收藏。换设备接管后，两边均不可查看对方的本地备注。
+- 时间线覆盖同时运行的工具、失败、继续、结束和同名文件替换。原始参数、结果和句柄不应出现在面板。不要用真实用户会话或个人目录做公开截图。
 
 ## 1.7.0 跨轮引用
 

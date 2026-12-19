@@ -160,6 +160,25 @@ export class Organizer {
       return undefined;
     }
   }
+  runView(s: Session): import("./run-log.ts").RunView {
+    requireThat(s.live && !s.ended && !s.lab && s.access === "control", 403, "view");
+    const trace = s.runLog(),
+      pending = this.pending.get(s);
+    const ref = roomRef(s);
+    const ticket =
+      ref &&
+      this.store
+        .view(this.identity)
+        .completed.find((t) => t.room === s.id && t.start === trace.start && t.ref === ref);
+    const keys = ticket ? new Set(this.task(ticket.id).outputs) : undefined;
+    const files =
+      trace.start && (keys || pending?.start === trace.start)
+        ? (this.catalog(s) ?? []).filter((f) =>
+            keys ? keys.has(f.key) : !pending!.keys.has(f.key) && f.modified >= trace.start - 2000,
+          )
+        : [];
+    return { ...trace, files: files.map(({ key, name }) => ({ key, name })) };
+  }
   private scan(s: Session, now: number) {
     if (!s.live || s.lab || s.access !== "control") return;
     const list = this.catalog(s);

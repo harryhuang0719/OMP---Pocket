@@ -149,7 +149,7 @@ const update = () => {
   }
   ui.update(rooms, false, null, {
     desktop: desktops,
-    version: 16,
+    version: 17,
     serverTime: Date.now(),
     client: localClient,
   });
@@ -220,6 +220,29 @@ document.addEventListener("demo-inbox", (event) => {
 });
 // A demonstrable round trip without a server, test credentials or model calls.
 async function localRequest(q: import("./center.ts").Auxiliary) {
+  if (q.op === "runLog") {
+    const r = rooms.find((r) => r.id === q.room);
+    if (!r || r.access !== "control") throw Error("view");
+    const first = r.rows.findLastIndex((v) => v.role === "phone" || v.role === "mac");
+    const turn = r.rows.slice(Math.max(0, first));
+    const calls = turn
+      .filter((v) => v.role === "tool")
+      .map((row) => ({
+        name: row.text.split(/\s+/)[0],
+        at: row.at,
+        end: row.at + (Number(row.text.match(/(\d+) ms/)?.[1]) || 0),
+        state: "done" as const,
+      }));
+    const end = turn.findLast((r) => r.role === "assistant")?.at;
+    return {
+      start: r.progress?.start ?? turn[0]?.at ?? 0,
+      steps: calls.length,
+      calls,
+      skipped: 0,
+      end,
+      files: [],
+    };
+  }
   if (q.op === "inbox")
     return {
       questions: rooms.flatMap((r) =>

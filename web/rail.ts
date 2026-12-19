@@ -10,6 +10,7 @@ const rows = [
   ["dockMac", "Mac 会话", "pc"],
   ["dockTasks", "任务中心", "notifyIcon"],
   ["dockCopy", "复制回复", "copy"],
+  ["dockBooks", "消息收藏", "bookmarkIcon"],
 ];
 const defaults = rows.map((x) => x[0]),
   key = "pocket-right-tools-v1";
@@ -18,9 +19,10 @@ const fresh = () => defaults.map((id) => ({ id, show: true }));
 export function railOrder(value: unknown): Item[] | undefined {
   if (
     !Array.isArray(value) ||
-    value.length !== defaults.length ||
+    (value.length !== defaults.length &&
+      !(value.length === defaults.length - 1 && value.every((x) => x?.id !== "dockBooks"))) ||
     value.some((x) => !x || !defaults.includes(x.id) || typeof x.show !== "boolean") ||
-    new Set(value.map((x) => x.id)).size !== defaults.length
+    new Set(value.map((x) => x.id)).size !== value.length
   )
     return;
   return value.map(({ id, show }) => ({ id, show }));
@@ -35,6 +37,7 @@ export function rightTools(measure: () => void) {
     draft: Item[] = [];
   try {
     pref = railOrder(JSON.parse(localStorage.getItem(key) ?? "null"));
+    if (pref && pref.length < defaults.length) pref.push({ id: "dockBooks", show: true });
   } catch {}
   function paint() {
     nav.classList.toggle("personal", !!pref);
@@ -53,10 +56,11 @@ export function rightTools(measure: () => void) {
       findBtn: 3,
       create: 4,
       dockTasks: 5,
-      dockMac: 6,
-      dockCopy: 6,
-      refToggle: 7,
+      dockMac: 9,
+      dockCopy: 9,
+      refToggle: 6,
       dockSkills: 8,
+      dockBooks: 7,
     };
     const visible = pref?.filter((x) => x.show && !$(x.id).hidden).map((x) => x.id);
     for (const b of Array.from(nav.children)) {
@@ -74,7 +78,7 @@ export function rightTools(measure: () => void) {
     // advertise a switch for a control the device cannot see in this mode.
     const visible = draft
       .map((_, i) => i)
-      .filter((i) => !["dockCopy", "dockMac"].includes(draft[i].id) || !$(draft[i].id).hidden);
+      .filter((i) => !["dockCopy", "dockMac", "dockBooks"].includes(draft[i].id) || !$(draft[i].id).hidden);
     visible.forEach((i, position) => {
       const { id, show } = draft[i];
       const [, title, icon] = rows.find((r) => r[0] === id)!;

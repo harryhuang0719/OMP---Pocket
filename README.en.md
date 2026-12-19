@@ -10,11 +10,11 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[1.7.0 · Quote across turns](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.7.0)**　[Choose several messages](#bring-several-replies-into-one-draft) and add them to one follow-up.
+**[1.8.0 · Bookmarks and reading position](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.8.0)**　[Save one message today](#pick-up-where-you-left-off) and pick up the thread tomorrow.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.7.0/OMP-Pocket-1.7.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
@@ -24,7 +24,7 @@ Bring your own model account, domain, email and Cloudflare account. Pick the com
 
 | Computer | Download | Start here |
 | --- | --- | --- |
-| Apple silicon Mac | [1.7.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.7.0/OMP-Pocket-1.7.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.7.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
+| Apple silicon Mac | [1.8.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
 | Ubuntu 22.04, 24.04 or 26.04 | [Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Install under your Linux home folder](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md) |
 | WSL2 on Windows | [Same Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Check Ubuntu and systemd first](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md#1-choose-the-computer) |
 
@@ -53,6 +53,21 @@ The Linux download above is pinned to [`3f69fb6`](https://github.com/harryhuang0
 </details>
 
 **Pair once.** Get a reply from OMP on your computer. Use a domain you control, limit Cloudflare Access to your own email and connect the tunnel. In Safari, sign in and choose **Share → Add to Home Screen**. Turn on **Open as Web App**. Launch the new icon, request a device code and verify it on your computer with `./omp-pocket pair`. Already paired? Keep using the original icon.
+
+## Pick up where you left off
+
+“Which message said to keep the originals?”
+
+Press and hold that message and add a note like “originals”. Later, type `/bookmarks originals`. Tap the result to return to the message, or choose **Quote** to bring it into a draft alongside other replies.
+
+<p align="center">
+  <a href="docs/showcase/books-en.webp"><img width="286" src="docs/showcase/books-en.webp" alt="Two saved messages with notes and a link back to each original"></a>
+  <a href="docs/showcase/work-en.webp"><img width="286" src="docs/showcase/work-en.webp" alt="A failed search followed by a check that is still running"></a>
+</p>
+
+The left screen shows the offline demo. On the right, a test session shows **a search failed but the next check is running**. Tap the timer or type `/progress` to see what happened.
+
+Once connected, Pocket remembers your place on this device for seven days and marks new messages when you return. Reopen the original session to see the full text. Bookmarks and notes stay on this device. Reloading the offline demo clears its sample bookmarks.
 
 ## Bring several replies into one draft
 
@@ -104,6 +119,8 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 | `/new` | Start a session. Use `/project` to choose a registered directory |
 | `/attach` | Get the command to run in an OMP window on your computer to share that session |
 | `/mac` | Preview history if the host allows it. Only **Resume session** starts a background window |
+| `/bookmarks` | Find a note, reopen the original or quote it |
+| `/progress` | Check the latest run and its files |
 | `/quote` | Select messages, preview them and append them in conversation order |
 | `/outline` | Jump between questions and replies. Use `/find` to include tool output |
 | `/tasks` | See questions, progress and results. Enable alerts with `/notify`. System approvals and sign-ins stay on the computer |

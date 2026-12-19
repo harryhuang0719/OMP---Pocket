@@ -2,6 +2,22 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 1.8.0 · 收藏与续读 / Bookmarks and reading position
+
+- 长按消息或点「…」收藏。用 `/bookmarks` 查找备注、筛选项目、回到原文或加入多选引用。
+- 本机加密保存阅读位置 7 天。回来后，新消息从分界线开始。可单独关闭续读，保留收藏。
+- 点计时条或输入 `/progress`，查看最近一轮的工具耗时、失败和本轮文件。展开时间线会列出最近 80 次调用。
+- Duo 右栏加入收藏。iPad 分屏按两栏可用宽度计算，支持快捷键和比例设置。调整代码块、表格和对话间距。
+
+**升级**　保存未发内容，更新 Mac 端。回到原手机图标，点会话标题 → 底部刷新。无需重装图标或重新配对。[使用说明](USAGE.md#消息收藏与续读) · [升级与回退](RESTORE.md#更新与回退)
+
+- Hold a message to bookmark it. `/bookmarks` searches notes and excerpts, filters by project and takes you back to the original. Use **Quote** to add it to a selection.
+- Encrypted reading positions expire after seven days on this device. An unread marker shows where new messages begin. Turning this off keeps your bookmarks.
+- Tap the timer or type `/progress` to inspect the last 80 calls in the latest run, including failures, timing and links to available files.
+- Duo gains a bookmark shortcut. Split view accounts for sidebars and supports an external keyboard. Code, tables and replies have more room.
+
+**Update**　Save unsent work, [update the Mac host](INSTALL.en.md#update-or-stop) and refresh from the session title in the existing Home Screen app. Keep the same pairing.
+
 ## 1.7.0 · 跨轮引用 / Quote across turns
 
 以前要把一个问题和几轮之后的答复放在一起，得来回翻找。现在输入 `/quote`，勾选需要的内容，点「已选」就能按原顺序核对。
