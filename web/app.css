@@ -6559,12 +6559,28 @@ body.type-mode #refOutput {
   font-size: 12px;
   font-weight: 550;
 }
+/* Keep recovery beside the editor when the reader is in earlier messages. */
 #recover {
-  margin: 10px 0;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 8px 0 14px;
   background: var(--lens-muted);
-  border-radius: 11px;
-  border: 0;
-  padding: 5px 4px 5px 12px;
+  border-bottom: 1px solid var(--line);
+}
+#recoverUse {
+  font-weight: 610;
+}
+#recover button {
+  min-height: 44px;
+}
+body.shallow #recover button {
+  min-height: 34px;
+}
+body.tiny #recover button {
+  min-height: 30px;
+}
+body.single-line #recover {
+  display: none;
 }
 #recover svg {
   width: 15px;
@@ -6574,10 +6590,17 @@ body.type-mode #refOutput {
   min-width: 38px;
 }
 #recoverText {
-  white-space: pre-wrap;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
   user-select: text;
-  max-height: 98px;
+}
+#recover.expanded #recoverText {
+  white-space: pre-wrap;
   overflow: auto;
+  max-height: min(92px, calc(var(--vh, 100dvh) * 0.18));
 }
 @media (hover: hover) {
   #center :is(.jobEntry, .jobEvent, .getFile):hover,
@@ -10572,7 +10595,7 @@ body.tiny #outlineSheet.choosing #quoteStatus {
   border-radius: 5px;
   box-shadow: -3px 0 var(--accent-bg);
 }
-#feed.past-window :is(#stream, #saved, #pending, #outputHint, #recover) {
+#feed.past-window :is(#stream, #saved, #pending, #outputHint) {
   display: none;
 }
 #loadLater {
@@ -10603,6 +10626,16 @@ body.tiny #outlineSheet.choosing #quoteStatus {
 }
 :is(#bookList, #traceScroll) {
   max-height: min(56dvh, 512px);
+}
+/* Block the tail of a long press only until the finger lifts. */
+#books.from-hold,
+#books.from-hold * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#books.from-hold #bookNote {
+  pointer-events: none;
 }
 #bookTools {
   display: flex;
@@ -11026,6 +11059,30 @@ body.tiny #bookEdit {
 body.tiny #bookNote {
   min-height: 32px;
   margin: 0;
+  height: clamp(36px, calc(var(--sheet-space, 100dvh) - 115px), 78px);
+  resize: none;
+}
+@media (min-width: 520px) {
+  body.tiny #bookEdit:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px 6px;
+  }
+  body.tiny #bookNote {
+    height: clamp(38px, calc(var(--sheet-space, 100dvh) - 82px), 80px);
+  }
+  body.tiny .book-controls {
+    flex-direction: column-reverse;
+    gap: 2px;
+  }
+  body.tiny .book-controls button {
+    min-height: 38px;
+    font-size: 12px;
+    margin: 0;
+    width: 100%;
+  }
 }
 body.tiny :is(#traceSheet, #books) .rcHead button {
   height: 32px;

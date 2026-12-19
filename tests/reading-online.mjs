@@ -142,6 +142,14 @@ for (const engine of [webkit, chromium]) {
     await tap("bookSave");
     await $("books").waitFor({ state: "hidden" });
     await checkStore(1, 1);
+    // Recover an opt-in draft even when the saved reading position is
+    // several pages behind the live tail. It must not become a new turn.
+    const privateText = "草稿 · 仅本机查看";
+    await $("input").fill(privateText);
+    await $("input").blur();
+    await p.waitForFunction(() =>
+      Object.keys(localStorage).some((k) => k.startsWith("pocket-note-") && k.endsWith(":draft")),
+    );
     await row(22).evaluate((el) => {
       const f = document.getElementById("feed");
       f.scrollTop += el.getBoundingClientRect().top - f.getBoundingClientRect().top + 5;
@@ -156,6 +164,27 @@ for (const engine of [webkit, chromium]) {
     assert(Math.abs((await position(22)) - from) < 3, "restore a partial row across reload");
     await checkStore(1, 1);
     await shot("reader-reload");
+    const reachable = await $("recoverUse").evaluate((b) => {
+      const r = b.getBoundingClientRect(),
+        composer = document.getElementById("composer").getBoundingClientRect();
+      return (
+        r.height >= 40 &&
+        r.top >= 0 &&
+        r.bottom <= composer.top + 1 &&
+        b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      );
+    });
+    assert(reachable, "restore is already tappable above the composer");
+    assert.equal(await $("input").inputValue(), "");
+    await tap("recoverUse");
+    await $("recover").waitFor({ state: "hidden" });
+    assert.equal(await $("input").inputValue(), privateText);
+    await $("input").blur();
+    await p.waitForTimeout(200);
+    assert(Math.abs((await position(22)) - from) < 3, "restoring draft keeps the same transcript anchor");
+    assert.equal((await counts()).turns, 0);
+    await $("input").fill("");
+    await $("input").blur();
     await tap("loadLater");
     await row(88).waitFor();
     await tap("jump");

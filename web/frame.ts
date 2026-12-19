@@ -281,6 +281,83 @@ export function floatingWindow(
   );
 }
 
+// A folded display can keep reporting only the 68pt accessory bar after a
+// turn, or just 32–49pt for the whole document on the return. On a full
+// cover the real keyboard is larger. A previous software keyboard or a
+// direct tap into an editor distinguishes it from keyboard-only navigation.
+export class CoverKeyboard {
+  private last?: { width: number; height: number; hidden: number };
+  private interrupted = false;
+  private hardware = false;
+  physicalKey() {
+    this.last = undefined;
+    this.interrupted = false;
+    this.hardware = true;
+  }
+  measure(input: {
+    width: number;
+    height: number;
+    screenWidth: number;
+    screenHeight: number;
+    left: number;
+    right: number;
+    view: number;
+    editing: boolean;
+    installed: boolean;
+    touched?: boolean;
+  }) {
+    const { width, height, screenWidth, screenHeight, left, right, view, editing, installed } = input;
+    const side = Math.max(left, right);
+    const short = Math.min(width, screenHeight),
+      long = Math.max(width, screenHeight);
+    const compact =
+      installed &&
+      Math.abs(screenWidth - width) <= 5 &&
+      short >= 400 &&
+      short <= 500 &&
+      long >= 600 &&
+      long <= 735 &&
+      side >= 70 &&
+      side <= 110 &&
+      Math.min(left, right) <= 8;
+    if (!compact || !editing) {
+      this.last = undefined;
+      this.interrupted = false;
+      this.hardware = false;
+      return;
+    }
+    if (Math.abs(height - screenHeight) > 5) return;
+    const hidden = screenHeight - view,
+      prev = this.last,
+      wide = width > screenHeight;
+    const swapped = !!prev && Math.abs(prev.width - screenHeight) < 6 && Math.abs(prev.height - width) < 6;
+    const carried = swapped && Math.abs(hidden - prev.hidden) < 6;
+    // The first landscape reading can still include the last portrait
+    // keyboard's height (93–133pt of usable space on the folded display).
+    const collapsed =
+      view > 0 &&
+      (view < Math.min(84, screenHeight * 0.21) || (this.interrupted && wide && view < screenHeight * 0.3));
+    const accessory = Math.abs(hidden - 68) <= 3;
+    const typed = hidden >= 140 && view >= screenHeight * 0.26 && view <= screenHeight * 0.8;
+    if (typed && !carried && !collapsed) {
+      this.hardware = false;
+      this.last = { width, height: screenHeight, hidden };
+      return;
+    }
+    if (
+      !collapsed &&
+      !carried &&
+      !(accessory && !this.hardware && (this.interrupted || !!prev || input.touched))
+    )
+      return;
+    this.interrupted = true;
+    // Reserve the taller Pinyin candidate row too. Normal heights and a
+    // floating keyboard remain authoritative as soon as WebKit restores them.
+    const edge = Math.floor(screenHeight * (wide ? 0.355 : 0.45));
+    return { edge, known: false };
+  }
+}
+
 // The iPhone keyboard animation can stop reporting its keys after a turn.
 // In that case the visual viewport excludes just the 68px accessory row.
 // Remember only sizes, only in this page, and only from a software keyboard.

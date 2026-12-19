@@ -4,6 +4,7 @@ import { validLocation, validPoint } from "../src/reading.ts";
 import { RunLog } from "../src/run-log.ts";
 import { pointer, validPlace } from "../web/reader-store.ts";
 import { elapsed } from "../web/timeline.ts";
+import { CoverKeyboard } from "../web/frame.ts";
 const room = crypto.randomUUID();
 const line = (text: string, role: Row["role"] = "assistant", at = Date.now()): Row => ({
   id: crypto.randomUUID(),
@@ -138,4 +139,62 @@ test("parallel calls, clock skew, incomplete tools and per-turn bounds are visib
   expect(t.snapshot().calls[0].name).toBe("tool.13");
   expect(elapsed(6122000)).toBe("102:02");
   expect(elapsed(-500)).toBe("00:00");
+});
+test("Duo cover rejects unrelated windows and accessory-only keyboard navigation across both orientations", () => {
+  const folded = new CoverKeyboard();
+  const p = {
+    width: 466,
+    screenWidth: 466,
+    height: 678,
+    screenHeight: 678,
+    view: 345,
+    left: 0,
+    right: 84,
+    installed: true,
+    editing: true,
+  };
+  const wide = { ...p, width: 678, screenWidth: 678, height: 466, screenHeight: 466, view: 398 };
+  // A hardware keyboard and the accessory strip alone need no estimate.
+  expect(folded.measure(wide)).toBeUndefined();
+  expect(folded.measure({ ...p, view: 610 })).toBeUndefined();
+  expect(folded.measure(p)).toBeUndefined();
+  expect(folded.measure({ ...wide, view: 133 })).toEqual({ edge: 165, known: false });
+  expect(folded.measure(wide)).toEqual({ edge: 165, known: false });
+  expect(folded.measure({ ...p, view: 49 })).toEqual({ edge: 305, known: false });
+  expect(folded.measure({ ...p, view: 305 })).toBeUndefined();
+  expect(folded.measure({ ...wide, view: 93, left: 84, right: 0 })?.edge).toBe(165);
+  expect(folded.measure({ ...wide, left: 84, right: 0 })?.edge).toBe(165);
+  expect(folded.measure({ ...p, view: 32 })?.edge).toBe(305);
+  expect(folded.measure({ ...p, view: 610, editing: false })).toBeUndefined();
+  expect(folded.measure({ ...p, view: 610 })).toBeUndefined();
+  expect(folded.measure({ ...p, view: 610, touched: true })?.edge).toBe(305);
+  // As soon as a real edge arrives, use it rather than the estimate.
+  expect(folded.measure({ ...wide, view: 200 })).toBeUndefined();
+  expect(folded.measure({ ...wide, view: 466 })).toBeUndefined();
+  folded.physicalKey();
+  expect(folded.measure(wide)).toBeUndefined();
+  expect(folded.measure({ ...wide, touched: true })).toBeUndefined();
+  const cold = new CoverKeyboard();
+  expect(cold.measure({ ...wide, touched: true })?.edge).toBe(165);
+  expect(cold.measure(wide)?.edge).toBe(165);
+  expect(cold.measure({ ...p, view: 34 })?.edge).toBe(305);
+  expect(cold.measure({ ...wide, view: 94 })?.edge).toBe(165);
+  expect(cold.measure({ ...wide, view: 133 })?.edge).toBe(165);
+  expect(cold.measure({ ...wide, view: 196 })).toBeUndefined();
+  expect(cold.measure({ ...wide, editing: false })).toBeUndefined();
+  expect(cold.measure(wide)).toBeUndefined();
+  for (const other of [
+    { height: 266 },
+    { screenWidth: 720 },
+    { editing: false },
+    { installed: false },
+    { right: 50, left: 50 },
+    { right: 0 },
+    { left: 84 },
+    { width: 669, screenWidth: 669, screenHeight: 951, height: 951 },
+  ]) {
+    const keys = new CoverKeyboard();
+    expect(keys.measure(p)).toBeUndefined();
+    expect(keys.measure({ ...p, view: 32, ...other })).toBeUndefined();
+  }
 });

@@ -132,6 +132,13 @@ for (const type of [webkit, chromium]) {
         assert(!(await $("books").isVisible()));
         await press(false);
         await $("bookEdit").waitFor();
+        assert.equal(await $("books").evaluate((n) => n.classList.contains("from-hold")), true);
+        assert.equal(await $("bookNote").evaluate((n) => getComputedStyle(n).pointerEvents), "none");
+        await user.evaluate((x) =>
+          x.dispatchEvent(new PointerEvent("pointerup", { pointerType: "touch", bubbles: true })),
+        );
+        await p.waitForFunction(() => !document.getElementById("books").classList.contains("from-hold"));
+        assert.equal(await $("bookNote").evaluate((n) => getComputedStyle(n).pointerEvents), "auto");
         await memo(en ? "Keep originals unchanged" : "复核范围 · 只读");
         await tap("openInfo");
         await tap("bookInfo");

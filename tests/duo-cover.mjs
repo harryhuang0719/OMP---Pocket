@@ -132,6 +132,92 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
     assert.match(await p.locator("#viewInfo").getAttribute("title"), /启动校准/);
     verify(await layout(466, 678, 84), 8);
     assert(!/启动校准/.test(await p.locator("#viewInfo").getAttribute("title")));
+    // A Home Screen web app can report the screen in its natural orientation
+    // while visualViewport only removes the accessory bar after the turn.
+    const keys = async (w, h, v, edge, reverse = false, modal = false) => {
+      await p.setViewportSize({ width: w, height: h });
+      await p.evaluate(
+        ([v, l, r]) => {
+          const style = document.documentElement.style;
+          style.setProperty("--inR", r + "px");
+          style.setProperty("--inL", l + "px");
+          Object.defineProperty(visualViewport, "height", { value: v, configurable: true });
+          visualViewport.dispatchEvent(new Event("resize"));
+          window.dispatchEvent(new Event("resize"));
+        },
+        [v, reverse ? 84 : 0, reverse ? 0 : 84],
+      );
+      await p.waitForTimeout(240);
+      const m = await p.evaluate((modal) => {
+        const d = (id) => document.getElementById(id);
+        const box = (id) => d(id).getBoundingClientRect();
+        const hit = (id) => {
+          const b = box(id);
+          return (
+            b.width > 0 &&
+            b.height > 0 &&
+            d(id).contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+          );
+        };
+        const el = modal ? "bookNote" : "input",
+          action = modal ? "bookSave" : "send";
+        const end = box(action).bottom;
+        return {
+          keyboard: document.body.classList.contains("keyboard"),
+          view: parseFloat(document.body.style.getPropertyValue("--vh")),
+          draft: d("input").value,
+          focus: document.activeElement?.id,
+          top: box(el).top,
+          height: box(el).height,
+          end,
+          keysBottom: box("keys").bottom,
+          canTap: hit(el) && hit(action),
+          sheet: modal ? box("books").bottom : 0,
+        };
+      }, modal);
+      assert(
+        m.keyboard && m.canTap && m.height >= 32 && m.top >= 0 && m.end <= edge + 1 && m.view === edge,
+        JSON.stringify({ w, h, v, m }),
+      );
+      assert.equal(m.draft, "跨屏草稿");
+      assert.equal(m.focus, modal ? "bookNote" : "input");
+      if (modal) assert(m.end <= m.sheet && m.sheet <= edge + 1, JSON.stringify(m));
+      else assert(m.keysBottom <= edge + 1, JSON.stringify(m));
+    };
+    await p.locator("#input").focus();
+    for (const [portrait, collapsed, reverse] of [
+      [345, 49, false],
+      [305, 32, true],
+    ]) {
+      await keys(466, 678, portrait, portrait);
+      await keys(678, 466, 398, 165, reverse);
+      await keys(466, 678, collapsed, 305);
+      await keys(466, 678, 610, 305);
+    }
+    const clearKeyboard = async () => {
+      await p.evaluate(() => {
+        document.activeElement?.blur();
+        delete visualViewport.height;
+        visualViewport.dispatchEvent(new Event("resize"));
+      });
+      await layout(466, 678);
+      assert.equal(await p.evaluate(() => parseInt(document.body.style.getPropertyValue("--vh"))), 678);
+    };
+    await clearKeyboard();
+    await p.locator("#entries .assistant .message-more").last().tap();
+    await p.locator("#messageBookmark").tap();
+    await p.locator("#bookNote").fill("折转也保留");
+    await keys(466, 678, 305, 305, false, true);
+    await keys(678, 466, 398, 165, true, true);
+    await p.locator("#bookSave").tap();
+    await clearKeyboard();
+    await p.locator("#dockBooks").tap();
+    assert.equal(await p.locator(".book-note").textContent(), "折转也保留");
+    await p.locator("#bookClose").tap();
+    console.log(
+      name,
+      "PASS both folded rotations, accessory-only frame, Pinyin keyboard, bookmark save and caret",
+    );
     await p.evaluate(() =>
       Object.defineProperty(navigator, "standalone", { value: false, configurable: true }),
     );

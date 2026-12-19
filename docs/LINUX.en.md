@@ -2,7 +2,7 @@
 
 [简体中文](LINUX.md) · [README](../README.en.md) · [Set up your domain](INSTALL.en.md) · [Security](../SECURITY.md)
 
-**Development branch based on 1.8.0. The branch name still includes 1.5.1. The pinned 1.5.1 download is unchanged.** A phone or tablet controls OMP on one computer. In this build the **Mac** tab and `/mac` point to the host running Pocket, including a Linux host. Running OMP in Windows and Pocket in Ubuntu will give you two different sets of sessions.
+**Development branch based on 1.8.1. The branch name still includes 1.5.1. The pinned 1.5.1 download is unchanged.** A phone or tablet controls OMP on one computer. In this build the **Mac** tab and `/mac` point to the host running Pocket, including a Linux host. Running OMP in Windows and Pocket in Ubuntu will give you two different sets of sessions.
 
 For a five-minute tour, open `OMP-Pocket.html` on your computer. The sample files and conversations work offline. To run real tasks, you need your own OMP provider account, domain, email and Cloudflare account. The repository contains no deployment credentials.
 

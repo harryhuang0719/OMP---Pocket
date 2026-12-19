@@ -10,13 +10,13 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[1.8.0 · Bookmarks and reading position](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.8.0)**　[Save one message today](#pick-up-where-you-left-off) and pick up the thread tomorrow.
+**[1.8.1 · Rotation and drafts](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.8.1)**　Turn your phone and keep typing. Tap **Restore** above the input without losing your place in a long conversation. [See how](docs/INSTALL.en.md#bookmarks-and-reading-position)
 
 > **Linux development branch.** Use Code → Download ZIP here to try this revision. The Linux links below retain the earlier pinned build.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/OMP-Pocket-1.8.1.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
@@ -26,7 +26,7 @@ Bring your own model account, domain, email and Cloudflare account. Pick the com
 
 | Computer | Download | Start here |
 | --- | --- | --- |
-| Apple silicon Mac | [1.8.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
+| Apple silicon Mac | [1.8.1 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/OMP-Pocket-1.8.1.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
 | Ubuntu 22.04, 24.04 or 26.04 | [Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Install under your Linux home folder](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md) |
 | WSL2 on Windows | [Same Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Check Ubuntu and systemd first](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md#1-choose-the-computer) |
 

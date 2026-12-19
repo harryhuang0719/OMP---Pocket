@@ -4,9 +4,23 @@
 
 ## Ubuntu and WSL2 preview · Linux 测试分支
 
-本分支同步了 1.8.0 的收藏、续读和任务进度。在同一个 Ubuntu 账号下运行 OMP 和 Pocket。手机的「Mac」标签对应这台 Linux 主机。Windows 上的 WSL2 x64 和真机配对还需单独验收。参见[中文安装说明](LINUX.md)。
+本分支同步了 1.8.1 的键盘适配、消息收藏和草稿恢复。在同一个 Ubuntu 账号下运行 OMP 和 Pocket。手机的「Mac」标签对应这台 Linux 主机。Windows 上的 WSL2 x64 和真机配对还需单独验收。参见[中文安装说明](LINUX.md)。
 
-This development branch includes bookmarks, reading positions and run details from 1.8.0. Run OMP and Pocket under the same Linux account. The isolated workspace exposes five file tools. **Mac** refers to this Linux host. WSL2 x64 and a physical phone still need hands-on testing. See the [English guide](LINUX.en.md).
+This development branch includes the 1.8.1 keyboard, bookmark and draft fixes. Run OMP and Pocket under the same Linux account. The isolated workspace exposes five file tools. **Mac** refers to this Linux host. WSL2 x64 and a physical phone still need hands-on testing. See the [English guide](LINUX.en.md).
+
+## 1.8.1 · 旋转与草稿 / Rotation and drafts
+
+- Duo 合屏时，修正了横竖屏切换后输入框被键盘盖住或跳到页首的问题。系统仅报告键盘工具条时，会根据触摸和已观测到的软键盘尺寸预留空间。
+- 长按消息收藏时，手指下方的标签不再触发系统选词菜单。短横屏里，「保存」与备注框并排。
+- 重新打开一条长对话，点输入框上方的「恢复」，文字和光标回到原处。阅读位置保留，草稿不会自动发送。
+
+[操作与截图](USAGE.md#消息收藏与续读) · [更新 Mac 并保留原图标](RESTORE.md#更新与回退)
+
+- On the folded Duo, the input stays above the keyboard through rotation, including when the web app reports only the accessory bar.
+- Holding a message opens the bookmark editor without selecting the label underneath. **Save** moves beside the note in short landscape windows.
+- **Restore** now appears above the input. It restores a local draft and cursor in place, even if you reopened an earlier page. Nothing is sent automatically.
+
+[Guide and screenshot](INSTALL.en.md#bookmarks-and-reading-position) · [Upgrade the host and keep your existing icon](INSTALL.en.md#update-or-stop)
 
 ## 1.8.0 · 收藏与续读 / Bookmarks and reading position
 

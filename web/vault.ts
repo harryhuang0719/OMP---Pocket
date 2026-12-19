@@ -43,6 +43,7 @@ export function recovery(opts: {
   const revisions = new Map<string, number>();
   const checked = new Set<string>();
   const notes = new Map<string, Note>();
+  let expandedReceipt: string | undefined;
   let on = true,
     warned = false;
   const toggle = $("saveDrafts"),
@@ -73,19 +74,27 @@ export function recovery(opts: {
       for (const id of Object.keys(localStorage)) if (id.startsWith(prefix)) localStorage.removeItem(id);
     } catch {}
   }
+  function hideRecovery() {
+    expandedReceipt = undefined;
+    copy.textContent = "";
+    bar.classList.remove("expanded");
+    bar.hidden = true;
+  }
   function paint() {
     const r = opts.active();
     toggle.setAttribute("aria-checked", String(on));
-    bar.hidden = true;
-    if (!can(r)) return;
+    if (!can(r)) return hideRecovery();
     const pending = notes.get(slot(r, true)),
       draft = pending ?? notes.get(slot(r));
-    if (!draft) return;
+    if (!draft) return hideRecovery();
     if (draft.until <= Date.now()) {
       remove(slot(r, !!pending));
-      return;
+      return hideRecovery();
     }
-    copy.textContent = (pending ? msg("待核对 · ") : msg("上次草稿 · ")) + draft.text.slice(0, 58);
+    const expanded = !!pending?.tx && expandedReceipt === pending.tx;
+    bar.classList.toggle("expanded", expanded);
+    copy.textContent =
+      (pending ? msg("待核对 · ") : msg("上次草稿 · ")) + (expanded ? draft.text : draft.text.slice(0, 58));
     use.textContent = pending ? msg("核对回执") : msg("恢复");
     use.disabled = !!opts.input.value && !pending;
     bar.hidden = false;
@@ -194,7 +203,8 @@ export function recovery(opts: {
         return;
       }
       toast(msg("未能确认，请先核对记录。不会自动重发。"));
-      copy.textContent = msg("待核对 · ") + pending.text;
+      expandedReceipt = tx;
+      paint();
       return;
     }
     const id = slot(r),
@@ -259,8 +269,7 @@ export function recovery(opts: {
       generation++;
       checked.clear();
       notes.clear();
-      bar.hidden = true;
-      copy.textContent = "";
+      hideRecovery();
     },
   };
 }
