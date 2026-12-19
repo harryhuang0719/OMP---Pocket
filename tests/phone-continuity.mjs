@@ -120,6 +120,45 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await $("input").inputValue(), "这是正常对话草稿");
     assert.equal((await counts()).turns, 0);
     await shot("earlier");
+    // Layout has already scrolled, but WebKit can deliver its scroll event after
+    // the next poll. Hold just that event until the real preview update arrives.
+    await tap("jump");
+    await p.waitForFunction(() => {
+      const f = document.querySelector("#feed");
+      return f.scrollTop > 500 && Math.abs(f.scrollHeight - f.clientHeight - f.scrollTop) < 2;
+    });
+    const hold = await $("feed").evaluateHandle((f) => {
+      const defer = (e) => e.stopImmediatePropagation();
+      f.addEventListener("scroll", defer, true);
+      f.scrollTop = 0;
+      return () => {
+        f.removeEventListener("scroll", defer, true);
+        f.dispatchEvent(new Event("scroll"));
+      };
+    });
+    try {
+      assert.equal(await local("table"), "ready-table");
+      await p.waitForFunction(() =>
+        document.querySelector("#entries").textContent.includes("当前只读查询可用"),
+      );
+      assert((await $("feed").evaluate((f) => f.scrollTop)) < 4, "sync swallowed the pending upward scroll");
+      assert(await $("jump").isVisible(), "return to latest is available");
+    } finally {
+      await hold.evaluate((release) => release());
+      await hold.dispose();
+    }
+    await tap("jump");
+    const lastId = await items.last().getAttribute("data-row");
+    await local("more-items");
+    await p.waitForFunction(
+      (id) => Array.from(document.querySelectorAll("#entries .line[data-row]")).at(-1)?.dataset.row !== id,
+      lastId,
+    );
+    await p.waitForFunction(() => {
+      const f = document.querySelector("#feed");
+      return f.scrollHeight - f.clientHeight - f.scrollTop < 2;
+    });
+    console.log(name, "PASS delayed scroll survives sync, return to latest follows new rows");
     await visit("待答甲");
     assert.equal(await items.count(), 0);
     console.log(
