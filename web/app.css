@@ -6615,6 +6615,7 @@ body.tiny #center .rcHead button {
    Keep the middle of the physical edge free for the system handle. */
 /* The landscape status strip ends at the system's side handle. Keep the
    extra activity shortcut on the cover and full-height inset rails only. */
+#shell.in-ribbon.rail-extended:not(.cover-rail) #actionRail:not(.compact) #toolsNav .ribbon-overflow,
 #shell.in-ribbon:not(.cover-rail) #dockTasks,
 #sessionHeader #dockTasks,
 #shell:not(.rail-extended) #dockTasks,

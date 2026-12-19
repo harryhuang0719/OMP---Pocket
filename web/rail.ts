@@ -63,14 +63,19 @@ export function rightTools(measure: () => void) {
       dockBooks: 7,
     };
     const visible = pref?.filter((x) => x.show && !$(x.id).hidden).map((x) => x.id);
+    // In landscape the status cluster and the lower system gesture handle
+    // leave room for six actions and More. The task center has its own entry.
+    const ribbon = (visible ?? defaults).filter((id) => id !== "dockTasks" && !$(id).hidden);
+    const overflow = new Set(ribbon.slice(6));
     for (const b of Array.from(nav.children)) {
       const i = visible && b.id !== "openInfo" ? visible.indexOf(b.id) + 2 : (priorities[b.id] ?? 9);
       b.classList.toggle("cover-overflow", count > 0 && i > count);
+      b.classList.toggle("ribbon-overflow", overflow.has(b.id));
     }
   }
   paint();
   new MutationObserver(() => {
-    if (pref && slots) limit(slots);
+    limit(slots);
   }).observe(nav, { attributes: true, attributeFilter: ["hidden"], subtree: true });
   function draw() {
     list.replaceChildren();
