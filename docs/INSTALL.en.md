@@ -185,6 +185,14 @@ Native mode can use the Mac's signed-in tools and files outside the workspace. E
 
 ## Bookmarks and reading position
 
+**Resume a draft.** Open your original Home Screen app and connect. When an encrypted draft is available, **Restore** sits above the input, even several pages back. It restores the text and cursor without sending it or moving you to the latest reply. For a message with uncertain delivery, check the receipt before trying to send again.
+
+**Rotate while typing.** On a folded Duo, the note editor puts **Save** beside the text when vertical space is tight. Lift your finger after a long press to edit the note. You can still copy code or select table text.
+
+<p align="center"><img width="540" src="showcase/duo-typing.webp" alt="Chinese interface on a folded Duo with Save next to the bookmark note and above the keyboard"></p>
+
+*Home Screen web app on an iOS simulator, using a sample conversation.*
+
 Bookmarks stay in this browser, encrypted with its local key. Notes and excerpts are separate from Mac session history. Select **Edit note** to remove one, or clear all from the unfiltered list. Quoting inserts the original text, never the private note. If a session has closed, reopen it to see its text. A missing or ambiguous source will not jump to a different message.
 
 Pocket saves your position for seven days in writable sessions. The divider counts new questions and answers, excluding commands and tool receipts. Disable **Remember my place for 7 days** to erase positions and keep bookmarks. Changing browsers or deleting website data can make local saves unavailable.

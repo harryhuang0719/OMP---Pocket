@@ -6,6 +6,7 @@ import {
   coverControls,
   floatingWindow,
   KeyboardEdges,
+  CoverKeyboard,
   PhoneKeyboard,
   TabletKeyboard,
   screenGeometry,
@@ -169,6 +170,44 @@ export function viewport(opts: {
     inTransition = false;
   const maxima = new Map<number, number>();
   const touch = matchMedia("(any-pointer: coarse)");
+  const foldedKeys = new CoverKeyboard();
+  let tappedField: Element | null = null;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const target = e.target;
+      tappedField =
+        e.isTrusted &&
+        e.pointerType === "touch" &&
+        target instanceof Element &&
+        target.matches("input:not([readonly]),textarea:not([readonly])")
+          ? target
+          : null;
+    },
+    { capture: true, passive: true },
+  );
+  document.addEventListener("focusout", (e) => {
+    if (e.target === tappedField) tappedField = null;
+  });
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        event.isTrusted &&
+        !event.isComposing &&
+        (event.metaKey ||
+          event.ctrlKey ||
+          event.key === "Tab" ||
+          event.key === "Escape" ||
+          event.key.startsWith("Arrow"))
+      ) {
+        tappedField = null;
+        foldedKeys.physicalKey();
+        schedule();
+      }
+    },
+    true,
+  );
   let keyboardPreference: "auto" | "bar" | "inline" = "auto";
   function keyboardLayout(shown: boolean, compact: boolean) {
     const inline =
@@ -586,6 +625,18 @@ export function viewport(opts: {
       best,
       panel: canUsePanel,
     });
+    const foldedEdge = foldedKeys.measure({
+      width: w,
+      height: Math.max(largeH, cssH, layout),
+      screenWidth: reported.width,
+      screenHeight: reported.height,
+      left: raw.left,
+      right: raw.right,
+      view,
+      editing: keyFocus,
+      touched: focus === tappedField,
+      installed: native && !floating && !win.viewport?.segments?.[1],
+    });
     const phoneEdge =
       phone && keyFocus ? handset.measure(w, reported.height, view, raw.top + raw.bottom) : undefined;
     const tabletFrame =
@@ -603,7 +654,7 @@ export function viewport(opts: {
     const waitingForScreen = tabletFrame && Math.abs(reported.height - w) <= 3 && tablet.turningTo(w, layout);
     if (!fullTablet && !waitingForScreen && (floating || Math.abs(w - layout) > 5)) tablet.reset();
     const padEdge = fullTablet && keyFocus ? tablet.measure(w, layout, view, performance.now()) : undefined;
-    const keyboard = winBox.keyboard || !!phoneEdge || !!padEdge;
+    const keyboard = winBox.keyboard || !!phoneEdge || !!padEdge || !!foldedEdge;
     const statusOutside = tall && !canPaint && !!(portraitFit?.head || (keyboard && reservedTop));
     const outside = statusOutside ? portraitFit?.head || reservedTop : 0;
     const full = Math.max(largeH, observed, layout, cssH) - outside;
@@ -613,7 +664,7 @@ export function viewport(opts: {
         : undefined;
     const restored =
       adjusted && layout >= adjusted.edge && bottomReachable(adjusted.edge) ? adjusted : undefined;
-    const repair = phoneEdge ?? (padEdge && bottomReachable(padEdge.edge) ? padEdge : restored);
+    const repair = foldedEdge ?? phoneEdge ?? (padEdge && bottomReachable(padEdge.edge) ? padEdge : restored);
     const inset = repair ? 0 : winBox.y;
     const h = returned ? extent - guard : (repair?.edge ?? winBox.h);
     body.classList.toggle("portrait-limited", statusOutside);
@@ -871,7 +922,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 1.8.0";
+      " · 1.8.1";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +

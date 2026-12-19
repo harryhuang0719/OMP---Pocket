@@ -105,6 +105,7 @@ export function bookmarks(o: {
     }
   };
   function blank() {
+    panel.classList.remove("from-hold");
     disarm();
     clear.hidden = true;
     resetEdit();
@@ -414,7 +415,18 @@ export function bookmarks(o: {
     held: HTMLElement | undefined,
     px = 0,
     py = 0;
+  let releaseTimer = 0;
+  function release() {
+    if (!panel.classList.contains("from-hold")) return;
+    window.clearTimeout(releaseTimer);
+    releaseTimer = window.setTimeout(() => panel.classList.remove("from-hold"), 85);
+  }
   const cancel = () => window.clearTimeout(press);
+  for (const evt of ["pointerup", "touchend", "touchcancel"])
+    document.addEventListener(evt, release, { capture: true, passive: true });
+  panel.addEventListener("selectstart", (event) => {
+    if (panel.classList.contains("from-hold")) event.preventDefault();
+  });
   root.addEventListener(
     "pointerdown",
     (event) => {
@@ -430,7 +442,12 @@ export function bookmarks(o: {
       py = event.clientY;
       press = window.setTimeout(() => {
         if (!target.isConnected || document.querySelector("dialog[open]")) return;
+        const selection = window.getSelection();
+        if (selection && !selection.isCollapsed && root.contains(selection.anchorNode)) return;
         held = target;
+        panel.classList.add("from-hold");
+        window.clearTimeout(releaseTimer);
+        releaseTimer = window.setTimeout(() => panel.classList.remove("from-hold"), 1250);
         void add(row);
       }, 480);
     },

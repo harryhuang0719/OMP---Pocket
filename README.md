@@ -10,11 +10,11 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[1.8.0 · 收藏与续读](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.8.0)**　[记下一句话](#接着上次读)，明天回来继续问。
+**[1.8.1 · 旋转与草稿](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.8.1)**　转动手机，接着写。重开长对话，点输入框上方的「恢复」，还停在刚才读到的那一行。 [看图](docs/USAGE.md#消息收藏与续读)
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/OMP-Pocket-1.8.1.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 想马上动手？试试[找出一处漏填的日期](#a03-的日期去哪了)或[引用一行代码追问](#再看一眼代码)。
 
@@ -24,7 +24,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 | 电脑 | 下载 | 从这里开始 |
 | --- | --- | --- |
-| Apple 芯片 Mac | [1.8.0 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/OMP-Pocket-1.8.0.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.0/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
+| Apple 芯片 Mac | [1.8.1 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/OMP-Pocket-1.8.1.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.8.1/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
 | Ubuntu 22.04、24.04、26.04 | [Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [在 Linux 主目录安装](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md) |
 | Windows 上的 WSL2 | [同一份 Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [先确认 Ubuntu 和 systemd](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md#开始前) |
 

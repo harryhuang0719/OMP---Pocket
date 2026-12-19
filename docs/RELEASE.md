@@ -2,6 +2,20 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 1.8.1 · 旋转与草稿 / Rotation and drafts
+
+- Duo 合屏时，修正了横竖屏切换后输入框被键盘盖住或跳到页首的问题。系统仅报告键盘工具条时，会根据触摸和已观测到的软键盘尺寸预留空间。
+- 长按消息收藏时，手指下方的标签不再触发系统选词菜单。短横屏里，「保存」与备注框并排。
+- 重新打开一条长对话，点输入框上方的「恢复」，文字和光标回到原处。阅读位置保留，草稿不会自动发送。
+
+[操作与截图](USAGE.md#消息收藏与续读) · [更新 Mac 并保留原图标](RESTORE.md#更新与回退)
+
+- On the folded Duo, the input stays above the keyboard through rotation, including when the web app reports only the accessory bar.
+- Holding a message opens the bookmark editor without selecting the label underneath. **Save** moves beside the note in short landscape windows.
+- **Restore** now appears above the input. It restores a local draft and cursor in place, even if you reopened an earlier page. Nothing is sent automatically.
+
+[Guide and screenshot](INSTALL.en.md#bookmarks-and-reading-position) · [Upgrade the host and keep your existing icon](INSTALL.en.md#update-or-stop)
+
 ## 1.8.0 · 收藏与续读 / Bookmarks and reading position
 
 - 长按消息或点「…」收藏。用 `/bookmarks` 查找备注、筛选项目、回到原文或加入多选引用。

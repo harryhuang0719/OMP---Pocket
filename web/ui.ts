@@ -374,14 +374,19 @@ export function createUI(
     },
   });
   const vault = recovery({
-    active: current,
+    active: () => (!offline && center.allowed() ? current() : undefined),
     input,
     put: (text, pos) => {
+      // Draft recovery is an editor action, not a jump to the live tail.
+      const anchor = pinned ? undefined : readAnchor(feed);
       input.value = text;
       input.setSelectionRange(pos, pos);
       draft();
       resize();
-      pin();
+      if (anchor) {
+        restoreAnchor(feed, anchor);
+        layout.keep();
+      }
     },
     lookup: async (room, tx) => (await request({ op: "receipt", room, tx })).status,
   });
