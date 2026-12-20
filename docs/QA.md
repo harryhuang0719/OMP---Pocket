@@ -80,6 +80,13 @@ bun run browser:webkit
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
 
+## 1.10.0 跨会话未读
+
+1. `bun run check` 核对空会话、历史清空、计数边界、连续更新与接管时的取消逻辑。缺少权限、代次不匹配或记录被截断时，不能补算不完整的计数。
+2. `bun run reading:test` 在六种屏幕宽度、两种浏览器下用离线会话验证 `/unread all` 补全、窄屏入口、过滤、首次跳转、逐条清除、草稿和双语显示。
+3. `bun run reading:live` 使用本机临时配对。离开空会话后一次追加 84 条消息，刷新后首条应为第 169 条。只发工具回执应无未读。再验证普通切换、跨页跳转、两个独立草稿、后台清空记录及控制权转移。未读列表不得启动新窗口或触发模型。
+4. `bun run mobile:continuity` 与 `bun run duo:focus` 检查已结束提醒、搜索、接管与关闭回执。
+
 ## 1.9.0 新消息与阅读位置
 
 1. `bun run check` 覆盖可读范围、计数请求、权限切换、清空记录、连续两批更新和 4,096 行阅读位置查找。

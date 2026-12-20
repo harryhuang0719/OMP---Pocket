@@ -20,6 +20,7 @@ export function editor(actions: {
   resize: () => void;
   scopes: () => boolean;
   canQuote: () => boolean;
+  canListUnread: () => boolean;
   nativeNew: () => boolean;
   skillNames: () => Promise<string[]>;
   canBrowse: () => boolean;
@@ -172,6 +173,12 @@ export function editor(actions: {
       return c.group === "all" || c.group === kind;
     });
   };
+  const allUnread = () => ({
+    name: "/unread all",
+    desc: msg("查看未读会话"),
+    value: "/unread all",
+    kind: "run" as const,
+  });
   function list(filter = "", force = false) {
     const text = name(filter);
     const matches = getCommands()
@@ -207,6 +214,13 @@ export function editor(actions: {
         kind: (arg ? "complete" : "run") as Candidate["kind"],
       };
     });
+    if (
+      actions.canListUnread() &&
+      (!text || "unread all".includes(text) || name(msg("查看未读会话")).includes(text))
+    ) {
+      const index = rows.findIndex((x) => x.value === "/unread");
+      rows.splice(index < 0 ? rows.length : index + 1, 0, allUnread());
+    }
     if (actions.canBrowse()) {
       const search = actions.book().search;
       if (search && [search.skill, search.alias, search.title.toLowerCase()].some((s) => s.includes(text))) {
@@ -350,6 +364,10 @@ export function editor(actions: {
     const c = parseLine(v);
     if (!c) {
       dismiss();
+      return;
+    }
+    if (/^[/／]unread\s/i.test(v) && actions.canListUnread() && "all".startsWith(c.args.toLowerCase())) {
+      show(msg("命令"), [allUnread()]);
       return;
     }
     if (/^[/／](?:command|commands|help)\s/i.test(v)) {

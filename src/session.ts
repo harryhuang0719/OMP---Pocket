@@ -621,7 +621,9 @@ export class Session {
     const page =
       mode === "count" && !("after" in point)
         ? this.items.changes(this.id, point)
-        : this.items.locate(this.id, point, seen, mode === "place");
+        : "start" in point
+          ? undefined
+          : this.items.locate(this.id, point, seen, mode === "place");
     requireThat(page, 409, "historyChanged");
     return page;
   }

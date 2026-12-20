@@ -3,17 +3,21 @@ import type { Row, Earlier } from "./transcript.ts";
 // Page requests carry a location in the already-visible transcript, never a
 // path, a bookmark note or the message itself.
 export type Point = { room: string; id: string; role: Row["role"]; at: number; stamp: string };
+// A session that was empty has no last row to sign. Its generation
+// distinguishes it from a later cleared transcript with the same room ID.
+export type CountPoint = Point | { start: number };
 export type LocationRequest = {
   op: "locate";
   room: string;
   epoch: number;
   scope: string;
-  point: Point | { after: string };
+  point: CountPoint | { after: string };
   seen?: Point;
   mode?: "count" | "place";
 };
 export type Changes = {
   through: string;
+  initial?: Point;
   unread?: { first: string; count: number };
 };
 export type WindowPage = Earlier &
@@ -58,6 +62,15 @@ export function validLocation(input: unknown): input is LocationRequest {
     return false;
   if (p.seen !== undefined && !validPoint(p.seen)) return false;
   if (p.mode !== undefined) {
+    if (
+      p.mode === "count" &&
+      !p.seen &&
+      p.point &&
+      typeof p.point === "object" &&
+      !Array.isArray(p.point) &&
+      "start" in p.point
+    )
+      return Object.keys(p.point).length === 1 && Number.isSafeInteger(p.point.start) && p.point.start >= 0;
     if (!validPoint(p.point)) return false;
     if (p.mode === "count") return !p.seen;
     return p.mode === "place" && !!p.seen;

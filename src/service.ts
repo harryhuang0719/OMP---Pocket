@@ -513,7 +513,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 18,
+                version: 19,
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal

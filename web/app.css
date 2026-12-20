@@ -609,7 +609,28 @@ header,
   position: absolute;
   top: 5px;
   right: 4px;
-  background: var(--blue);
+  background: var(--lamp);
+}
+@container workspace (max-width:415px) {
+  #openDrawer #unread:not(:empty) {
+    color: var(--on-accent);
+    background: var(--accent-bg);
+    padding: 0 4px;
+    min-width: 16px;
+    width: auto;
+    height: 16px;
+    border-radius: 9px;
+    text-align: center;
+    top: 1px;
+    right: 0;
+    font: 650 10px/16px var(--ui);
+    font-variant-numeric: tabular-nums;
+  }
+}
+@container workspace (min-width:416px) {
+  #openDrawer #unread {
+    font-size: 0;
+  }
 }
 .titleblock {
   flex: 1;
@@ -4197,6 +4218,27 @@ body.focus .codebox {
   top: 7px;
   border-radius: 50%;
 }
+#roomLinks {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+}
+#drawer.open #roomLinks {
+  display: flex;
+}
+#showUnread {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 9px;
+  gap: 7px;
+  border-radius: 13px;
+  color: var(--key);
+  font: 560 12px/1.35 var(--ui);
+}
+#showUnread:is(:active, :hover, :focus-visible) {
+  background: var(--focus);
+}
 #recentSide {
   display: none;
   justify-content: flex-start;
@@ -4214,6 +4256,7 @@ body.keyboard #recentOpen,
 #drawer.open #recentSide {
   display: flex;
 }
+body.shallow #drawer.open #roomLinks,
 body.shallow #drawer.open #recentSide {
   display: none;
 }
@@ -7135,6 +7178,85 @@ body.short #shell.peek:not(.peek-compact) #statusBar {
   position: relative;
   color: var(--muted);
   font: 550 13px var(--ui);
+  font-variant-numeric: tabular-nums;
+  padding-inline: 0;
+  white-space: nowrap;
+}
+#recentModes #unreadTab[data-active] {
+  color: var(--accent);
+  font-weight: 650;
+}
+#unreadTab[data-active][aria-pressed="false"]::before {
+  content: "";
+  background: var(--accent-bg);
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  top: 7px;
+  right: 5px;
+}
+#recents .message-count,
+#showUnread .message-count,
+#rooms .room .message-count {
+  flex: none;
+  align-self: center;
+  font: 650 12px/20px var(--ui);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  text-align: center;
+  background: var(--accent-bg);
+  color: var(--on-accent);
+  padding: 0 6px;
+  min-width: 20px;
+  border-radius: 12px;
+}
+#rooms .room .message-count {
+  font-size: 11px;
+  line-height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+}
+#rooms .room:has(.message-count) i.unread {
+  visibility: hidden;
+}
+#recentModes:has(#unreadTab[aria-pressed="true"]) + #recents .record {
+  min-height: 55px;
+}
+#recentModes:has(#unreadTab[aria-pressed="true"]) + #recents .rcTitle small {
+  font: 400 12px/1.45 var(--ui);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+html:lang(en) #recentModes button {
+  flex-basis: auto;
+}
+#recentModes:has(#unreadTab[aria-pressed="true"]) + #recents .record > svg:last-child {
+  width: 15px;
+  color: var(--dim);
+}
+@media (max-width: 380px) {
+  #recentModes {
+    margin-inline: 0;
+    gap: 0;
+  }
+  html:lang(en) #recentModes button {
+    font-size: 12px;
+  }
+}
+#tryUnreadRooms {
+  flex: none;
+  min-height: 44px;
+  min-width: 0;
+  margin: 0 auto 8px;
+  padding: 0 18px;
+  color: var(--on-accent);
+  background: var(--accent-bg);
+  border-radius: 24px;
+  font: 600 14px/1.3 var(--ui);
 }
 #recentModes button[aria-pressed="true"] {
   color: var(--strong);

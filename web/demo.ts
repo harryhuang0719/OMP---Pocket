@@ -123,6 +123,7 @@ const { rooms, desktops } = samplesForLanguage();
 const [a, b, c] = rooms;
 const renamed = new WeakSet<Room>();
 const initial = rooms.map((r) => ({ room: r, rows: [...r.rows] }));
+const unreadExamples: ReturnType<typeof messageExamples> = [];
 // These references only point at the built-in examples. Never translate a
 // later message or a title the user chose, even if it matches an example.
 onLanguageChange(() => {
@@ -131,6 +132,13 @@ onLanguageChange(() => {
     if (!renamed.has(readingDemo)) readingDemo.alias = msg("发布前复核");
     const translated = readingLines();
     exampleRows.forEach((r, i) => (r.text = translated[i].text));
+  }
+  if (unreadExamples.length) {
+    const translated = messageExamples();
+    unreadExamples.forEach(({ room, rows }, i) => {
+      if (!renamed.has(room)) room.alias = translated[i].room.alias;
+      rows.forEach((line, j) => (line.text = translated[i].rows[j].text));
+    });
   }
   initial.forEach(({ room, rows }, i) => {
     if (!renamed.has(room)) room.alias = next.rooms[i].alias;
@@ -233,6 +241,47 @@ tryUnread.onclick = () => {
   update();
   ui.positionDemo(sample.id, sample.rows[0].id);
   sample.rows = exampleRows.slice();
+  update();
+};
+function messageExamples() {
+  return [
+    {
+      room: base("demo-e", msg("重连检查")),
+      pending: 4,
+      rows: [
+        ...readingLines().slice(0, 4),
+        row("mac", msg("断开网络，再连一次。"), -260000),
+        row("assistant", msg("已断开，原草稿还在。"), -240000),
+        row("mac", msg("重新连接后，回到了哪一条？"), -201000),
+        row("tool", msg("read  完成  7 ms"), -200000),
+        row("assistant", msg("第 22 条，和离开前一致。"), -180000),
+        row("assistant", msg("草稿也恢复了，没有重复发送。"), -162000),
+      ],
+    },
+    {
+      room: base("demo-f", msg("导出核对")),
+      pending: 3,
+      rows: [
+        row("mac", msg("导出的表格有几行？"), -120000),
+        row("assistant", msg("共 24 行，正在核对日期。"), -105000),
+        row("mac", msg("最后一行的日期齐了吗？"), -86000),
+        row("tool", msg("read  完成  7 ms"), -79000),
+        row("assistant", msg("日期已补齐。原文件保留在项目里。"), -69000),
+      ],
+    },
+  ];
+}
+const tryRooms = document.getElementById("tryUnreadRooms") as HTMLButtonElement;
+tryRooms.onclick = () => {
+  if (unreadExamples.length) return;
+  tryRooms.dataset.used = "1";
+  unreadExamples.push(...messageExamples());
+  for (const { room, rows, pending } of unreadExamples) {
+    room.rows = rows.slice(0, -pending);
+    rooms.push(room);
+  }
+  update();
+  for (const { room, rows } of unreadExamples) room.rows = rows.slice();
   update();
 };
 function setQueue(s: Room, next: QueueView) {

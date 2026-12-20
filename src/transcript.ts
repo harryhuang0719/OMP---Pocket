@@ -84,9 +84,9 @@ export class Transcript {
     }
     return found;
   }
-  private changesAfter(previous: number): Changes {
+  private changesAfter(previous: number, fromStart = false): Changes {
     const changes: Changes = { through: this.rows.at(-1)!.id };
-    if (previous >= 0) {
+    if (previous >= 0 || fromStart) {
       for (let i = previous + 1; i < this.rows.length; i++) {
         const row = this.rows[i];
         if (!conversation(row)) continue;
@@ -96,7 +96,21 @@ export class Transcript {
     }
     return changes;
   }
-  changes(room: string, point: Point): Changes | undefined {
+  changes(room: string, point: import("./reading.ts").CountPoint): Changes | undefined {
+    if ("start" in point) {
+      if (this.clipped || point.start !== this.revision || !this.rows.length) return;
+      const changes = this.changesAfter(-1, true);
+      const first = this.rows.find(conversation);
+      if (first)
+        changes.initial = {
+          room,
+          id: first.id,
+          at: first.at,
+          role: first.role,
+          stamp: createHash("sha256").update(pointText(first)).digest("hex"),
+        };
+      return changes;
+    }
     const prior = this.resolve(point, room);
     return prior < 0 ? undefined : this.changesAfter(prior);
   }

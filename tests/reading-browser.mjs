@@ -205,9 +205,65 @@ for (const type of [webkit, chromium]) {
           assert.equal(await $("ratioLabel").textContent(), "46%");
           await tap("refClose");
         }
+        await $("input").fill("/unr");
+        const allUnread = p.locator("#choices .option").filter({ hasText: "/unread all" });
+        await allUnread.waitFor();
+        await allUnread.tap();
+        await $("tryUnreadRooms").waitFor();
+        await tap("tryUnreadRooms");
+        const counts = p.locator("#recents .message-count");
+        const targets = p.locator("#recents .record");
+        await counts.first().waitFor();
+        assert.deepEqual(await counts.allTextContents(), ["3", "2"]);
+        assert.equal(await p.locator("#recents .quickExit,#recents .recordMore").count(), 0);
+        assert.match(await targets.first().innerText(), en ? /Where did I land/ : /重新连接后/);
+        await shot("room-counts");
+        const tabs = await p.locator("#recentModes button,#recents .record").evaluateAll((elements) =>
+          elements.every((el) => {
+            const r = el.getBoundingClientRect();
+            return (
+              el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) &&
+              r.width >= 43.5 &&
+              r.height >= 43.5 &&
+              el.scrollWidth <= el.clientWidth + 1
+            );
+          }),
+        );
+        assert(tabs, "unread list fits, tabs and rows remain tappable");
+        await tap("recentClose");
         await $("input").fill(en ? "Keep this here" : "留在原来的会话");
         await $("input").blur();
         const originalName = await $("name").textContent();
+        const openUnread = async () => {
+          if (await $("recentOpen").isVisible()) {
+            await tap("recentOpen");
+            await tap("unreadTab");
+          } else {
+            await tap("openDrawer");
+            await tap("showUnread");
+          }
+        };
+        await openUnread();
+        await $("lookup").fill(en ? "recon" : "重连");
+        assert.equal(await targets.count(), 1);
+        await targets.first().tap();
+        await $("unreadDivider").waitFor();
+        assert.equal(await $("input").inputValue(), "");
+        assert.match(
+          await $("unreadDivider").evaluate((d) => d.nextElementSibling.textContent),
+          en ? /Where did I land/ : /重新连接后/,
+        );
+        await tap("unreadDivider");
+        await openUnread();
+        assert.deepEqual(await counts.allTextContents(), ["2"]);
+        await p.locator("#recentModes [data-list=recent]").tap();
+        await targets.filter({ hasText: originalName }).first().tap();
+        assert.equal(await $("input").inputValue(), en ? "Keep this here" : "留在原来的会话");
+        console.log(
+          type.name(),
+          width,
+          "PASS multiple sessions, unread filter, first line, count and original draft",
+        );
         const sample = async () => {
           await tap("openInfo");
           await tap("tryUnread");

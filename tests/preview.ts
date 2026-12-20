@@ -387,6 +387,22 @@ for await (const l of rl) {
     console.log("fixture-" + l);
     continue;
   }
+  if (nativeNew && fixture && (l === "background-note" || l === "background-clear")) {
+    const room = [...internal.bridge.sessions.values()].find(
+      (s) => s.live && s.alias === "阅读验收" && s.info?.windowId,
+    );
+    if (!room) throw Error("missing background test session");
+    if (l === "background-clear") {
+      room.clearLines();
+      room.append("assistant", "重新开始测试");
+    } else {
+      room.append("mac", "核对下面的草稿");
+      room.append("tool", "read  完成  7 ms");
+      room.append("assistant", "已核对，草稿不变。");
+    }
+    console.log("fixture-" + l);
+    continue;
+  }
   if (nativeNew && fixture && (l === "older-items" || l === "more-items")) {
     const s = internal.bridge.sessions.get(internal.desk!.selected);
     if (!s?.live || !s.info?.windowId) throw Error("no selected native test window");

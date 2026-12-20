@@ -102,7 +102,10 @@
   <div class="scrim" id="scrim" hidden></div>
   <aside id="drawer" aria-label="会话列表">
     <div class="brand"><img src="/omp/favicon.svg" width="25" height="25" alt="OMP"><b>omp <em>pocket</em></b><button class="square mobile" aria-label="收起会话" id="closeDrawer"><svg><use href="#x"/></svg></button></div>
-    <button id="recentSide" type="button"><svg aria-hidden="true"><use href="#clock"/></svg>最近会话</button>
+    <div id="roomLinks">
+      <button id="recentSide" type="button"><svg aria-hidden="true"><use href="#clock"/></svg>最近会话</button>
+      <button id="showUnread" type="button" aria-controls="recent" aria-haspopup="dialog" hidden><span>未读</span><b class="message-count"></b></button>
+    </div>
     <div id="sourceSwitch" role="group" aria-label="会话来源" hidden>
       <button id="pocketTab" aria-pressed="true">Pocket</button>
       <button id="macTab" aria-pressed="false"><svg aria-hidden="true"><use href="#pc"/></svg>Mac<span id="macCount"></span></button>
@@ -521,11 +524,13 @@
   <label class="filter"><svg aria-hidden="true"><use href="#search"/></svg><input id="lookup" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="搜索最近会话" placeholder="名称、项目或编号"></label>
   <div id="recentModes" role="group" aria-label="会话视图" hidden>
     <button data-list="recent" aria-pressed="true">最近</button>
+    <button id="unreadTab" data-list="unread" aria-pressed="false">未读</button>
     <button data-list="project" aria-pressed="false">项目</button>
     <button data-list="body" aria-pressed="false">正文</button>
     <button data-list="archived" aria-pressed="false">归档</button>
   </div>
   <div id="recents"></div>
+  <button type="button" id="tryUnreadRooms" hidden>体验跨会话未读</button>
   <div id="editRecord" hidden>
     <div class="manage-head"><strong id="recordTitle">管理会话</strong><button type="button" id="recordClose" aria-label="关闭会话管理"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
     <form id="recordForm"><input id="recordAlias" aria-label="显示名称" maxlength="48" placeholder="显示名称，留空恢复"><button type="submit">保存</button></form>

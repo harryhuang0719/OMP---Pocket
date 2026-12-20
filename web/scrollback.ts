@@ -244,15 +244,26 @@ export function scrollback(o: {
   }
   // A discontinuous sync can skip the entire live window. Count from
   // the verified checkpoint without changing pages or fetching any text.
-  async function count(point: Point, id: string, signal: AbortSignal) {
-    if (!active() || !id || signal.aborted || (o.catalog().version ?? 0) < 18) return;
-    const who = scope,
-      owner = room;
+  async function count(
+    target: string,
+    id: string,
+    point: import("../src/reading.ts").CountPoint,
+    signal: AbortSignal,
+  ) {
+    const who = controller();
+    const valid = () =>
+      !!who &&
+      !signal.aborted &&
+      who === controller() &&
+      o.catalog().library?.reviewScopes?.[target]?.id === id &&
+      !o.hidden(target) &&
+      o.rooms().some((r) => r.id === target && !r.lab && r.access === "control");
+    if (!id || !valid() || (o.catalog().version ?? 0) < ("start" in point ? 19 : 18)) return;
     const result = (await o.send(
-      { op: "locate", room, scope: id, epoch: o.catalog().client!.epoch, point, mode: "count" },
+      { op: "locate", room: target, scope: id, epoch: o.catalog().client!.epoch, point, mode: "count" },
       signal,
     )) as Changes;
-    if (active() && room === owner && scope === who && !signal.aborted) return result;
+    if (valid()) return result;
   }
   async function locate(
     point: Point | { after: string },

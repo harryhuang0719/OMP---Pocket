@@ -1,9 +1,17 @@
 import { arrivals, resolveBase } from "./arrivals.ts";
-import { conversation, type Point, type WindowPage, type Changes } from "../src/reading.ts";
+import { roomReadings } from "./room-readings.ts";
+import { conversation, type Point, type WindowPage, type Changes, type CountPoint } from "../src/reading.ts";
 import type { Row } from "../src/transcript.ts";
 import { msg, isEnglish } from "./locale.ts";
 import { $, el, toast } from "./render.ts";
-import { pointer, readingStore, validPlace, type Place, type Bookmark } from "./reader-store.ts";
+import {
+  pointer,
+  readingStore,
+  validPosition,
+  type Position,
+  type Place,
+  type Bookmark,
+} from "./reader-store.ts";
 import { readAnchor, restoreAnchor } from "./viewport.ts";
 import type { Room, Catalog } from "./ui.ts";
 import { revealMatch } from "./history.ts";
@@ -32,6 +40,8 @@ export function rememberedRoom(catalog: Catalog, rooms: Room[]) {
 export function reading(o: {
   demo: boolean;
   current: () => Room | undefined;
+  rooms: () => Room[];
+  badges: (current: Map<string, number>) => void;
   catalog: () => Catalog;
   rows: () => Row[];
   online: () => boolean;
@@ -47,13 +57,13 @@ export function reading(o: {
     seen?: Point,
     keepPosition?: boolean,
   ) => Promise<WindowPage | undefined>;
-  count: (point: Point, id: string, signal: AbortSignal) => Promise<Changes | undefined>;
+  count: (room: string, id: string, point: CountPoint, signal: AbortSignal) => Promise<Changes | undefined>;
   prepare: () => void;
 }) {
   const feed = $("feed"),
     button = $("rememberReading"),
     store = readingStore();
-  const positions = new Map<string, Place>(),
+  const positions = new Map<string, Position>(),
     serial = new Map<string, number>(),
     writes = new Map<string, Promise<void>>();
   let on = rememberPreference(),
@@ -107,20 +117,52 @@ export function reading(o: {
   const ahead = $<HTMLButtonElement>("newMessages"),
     back = $<HTMLButtonElement>("returnPlace");
   const recent = () => o.current()?.rows ?? [];
-  const incoming = arrivals({
-    rows: recent,
-    count: (point, signal) => o.count(point, active, signal),
-    changed: () => {
-      drawDivider();
-      queue();
+  // The current pane and the session list share a single boundary per
+  // writable conversation. Switching rooms alone never acknowledges it.
+  const fallback = arrivals({ rows: recent, count: async () => undefined, changed: () => {} });
+  let incoming = fallback,
+    settling: Promise<unknown> | undefined;
+  async function savedPlace(id: string) {
+    if (!on || o.demo) return;
+    const device = owner(),
+      gen = generation;
+    await writes.get(id);
+    if (!on || gen !== generation || !device || device !== owner()) return;
+    const cached = positions.get(id);
+    return cached && validPosition(cached) ? cached : store.load(device, id);
+  }
+  const sessions = roomReadings({
+    scope: (room) => (o.hidden(room.id) ? "" : scope(room)),
+    selected: () => o.current()?.id ?? "",
+    load: savedPlace,
+    count: o.count,
+    changed: (room) => {
+      if (room === o.current()?.id) {
+        drawDivider();
+        queue();
+      }
+      refreshCounts();
     },
   });
+  let queued = false;
+  function refreshCounts() {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      o.badges(sessions.badges());
+    });
+  }
   function forgetOrigin() {
     origin = undefined;
     back.hidden = true;
   }
   function acknowledge() {
-    incoming.clear(recent());
+    incoming.clear(recent(), true);
+    refreshCounts();
+    resetView();
+  }
+  function resetView() {
     releaseFirst();
     atFirst = false;
     divider.remove();
@@ -175,7 +217,10 @@ export function reading(o: {
   function reset() {
     clearJobs();
     dismiss();
+    sessions.reset();
+    incoming = fallback;
     incoming.clear();
+    settling = undefined;
     generation++;
     active = context = "";
     positions.clear();
@@ -203,43 +248,63 @@ export function reading(o: {
       return;
     const rows = o.rows(),
       seen = room.rows.findLast(conversation) ?? room.rows.at(-1);
+    const prev = positions.get(id);
+    if (!seen) {
+      const revision = room.historyRevision ?? 0;
+      if (
+        prev &&
+        "empty" in prev &&
+        prev.empty === room.id &&
+        prev.revision === revision &&
+        Date.now() - prev.time < 60000
+      )
+        return;
+      return savePosition(id, async (time) => ({ empty: room.id, revision, time }));
+    }
     const pending = incoming.base();
     const anchor = !o.pinned() ? readAnchor(feed) : undefined;
     const top = anchor ? rows.find((r) => r.id === anchor.id) : seen;
-    if (!top || !seen) return;
-    const prev = positions.get(id);
+    if (!top) return;
+    const inclusive = incoming.inclusive() && !!pending;
     if (
       prev &&
-      prev.point.id === top.id &&
+      !("empty" in prev) &&
+      prev.point.id === (pending && !anchor ? ("row" in pending ? pending.row.id : pending.id) : top.id) &&
       prev.seen?.id === (pending ? ("row" in pending ? pending.row.id : pending.id) : seen.id) &&
+      !!prev.inclusive === inclusive &&
       prev.following === !anchor &&
       prev.offset === (anchor?.offset ?? 0) &&
       prev.portion === (anchor?.portion ?? 0) &&
       Date.now() - prev.time < 60000
     )
       return;
-    const gen = generation,
-      version = 1 + (serial.get(id) ?? 0),
-      device = owner(),
-      time = Date.now();
-    serial.set(id, version);
-    const valid = () => on && generation === gen && serial.get(id) === version;
-    const write = async () => {
+    savePosition(id, async (time) => {
       const point = await pointer(room.id, top);
       const last = pending
         ? await resolveBase(pending)
         : seen.id === top.id
           ? point
           : await pointer(room.id, seen);
-      if (!valid()) return;
-      const place = {
-        point,
+      return {
+        point: pending && !anchor ? last : point,
         seen: last,
+        ...(inclusive ? { inclusive: true as const } : {}),
         following: !anchor,
         offset: anchor?.offset ?? 0,
         portion: anchor?.portion ?? 0,
         time,
       };
+    });
+  }
+  function savePosition(id: string, position: (time: number) => Promise<Position>) {
+    const gen = generation,
+      version = 1 + (serial.get(id) ?? 0),
+      device = owner();
+    serial.set(id, version);
+    const valid = () => on && generation === gen && serial.get(id) === version;
+    const write = async () => {
+      const place = await position(Date.now());
+      if (!valid()) return;
       positions.set(id, place);
       await store.write(device, id, place, valid);
     };
@@ -309,23 +374,47 @@ export function reading(o: {
     try {
       let old: Place | undefined;
       if (!star) {
-        await writes.get(id);
-        if (!valid()) return;
-        const cached = positions.get(id);
-        old = cached && validPlace(cached) ? cached : await store.load(owner(), id);
-        if (!valid() || !old) return;
+        const saved = await savedPlace(id);
+        if (!valid() || !saved) return;
+        if ("empty" in saved) {
+          const current = o.current()!;
+          if (saved.empty !== current.id || saved.revision !== (current.historyRevision ?? 0)) return;
+          await incoming.fromEmpty(current.id, current);
+          if (!valid()) return;
+          const base = incoming.base();
+          if (!base || !incoming.mark()) return;
+          const point = await resolveBase(base);
+          if (!valid()) return;
+          old = {
+            point,
+            seen: point,
+            inclusive: true,
+            following: true,
+            offset: 0,
+            portion: 0,
+            time: saved.time,
+          };
+        } else old = saved;
       }
-      const result = await find(star?.mark ?? old!.point, id, valid, old?.seen, !!old && !old.following);
+      const inclusive = !!old?.inclusive && old.seen?.room === room.id;
+      const result = await find(
+        star?.mark ?? old!.point,
+        id,
+        valid,
+        old?.seen,
+        inclusive || (!!old && !old.following),
+      );
       if (!valid()) return;
       if (!result) {
         if (star) toast(msg("原消息已不在可读记录中。"));
         return;
       }
       if (!star) {
-        incoming.restore(old?.seen, result.unread, result.through);
-        atFirst = holdFirst = !!old?.following && !!result.unread;
+        incoming.restore(old?.seen, result.unread, result.through, inclusive);
+        atFirst = holdFirst = !!old?.following && !!incoming.mark();
         drawDivider();
-        if (old?.following && !result.unread) {
+        refreshCounts();
+        if (old?.following && !incoming.mark()) {
           o.latest();
           return;
         }
@@ -391,7 +480,7 @@ export function reading(o: {
       const anchor = readAnchor(feed);
       const entry = anchor && o.rows().find((x) => x.id === anchor.id);
       const from =
-        !restore && anchor && entry && entry.id !== mark!.first
+        !restore && feed.scrollHeight > feed.clientHeight && anchor && entry && entry.id !== mark!.first
           ? { point: await pointer(room.id, entry), offset: anchor.offset, portion: anchor.portion }
           : undefined;
       if (!valid()) return;
@@ -405,10 +494,13 @@ export function reading(o: {
         if (!target) {
           const point = await resolveBase(base!);
           if (!valid()) return;
-          const result = await o.locate(point, scopeId, valid, point);
+          const inclusive = incoming.inclusive();
+          const result = await o.locate(point, scopeId, valid, point, inclusive);
           if (!valid()) return;
-          if (!result?.unread || result.anchor !== result.unread.first) throw Error("historyChanged");
-          incoming.restore(point, result.unread, result.through);
+          if (!result || result.anchor !== (inclusive ? point.id : result.unread?.first))
+            throw Error("historyChanged");
+          incoming.restore(point, result.unread, result.through, inclusive);
+          refreshCounts();
           target = node(result.anchor);
         }
       }
@@ -491,7 +583,8 @@ export function reading(o: {
       serial.clear();
       writes.clear();
       dismiss();
-      incoming.clear();
+      sessions.reset();
+      incoming = sessions.sync(o.rooms(), false) ?? fallback;
       if (!o.demo) {
         try {
           localStorage.removeItem(lastKey);
@@ -539,17 +632,18 @@ export function reading(o: {
     const id = scope(o.current());
     button.hidden = !who || o.demo;
     button.setAttribute("aria-checked", String(on));
-    const switched = active !== id;
+    const target = sessions.sync(o.rooms(), !document.hidden) ?? fallback;
+    const switched = active !== id || target !== incoming;
     if (switched) {
       clearJobs();
       active = id;
-      dismiss();
+      incoming = target;
+      resetView();
+      forgetOrigin();
+      settling = undefined;
     }
-    if (!id) {
-      incoming.clear();
-      return;
-    }
-    if (switched) incoming.clear(recent());
+    refreshCounts();
+    if (!id) return;
     if (switched && document.hidden) resumeAfterPause = true;
     if (switched && on && !o.demo)
       try {
@@ -557,10 +651,11 @@ export function reading(o: {
       } catch {}
     if (!document.hidden && (switched || (fresh && resumeAfterPause))) {
       resumeAfterPause = false;
-      void seek(id);
+      settling = seek(id);
     } else if (!document.hidden && !resumeAfterPause && !busy) {
       const before = incoming.mark();
-      incoming.observe(o.current()!.id, o.pinned());
+      const current = o.current()!;
+      incoming.observe(current.id, o.pinned(), current);
       if (before !== incoming.mark()) {
         atFirst = false;
         drawDivider();
@@ -571,6 +666,7 @@ export function reading(o: {
   }
   return {
     store,
+    first: sessions.first,
     owner,
     scope,
     sync,
@@ -584,7 +680,13 @@ export function reading(o: {
     holding,
     releaseFirst,
     alignFirst,
-    unread: () => move(),
+    unread: async (openFromList = false) => {
+      const selected = incoming,
+        token = touch;
+      if (settling) await settling;
+      if (incoming !== selected || token !== touch || (openFromList && holding())) return;
+      return move();
+    },
     drawDivider,
   };
 }

@@ -2,6 +2,20 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 1.10.0 · 跨会话未读 / Unread sessions
+
+- 「最近」新增「未读」视图。输入 `/unread all`，点会话从第一条新消息开始读。窄屏也可以直接点侧栏的未读数。
+- 修复把会话数当成消息数，以及工具回执触发提示的问题。切换会话保留未读位置和草稿。已开启续读时，即使离开时会话还是空的，也能恢复首批新消息的位置。
+- 未读摘要只在有控制权的设备上显示。列表使用已同步内容，跨页计数不加载旧页正文。接管控制权、清空历史或关闭会话后，旧列表会更新。
+
+[操作与截图](USAGE.md#跨会话未读) · [更新主机，刷新原图标](RESTORE.md#更新与回退)
+
+- Open **Sessions → Unread** or type `/unread all`. Pick a session to start at its first new message. On narrow screens, use the unread count in the drawer.
+- Counts now reflect messages, excluding tool receipts. Keep your drafts and reading position while switching. With reading memory on, Pocket can restore the first batch even if the session was empty when you left.
+- Only the controlling device sees these excerpts. The list uses the messages already on the device. Checking counts across pages does not load their text. Control changes, cleared history and closed sessions invalidate old entries.
+
+[See the steps](INSTALL.en.md#unread-sessions) · [Update your host and refresh the original icon](INSTALL.en.md#update-or-stop)
+
 ## 1.9.0 · 从第一条新消息读起 / Catch up in order
 
 - 点新消息数或输入 `/unread`，从第一条开始读。点「返回原处」接着看上文，点「最新」跳到末尾。跳转保留输入框里的草稿。
