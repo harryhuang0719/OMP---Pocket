@@ -1,4 +1,4 @@
-import { conversation, type Changes, type Point } from "../src/reading.ts";
+import { conversation, type Changes, type CountPoint, type Point } from "../src/reading.ts";
 import type { Row } from "../src/transcript.ts";
 import { pointer } from "./reader-store.ts";
 
@@ -13,10 +13,12 @@ type Marker = NonNullable<Changes["unread"]>;
 export function arrivals(o: {
   changed: () => void;
   rows: () => Row[];
-  count: (point: Point, signal: AbortSignal) => Promise<Changes | undefined>;
+  count: (point: CountPoint, signal: AbortSignal) => Promise<Changes | undefined>;
 }) {
   let tail: string | undefined, previous: Row | undefined, marker: Marker | undefined, base: Base | undefined;
   let request: AbortController | undefined;
+  let fromFirst = false,
+    empty = false;
   function cancel() {
     request?.abort();
     request = undefined;
@@ -25,19 +27,31 @@ export function arrivals(o: {
     tail = rows.at(-1)?.id;
     previous = rows.findLast(conversation) ?? rows.at(-1);
   }
-  function clear(rows: Row[] = []) {
+  function clear(rows: Row[] = [], watchEmpty = false) {
     cancel();
+    fromFirst = false;
+    empty = watchEmpty && !rows.length;
     align(rows);
     marker = undefined;
     base = undefined;
   }
-  function restore(point: Point | undefined, unread: Marker | undefined, through?: string) {
-    clear(o.rows());
+  // If a room was empty when we left, the first reply itself is the
+  // checkpoint. It must count once, including after the page is reopened.
+  function setCount(point: Point, unread?: Marker) {
+    marker = fromFirst ? { first: point.id, count: (unread?.count ?? 0) + 1 } : unread;
+    base = marker ? point : undefined;
+  }
+  function restore(
+    point: Point | undefined,
+    unread: Marker | undefined,
+    through?: string,
+    inclusive = false,
+  ) {
+    clear(o.rows(), true);
     if (!point) return;
-    if (unread) {
-      base = point;
-      marker = unread;
-    }
+    fromFirst = inclusive;
+    const gap = through && through !== tail && !o.rows().some((r) => r.id === through);
+    if (unread || !gap) setCount(point, unread);
     // A newer sync may have arrived while the page was in flight.
     if (through && through !== tail) {
       const rows = o.rows(),
@@ -52,11 +66,11 @@ export function arrivals(o: {
     base = origin;
     marker = { first: marker?.first ?? added[0].id, count: (marker?.count ?? 0) + added.length };
   }
-  async function summarize(origin: Base) {
+  async function summarize(origin: Base | { start: number }, originRoom = "") {
     const c = (request = new AbortController());
-    base = origin;
+    if (!("start" in origin)) base = origin;
     try {
-      const checkpoint = await resolveBase(origin);
+      const checkpoint = "start" in origin ? origin : await resolveBase(origin);
       if (request !== c) return;
       const sentAt = o.rows().at(-1)?.id;
       const result = await o.count(checkpoint, c.signal);
@@ -72,14 +86,24 @@ export function arrivals(o: {
       // client never polls, even if the host is ahead of its last sync.
       if (i < 0 && rows.length && rows.at(-1)?.id !== sentAt) {
         align(rows);
-        void summarize(checkpoint);
-        return;
+        return await summarize(checkpoint, originRoom);
       }
-      marker = result.unread;
-      base = marker ? checkpoint : undefined;
+      if ("start" in checkpoint) {
+        if (result.initial && result.unread && result.initial.id === result.unread.first) {
+          base = result.initial;
+          fromFirst = true;
+          marker = result.unread;
+        }
+      } else setCount(checkpoint, result.unread);
       if (i >= 0) {
         align(rows);
-        append(checkpoint, rows, i);
+        if ("start" in checkpoint && !result.initial) {
+          const first = rows.slice(i + 1).find(conversation);
+          if (first) {
+            fromFirst = true;
+            append({ room: originRoom, row: first }, rows, i);
+          }
+        } else append("start" in checkpoint ? result.initial! : checkpoint, rows, i);
       } else tail = result.through;
     } catch {
       // If the checkpoint was lost or the request was interrupted,
@@ -95,14 +119,31 @@ export function arrivals(o: {
       }
     }
   }
-  function observe(room: string, following: boolean) {
+  function observe(
+    room: string,
+    following: boolean,
+    window?: { earlier?: boolean; clipped?: boolean; historyRevision?: number },
+  ) {
     const rows = o.rows(),
       end = rows.at(-1);
     if (!end) {
-      clear();
+      if (tail || base) clear([], true);
       return;
     }
     if (request || end.id === tail) return;
+    if (empty) {
+      empty = false;
+      align(rows);
+      if (!following && !window?.clipped) {
+        if (window?.earlier) return summarize({ start: window.historyRevision ?? 0 }, room);
+        const first = rows.find(conversation);
+        if (first) {
+          fromFirst = true;
+          append({ room, row: first }, rows, -1);
+        }
+      }
+      return;
+    }
     if (!previous || !tail || (following && !base)) {
       align(rows);
       return;
@@ -116,5 +157,20 @@ export function arrivals(o: {
     }
     append(origin, rows, index);
   }
-  return { clear, restore, observe, mark: () => marker, base: () => base };
+  function fromEmpty(
+    room: string,
+    window: { earlier?: boolean; clipped?: boolean; historyRevision?: number },
+  ) {
+    clear([], true);
+    return observe(room, false, window);
+  }
+  return {
+    clear,
+    restore,
+    observe,
+    fromEmpty,
+    mark: () => marker,
+    base: () => base,
+    inclusive: () => fromFirst,
+  };
 }

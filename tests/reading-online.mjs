@@ -360,6 +360,142 @@ for (const engine of [webkit, chromium]) {
       assert(await $("returnPlace").isHidden());
     }
     await newRoom("长对话");
+    await p.waitForTimeout(450);
+    // The ordinary switcher preserves the reading position. The Unread
+    // filter deliberately opens the first new message without touching OMP.
+    const openSessions = async () => {
+      await $("input").blur();
+      if (await $("recentOpen").isVisible()) return tap("recentOpen");
+      await tap("openDrawer");
+      await tap("recentSide");
+    };
+    const changeRoom = async (label) => {
+      await openSessions();
+      await p.locator("#recents .record").filter({ hasText: label }).first().tap();
+      await p.getByRole("heading", { name: label, exact: true }).waitFor();
+      await p.waitForTimeout(330);
+    };
+    const countFor = async (label, expected) => {
+      await p.waitForFunction(
+        ({ label, expected }) => {
+          const target = [...document.querySelectorAll("#rooms .room")].find(
+            (x) => x.querySelector("b")?.textContent === label,
+          );
+          return target && Number(target.querySelector(".message-count")?.textContent ?? "0") === expected;
+        },
+        { label, expected },
+        { timeout: 6500 },
+      );
+    };
+    const existingWindows = (await counts()).native;
+    // No cursor exists when the reader leaves an empty session. The
+    // first batch is deliberately larger than a live 60-row projection.
+    await changeRoom("阅读验收");
+    await local("arrival-burst");
+    await countFor("长对话", 84);
+    await load();
+    await countFor("长对话", 84);
+    await issue("/unread all");
+    await p.locator("#recents .record").filter({ hasText: "长对话" }).tap();
+    await $("unreadDivider").waitFor();
+    assert.equal(await $("unreadDivider").textContent(), "84 条新消息");
+    assert.match(await $("unreadDivider").evaluate((d) => d.nextElementSibling.textContent), /第 169 项/);
+    await tap("jump");
+    await row(252).waitFor();
+    await local("arrival-clear");
+    await p.locator("#entries").filter({ hasText: "新的记录周期" }).waitFor();
+    await local("older-items");
+    await row(168).waitFor();
+    await p.waitForTimeout(450);
+    console.log(name, "PASS first batch in an empty session, reload and first of 84");
+    await changeRoom("阅读验收");
+    await local("arrival-tools");
+    await p.waitForTimeout(690);
+    assert.equal(await $("activityStatus").textContent(), "");
+    await countFor("长对话", 0);
+    await local("more-items");
+    await countFor("长对话", 12);
+    assert.equal(await $("activityStatus").textContent(), "12 条新消息");
+    await changeRoom("长对话");
+    await $("unreadDivider").waitFor();
+    assert.match(await $("unreadDivider").textContent(), /^12 /);
+    await changeRoom("阅读验收");
+    await countFor("长对话", 12);
+    await load();
+    await countFor("长对话", 12);
+    await issue("/unread all");
+    await $("recent").waitFor();
+    assert.equal(await $("unreadTab").getAttribute("aria-pressed"), "true");
+    const newRows = p.locator("#recents .record");
+    const rowByName = (label) => newRows.filter({ hasText: label });
+    assert.deepEqual(await p.locator("#recents .message-count").allTextContents(), ["12"]);
+    assert.match(await newRows.innerText(), /第 169 项/);
+    await newRows.first().tap();
+    await $("unreadDivider").waitFor();
+    assert.match(await $("unreadDivider").evaluate((n) => n.nextElementSibling.textContent), /第 169 项/);
+    await tap("unreadDivider");
+    await changeRoom("阅读验收");
+    await countFor("长对话", 0);
+    await changeRoom("长对话");
+    await pointAt(140);
+    await $("input").fill("长对话的草稿");
+    await $("input").blur();
+    await changeRoom("阅读验收");
+    await local("arrival-live");
+    await countFor("长对话", 84);
+    await load();
+    await countFor("长对话", 84);
+    await $("input").fill("阅读验收的草稿");
+    await $("input").blur();
+    await openSessions();
+    await tap("unreadTab");
+    assert.equal(await newRows.count(), 1);
+    assert.equal(await p.locator("#recents .recordMore,#recents .quickExit").count(), 0);
+    await rowByName("长对话").tap();
+    await $("unreadDivider").waitFor();
+    await $("returnPlace").waitFor();
+    assert.match(await $("unreadDivider").evaluate((n) => n.nextElementSibling.textContent), /第 258 项/);
+    await tap("returnPlace");
+    await row(140).waitFor();
+    await p.waitForTimeout(310);
+    assert(Math.abs((await position(140)) + 5) < 3, "back from Unread to the previous page");
+    await $("recoverUse").waitFor();
+    await tap("recoverUse");
+    await p.waitForTimeout(220);
+    assert.equal(await $("input").inputValue(), "长对话的草稿");
+    await local("background-note");
+    await countFor("阅读验收", 2);
+    await openSessions();
+    await tap("unreadTab");
+    assert.equal(await newRows.count(), 2);
+    assert.equal(await rowByName("阅读验收").locator(".message-count").textContent(), "2");
+    assert.equal(await rowByName("长对话").locator(".message-count").textContent(), "84");
+    assert.match(await rowByName("阅读验收").innerText(), /核对下面的草稿/);
+    await $("lookup").fill("阅读");
+    assert.equal(await newRows.count(), 1);
+    await $("lookup").fill("");
+    await shot("multi-unread");
+    await rowByName("阅读验收").tap();
+    await $("unreadDivider").waitFor();
+    assert.equal(await $("input").inputValue(), "阅读验收的草稿");
+    await changeRoom("长对话");
+    await countFor("阅读验收", 2);
+    await local("background-clear");
+    await countFor("阅读验收", 0);
+    assert.equal(await $("input").inputValue(), "长对话的草稿");
+    await tap("jump");
+    await row(341).waitFor();
+    assert.equal((await counts()).native, existingWindows);
+    assert.equal((await counts()).turns, 0);
+    console.log(
+      name,
+      "PASS unread sessions, tool exclusion, 12 and 84 after reload, drafts, no window or model turn",
+    );
+
+    await $("input").fill("");
+    await $("input").blur();
+    await local("arrival-clear");
+    await p.locator("#entries").filter({ hasText: "新的记录周期" }).waitFor();
     await local("older-items");
     await row(168).waitFor();
     for (let n of [69, 29, 1]) {
@@ -448,11 +584,23 @@ for (const engine of [webkit, chromium]) {
     await markerCount(84);
     await tap("newMessages");
     await $("returnPlace").waitFor();
+    await local("background-note");
+    await countFor("阅读验收", 2);
+    await openSessions();
+    await tap("unreadTab");
+    await rowByName("阅读验收").waitFor();
+    await $("lookup").fill("阅读");
+    assert.match(await $("recents").innerText(), /核对下面的草稿/);
     await firstPhone.locator("#takeHere").tap();
     await firstPhone.locator("#claimControl").tap();
     await $("observing").waitFor();
     for (const b of ["returnPlace", "newMessages", "unreadDivider"]) assert(await $(b).isHidden());
     assert.equal(await $("newCount").textContent(), "");
+    assert(await $("recent").isHidden());
+    assert.equal(await $("lookup").inputValue(), "");
+    assert.equal(await $("recents").textContent(), "");
+    assert.equal(await p.locator("#rooms .message-count").count(), 0);
+    assert(await $("showUnread").isHidden());
     assert.equal((await counts()).turns, 0);
     console.log(name, "PASS active burst, loss of reading scope and history reset");
 

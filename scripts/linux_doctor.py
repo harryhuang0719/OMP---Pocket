@@ -216,9 +216,9 @@ def check_lsof(m: Machine) -> Iterator[str]:
     yield "  " + "lsof".ljust(12) + selfhost.lsof_path(usable)
 
 
-def check_tools(m: Machine) -> Iterator[str]:
+def check_tools(m: Machine, tools: Sequence[tuple] = TOOLS) -> Iterator[str]:
     env = selfhost.service_env("linux", m.environ)
-    for name, arg in TOOLS:
+    for name, arg in tools:
         try:
             binary = m.find(name)
             if not binary:
@@ -668,6 +668,73 @@ def reason(err: Exception) -> str:
     if isinstance(err, subprocess.TimeoutExpired):
         return ui("超时", "timed out")
     return getattr(err, "strerror", None) or type(err).__name__
+
+
+def summary(m: Optional[Machine] = None) -> int:
+    """A local, allowlisted prerequisite summary. Never echo a probe's text."""
+    m = m or Machine(home=selfhost.HOME, app=selfhost.APP)
+    try:
+        version = json.loads((m.app / "package.json").read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError, AttributeError):
+        version = None
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", version):
+        version = "?"
+    try:
+        ubuntu = ubuntu_version(os_release(m.root))
+    except OSError:
+        ubuntu = None
+    system = "Ubuntu " + ubuntu if ubuntu in UBUNTU else "Linux"
+    arch = os.uname().machine
+    if arch not in ("x86_64", "aarch64", "arm64"):
+        arch = "?"
+    if m.wsl():
+        system = "WSL · " + system
+    ok, blocked, review = [], [], []
+
+    def inspect(label: str, check: Callable, required: bool):
+        # The normal doctor may include paths and tool output. Reduce each
+        # check to a status and print only fixed labels that we supply here.
+        try:
+            messages = list(check(m))
+            failed = any(line.startswith("  ×") for line in messages)
+            warning = any(line.startswith(("  Note ", "  提醒")) for line in messages)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            failed, warning = required, not required
+        if failed and required:
+            blocked.append(label)
+        elif failed or warning:
+            review.append(label)
+        else:
+            ok.append(label)
+
+    inspect("Python", check_python, True)
+    inspect("lsof", check_lsof, True)
+    for tool in TOOLS:
+        inspect(tool[0], lambda machine: check_tools(machine, (tool,)), True)
+    inspect(ui("项目依赖", "dependencies"), check_packages, True)
+    inspect(ui("套接字路径", "socket length"), check_sockets, True)
+    inspect("ImageMagick/HEIC", check_photos, False)
+    inspect("qrencode", check_qrencode, False)
+    if m.uid == 0:
+        review.append(ui("普通用户", "regular user"))
+    if ubuntu not in UBUNTU:
+        review.append(ui("系统版本", "distribution"))
+    if not m.booted():
+        review.append("systemd")
+    if next(check_windows_drive(m), None):
+        review.append(ui("Linux 目录", "Linux folder"))
+
+    print(f"OMP Pocket {version} · {system} · {arch}")
+    for title, items in (
+        (ui("需处理", "Blocked"), blocked),
+        (ui("请核对", "Review"), review),
+        (ui("通过", "Passed"), ok),
+    ):
+        if items:
+            print(title + "  " + " · ".join(items))
+    print(ui("仅检查本机依赖。登录、配对和常开状态未测。",
+             "Local checks only. Sign-in, pairing and uptime were not tested."))
+    return 1 if blocked else 0
 
 
 def doctor(m: Optional[Machine] = None) -> int:

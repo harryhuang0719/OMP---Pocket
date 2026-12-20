@@ -501,6 +501,7 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
             for label in (
                 "add, long press, find, cite, edit, progress and hotkeys",
                 "new messages, return, drafts and sample replay",
+                "multiple sessions, unread filter, first line, count and original draft",
             )
         ),
         "bun run reading:live": tuple(
@@ -510,6 +511,8 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
                 "live timeline, hidden tool payload, no local notes on takeover",
                 "84 new across pages, refresh, 5 live, first new, draft, exact return and latest",
                 "active burst, loss of reading scope and history reset",
+                "first batch in an empty session, reload and first of 84",
+                "unread sessions, tool exclusion, 12 and 84 after reload, drafts, no window or model turn",
             )
         ),
         "bun run language:test": tuple(

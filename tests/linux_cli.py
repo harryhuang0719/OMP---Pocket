@@ -1125,6 +1125,62 @@ class LinuxDoctor(unittest.TestCase):
             code = linux_doctor.doctor(self.machine(**kw))
         return code, out.getvalue()
 
+    def report(self, language="zh", **kw):
+        out = io.StringIO()
+        with patch.object(selfhost, "LANGUAGE", language), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = linux_doctor.summary(self.machine(**kw))
+        return code, out.getvalue()
+
+    def test_summary_outputs_only_known_labels_and_no_probe_text(self):
+        manifest = self.app / "package.json"
+        package = json.loads(manifest.read_text())
+        package["version"] = "1.10.0"
+        manifest.write_text(json.dumps(package))
+        private = "unrelated-private-label"
+        self.table[("bun", "--version")] = (0, private + " 1.3.14\n")
+        for language, expected in (("zh", "通过"), ("en", "Passed")):
+            with patch.object(linux_doctor, "check_sessions", side_effect=AssertionError("session scan")), \
+                 patch.object(linux_service, "reachable", side_effect=AssertionError("system service")), \
+                 patch.object(selfhost, "read", side_effect=AssertionError("account access")):
+                code, text = self.report(language, environ={"WSL_DISTRO_NAME": private}, executable=private)
+            self.assertEqual(code, 0, text)
+            self.assertTrue(text.startswith("OMP Pocket 1.10.0 · WSL · Ubuntu 24.04 · "))
+            self.assertIn(expected, text)
+            self.assertIn("ImageMagick/HEIC", text)
+            self.assertIn("qrencode", text)
+            for word in (str(self.tmp), str(self.home), private, "/usr/", "Version=", "3.4", "1.3.14"):
+                self.assertNotIn(word, text)
+        package["version"] = "1.10.0\n" + private
+        manifest.write_text(json.dumps(package))
+        self.assertTrue(self.report()[1].startswith("OMP Pocket ? · "))
+
+    def test_summary_marks_failures_and_hints_separately(self):
+        self.bins.pop("qrencode")
+        self.table[("cloudflared", "tunnel", "run", "--help")] = (0, "incomplete help\n")
+        for lang, failed, note in (("zh","需处理","请核对"),("en","Blocked","Review")):
+            with patch.object(linux_doctor, "check_python", side_effect=PermissionError("private detail")):
+                code, text = self.report(lang)
+            self.assertEqual(code, 1)
+            self.assertIn(failed + "  Python · cloudflared", text)
+            self.assertIn(note + "  qrencode", text)
+            self.assertNotIn("private detail", text)
+            self.assertNotIn("incomplete help", text)
+
+    def test_summary_only_accepts_the_exact_linux_command(self):
+        before = os.umask(0o077)
+        self.addCleanup(os.umask, before)
+        with patch.object(selfhost, "SYSTEM", "linux"), \
+             patch.object(linux_doctor, "summary", return_value=0) as summary, \
+             patch.object(sys, "argv", ["omp-pocket","doctor","--summary"]):
+            self.assertEqual(pocket.main(), 0)
+            summary.assert_called_once_with()
+            with contextlib.redirect_stdout(io.StringIO()):
+                with patch.object(selfhost, "SYSTEM", "darwin"):
+                    self.assertEqual(pocket.main(), 2)
+                with patch.object(sys, "argv", [*sys.argv, "extra"]):
+                    self.assertEqual(pocket.main(), 2)
+            summary.assert_called_once_with()
+
     def test_image_converters_match_typescript(self):
         body = re.search(r"export const IMAGE_CONVERTERS = \[(.*?)\] as const;", (APP / "src/attachments.ts").read_text(), re.S)
         self.assertEqual(

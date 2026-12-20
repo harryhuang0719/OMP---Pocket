@@ -1,3 +1,4 @@
+import { excerpt, outlineRow } from "./outline.ts";
 import { testRoomLabel } from "./system-copy.ts";
 import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, glyph, toast } from "./render.ts";
@@ -27,6 +28,7 @@ type Item = {
   local?: boolean;
   current?: boolean;
   attention?: boolean;
+  count?: number;
   choose: () => void;
   exit?: () => HTMLButtonElement | undefined;
 };
@@ -35,7 +37,7 @@ type Context = {
   selected: string;
   catalog: Catalog;
   drafts: Map<string, string>;
-  unread: Set<string>;
+  unread: Map<string, number>;
   finished: Set<string>;
   offline: boolean;
   locked: boolean;
@@ -50,6 +52,8 @@ const date = (value: number) =>
 export function recent(o: {
   context: () => Context;
   choose: (id: string) => void;
+  openUnread: (id: string) => void;
+  firstUnread: (id: string) => string | undefined;
   mac: (m: MacRecord) => void;
   exitAction: (r?: Room, d?: MacRecord) => HTMLButtonElement | undefined;
   hasFiles: (id: string) => boolean;
@@ -188,16 +192,25 @@ export function recent(o: {
   function activeItem(r: Room, ctx: Context): Item {
     const read = r.access === "view",
       mac = r.info?.kind === "share",
-      current = r.id === ctx.selected;
-    const sub = mac
-      ? [r.info?.windowId ? msg("Mac 后台") : "Mac", read ? msg("只读") : msg("原权限"), r.info?.project]
-          .filter(Boolean)
-          .join(" · ")
-      : r.lab
-        ? msg("隔离测试")
-        : read
-          ? msg("Pocket · 只读")
-          : msg("隔离 · YOLO");
+      current = r.id === ctx.selected,
+      count = ctx.unread.get(r.id);
+    // Only show a local excerpt in the explicitly opened Unread view.
+    // Never open an archive or fetch a page to fill in a missing snippet.
+    const first = tab === "unread" && count && o.canManage() ? o.firstUnread(r.id) : undefined;
+    const line = first && r.rows.find((row) => row.id === first);
+    const entry = line && outlineRow(line);
+    const snippet = entry && excerpt(entry.text, "", entry.role === "assistant").after.trim();
+    const sub =
+      snippet ||
+      (mac
+        ? [r.info?.windowId ? msg("Mac 后台") : "Mac", read ? msg("只读") : msg("原权限"), r.info?.project]
+            .filter(Boolean)
+            .join(" · ")
+        : r.lab
+          ? msg("隔离测试")
+          : read
+            ? msg("Pocket · 只读")
+            : msg("隔离 · YOLO"));
     const flag = r.waiting
       ? msg("待处理")
       : r.stopping
@@ -223,16 +236,28 @@ export function recent(o: {
       project: r.info?.project || (mac ? "Mac" : msg("隔离工作区")),
       canEdit: !read && !r.lab,
       title: testRoomLabel(r),
-      sub,
+      sub:
+        count &&
+        (r.waiting ||
+          r.working ||
+          r.stopping ||
+          r.queue?.items.length ||
+          ctx.finished.has(r.id) ||
+          ctx.drafts.get(r.id)?.trim() ||
+          o.hasFiles(r.id))
+          ? flag + " · " + sub
+          : sub,
       flag,
+      count,
       icon: read ? "eye" : mac ? "pc" : "phoneIcon",
       local: true,
       exit: () => o.exitAction(r),
       current,
-      attention: r.waiting || ctx.unread.has(r.id),
+      attention: r.waiting || !!count,
       search: [stamp(r), r.info?.macKey].join(" "),
       choose: () => {
-        if (r.id !== o.context().selected) o.choose(r.id);
+        if (tab === "unread") o.openUnread(r.id);
+        else if (r.id !== o.context().selected) o.choose(r.id);
       },
     };
   }
@@ -302,6 +327,14 @@ export function recent(o: {
       [msg("Mac 历史"), desk.filter((d) => d.state !== "live" && d.state !== "view").map(macItem)],
     ];
     const managed = o.canManage();
+    const pending = groups[0][1].filter((x) => x.count);
+    const tabButton = $<HTMLButtonElement>("unreadTab");
+    tabButton.toggleAttribute("data-active", managed && pending.length > 0);
+    tabButton.title = msg("查看未读会话");
+    tabButton.setAttribute(
+      "aria-label",
+      managed && pending.length ? msg("未读") + " · " + quantity(pending.length, " 条会话") : msg("未读"),
+    );
     if (!managed) {
       if (editing) closeEdit();
       tab = "recent";
@@ -311,7 +344,14 @@ export function recent(o: {
     const all = groups.flatMap((x) => x[1]);
     const get = (item: Item) => (item.ref ? marks()[item.ref] : undefined);
     for (const item of all) item.title = displayTitle(get(item), item.title);
-    if (tab === "archived") groups = [[msg("已归档"), all.filter((x) => get(x)?.archived)]];
+    if (tab === "unread") {
+      const visible = pending.filter((x) => !get(x)?.archived);
+      const archived = pending.filter((x) => get(x)?.archived);
+      groups = [
+        [msg("从第一条新消息读起"), visible],
+        [msg("已归档"), archived],
+      ];
+    } else if (tab === "archived") groups = [[msg("已归档"), all.filter((x) => get(x)?.archived)]];
     else if (tab === "body") {
       const rows = hits.flatMap((h) => {
         const item = all.find((x) => x.ref === h.ref);
@@ -341,6 +381,9 @@ export function recent(o: {
       ];
     }
     const fragment = document.createDocumentFragment();
+    const sample = $("tryUnreadRooms");
+    sample.hidden =
+      !o.demo || tab !== "unread" || pending.length > 0 || !!target || !!sample.dataset.used || !!editing;
     if (tab === "body") {
       const search = el("button", "body-go", busy ? msg("正在搜索…") : msg("搜索正文"));
       search.type = "button";
@@ -371,19 +414,25 @@ export function recent(o: {
         b.disabled = ctx.locked || (!item.local && ctx.offline);
         b.setAttribute("aria-current", String(!!item.current));
         caption.append(el("strong", "", item.title), el("small", "", item.sub));
-        b.append(
-          glyph(get(item)?.pinned ? "pin" : item.icon),
-          caption,
-          el("span", "rcRight" + (item.attention ? " attention" : ""), item.flag),
-        );
+        b.append(glyph(get(item)?.pinned ? "pin" : item.icon), caption);
+        if (item.count) {
+          const badge = el("span", "message-count", String(item.count));
+          badge.setAttribute("aria-label", item.count + msg(" 条新消息"));
+          badge.title = item.count + msg(" 条新消息");
+          b.setAttribute("aria-label", [item.title, badge.title, item.sub].filter(Boolean).join(" · "));
+          b.append(badge);
+        } else {
+          b.append(el("span", "rcRight" + (item.attention ? " attention" : ""), item.flag));
+        }
+        if (tab === "unread") b.append(glyph("right"));
         b.onclick = () => {
           dialog.close();
           item.choose();
           if (tab === "body" && item.local) o.locate(query.value.trim());
         };
         if (previous === item.id) focusTarget = b;
-        const exit = item.exit?.();
-        const editable = managed && item.ref && item.canEdit;
+        const exit = tab !== "unread" && item.exit?.();
+        const editable = tab !== "unread" && managed && item.ref && item.canEdit;
         if (exit || editable) {
           const strip = el("div", "actionPair");
           strip.append(b);
@@ -407,11 +456,13 @@ export function recent(o: {
           "no",
           tab === "body"
             ? summary || msg("搜索可查看的用户消息和最终答复。")
-            : tab === "archived"
-              ? msg("暂无归档。")
-              : target
-                ? msg("无匹配，试试项目名或编号。")
-                : msg("还没有会话。"),
+            : tab === "unread" && !target
+              ? msg("没有未读消息。")
+              : tab === "archived"
+                ? msg("暂无归档。")
+                : target
+                  ? msg("无匹配，试试项目名或编号。")
+                  : msg("还没有会话。"),
         ),
       );
     if (tab === "body" && cursor) {
@@ -438,14 +489,14 @@ export function recent(o: {
     refresh.hidden = !ctx.catalog.desktop;
     refresh.disabled = ctx.offline || refresh.getAttribute("aria-busy") === "true";
   }
-  function show(term = "", search = false, body = false) {
+  function show(term = "", search = false, body = false, unread = false) {
     if (dialog.open || document.querySelector("dialog[open]")) return;
     o.beforeOpen();
     query.value = term;
     limit = 32;
     closeEdit();
     dialog.showModal();
-    mode(body && o.canManage() ? "body" : "recent");
+    mode(o.canManage() && unread ? "unread" : body && o.canManage() ? "body" : "recent");
     (search ? query : $("recentClose")).focus({ preventScroll: true });
   }
   query.oninput = () => {
@@ -470,6 +521,7 @@ export function recent(o: {
   $("recentClose").onclick = () => dialog.close();
   $("recentOpen").onclick = () => show();
   $("recentSide").onclick = () => show();
+  $("showUnread").onclick = () => show("", false, false, true);
   dialog.onclose = () => {
     if (!dialog.open) {
       invalidate();
@@ -508,6 +560,7 @@ export function recent(o: {
   };
   return {
     show,
+    showUnread: () => show("", false, false, true),
     touch,
     draw,
     reset() {
@@ -515,6 +568,11 @@ export function recent(o: {
       dialog.close();
       list.replaceChildren();
       query.value = "";
+      invalidate();
+      closeEdit();
+      $("recordTitle").textContent = "";
+      alias.value = "";
+      alias.placeholder = "";
     },
   };
 }

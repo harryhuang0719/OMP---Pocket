@@ -10,13 +10,13 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[1.9.0 · 从第一条新消息读起](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.9.0)**　停在第 22 条，回来时多了 84 条。点一下，从第一条新消息开始。再点一下，回到第 22 条。[试试看](#接着上次读)
+**[1.10.0 · 跨会话未读](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.10.0)**　三个会话一起跑，哪一个有新回复？输入 `/unread all`，只看有新消息的会话。[试试看](#接着上次读)
 
 > **当前是 Linux 开发分支。** 要试这版，请选本页 Code → Download ZIP。下表的 Linux 链接保留先前验收的固定版本。
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.9.0/OMP-Pocket-1.9.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 想马上动手？试试[找出一处漏填的日期](#a03-的日期去哪了)或[引用一行代码追问](#再看一眼代码)。
 
@@ -26,7 +26,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 | 电脑 | 下载 | 从这里开始 |
 | --- | --- | --- |
-| Apple 芯片 Mac | [1.9.0 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.9.0/OMP-Pocket-1.9.0.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.9.0/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
+| Apple 芯片 Mac | [1.10.0 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
 | Ubuntu 22.04、24.04、26.04 | [Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [在 Linux 主目录安装](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md) |
 | Windows 上的 WSL2 | [同一份 Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [先确认 Ubuntu 和 systemd](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md#开始前) |
 
@@ -60,16 +60,16 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ## 接着上次读
 
-翻到上面核对一个细节，下面又聊了六句。点 **「6 条新消息」** 或输入 `/unread`，从分界线开始读。点 **「返回原处」**，刚才那一行还在，没发的草稿也在。只想看结果就点「最新」。
+**五条新消息，分在哪儿？** 在「最近」里点「未读」，或输入 `/unread all`。一条会话有三条新消息，另一条有两条。点「重连检查」，从第一条新消息开始读。工具回执不算消息。
 
 <p align="center">
-  <a href="docs/showcase/arrivals-zh.webp"><img width="286" src="docs/showcase/arrivals-zh.webp" alt="翻看上文时收到六条新消息，草稿留在输入框"></a>
-  <a href="docs/showcase/first-zh.webp"><img width="286" src="docs/showcase/first-zh.webp" alt="跳到第一条新消息，点返回原处可继续读上文"></a>
+  <a href="docs/showcase/sessions-zh.webp"><img width="286" src="docs/showcase/sessions-zh.webp" alt="两个会话分别有三条和两条未读消息"></a>
+  <a href="docs/showcase/session-first-zh.webp"><img width="286" src="docs/showcase/session-first-zh.webp" alt="打开重连检查，分界线下方是第一条新消息"></a>
 </p>
 
-**离线试一遍**　打开 `OMP-Pocket.html`，点会话标题 →「体验新消息跳转」。先在输入框写几个字，再试两个按钮。示例会话可以反复打开。
+**离线试一遍**　打开 `OMP-Pocket.html`，输入 `/unread all`，点「体验跨会话未读」。点一条会话，读完点分界线。再回到未读列表，另一条还在。
 
-连上自己的电脑后，Pocket 可在这台设备上记住阅读位置 7 天。长按消息写个备注，用 `/bookmarks` [找回原文](docs/showcase/books-zh.webp)。想知道任务进展，点计时条或用 `/progress` [看最近的工具调用](docs/showcase/work-zh.webp)。
+只看当前会话，输入 `/unread`。点「返回原处」回到刚才那一行，点「最新」直接看结果。每条会话的草稿各自保留。[阅读位置和隐私](docs/USAGE.md#跨会话未读) · [用 `/bookmarks` 找原文](docs/showcase/books-zh.webp) · [用 `/progress` 查进度](docs/showcase/work-zh.webp)
 
 ## 把几轮问答放进一条草稿
 
@@ -121,6 +121,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 | `/new` | 直接新建会话。想指定已登记的工作目录，用 `/project` |
 | `/attach` | 在要分享的 OMP 窗口运行手机显示的命令，接入当前会话 |
 | `/mac` | 电脑允许查看历史后，点一条记录可以预览，点「继续会话」才启动后台 |
+| `/unread all` | 列出有新消息的在线会话，点开从第一条读起 |
 | `/unread` | 跳到第一条新消息，保留返回的位置 |
 | `/bookmarks` | 搜索收藏、跳到原文、引用消息 |
 | `/progress` | 看本轮进度和文件 |

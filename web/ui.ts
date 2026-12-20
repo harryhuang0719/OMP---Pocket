@@ -11,6 +11,7 @@ import {
   isEnglish,
 } from "./locale.ts";
 import { reading, rememberedRoom } from "./reading.ts";
+import { conversation } from "../src/reading.ts";
 import { bookmarks } from "./bookmarks.ts";
 import { timeline } from "./timeline.ts";
 import { turns } from "./queue.ts";
@@ -265,7 +266,7 @@ export function createUI(
   const busyRooms = new Set<string>(),
     finished = new Set<string>();
   const latest = new Map<string, string>(),
-    unread = new Set<string>();
+    unread = new Map<string, number>();
   const filter = $<HTMLInputElement>("roomFilter");
   const current = () => rooms.find((r) => r.id === selected);
   const sandboxLibrary = blankLibrary();
@@ -585,7 +586,6 @@ export function createUI(
     switcher.touch(id);
     if (hadPage) onPresence();
     finished.delete(id);
-    unread.delete(id);
     immediate = false;
     pinned = !anchors.has(id);
     lastList = lastRows = lastStream = lastPending = "";
@@ -864,6 +864,7 @@ export function createUI(
     send: () => void deliver(immediate ? "steer" : "followUp"),
     resize,
     scopes: () => canStart,
+    canListUnread: () => !offline && center.allowed() && !book().shortcuts.some((t) => t.alias === "unread"),
     canQuote: quoteAccess.allowed,
     nativeNew: () => !!catalog.nativeNew,
     canBrowse,
@@ -956,6 +957,13 @@ export function createUI(
   };
   const reader = reading({
     demo,
+    rooms: () => rooms,
+    badges: (counts) => {
+      if (counts.size === unread.size && [...counts].every(([id, n]) => unread.get(id) === n)) return;
+      unread.clear();
+      for (const [id, n] of counts) unread.set(id, n);
+      if (!$("shell").hidden) showList();
+    },
     current,
     catalog: () => catalog,
     rows: visibleRows,
@@ -1260,6 +1268,13 @@ export function createUI(
       locked: startLock || submitted.has(selected),
     }),
     choose,
+    firstUnread: reader.first,
+    openUnread: (id) => {
+      const room = rooms.find((r) => r.id === id);
+      if (!room || !reader.scope(room) || !unread.has(id)) return;
+      if (id !== selected) choose(id);
+      void reader.unread(true);
+    },
     mac: openMacRecord,
     exitAction,
     hasFiles: (id) => files.has(id),
@@ -1434,7 +1449,9 @@ export function createUI(
   function showList() {
     const key = JSON.stringify([
       selected,
-      rooms.map((r) => [r.id, r.alias, state(r), unread.has(r.id), finished.has(r.id)]),
+      rooms.map((r) => [r.id, r.alias, state(r), unread.get(r.id), finished.has(r.id)]),
+      catalog.client?.control,
+      catalog.client?.epoch,
       catalog.catalogId ?? [catalog.archive, catalog.desktop],
       offline,
       startLock,
@@ -1474,9 +1491,15 @@ export function createUI(
         const txt = el("span", "room-data");
         txt.append(label, status);
         button.append(dot, txt);
+        const count = unread.get(r.id);
+        if (count && r.id !== selected) {
+          const badge = el("span", "message-count", String(count));
+          badge.setAttribute("aria-hidden", "true");
+          button.append(badge);
+        }
         button.setAttribute(
           "aria-label",
-          [r.alias, source, state(r), stamp(r), unread.has(r.id) ? msg("有新消息") : ""]
+          [label.textContent, source, state(r), stamp(r), count ? count + msg(" 条新消息") : ""]
             .filter(Boolean)
             .join(" · "),
         );
@@ -1509,17 +1532,23 @@ export function createUI(
       }),
     );
     const waiting = rooms.filter((r) => r.waiting && r.id !== selected).length;
-    const label = waiting
-      ? waiting + msg(" 待处理")
-      : finished.size
-        ? finished.size + msg(" 已结束")
-        : unread.size
-          ? unread.size + msg(" 条新消息")
-          : "";
+    let total = 0;
+    for (const [id, n] of unread) if (id !== selected) total += n;
+    const action = waiting ? waiting + msg(" 待处理") : finished.size ? finished.size + msg(" 已结束") : "";
+    const messages = total ? total + msg(" 条新消息") : "";
+    const label = [action, messages].filter(Boolean).join(" · ");
     $("unread").hidden = !label;
+    $("unread").textContent = total ? (total > 99 ? "99+" : String(total)) : "";
+    $("unread").setAttribute("aria-hidden", "true");
+    $("openDrawer").setAttribute("aria-label", [msg("切换会话"), label].filter(Boolean).join(" · "));
+    const showUnread = $("showUnread");
+    showUnread.hidden = !unread.size || offline;
+    const allCount = total + (unread.get(selected) ?? 0);
+    showUnread.querySelector("b")!.textContent = String(allCount);
+    showUnread.setAttribute("aria-label", msg("查看未读会话") + " · " + allCount + msg(" 条新消息"));
     const button = $("recentOpen");
     button.querySelector("i")!.hidden = !label;
-    button.querySelector("span")!.textContent = label || msg("最近");
+    button.querySelector("span")!.textContent = action || messages || msg("最近");
     button.title = label ? msg("最近会话 · ") + label : msg("最近会话");
     button.setAttribute("aria-label", button.title);
     if ($("activityStatus").textContent !== label) $("activityStatus").textContent = label;
@@ -1810,6 +1839,19 @@ export function createUI(
     // A taller transcript alone is not evidence of an upward scroll.
     if (pinned && selected && feed.scrollTop < lastFeedTop && feed.clientHeight) syncFeedPosition();
     older.beforeSync(rs, meta, pinned);
+    const previousClient = catalog.client;
+    if (
+      previousClient &&
+      (!meta.client ||
+        previousClient.id !== meta.client.id ||
+        previousClient.epoch !== meta.client.epoch ||
+        previousClient.control !== meta.client.control)
+    ) {
+      // The list may contain a private excerpt or search query.
+      switcher.reset();
+      unread.clear();
+      anchors.clear();
+    }
     const old = current(),
       next = rs.find((r) => r.id === old?.id);
     if (old && next && old.historyRevision !== next.historyRevision) {
@@ -1835,18 +1877,22 @@ export function createUI(
         notices.delete(r.id);
         uncertain.delete(r.id);
       }
-      const id = r.rows.at(-1)?.id || "";
-      if (latest.has(r.id) && latest.get(r.id) !== id && id) {
-        if (r.id !== selected) unread.add(r.id);
-        else if (!pinned && (!center.allowed() || r.lab)) $("jumpLabel").textContent = msg("新消息");
-      }
+      const id = r.rows.findLast(conversation)?.id ?? "";
+      if (
+        r.id === selected &&
+        latest.has(r.id) &&
+        latest.get(r.id) !== id &&
+        id &&
+        !pinned &&
+        (!center.allowed() || r.lab || r.access !== "control")
+      )
+        $("jumpLabel").textContent = msg("新消息");
       // Save only transitions. A snapshot loaded on entry must never be
       // mistaken for a newly completed task, even on a reconnect.
       if (r.working || r.pending || r.waiting || r.stopping) {
         if (r.working) busyRooms.add(r.id);
         finished.delete(r.id);
       } else if (busyRooms.delete(r.id) && r.id !== selected) {
-        unread.add(r.id);
         finished.add(r.id);
       }
       latest.set(r.id, id);
@@ -2189,6 +2235,12 @@ export function createUI(
       return;
     }
     if (name === "unread") {
+      if (args.toLowerCase() === "all") {
+        if (offline || !center.allowed()) return toast(offline ? msg("请先重新连接。") : errors.observer);
+        if (!preserve) enter();
+        switcher.showUnread();
+        return;
+      }
       if (args) return toast(errors.args);
       if (!quoteAccess.allowed() || current()?.lab)
         return toast(offline ? msg("请先重新连接。") : errors.view);
@@ -2479,6 +2531,14 @@ export function createUI(
           ? [{ name: "/" + cmd.name, value: "/" + cmd.name, desc: uiLabel(cmd.desc), kind: "run" as const }]
           : [];
       });
+      if (!offline && center.allowed() && !book().shortcuts.some((t) => t.alias === "unread")) {
+        options.splice(1, 0, {
+          name: "/unread all",
+          desc: msg("查看未读会话"),
+          value: "/unread all",
+          kind: "run",
+        });
+      }
       editorUI.show(msg("保留草稿"), options, true);
     } else editorUI.list(input.value.trim().slice(1), true);
     resize();

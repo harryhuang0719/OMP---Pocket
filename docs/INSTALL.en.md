@@ -172,6 +172,7 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Check or resume the service | `./omp-pocket status`, `./omp-pocket start`, then `./omp-pocket check` |
 | Share a running OMP window | Enter `/attach` in Pocket. Run the displayed `/collab` command in the OMP window on that Mac. Leave its local address private |
 | Add an iPad | Request a code on the iPad. Run `./omp-pocket add iPad` and verify the code on the Mac. Only one device controls at a time |
+| Find sessions with new messages | Type `/unread all` or open **Sessions → Unread**. |
 | Read new messages in order | Tap the count or type `/unread`. Tap **Go back** to return to your previous line. |
 | Find a saved message | Hold the message, add a note, then use `/bookmarks` or `/bookmarks keyword` to return to it. |
 | Inspect the last run | Tap the timer or use `/progress`. The timeline shows up to 80 recent calls and links to files from this turn. |
@@ -185,6 +186,21 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Lost a device | On the Mac use `./omp-pocket devices`, then `./omp-pocket revoke DEVICE_ID` with the ID shown. [Revoke the Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) as well |
 
 Native mode can use the Mac's signed-in tools and files outside the workspace. External services require your own installation and permissions. Turning native creation off leaves existing sessions and history access unchanged.
+
+## Unread sessions
+
+Tap the clock and choose **Unread**, or type `/unread all`. On small screens, open the session drawer and tap **Unread** next to **Recent sessions**. The header counts new messages in other sessions. The list shows each session’s own count.
+
+- Tap a session in **Unread** to read from its first new message. If the phone has that message, you’ll see an excerpt. Otherwise, Pocket waits for you to open the session before fetching the earlier page. **Recent** takes you to your usual reading position.
+- Looking at the list or switching sessions keeps the count. Tap the divider, scroll to the end or tap **Latest** to clear that session’s count. Task reviews in `/tasks` remain separate.
+- Only the controlling device lists open sessions it can write to. This view starts no model turn or background window. With **Remember my place for 7 days** on, this browser can restore counts from encrypted positions in sessions you’ve visited. With it off, Pocket tracks new arrivals only until you leave the page. Switching control, clearing history or losing access can invalidate an older position.
+
+<p align="center">
+  <a href="showcase/sessions-en.webp"><img width="286" src="showcase/sessions-en.webp" alt="Two sessions with three and two unread messages"></a>
+  <a href="showcase/session-first-en.webp"><img width="286" src="showcase/session-first-en.webp" alt="The first new question after reconnecting"></a>
+</p>
+
+**Try it offline.** Open `OMP-Pocket.html`, enter `/unread all` and tap **Try multiple sessions**. Refresh the demo to start again.
 
 ## Catch up in order
 

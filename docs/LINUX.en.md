@@ -2,7 +2,7 @@
 
 [简体中文](LINUX.md) · [README](../README.en.md) · [Set up your domain](INSTALL.en.md) · [Security](../SECURITY.md)
 
-**Development branch based on 1.9.0. The branch name still includes 1.5.1. The pinned 1.5.1 download is unchanged.** A phone or tablet controls OMP on one computer. In this build the **Mac** tab and `/mac` point to the host running Pocket, including a Linux host. Running OMP in Windows and Pocket in Ubuntu will give you two different sets of sessions.
+**Development branch based on 1.10.0. The branch name still includes 1.5.1. The pinned 1.5.1 download is unchanged.** A phone or tablet controls OMP on one computer. In this build the **Mac** tab and `/mac` point to the host running Pocket, including a Linux host. Running OMP in Windows and Pocket in Ubuntu will give you two different sets of sessions.
 
 For a five-minute tour, open `OMP-Pocket.html` on your computer. The sample files and conversations work offline. To run real tasks, you need your own OMP provider account, domain, email and Cloudflare account. The repository contains no deployment credentials.
 
@@ -89,6 +89,12 @@ cd ~/omp-pocket
 
 Resolve errors marked **×** before continuing. `OMP_POCKET_LANG=en ./omp-pocket doctor` selects English for that command. Set `export OMP_POCKET_LANG=zh` or `export OMP_POCKET_LANG=en` for the shell. Use `unset OMP_POCKET_LANG` to follow your locale. The phone has its own language setting.
 
+### Share a local check summary
+
+Run `./omp-pocket doctor --summary` in the project directory as your regular user. The short report lists the Pocket version, system type, architecture and fixed check labels. **Blocked** lists failed prerequisites and sets a nonzero exit code. **Review** can include photo conversion, QR codes or system settings. Use `./omp-pocket doctor` locally for details.
+
+Nothing is sent automatically. The summary does not scan session history, start a tunnel or change system settings. Review the short report before sharing. Keep logs, hostnames, tokens and device codes private. Sign-in, pairing, uptime and a physical phone still need separate testing.
+
 ## 4. Protect the site and pair your phone
 
 Follow [steps 4–8 of the setup guide](INSTALL.en.md) for the domain, Access application, tunnel, route and pairing. Use the Linux terminal for all Pocket commands.
@@ -101,7 +107,7 @@ Follow [steps 4–8 of the setup guide](INSTALL.en.md) for the domain, Access ap
 
 ## 5. Understand what is running
 
-Tap the message count or type `/unread` to read from the first new message. **Go back** restores your previous line. **Latest** jumps to the end.
+Use `/unread all` to find open sessions with new messages. Tap the message count or type `/unread` to read from the first new message. **Go back** restores your previous line. **Latest** jumps to the end.
 
 To release an idle window started by Pocket, tap the title and choose **Close session & window**. Wait for **Window closed. History saved.** before handing control to another device. Choose **Disconnect and keep running** to leave the window open. Terminals you opened yourself stay under your control.
 

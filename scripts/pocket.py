@@ -241,6 +241,9 @@ def main():
     if op=='serve' and selfhost.SYSTEM=='linux':
         if len(args)!=1:print(ui("此操作不接受额外参数。", "No extra arguments allowed."),file=sys.stderr);return selfhost.EXIT_CONFIG
         return selfhost.serve()
+    if args == ['doctor', '--summary'] and selfhost.SYSTEM=='linux':
+        import linux_doctor
+        return linux_doctor.summary()
     if op in ('doctor', 'setup', 'address', 'start', 'stop', 'login', 'check') and len(args)!=1:
         print(ui("此操作不接受额外参数。令牌只在 setup 的隐藏提示中粘贴。", "No extra arguments allowed. Paste the token only at the hidden setup prompt."));return 2
     if op=='doctor':return selfhost.doctor()
@@ -251,6 +254,8 @@ def main():
     if op in ('-h','--help','help'):
         print(ui("选择提示语言   OMP_POCKET_LANG=zh 或 en", "Prompt language   OMP_POCKET_LANG=en or zh"))
         print("./omp-pocket  version | doctor | setup | start | address | check | status | pair | reject | revoke | stop")
+        if selfhost.SYSTEM=='linux':
+            print(ui("              doctor --summary   只显示本机检查摘要，便于反馈", "              doctor --summary   Local check summary for sharing"))
         print(ui("              add [设备名称] | devices | revoke <设备ID> | native on/off/status | skills [关键词]", "              add [device name] | devices | revoke <device ID> | native on/off/status | skills [filter]"))
         print(ui("              project list | project add 目录 [--name 名称] | project remove 名称", "              project list | project add folder [--name name] | project remove name"))
         print(ui("              share | view <编号> | resume <编号> | mac [编号] | menu | autostart on/off/status", "              share | view <id> | resume <id> | mac [id] | menu | autostart on/off/status"))

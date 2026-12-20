@@ -224,6 +224,14 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
         seen: marker,
         mode: "place",
       },
+      {
+        op: "locate",
+        room: marker.room,
+        epoch: snapshot.client.epoch,
+        scope: "b".repeat(64),
+        point: { start: 0 },
+        mode: "count",
+      },
       { op: "runLog", room: marker.room, epoch: snapshot.client.epoch },
     ]) {
       await expect(call(second, query)).rejects.toThrow("observer");

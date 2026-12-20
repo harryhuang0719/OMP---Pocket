@@ -303,6 +303,7 @@ test("a second full window during a count refreshes the same reading boundary wi
   const counts = arrivals({
     rows: () => visible,
     count: async (point) => {
+      if ("start" in point) throw Error("expected an existing row");
       points.push(point.id);
       if (points.length === 1) {
         started.resolve();
@@ -323,4 +324,178 @@ test("a second full window during a count refreshes the same reading boundary wi
   expect(counts.mark()).toEqual({ first: first.id, count: 170 });
   counts.observe(room, false);
   expect(points).toEqual([before.id, before.id]);
+});
+test("an empty reading cursor is bounded to this session and history generation", async () => {
+  const { validPosition } = await import("../web/reader-store.ts");
+  const query = { op: "locate", room, epoch: 4, scope: "e".repeat(64), point: { start: 0 }, mode: "count" };
+  expect(validLocation(query)).toBe(true);
+  for (const patch of [
+    { point: { start: -1 } },
+    { point: { start: "0" } },
+    { point: { start: 0.1 } },
+    { point: { start: 0, path: "x" } },
+    { mode: "place" },
+    { mode: undefined },
+    { seen: await pointer(room, line("A")) },
+  ])
+    expect(validLocation({ ...query, ...patch })).toBe(false);
+  const value = { empty: room, revision: 0, time: Date.now() };
+  expect(validPosition(value)).toBe(true);
+  for (const patch of [
+    { empty: "unknown" },
+    { revision: -1 },
+    { revision: 1.2 },
+    { text: "do not store this" },
+    { time: Date.now() - 8 * 86400000 },
+  ])
+    expect(validPosition({ ...value, ...patch })).toBe(false);
+  const t = new Transcript();
+  expect(t.changes(room, { start: 0 })).toBeUndefined();
+  const tool = line("discard receipt", "tool");
+  t.push(tool);
+  expect(t.changes(room, { start: 0 })).toEqual({ through: tool.id });
+  const first = line("do not include body", "mac");
+  t.push(first);
+  for (let i = 0; i < 83; i++) t.push(line("a" + i));
+  const result = t.changes(room, { start: 0 })!;
+  expect(result.unread).toEqual({ first: first.id, count: 84 });
+  expect(result.initial).toEqual(await pointer(room, first));
+  expect(JSON.stringify(result)).not.toContain(first.text);
+  expect(JSON.stringify(result)).not.toContain("rows");
+  expect(result.through).toEqual(t.tail().at(-1)!.id);
+  t.clear();
+  t.push(line("new data"));
+  expect(t.changes(room, { start: 0 })).toBeUndefined();
+  const generation = t.generation;
+  for (let i = 0; i < Transcript.maxRows; i++) t.push(line(String(i)));
+  expect(t.changes(room, { start: generation })).toBeUndefined();
+});
+test("switching rooms preserves unread boundaries and ignores tool-only updates", async () => {
+  const { roomReadings } = await import("../web/room-readings.ts");
+  type Window = import("../web/ui.ts").Room;
+  const a = crypto.randomUUID(),
+    b = crypto.randomUUID();
+  const one = { id: a, rows: [line("original")] } as Window;
+  const two = { id: b, rows: [] } as unknown as Window;
+  let selected = a,
+    active = true,
+    network = 0;
+  const manager = roomReadings({
+    scope: (s) => (active ? s.id : ""),
+    selected: () => selected,
+    load: async () => undefined,
+    count: async () => {
+      network++;
+      return undefined;
+    },
+    changed: () => {},
+  });
+  const windows = [one, two];
+  manager.sync(windows, true);
+  expect(manager.badges().size).toBe(0);
+  const first = line("first");
+  two.rows.push(
+    first,
+    line("tool", "tool"),
+    line("result", "output"),
+    line("/status", "command"),
+    line("next", "mac"),
+  );
+  manager.sync(windows, true);
+  expect([...manager.badges()]).toEqual([[b, 2]]);
+  expect(manager.first(b)).toBe(first.id);
+  selected = b;
+  const tracker = manager.sync(windows, true)!;
+  expect(tracker.inclusive()).toBeTrue();
+  expect(tracker.mark()).toEqual({ first: first.id, count: 2 });
+  one.rows.push(line("file", "tool"), line("info", "output"));
+  manager.sync(windows, true);
+  expect(manager.badges().has(a)).toBeFalse();
+  one.rows.push(line("new back", "phone"));
+  manager.sync(windows, true);
+  expect([...manager.badges()]).toEqual([
+    [a, 1],
+    [b, 2],
+  ]);
+  selected = a;
+  manager.sync(windows, true);
+  expect(manager.badges().get(b)).toBe(2);
+  tracker.clear(two.rows);
+  expect(manager.first(b)).toBeUndefined();
+  active = false;
+  manager.sync(windows, true);
+  expect(manager.badges().size).toBe(0);
+  expect(manager.first(a)).toBeUndefined();
+  expect(network).toBe(0);
+});
+test("reopening uses local positions first and cancels pending background counts on transfer", async () => {
+  const { roomReadings } = await import("../web/room-readings.ts");
+  type Window = import("../web/ui.ts").Room;
+  const rows = Array.from({ length: 4 }, () => line("tail"));
+  const windows = rows.map((r) => ({ id: crypto.randomUUID(), rows: [r], earlier: true }) as Window);
+  const source = line("read");
+  const positions = await Promise.all(
+    windows.map(async (w, i) => {
+      const seen = await pointer(w.id, i === 1 ? w.rows[0] : source);
+      return { point: seen, seen, time: Date.now(), following: true, portion: 0, offset: 0 };
+    }),
+  );
+  const started = Promise.withResolvers<void>();
+  const task = Promise.withResolvers<import("../src/reading.ts").Changes>();
+  let active = true;
+  const requests: string[] = [];
+  let signal: AbortSignal | undefined;
+  const manager = roomReadings({
+    selected: () => windows[0].id,
+    scope: (r) => (active ? r.id : ""),
+    changed: () => {},
+    load: async (id) => positions[windows.findIndex((w) => w.id === id)],
+    count: async (id, _scope, _point, s) => {
+      requests.push(id);
+      signal = s;
+      started.resolve();
+      return task.promise;
+    },
+  });
+  manager.sync(windows, false);
+  expect(requests).toHaveLength(0);
+  manager.sync(windows, true);
+  await started.promise;
+  await Bun.sleep(5);
+  expect(requests).toEqual([windows[2].id]);
+  expect(signal?.aborted).toBe(false);
+  active = false;
+  manager.sync(windows, true);
+  expect(signal?.aborted).toBe(true);
+  task.resolve({ through: rows[2].id, unread: { first: source.id, count: 74 } });
+  await Bun.sleep(5);
+  expect(manager.badges().size).toBe(0);
+  expect(requests).toHaveLength(1);
+  expect(manager.first(windows[2].id)).toBeUndefined();
+});
+test("a delayed saved position cannot repopulate a removed or replaced session", async () => {
+  const { roomReadings } = await import("../web/room-readings.ts");
+  type Window = import("../web/ui.ts").Room;
+  const prior = line("old");
+  const a = { id: crypto.randomUUID(), rows: [prior, line("new")] } as Window;
+  const slot = Promise.withResolvers<import("../web/reader-store.ts").Position>();
+  const manager = roomReadings({
+    scope: (w) => w.id,
+    selected: () => "",
+    load: () => slot.promise,
+    count: async () => {
+      throw Error("removed");
+    },
+    changed: () => {},
+  });
+  manager.sync([a], true);
+  manager.sync([], true);
+  const point = await pointer(a.id, prior);
+  slot.resolve({ point, seen: point, time: Date.now(), following: true, offset: 0, portion: 0 });
+  await Bun.sleep(2);
+  expect(manager.badges().size).toBe(0);
+  const replacement = { ...a, historyRevision: 2, rows: [line("replacement")] };
+  manager.sync([replacement], true);
+  await Bun.sleep(2);
+  expect(manager.first(a.id)).toBeUndefined();
 });

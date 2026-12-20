@@ -16,11 +16,13 @@ export type Bookmark = {
 export type Place = {
   point: Point;
   seen?: Point;
+  inclusive?: true;
   following: boolean;
   portion: number;
   offset: number;
   time: number;
 };
+export type Position = Place | { empty: string; revision: number; time: number };
 const places = "reading-position-v1:",
   stars = "reading-bookmark-v1:";
 const range = (prefix: string) => IDBKeyRange.bound(prefix, prefix + "\uffff");
@@ -43,6 +45,8 @@ export function validPlace(a: Place) {
     a &&
     validPoint(a.point) &&
     (!a.seen || validPoint(a.seen)) &&
+    (a.inclusive === undefined ||
+      (a.inclusive === true && !!a.seen && ["assistant", "mac", "phone"].includes(a.seen.role))) &&
     typeof a.following === "boolean" &&
     Number.isFinite(a.portion) &&
     a.portion >= 0 &&
@@ -50,6 +54,20 @@ export function validPlace(a: Place) {
     Number.isFinite(a.offset) &&
     a.offset >= 0 &&
     a.offset < 10000 &&
+    Number.isSafeInteger(a.time) &&
+    a.time > Date.now() - week &&
+    a.time < Date.now() + 60000
+  );
+}
+export function validPosition(a: Position) {
+  if (!a || typeof a !== "object") return false;
+  if (!("empty" in a)) return validPlace(a);
+  return (
+    Object.keys(a).length === 3 &&
+    typeof a.empty === "string" &&
+    uuid.test(a.empty) &&
+    Number.isSafeInteger(a.revision) &&
+    a.revision >= 0 &&
     Number.isSafeInteger(a.time) &&
     a.time > Date.now() - week &&
     a.time < Date.now() + 60000
@@ -82,7 +100,7 @@ export function readingStore() {
       key = undefined;
       throw e;
     }));
-  async function seal(slot: string, owner: string, value: Place | Bookmark) {
+  async function seal(slot: string, owner: string, value: Position | Bookmark) {
     return box(await secret(), { slot, owner, value });
   }
   async function read(slot: string, owner: string, body: unknown) {
@@ -133,10 +151,10 @@ export function readingStore() {
       const rec = await storage<{ until: number; body: string } | undefined>("readonly", (s) => s.get(slot));
       if (!rec || rec.until <= Date.now()) return;
       const p = await read(slot, owner, rec.body);
-      return validPlace(p) && p.time + week === rec.until ? (p as Place) : undefined;
+      return validPosition(p) && p.time + week === rec.until ? (p as Position) : undefined;
     },
-    async write(owner: string, id: string, place: Place, current: () => boolean) {
-      if (!scopePattern.test(id) || !validPlace(place)) return;
+    async write(owner: string, id: string, place: Position, current: () => boolean) {
+      if (!scopePattern.test(id) || !validPosition(place)) return;
       const slot = places + id,
         body = await seal(slot, owner, place);
       if (!current()) return;
