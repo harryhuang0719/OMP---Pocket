@@ -1,3 +1,4 @@
+import { scoped as scopeVisit } from "./sites.ts";
 import { quantity, msg } from "./locale.ts";
 import type { Catalog, Room } from "./ui.ts";
 import type { Ticket } from "../src/shared.ts";
@@ -77,7 +78,7 @@ export function returnDigest(o: { open: () => void; demo: boolean }) {
     recent = undefined;
   }
   function slot() {
-    return "pocket-visit-v1:" + device;
+    return scopeVisit("pocket-visit-v1:" + device);
   }
   function remember() {
     if (!device || !seen || o.demo) return;

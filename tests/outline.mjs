@@ -4,7 +4,7 @@ import { webkit, chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
-const source = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href;
+const source = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal";
 const sizes = [
   [320, 568],
   [393, 852],

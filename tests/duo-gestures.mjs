@@ -18,7 +18,7 @@ for (const engine of ["webkit", "chromium"]) {
     });
     const p = await ctx.newPage();
     p.setDefaultTimeout(5000);
-    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href);
+    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal");
     const $ = (id) => p.locator("#" + id);
     const tap = (id) => $(id).tap();
     await p.waitForTimeout(230);

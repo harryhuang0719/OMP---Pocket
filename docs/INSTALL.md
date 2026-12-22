@@ -2,9 +2,11 @@
 
 [English](INSTALL.en.md) · [回到首页](../README.md) · [Ubuntu 和 WSL2](LINUX.md) · [常见问题](#卡住了先查哪里) · [更新或停用](RESTORE.md)
 
-**先试再买域名。** 在电脑上解压源码，双击 `OMP-Pocket.html` 即可离线体验。联网使用时再准备自己的域名、Cloudflare 和模型账号。源码里没有可以共用的服务器、账号或网址。
+**先试再买域名。** 在电脑上解压源码，双击 `OMP-Pocket.html` 即可离线体验。实际使用需要自己的模型账号。外网方案准备自己的域名与 Cloudflare，内网或已有 VPN 可以不用域名。源码里没有可以共用的服务器、账号或网址。
 
-按顺序做完三件事就能用。
+**2.0 安装向导**　先按第 1 步校验下载文件，确认有 Python 3.10 和 Homebrew 后，双击 `Install Pocket.command`。向导可按需安装工具，设置连接并显示手机入口。只查看安装计划用 `./omp-pocket install --plan`。使用[局域网或已有 VPN](WORKSPACE.md#局域网或已有-vpn)请改走对应步骤。已有安装直接[查看升级说明](RESTORE.md#更新与回退)。
+
+下面是使用自有域名的手动步骤。
 
 1. **Mac 能自己回答问题**　先完成第 1–3 步。安装工具，登录模型，用 `doctor` 和本机演练排查环境。
 2. **只有你能打开网址**　第 4–7 步先加邮箱登录，再连通隧道。这两项都在自己的 Cloudflare 账号下完成。
@@ -17,7 +19,7 @@
 | 一台自己的 Mac | 这篇教程按 Apple 芯片的 Mac 编写。远程使用时 Mac 要已登录、保持唤醒并联网。无需租服务器 |
 | iPhone 或 iPad | 用 Safari 打开，可添加到主屏幕。建议先用最常用的设备配对。最多信任 4 个浏览器，同一时间由一个浏览器控制 |
 | 能用的模型账号 | OMP 负责调用你选的模型。准备支持登录的账号或 API 密钥，费用和额度由模型服务商决定 |
-| 一个域名、一个 Cloudflare 账号和一个能收信的邮箱 | 外网方案用域名提供固定网址，Cloudflare 核验邮箱并把请求送回 Mac。域名通常按年续费，已有可用域名可以复用 |
+| 仅外网需要域名、Cloudflare 账号和一个能收信的邮箱 | 外网方案用域名提供固定网址，Cloudflare 核验邮箱并把请求送回 Mac。域名通常按年续费，已有可用域名可以复用 |
 
 > **只给自己使用。** 新安装的 `/new` 默认在隔离工作区自动执行工具（YOLO）。开启原生模式后，手机可按 Mac 的 OMP 权限读写本机文件、使用已登录服务。即使使用独立工作区，也只应让自己信任的设备接入。两种工作模式都可能消耗模型额度。不要将站点开放给所有人，也不要把令牌、验证码、配对编号或模型密钥发给别人。
 
@@ -25,7 +27,7 @@
 
 如果要用终端解压，可用 `ditto -x -k "/路径/源码包.zip" "/路径/空目录"`，避免中文文件名乱码。
 
-1. 下载本版的 [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-1.11.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
+1. 下载本版的 [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.0.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
 2. 找到包含 `README.md`、`package.json` 和 `omp-pocket` 的文件夹，把这个文件夹重命名为 `omp-pocket`。按 **⌘C** 复制这个文件夹，按 **⇧⌘H** 打开个人主目录，再按 **⌘V** 粘贴。已有同名文件夹时请先看[更新方法](RESTORE.md#更新与回退)，不要覆盖。
 3. 按 **⌘ 空格**，搜索「终端」并打开。下文的代码块在这里逐行粘贴，按回车执行。若报错，先解决这一行再继续。每次新开终端先回到项目目录。
 

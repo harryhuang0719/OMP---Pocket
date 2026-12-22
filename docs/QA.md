@@ -23,6 +23,8 @@ bun install --frozen-lockfile --ignore-scripts
 bun run format:check
 bun run check
 bun run setup:test
+bun run install:test
+bun run station:test
 bun run menu:test
 bun run project:test
 bun run mac:questions
@@ -86,6 +88,13 @@ bun run browser:webkit
 
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
+
+## 2.0.0 工作台验收
+
+- `bun run station:test` 在 WebKit 和 Chromium 里检查 320、393、466、669、951、1194 与 1440 像素宽的真实演示入口。检查冷启动待办、问答、未读成果、草稿、操作区和离线行为。再通过两台本机模拟主机核对来源、独立配对、控制权、草稿交接和重启后的暂停队列。
+- `bun run install:test` 检查本机安装向导、来源校验、摘要不一致、版本切换及失败回退。额外使用 `python3 -I -B tests/local-site.py /path/to/caddy`，以回环地址和临时目录验证 HTTPS、密码及设备关卡。
+- `bun run approval:test` 包括经接收方确认的审阅交接。`bun run duo:reopen` 区分新启动与原会话回到前台。真机需另查浏览器的登录态、背景通知和不同网络间的可达性。
+- 跨主机和网关用合成数据，不连接生产站点。Ubuntu 虚拟机测试不覆盖真实 Windows 睡眠策略、局域网路由或手机证书信任。用户自行管理的 OMP、模型、域名、设备登记和外部数据权限不随发行包交付。
 
 ## 1.11.0 主机与手机联调
 

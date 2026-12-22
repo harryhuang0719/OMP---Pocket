@@ -64,6 +64,12 @@ class Distribution(unittest.TestCase):
         self.assertTrue(scan.audit(scan.archived(package(("sample/.env", ""))))[1])
         self.assertFalse(scan.audit(scan.archived(package()))[1])
 
+    def test_v2_host_state_stays_out_of_source(self):
+        for filename in ("tasks-v2.sealed", "relay-v2.key.tmp", "hosts-v2.json", "private.caddy",
+                         "version-backup.json", "network-data/index", "gateway.secret"):
+            with self.subTest(path=filename):
+                self.assertTrue(list(scan.issues("local/" + filename, b"fixture")))
+
     def test_reject_unreviewed_image_chunks_and_extra_bytes(self):
         blob = (scan.ROOT / "web/omp/favicon-180x180.png").read_bytes()
         self.assertEqual(scan.image_format(blob), "png")

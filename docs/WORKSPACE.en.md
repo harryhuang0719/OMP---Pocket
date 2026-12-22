@@ -1,0 +1,83 @@
+# Getting started with Pocket 2.0
+
+[简体中文](WORKSPACE.md) · [README](../README.en.md) · [Mac](INSTALL.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Upgrades](#upgrade-and-roll-back)
+
+**Try it offline.** Open `OMP-Pocket.html` from the extracted folder. Pick a question on Home, type a few words, then tap **Later**. Open the terminal icon and type `/home` to return. Refreshing resets the samples. The demo has no connection to a live computer.
+
+**Already paired?** Keep your current icon and website data. Save open drafts, attachments and review notes first. Use the [upgrade instructions](#upgrade-and-roll-back) instead of running the installer again.
+
+## First install
+
+1. Follow the [Mac guide](INSTALL.en.md) or [Ubuntu and WSL2 guide](LINUX.en.md) to download and verify the ZIP against `SHA256SUMS` from the same release. Extract to a dedicated folder in your home directory, outside other projects and cloud storage.
+2. Use a normal user account. Make sure Python 3.10 or later is installed. Prepare Homebrew on a Mac or apt on Ubuntu for system packages. On WSL2, do all steps inside the same Ubuntu distribution.
+3. Choose one connection method below. Preview dependencies without installing anything with `./omp-pocket install --plan` for Cloudflare or `./omp-pocket install --plan private` for a private address.
+4. On a Mac, double-click `Install Pocket.command`. From the extracted folder you can also run `./omp-pocket install`. The setup form is served temporarily on loopback. No browser? Run `./omp-pocket install --terminal` and select `cloud` or `private`. Keep passwords, tunnel tokens and provider keys out of the form. Check the list in the terminal and type `yes` to install missing tools.
+5. The installer checks existing executables first. [toolchain.json](../scripts/toolchain.json) lists supported upstream binaries and digests for Bun, OMP and the connector. The wizard pins OMP 19.8.6. The manual guides also cover 19.6.1. You only need one. Sign in to your own model provider. In a second terminal, run `omp` and ask for a reply of “OK”. Real model calls can cost money.
+6. Accept the start prompt or run `./omp-pocket start`. Use `./omp-pocket address` for your URL. Sign in from Safari and wait for Pocket before selecting **Share → Add to Home Screen**. Enable **Open as Web App**. Open that icon, request a device code and compare it on the computer with `./omp-pocket pair`. Use `./omp-pocket add iPad` for a second device. Try `/lab` first, then use `/new` for real work.
+
+If a tool is missing after setup, use the manual instructions for your platform. The existing `setup`, `doctor`, `start` and `check` commands still work. Fresh installs run tools automatically in an isolated workspace. The host owner can separately authorize native sessions. Pair only devices you control.
+
+## Your own domain
+
+In your Cloudflare account, configure your domain, an Access policy for your own email and the application AUD. Confirm that unauthenticated users cannot get through before starting a Tunnel to Pocket’s Unix socket. Follow the [Mac](INSTALL.en.md) or [Linux](LINUX.en.md) instructions. A subdomain of a domain you control works. There is no shared server, login or tunnel token. Only enter your tunnel token at the hidden terminal prompt.
+
+## LAN or existing VPN
+
+Use this option only for **fresh installs on a network you manage**. The phone must be able to reach a stable IPv4 address on the computer. Pocket accepts RFC 1918 networks and the `100.64.0.0/10` range used by some VPNs. It does not install a VPN. If the phone cannot reach the WSL2 guest directly, use the domain option.
+
+1. Select private mode in the installer. With dependencies in place you can run `./omp-pocket setup-local`, then `./omp-pocket start`. Enter this computer’s address and a new, unique password of at least 16 characters and at most 72 UTF-8 bytes. The username is `pocket`. Host session discovery starts off. You choose what to share.
+2. Caddy listens on the selected address over HTTPS on TCP 8443. Restrict access to your own devices or VPN. Never forward this port from the public internet. Leave the control socket private and keep public tunnel mode separate.
+3. Locate `~/.config/omp-pocket/network-data/caddy/pki/authorities/local/root.crt`. Verify the source independently and transfer **only that public certificate** to your device over a trusted channel. Never copy the entire folder, a private key or `gateway.secret`. Stop and inspect the service if you cannot verify the certificate.
+4. Install the profile on your device. Follow [Apple’s certificate trust instructions](https://support.apple.com/en-us/102390) under **Settings → General → About → Certificate Trust Settings** to trust your own root. Trust applies beyond Pocket. Protect the host’s private keys. If you do not want to manage a root certificate, choose the domain option. [How Caddy handles local HTTPS](https://caddyserver.com/docs/automatic-https).
+5. Visit the exact URL from `./omp-pocket address`, such as `https://192.168.1.20:8443/`. Check for a valid connection before entering the password. Pair the device as above. Do not bypass a certificate warning.
+6. To retire the site, revoke your devices, run `./omp-pocket stop`, then remove trust and the certificate profile on each device. Back up configuration before changing addresses, passwords or certificates. Setup leaves existing sites intact.
+
+## Home and the terminal
+
+- **Smart start** opens Home on a fresh launch after pairing. Briefly switching apps keeps a live page in place. If the system discards the page or your login expires you may need to reconnect. A notification takes you to its original task. Turn off **Settings → Smart start** to start in the terminal.
+- **To do** puts questions and results for review first. The host at the top is your destination. A list filter changes what you see. Check the terminal’s host name before sending. Approvals stay on the original computer.
+- **Sessions and Files** let you find a conversation by title, project or ID. Saved rows lead to the original record. Browsing history does not start another process. A single accessible file opens directly. On a wide iPad, keep the session list, terminal and preview side by side. Swap pane order or adjust the divider by dragging or using arrow keys. Narrow screens stack the panels.
+- **Terminal** is the icon at the top right. The shortcut bar keeps slash, Tab, arrows and Esc. Use `/home` to return, `/tasks` for this computer’s tasks and `/close` to close an idle Pocket window. Terminals you started yourself stay open.
+
+## Connect a second computer
+
+Install 2.0 on both computers. Keep separate addresses, logins, OMP installations and device permissions. Test login to both sites first. Replace the example origins below with HTTPS addresses you control.
+
+On the computer serving your main icon, run
+
+```sh
+./omp-pocket hosts name Studio
+./omp-pocket hosts add https://office.example.com Office
+```
+
+On the Office computer, run
+
+```sh
+./omp-pocket hosts allow https://main.example.com
+```
+
+Reload the original icon, type `/hosts` and select Office. Verify its address. Approve the new code **on Office**. If other devices are paired there, use `./omp-pocket add`. Reaching one computer from two different origins can require separate approval on the same phone. Configure native access, projects, model tools and notifications on each host. Enable notifications from each host’s own icon.
+
+Allow only exact origins you control. Code served by the approved console can use the permissions granted to its paired browser on the destination. Model credentials stay on the host. The overview reads available signed connections. It never signs you in during a background refresh. Authorized consoles can display host names, titles, pending tasks and other activity metadata. Keep these screens private.
+
+Prefer subdomains on a domain you control. Access expiry, separate cookie stores or browser rules for cross-site or private-network requests can block an overview. Keep Access and exact-origin checks enabled. Sign in at the target in the same browser first. If requests remain blocked, keep separate Home Screen icons. [Cloudflare’s CORS guidance](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/).
+
+To disconnect, run `./omp-pocket hosts deny https://main.example.com` on the destination. Review `./omp-pocket devices` there and use `./omp-pocket revoke DEVICE_ID` for the matching device. On the main computer run `./omp-pocket hosts remove https://office.example.com`, then refresh. Removing a shortcut alone leaves device trust intact.
+
+## Recover or hand off work
+
+`/recover` lists up to seven days of records tied to the original device and session. The host retains at most 256 records. Finished tasks drop their command text from this log. OMP keeps its own conversation history. Queued, failed or uncertain text can remain encrypted on the host. Keep passwords and secrets out of prompts.
+
+- **Two devices reconnecting together**. The first device back may have control. If the original device shows **Viewing**, use **Take control** there and return to `/recover`. Another device cannot recover your private queue, even with control of the host.
+- **Held queue**. Reopen the original session and choose **Restore as paused**. Check the order in `/queue` and explicitly resume.
+- **Delivery uncertain**. Check the original conversation and files first. To retry, recover the draft, review it and send it yourself. Pocket never automatically resends an ambiguous message.
+- **Device handoff**. Type `/relay` in the original conversation and choose a paired recipient. Pocket holds an encrypted copy on that host for 15 minutes. Take control on the recipient and import it in the same session. Resolve conflicts with existing drafts first. Import does not submit a message, transfer attachments or grant permissions. The sender can withdraw a pending copy.
+- **Storage warning**. Keep the original files and check space, ownership and backups on the host. Keep keys with their encrypted files. Recovery cannot revive a terminated model process.
+
+## Upgrade and roll back
+
+Save drafts and attachments, finish tasks and approvals and close idle windows. Check the host with `./omp-pocket status`. Back up the entire application and the separate private configuration and work folders on encrypted storage.
+
+**Coming from 1.x**. Follow [the Mac update instructions](INSTALL.en.md#update-or-stop) or [the Linux guide](LINUX.en.md). Verify the ZIP and sums from one release. Stop the old service, preserve the original folder and place the new version at the same path. Install dependencies from the lockfile and start the service. Keep the original website data. Refresh from the session details on the phone and confirm the version. No new domain, pairing or project access is needed.
+
+**From a 2.0 ZIP installation**. In your dedicated application directory use `./omp-pocket update --check`. When a newer release is available, `./omp-pocket update` checks its identity and digests, stages it and asks before switching. `./omp-pocket update --rollback` switches to the previous verified code directory if it is unchanged. These commands do not restore data. Git checkouts and managed installations use their existing deployment process. After a switch, check startup settings, the installed menu bar app if used, and the active version. Keep both versions until you have tested your original icon.

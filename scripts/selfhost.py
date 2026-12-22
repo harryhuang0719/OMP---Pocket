@@ -127,7 +127,20 @@ def replace(path, content):
             Path(f.name).unlink(missing_ok=True)
 
 
+def is_private(home=None):
+    """A different home must never inherit this operator's mode in a check."""
+    p = (Path(home) / PROFILE_DIR / "settings.json") if home else SETTINGS
+    try:
+        private(p)
+        return p.stat().st_size <= 16384 and json.loads(p.read_text()).get("network") == "private"
+    except (OSError,ValueError,AttributeError,TypeError):
+        return False
+
+
 def validate(data):
+    if isinstance(data,dict) and data.get("network") == "private":
+        import network
+        return network.validate(data)
     site, identity = data["site"], data["identity"]
     host = site["host"]
     parts = host.split(".")
@@ -185,6 +198,9 @@ def address(data):
 
 
 def route(data):
+    if data.get("network")=="private":
+        import network
+        return network.steps(data)
     print(ui("手机入口  ", "Phone URL    ") + address(data))
     print(ui("隧道类型  UNIX", "Tunnel type  UNIX"))
     print(ui("URL 路径  ", "URL path     ") + str(INGRESS))
@@ -240,6 +256,8 @@ def doctor():
         ("tmux", "-V"),
         ("cloudflared", "--version"),
     ):
+        if name == "cloudflared" and is_private():
+            name, arg = "caddy", "version"
         try:
             binary = tool(name)
             p = subprocess.run(
@@ -316,7 +334,9 @@ def connected(path):
             return False
 
 
-def setup():
+def setup(prefill=None):
+    if is_private():
+        raise ValueError(ui("请保留现有内网配置。","Keep the existing private network configuration."))
     if other_installation():
         raise ValueError(ui("检测到原有部署，不会写入新配置。请先核对原安装和数据备份。", "Existing installation found. Check your setup and backups before writing new settings."))
     if os.getuid() == 0:
@@ -333,8 +353,13 @@ def setup():
         def ask(prompt, default=""):
             return input(prompt + (" [" + default + "]" if default else "") + " › ").strip() or default
 
-        site = old.get("site", {})
-        identity = old.get("identity", {})
+        site = dict(old.get("site", {}))
+        identity = dict(old.get("identity", {}))
+        if prefill and not old:
+            for k in ("host","team"):
+                if prefill.get(k):site[k]=prefill[k]
+            for k in ("email","aud"):
+                if prefill.get(k):identity[k]=prefill[k]
         host = ask(ui("Pocket 子域名", "Pocket subdomain"), site.get("host", "")).lower().removeprefix("https://").removesuffix("/")
         team = ask(ui("Zero Trust 团队名", "Zero Trust team name"), site.get("team", "")).lower()
         team = team.removeprefix("https://").removesuffix("/").removesuffix(".cloudflareaccess.com")
@@ -387,7 +412,9 @@ def setup():
 
 def prepare(data, system=None):
     """The start checks, run under locked(). True when control.sock already answers."""
-    for path in (SETTINGS, TOKEN, ROOT / "connector.yml"):
+    local = data.get("network") == "private"
+    files=(SETTINGS,ROOT/"gateway.secret",ROOT/"private.caddy") if local else (SETTINGS,TOKEN,ROOT/"connector.yml")
+    for path in files:
         private(path)
     if connected(CONTROL):
         return True
@@ -398,7 +425,7 @@ def prepare(data, system=None):
         if os.path.lexists(path):
             private(path, stat.S_ISSOCK)
             path.unlink()
-    for name in ("omp", "cloudflared", "tmux"):
+    for name in ("omp", "caddy" if local else "cloudflared", "tmux"):
         tool(name)
     require_lsof(system)
     if (system or SYSTEM) == "linux":
@@ -446,6 +473,9 @@ def spawn():
 
 
 def confirm_tunnel(api, data):
+    if data.get("network")=="private":
+        import network
+        return network.ready(api,data)
     route(data)
     for _ in range(60):
         state = api()["connector"]
@@ -576,6 +606,9 @@ def check(api, data):
         raise ValueError(ui("本机入口未运行。请执行 ./omp-pocket start。", "Local service offline. Run ./omp-pocket start."))
     state = api()
     print(ui("本机服务正常，", "Service ready. ") + (ui("设备已绑定。", "Device paired.") if state["enrolled"] else ui("尚未绑定设备。", "No device paired.")))
+    if data.get("network")=="private":
+        import network
+        return network.check(data)
     if state["connector"] != "registered":
         raise ValueError(ui("隧道尚未注册。请先确认 Cloudflare 的连接状态，再执行 ./omp-pocket start。", "Tunnel not registered. Check Cloudflare first, then run ./omp-pocket start."))
     host = data["site"]["host"]

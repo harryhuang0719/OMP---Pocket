@@ -6,6 +6,12 @@
 
 **请通过 [harryhhx@gmail.com](mailto:harryhhx@gmail.com) 私下报告安全问题。** 写明版本、系统、影响和用示例数据复现的最少步骤。不要公开提 Issue，也不要发送真实域名、验证码、配对编号、令牌、会话正文、上传文件、密钥或整份日志。请只测试自己授权的本机环境。
 
+### 工作台与主机信任
+
+- 每台电脑有自己的登录和配对。仅允许自己完全控制的 HTTPS 来源。允许某个工作台后，该站点的代码能使用在该来源配对的设备权限。停用时在目标机移除允许来源并撤销设备。删除工作台的快捷入口不能替代撤销。
+- 指令记录与设备接力副本分别在主机加密保存，密钥也在该用户目录。能读取整个目录的程序可能读取这些内容。指令记录最多保留 7 天，接力副本 15 分钟内可领取。不要把口令、验证码或密钥写进对话。运行时文件、私钥、备份和用户截图不可提交到仓库。
+- 内网模式仅供自行管理的私网或 VPN，单独密码和设备配对仍需启用。根证书信任范围超出本站。只通过可信渠道传输公开证书，永不复制根私钥或向互联网转发 8443。见[内网方案](docs/WORKSPACE.md#局域网或已有-vpn)。
+
 ### 使用边界
 
 - [Ubuntu 与 WSL2](docs/LINUX.md)没有 macOS 的系统沙箱。独立工作区的五个文件工具不包含 Bash。原生会话仍有本机用户的权限，WSL 的互操作和磁盘挂载可能让原生会话访问 Windows 文件与程序。手机里的「Mac」在该版本指运行 Pocket 的主机。
@@ -25,6 +31,12 @@
 ## English
 
 **Report security issues privately to [harryhhx@gmail.com](mailto:harryhhx@gmail.com).** Include the version, platform, impact and minimal reproduction with synthetic data. Keep the report out of public issues. Omit real hostnames, one-time codes, device codes, credentials, keys, transcripts, attachments and raw logs. Test only installations you are authorized to use.
+
+### Workspace and host trust
+
+- Pair separately with each computer. Allow exact HTTPS origins under your control. Code served by an approved console can exercise the device permissions paired on that origin. Remove the allowed origin and revoke the device at the destination when retiring it. Removing a shortcut alone leaves the device paired.
+- Task records and handoff copies are encrypted on the host. Their keys live under the same user account. Anyone able to read that entire directory may be able to read the data. Task records cover up to seven days and offers expire after 15 minutes. Keep passwords, codes and credentials out of conversations. Never commit runtime files, keys, backups or personal screenshots.
+- Private mode is for a controlled LAN or VPN. Keep the separate password and device gate. Trusting a root certificate affects more than this site. Transfer only the public certificate over a trusted channel. Never copy the CA key or publish port 8443 to the internet. See [private connections](docs/WORKSPACE.en.md#lan-or-existing-vpn).
 
 ### Trust model
 

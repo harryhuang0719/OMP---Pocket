@@ -4,7 +4,7 @@ import { validLocation, validPoint } from "../src/reading.ts";
 import { RunLog } from "../src/run-log.ts";
 import { pointer, validPlace } from "../web/reader-store.ts";
 import { elapsed } from "../web/timeline.ts";
-import { CoverKeyboard } from "../web/frame.ts";
+import { CoverKeyboard, HingeKeyboard } from "../web/frame.ts";
 const room = crypto.randomUUID();
 const line = (text: string, role: Row["role"] = "assistant", at = Date.now()): Row => ({
   id: crypto.randomUUID(),
@@ -498,4 +498,53 @@ test("a delayed saved position cannot repopulate a removed or replaced session",
   manager.sync([replacement], true);
   await Bun.sleep(2);
   expect(manager.first(a.id)).toBeUndefined();
+});
+test("Safari can return a negative viewport through an actual display transition", () => {
+  const k = new HingeKeyboard();
+  expect(k.measure(382, 580, 311)).toBeUndefined();
+  expect(k.measure(951, 537, -132)).toBe(187);
+  expect(k.measure(951, 561, 493)).toBe(261);
+  expect(k.measure(951, 561, 494)).toBe(261);
+  expect(k.measure(669, 819, 406)).toBeUndefined();
+  expect(k.measure(951, 537, 207)).toBeUndefined();
+  expect(k.measure(382, 580, 144)).toBe(311);
+  expect(k.measure(382, 580, 295)).toBeUndefined();
+  expect(k.measure(951, 537, -132)).toBe(207);
+  expect(k.measure(382, 580, 144)).toBe(295);
+  k.reset();
+  expect(k.measure(951, 537, -132)).toBeUndefined();
+});
+test("Duo Home Screen preserves the keyboard through closed, open, portrait and back", () => {
+  const k = new HingeKeyboard();
+  expect(k.measure(466, 678, 345)).toBeUndefined();
+  expect(k.measure(951, 669, 0)).toBe(319);
+  expect(k.measure(951, 669, 374)).toBeUndefined();
+  expect(k.measure(466, 678, 212)).toBe(345);
+  expect(k.measure(951, 669, 0)).toBe(374);
+  expect(k.measure(669, 951, 883)).toBe(525);
+  expect(k.measure(669, 951, 572)).toBeUndefined();
+  expect(k.measure(669, 951, 883)).toBe(572);
+  expect(k.measure(951, 669, 601)).toBe(374);
+  expect(k.measure(466, 678, 610)).toBe(345);
+  k.reset();
+  expect(k.measure(466, 678, 610)).toBeUndefined();
+  expect(k.measure(951, 669, 601)).toBeUndefined();
+  expect(k.measure(669, 951, 883)).toBeUndefined();
+  expect(k.measure(669, 951, NaN)).toBeUndefined();
+});
+test("ordinary rotations, blurred fields, pinched or unrelated windows cannot borrow a keyboard", () => {
+  const k = new HingeKeyboard();
+  k.measure(466, 678, 345);
+  expect(k.measure(678, 466, 65)).toBeUndefined();
+  expect(k.measure(382, 580, 144)).toBeUndefined();
+  expect(k.measure(951, 420, 0)).toBeUndefined();
+  expect(k.measure(390, 844, -10)).toBeUndefined();
+  expect(k.measure(1024, 768, 0)).toBeUndefined();
+  k.reset();
+  k.measure(951, 669, 374);
+  expect(k.measure(669, 951, 883)).toBeUndefined();
+  expect(k.measure(466, 678, 212)).toBeUndefined();
+  expect(k.measure(951, 669, 0)).toBe(374);
+  k.reset();
+  expect(k.measure(951, 669, 0)).toBeUndefined();
 });

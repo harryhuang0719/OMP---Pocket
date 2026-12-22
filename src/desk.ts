@@ -184,7 +184,7 @@ export class Desk {
       text,
       ids,
       () => active() && !this.stopping && this.bridge.sessions.get(room) === s,
-      (body, images) => this.post(room, tx, action, body, images),
+      (body, images) => this.post(room, tx, action, body, images, true),
     );
   }
   presence(room: string | string[], held: string[]) {
@@ -292,6 +292,9 @@ export class Desk {
   }
   get proof() {
     return this.lab?.live ? (this.opts.lab?.proof() ?? null) : null;
+  }
+  get discoveryAllowed() {
+    return !!this.desktop;
   }
   get selected() {
     // Managed windows can exit independently of the last phone command.
@@ -446,7 +449,7 @@ export class Desk {
         "reviewChanged",
       );
     }
-    const response = this.post(room, tx, "followUp", text);
+    const response = this.post(room, tx, "followUp", text, undefined, true);
     if (sources && watcher && !response.duplicate) this.reviews.track(s, tx, watcher, review, sources);
     return response;
   }
@@ -456,6 +459,7 @@ export class Desk {
     action: "followUp" | "steer" | "stop",
     text: string,
     images?: ImageContent[],
+    metadataOnly = false,
   ) {
     const s = this.bridge.sessions.get(room);
     requireThat(s?.live, 410, "closed");
@@ -464,7 +468,7 @@ export class Desk {
       requireThat(this.access.current && s.info?.kind === "share" && !s.lab, 403, "unknownSkill");
     if (s.info?.kind === "workspace" && action !== "stop") this.validateInput(text);
     this.lastSelected = s.id;
-    const sent = s.send(tx, action, text, images);
+    const sent = s.send(tx, action, text, images, metadataOnly);
     const item = this.shelf.find((i) => i.short === s.info?.short);
     if (item && !sent.duplicate) {
       item.last = Date.now();

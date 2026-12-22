@@ -69,7 +69,7 @@ for (const [engine, runtime] of Object.entries({ webkit, chromium })) {
         });
     };
     const load = async (name) => {
-      await page.goto(pathToFileURL(name).href);
+      await page.goto(pathToFileURL(name).href + "#terminal");
       await pause();
     };
     const measure = async ([width, height, v, t], prior = false) => {

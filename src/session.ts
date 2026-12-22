@@ -83,7 +83,54 @@ const hash = (str: string) => createHash("sha256").update(str).digest("hex");
 export const NAME = "Pocket";
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+// Persist intent before crossing the OMP boundary. A process restart can
+// restore a held queue for review, never a command that may have been sent.
+export interface Journal {
+  queue(old: Held[], next: Held[]): void;
+  dispatch(p: { id: string; text: string }, queued: boolean, keepText: boolean): void;
+  reply(id: string, observed: boolean): void;
+}
 export class Session {
+  journal?: Journal;
+  get workScope() {
+    return hash(
+      JSON.stringify([
+        "pocket-work-v2",
+        this.info?.kind,
+        this.expectedSession || this.id,
+        this.selectedMac?.project,
+      ]),
+    );
+  }
+  holds(id: string) {
+    return this.queue.items.some((i) => i.id === id);
+  }
+  adopt(items: Held[], commit: () => void) {
+    this.expire();
+    requireThat(
+      this.live && !this.ended && !this.lab && this.access === "control" && this.releasable,
+      409,
+      "busy",
+    );
+    requireThat(
+      items.length > 0 && items.length <= maxHeld && new Set(items.map((i) => i.id)).size === items.length,
+      400,
+      "format",
+    );
+    requireThat(this.receipts.size + items.length <= 1024, 429, "budget");
+    for (const q of items)
+      requireThat(
+        idPattern.test(q.id) &&
+          validQueueEdit({ kind: "replace", id: q.id, text: q.text }) &&
+          (!this.receipts.has(q.id) || this.receipts.get(q.id)?.status === "cancelled"),
+        409,
+        "taskChanged",
+      );
+    commit();
+    for (const q of items) this.receipts.set(q.id, { hash: hash("followUp\0" + q.text), status: "queued" });
+    this.queue = { items, paused: "manual", revision: this.queue.revision + 1 };
+    this.change();
+  }
   readonly id = crypto.randomUUID();
   readonly started = Date.now();
   expires = this.started + 60 * 60 * 1000;
@@ -407,12 +454,14 @@ export class Session {
       if (!historical && this.pending && this.pending.text === text) {
         receipt = this.pending.id;
         this.receipts.get(receipt)!.status = "observed";
+        this.journal?.reply(receipt, true);
         clearTimeout(this.proofTimer);
         this.pending = null;
         this.notice = "";
       } else if (this.saved?.uncertain && this.saved.text === text) {
         receipt = this.saved.id;
         this.receipts.get(receipt)!.status = "observed";
+        this.journal?.reply(receipt, true);
         this.saved = null;
         this.notice = "";
       }
@@ -676,6 +725,7 @@ export class Session {
     const old = this.queue.items;
     if (!old.length) return;
     const removed = save ? old.slice(0, 1) : old;
+    if (save) this.journal?.queue(old, old.slice(1));
     for (const p of removed) this.receipts.get(p.id)!.status = "cancelled";
     if (save && !this.saved?.uncertain) this.saved = { id: old[0].id, text: old[0].text, uncertain: false };
     const items = old.slice(removed.length);
@@ -702,6 +752,7 @@ export class Session {
     }
     const next = applyQueueEdit(this.queue, edit);
     requireThat(next, 409, "queueStale");
+    this.journal?.queue(this.queue.items, next.items);
     for (const p of this.queue.items)
       if (!next.items.some((x) => x.id === p.id)) this.receipts.get(p.id)!.status = "cancelled";
     for (const p of next.items)
@@ -734,6 +785,14 @@ export class Session {
     this.release = setTimeout(() => {
       this.expire();
       if (!this.canRelease() || this.queue.items[0] !== p) return;
+      try {
+        this.journal?.dispatch(p, true, true);
+      } catch {
+        this.pauseQueue("uncertain");
+        this.notice = "队列已暂停。请在任务中心核对本机记录。";
+        this.change();
+        return;
+      }
       this.queue = { revision: this.queue.revision + 1, items: this.queue.items.slice(1) };
       this.pending = { ...p, status: "sending", at: Date.now() };
       this.receipts.get(p.id)!.status = "sending";
@@ -779,6 +838,7 @@ export class Session {
       this.pauseQueue("uncertain");
       clearTimeout(this.proofTimer);
       this.receipts.get(p.id)!.status = "unknown";
+      this.journal?.reply(p.id, false);
       this.saved = { id: p.id, text: p.text, uncertain: true };
       this.pending = null;
     }
@@ -816,7 +876,7 @@ export class Session {
       notice: this.notice,
     };
   }
-  send(id: string, action: Action, raw: string, images?: ImageContent[]) {
+  send(id: string, action: Action, raw: string, images?: ImageContent[], metadataOnly = false) {
     this.expire();
     requireThat(this.live && !this.ended, 410, "closed");
     requireThat(this.access === "control", 403, "view");
@@ -860,12 +920,14 @@ export class Session {
       this.lastSend = { at: now, hash: hash(text) };
       if (action === "followUp" && (this.running || this.queue.items.length || this.turnGuard)) {
         const held: Held = { id, text, at: now, action, status: "queued" };
+        this.journal?.queue(this.queue.items, [...this.queue.items, held]);
         this.receipts.set(id, { hash: digest, status: "queued" });
         this.queue = { ...this.queue, revision: this.queue.revision + 1, items: [...this.queue.items, held] };
         this.scheduleQueued();
         this.change();
         return { status: "queued" as const, duplicate: false };
       }
+      this.journal?.dispatch({ id, text }, false, !images?.length && !metadataOnly);
       this.saved = null;
       this.pending = { id, text, at: now, action, status: "sending" };
       this.notice = "";

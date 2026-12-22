@@ -10,17 +10,32 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[v1.11.0 · 一份安装包，三种主机](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.11.0)**　手机接着聊，任务留在你自己的 Mac、Ubuntu 或 Windows 上的 WSL2 里。
+**[v2.0.0 · 工作台、任务恢复与设备接力](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.0.0)**　手机接着聊，任务留在你自己的 Mac、Ubuntu 或 Windows 上的 WSL2 里。
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+
+**先点「A03、A07 缺少日期」**，写下「把这两条单独放一张表」，点「稍后」。回到工作台点「样本检查.csv」，一边看表，一边对照原话。下图来自离线演示，同一份样本就能试完。
+
+<p align="center">
+  <a href="docs/showcase/home-zh.webp"><img width="248" src="docs/showcase/home-zh.webp" alt="工作台列出两个问题和两项待查成果"></a>
+  <a href="docs/showcase/decide-zh.webp"><img width="248" src="docs/showcase/decide-zh.webp" alt="直接回答如何处理缺失的日期"></a>
+  <a href="docs/showcase/sheet-zh.webp"><img width="248" src="docs/showcase/sheet-zh.webp" alt="对照原会话查看样本表格"></a>
+</p>
+
+**准备好接入自己的电脑后**，冷启动先看所有已连接主机的待办，短暂切走再回来仍留在原会话。点右上角终端图标回去打字。已有用户直接看[升级步骤](docs/RESTORE.md#更新与回退)。
 
 想马上动手？试试[找出一处漏填的日期](#a03-的日期去哪了)或[引用一行代码追问](#再看一眼代码)。
 
 ## 让手机接上你的电脑
 
-下载 [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS)，从同一发布页取这两个文件。联网使用需要自己的模型账号、域名、邮箱和 Cloudflare 账号。
+下载 [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
+
+- **外出也能用**　使用自己的域名、邮箱和 Cloudflare 账号。先限制登录，再接通隧道。
+- **只在局域网或已有 VPN 使用**　可以不买域名。需要固定内网地址、独立密码和可信证书。请先读[内网配置](docs/WORKSPACE.md#局域网或已有-vpn)。
+
+校验并解压后，Mac 双击 `Install Pocket.command`，也可在主机终端运行 `./omp-pocket install --terminal`。安装器只在你确认后安装缺少的工具。域名注册、模型登录和配对仍由你完成。[安装向导与两台电脑的连接方法](docs/WORKSPACE.md)
 
 | 运行 OMP 的电脑 | 先准备好 | 安装指南 |
 | --- | --- | --- |
@@ -54,7 +69,7 @@ Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL
 
 </details>
 
-**手机配对**　先在电脑上让 OMP 回答一句话，再用自己控制的域名设置 Cloudflare Access，只允许自己的邮箱登录，然后接入 Tunnel。用 Safari 登录，点「分享 → 添加到主屏幕」，打开「作为网页 App 打开」。从新图标申请编号，在电脑上用 `./omp-pocket pair` 核对。原来已经配对的设备继续用原图标。
+**手机配对**　请先在电脑上让 OMP 回答一句话。使用公网入口时，把 Cloudflare Access 限定为自己的邮箱。用 Safari 登录，点「分享 → 添加到主屏幕」，打开「作为网页 App 打开」。从新图标申请编号，在电脑上用 `./omp-pocket pair` 核对。原来已经配对的设备继续用原图标。
 
 ## 接着上次读
 
@@ -65,7 +80,7 @@ Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL
   <a href="docs/showcase/session-first-zh.webp"><img width="286" src="docs/showcase/session-first-zh.webp" alt="打开重连检查，分界线下方是第一条新消息"></a>
 </p>
 
-**离线试一遍**　打开 `OMP-Pocket.html`，输入 `/unread all`，点「体验跨会话未读」。点一条会话，读完点分界线。再回到未读列表，另一条还在。
+**离线试一遍**　打开 `OMP-Pocket.html`，点右上角终端图标，输入 `/unread all`，点「体验跨会话未读」。点一条会话，读完点分界线。再回到未读列表，另一条还在。
 
 只看当前会话，输入 `/unread`。点「返回原处」回到刚才那一行，点「最新」直接看结果。每条会话的草稿各自保留。[阅读位置和隐私](docs/USAGE.md#跨会话未读) · [用 `/bookmarks` 找原文](docs/showcase/books-zh.webp) · [用 `/progress` 查进度](docs/showcase/work-zh.webp)
 
@@ -116,6 +131,10 @@ Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL
 
 | 命令 | 在手机上能做什么 |
 | --- | --- |
+| `/home` | 看谁在等你回答，查看成果和运行进度 |
+| `/hosts` | 核对当前电脑，切到另一台独立配对的主机 |
+| `/recover` | 核对最近 7 天的指令。恢复后队列先暂停，发没发过拿不准时只取回草稿 |
+| `/relay` | 将草稿或审阅进度交给另一台已绑定设备，15 分钟内主动接收 |
 | `/new` | 直接新建会话。想指定已登记的工作目录，用 `/project` |
 | `/attach` | 在要分享的 OMP 窗口运行手机显示的命令，接入当前会话 |
 | `/mac` | 电脑允许查看历史后，点一条记录可以预览，点「继续会话」才启动后台 |

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve, dirname } from "node:path";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const demo = pathToFileURL(resolve(root, "OMP-Pocket.html")).href;
+const demo = pathToFileURL(resolve(root, "OMP-Pocket.html")).href + "#terminal";
 const frames = [
   [320, 568, 0, 20, 0],
   [375, 667, 0, 20, 0],

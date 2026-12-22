@@ -22,7 +22,7 @@ for (const [name, impl] of Object.entries({ webkit, chromium })) {
       Object.defineProperty(screen, "width", { value: 466, configurable: true });
       Object.defineProperty(screen, "height", { value: 678, configurable: true });
     });
-    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href);
+    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal");
     await p.evaluate(() => {
       window.rechecks = 0;
       const meta = document.querySelector("meta[name=viewport]");

@@ -10,17 +10,32 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[v1.11.0 · One download for Mac, Ubuntu and WSL2](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.11.0)** Your computer runs the work. Your phone keeps your place.
+**[v2.0.0 · Home, task recovery and device handoff](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.0.0)** Your computer runs the work. Your phone keeps your place.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+
+**Open the question about A03 and A07.** Type “Keep those rows on a separate sheet” and tap **Later**. Go back to Home and open **Samples.csv**. The sheet sits alongside the conversation that produced it. The screenshots below use the included sample.
+
+<p align="center">
+  <a href="docs/showcase/home-en.webp"><img width="248" src="docs/showcase/home-en.webp" alt="Home shows two questions and two results to review"></a>
+  <a href="docs/showcase/decide-en.webp"><img width="248" src="docs/showcase/decide-en.webp" alt="Reply to the missing dates question"></a>
+  <a href="docs/showcase/sheet-en.webp"><img width="248" src="docs/showcase/sheet-en.webp" alt="Read the sample spreadsheet beside the original exchange"></a>
+</p>
+
+Once paired, a cold start shows decisions across your connected computers. A brief trip to another app keeps your session in place. Tap the terminal icon to type a command. Already using Pocket? [Upgrade in place](docs/WORKSPACE.en.md#upgrade-and-roll-back).
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
 ## Connect your own computer
 
-Download [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS) from the same release. For a live connection, bring your own model account, domain, email and Cloudflare account.
+Download [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
+
+- **From outside your network** use your domain, email and Cloudflare account. Limit access before you connect the tunnel.
+- **On your LAN or existing VPN** you can skip the domain. You need a stable private address, a separate password and a trusted certificate. Read the [private connection guide](docs/WORKSPACE.en.md#lan-or-existing-vpn) first.
+
+Verify and extract the ZIP. On a Mac, double-click `Install Pocket.command`. In a terminal, run `./omp-pocket install --terminal`. The installer asks before adding missing tools. You handle your own domain, model login and pairing. [Installer and multi-host guide](docs/WORKSPACE.en.md)
 
 | Where OMP runs | What to prepare | Start here |
 | --- | --- | --- |
@@ -54,7 +69,7 @@ Automated tests run in arm64 Ubuntu VMs. A separate WSL2 x64 and iPhone test on 
 
 </details>
 
-**Pair once.** Get a reply from OMP on your computer. Use a domain you control, limit Cloudflare Access to your own email and connect the tunnel. In Safari, sign in and choose **Share → Add to Home Screen**. Turn on **Open as Web App**. Launch the new icon, request a device code and verify it on your computer with `./omp-pocket pair`. Already paired? Keep using the original icon.
+**Pair once.** Get a reply from OMP on your computer. If you choose Cloudflare, limit Access to your own email before you connect the tunnel. In Safari, sign in and choose **Share → Add to Home Screen**. Turn on **Open as Web App**. Launch the new icon, request a device code and verify it on your computer with `./omp-pocket pair`. Already paired? Keep using the original icon.
 
 ## Pick up where you left off
 
@@ -65,7 +80,7 @@ Automated tests run in arm64 Ubuntu VMs. A separate WSL2 x64 and iPhone test on 
   <a href="docs/showcase/session-first-en.webp"><img width="286" src="docs/showcase/session-first-en.webp" alt="The first new question after reconnecting"></a>
 </p>
 
-**Try it offline.** Open `OMP-Pocket.html`, type `/unread all` and tap **Try multiple sessions**. Open a session, then tap its divider to dismiss that count. The other session is still on the list.
+**Try it offline.** Open `OMP-Pocket.html`, tap the terminal icon, type `/unread all` and tap **Try multiple sessions**. Open a session, then tap its divider to dismiss that count. The other session is still on the list.
 
 In a single session, use `/unread`. **Go back** restores your previous line. **Latest** jumps to the end. Your drafts stay with each session. [Reading preferences](docs/INSTALL.en.md#unread-sessions) · [Find a bookmark with `/bookmarks`](docs/showcase/books-en.webp) · [Check `/progress`](docs/showcase/work-en.webp)
 
@@ -116,6 +131,10 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 
 | Command | On your phone |
 | --- | --- |
+| `/home` | Review questions, results and active work |
+| `/hosts` | Check the destination and switch between separately paired computers |
+| `/recover` | Check up to seven days of receipts. Restored queues stay paused. Uncertain messages can be recovered as drafts |
+| `/relay` | Offer a draft or file review to another paired device for 15 minutes |
 | `/new` | Start a session. Use `/project` to choose a registered directory |
 | `/attach` | Get the command to run in an OMP window on your computer to share that session |
 | `/mac` | Preview history if the host allows it. Only **Resume session** starts a background window |

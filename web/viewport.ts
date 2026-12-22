@@ -7,6 +7,7 @@ import {
   floatingWindow,
   KeyboardEdges,
   CoverKeyboard,
+  HingeKeyboard,
   PhoneKeyboard,
   TabletKeyboard,
   screenGeometry,
@@ -210,6 +211,8 @@ export function viewport(opts: {
   const maxima = new Map<number, number>();
   const touch = matchMedia("(any-pointer: coarse)");
   const foldedKeys = new CoverKeyboard();
+  const hinge = new HingeKeyboard();
+  let resumedTab = false;
   let tappedField: Element | null = null;
   document.addEventListener(
     "pointerdown",
@@ -227,6 +230,7 @@ export function viewport(opts: {
   );
   document.addEventListener("focusout", (e) => {
     if (e.target === tappedField) tappedField = null;
+    hinge.reset();
   });
   document.addEventListener(
     "keydown",
@@ -242,6 +246,7 @@ export function viewport(opts: {
       ) {
         tappedField = null;
         foldedKeys.physicalKey();
+        hinge.reset();
         schedule();
       }
     },
@@ -425,6 +430,53 @@ export function viewport(opts: {
       view: Math.floor(vv?.height ?? innerHeight),
       top: Math.max(0, Math.round(vv?.offsetTop ?? 0)),
     };
+    // Handle only the observed change between two integrated displays.
+    // In particular leave a pinch, split window or first invalid frame alone.
+    const field = document.activeElement;
+    const panel =
+      window.devicePixelRatio === 3 &&
+      navigator.maxTouchPoints > 0 &&
+      ((Math.min(screen.width, screen.height) === 466 && Math.max(screen.width, screen.height) === 678) ||
+        (Math.min(screen.width, screen.height) === 669 && Math.max(screen.width, screen.height) === 951));
+    const editing = field?.matches('textarea,input:not([type=file]),select,[contenteditable="true"]');
+    // A background Safari tab can inherit the *other* app's last inner-screen
+    // keyboard edge (374 px on a 580 px cover tab), even with no text focus.
+    // In that case restore only the layout this tab already measured at rest.
+    if (
+      resumedTab &&
+      panel &&
+      !installed() &&
+      !document.hidden &&
+      !editing &&
+      current.w === 382 &&
+      current.top === 0 &&
+      window.scrollY === 0 &&
+      current.view >= 300 &&
+      current.view <= 382 &&
+      current.layout - current.view > 140 &&
+      (maxima.get(current.w) ?? 0) >= current.layout - 1 &&
+      Math.abs(current.layout - document.documentElement.clientHeight) <= 1 &&
+      !win.viewport?.segments?.[1] &&
+      Math.abs((vv?.scale ?? 1) - 1) <= 0.035 &&
+      Math.abs(parseFloat(getComputedStyle(probe).height) - current.layout) <= 1
+    ) {
+      current.view = current.layout;
+    }
+    if (
+      panel &&
+      field?.matches("textarea,input:not([type=file])") &&
+      !win.viewport?.segments?.[1] &&
+      Math.abs((vv?.scale ?? 1) - 1) <= 0.035
+    ) {
+      if (field !== lastField) hinge.reset();
+      const span = Math.round(parseFloat(getComputedStyle(probe).height));
+      const edge = hinge.measure(current.w, span, current.view);
+      if (edge !== undefined) {
+        current.view = edge;
+        current.layout = span;
+        if (installed()) current.top = 0;
+      }
+    }
     // During iOS auto-zoom and display switches a visual viewport may be
     // scaled or report a negative sentinel. Do not resize to those metrics.
     // Explicit panel changes still have to paint, using the last stable box.
@@ -875,7 +927,7 @@ export function viewport(opts: {
     shell.classList.toggle("peek", peek);
     shell.classList.toggle("peek-compact", peek && keyboard);
     $("refDrag").setAttribute("aria-orientation", peek ? "horizontal" : "vertical");
-    canToggle = wide && !align && !stacked && (!side || usable >= 1190);
+    canToggle = wide && !align && !stacked && (!side || usable >= 984);
     const bucket =
       (focusMode ? "focus" : "classic") + "-" + (usable < 720 ? "tall" : usable < 1150 ? "wide" : "desk");
     if (bucket !== dockBucket) {
@@ -961,7 +1013,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 1.11.0";
+      " · 2.0.0";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +
@@ -1056,7 +1108,10 @@ export function viewport(opts: {
   document.addEventListener("focusout", focusRefresh);
   for (const ev of ["resize", "pageshow", "scroll"]) window.addEventListener(ev, schedule);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) schedule();
+    if (!document.hidden) {
+      resumedTab = true;
+      schedule();
+    }
   });
   for (const ev of ["resize", "scroll"]) vv?.addEventListener(ev, schedule);
   // Insets and the keyboard frequently settle *after* the orientation event.

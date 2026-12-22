@@ -1,3 +1,4 @@
+import { scoped } from "./sites.ts";
 import { arrivals, resolveBase } from "./arrivals.ts";
 import { roomReadings } from "./room-readings.ts";
 import { conversation, type Point, type WindowPage, type Changes, type CountPoint } from "../src/reading.ts";
@@ -17,7 +18,7 @@ import type { Room, Catalog } from "./ui.ts";
 import { revealMatch } from "./history.ts";
 
 const preference = "pocket-remember-position",
-  lastKey = "pocket-last-place";
+  lastKey = scoped("pocket-last-place");
 export function rememberPreference() {
   try {
     const v = localStorage.getItem(preference);

@@ -91,7 +91,8 @@ for (const [name, impl] of Object.entries({ webkit, chromium })) {
         return m;
       };
       await p.goto(
-        pathToFileURL(old ? process.env.POCKET_BEFORE_TURN : resolve(project, "OMP-Pocket.html")).href,
+        pathToFileURL(old ? process.env.POCKET_BEFORE_TURN : resolve(project, "OMP-Pocket.html")).href +
+          "#terminal",
       );
       await p.waitForTimeout(330);
       await tap("findBtn");

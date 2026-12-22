@@ -89,7 +89,7 @@ for (const [name, runtime] of Object.entries({ webkit, chromium })) {
     await p.addInitScript(() =>
       Object.defineProperty(navigator, "standalone", { value: true, configurable: true }),
     );
-    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href);
+    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal");
     await p.evaluate(() => {
       const d = document.documentElement;
       for (const [k, v] of Object.entries({ T: 0, R: 84, B: 34, L: 0 }))

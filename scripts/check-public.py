@@ -21,6 +21,7 @@ MAX_FILE = 12 * 1024**2
 MAX_TOTAL = 128 * 1024**2
 NAMES = re.compile(
     r"(?i)(?:^|/)(?:\.env[^/]*|\.ssh|\.config|\.cloudflared|\.local|\.git|\.omp|\.netrc|\.npmrc|"
+    r"hosts-v2\.json(?:\..*)?|version-backup\.json(?:\..*)?|private\.caddy|network-data|[^/]*-v2\.(?:key|sealed)(?:\..*)?|"
     r"node_modules|__pycache__|\.DS_Store|Pocket-Out|uploads|secrets|credentials|runtime|"
     r"id_(?:rsa|ed25519)[^/]*|connector\.ya?ml|[^/]*-token\.txt|(?:device|identity|settings|"
     r"projects-v1|library-v1|sessions|daily|credentials|private-install|mcp|tunnel[^/]*)\.json(?:\..*)?|"
@@ -44,6 +45,7 @@ CONTACT = "harryhhx@gmail.com"
 # still require explicit review. Only permit a single optional ZIP root directory.
 HEIC_FIXTURE = "69872ff668058321c651d62463eb8905f95eb1c6ad302f50895a9a0f49339f6c"
 ROOT_FILES = {"LICENSE", "README.md", "README.en.md", "package.json", "bun.lock", "omp-pocket",
+              "Install Pocket.command", "scripts/install.html", "scripts/toolchain.json", "docs/WORKSPACE.md", "docs/WORKSPACE.en.md",
               "OMP-Pocket.html", "docs/INSTALL.md", "docs/INSTALL.en.md", "docs/LINUX.md", "docs/LINUX.en.md", "scripts/probe.heic", "SECURITY.md",
               "THIRD_PARTY_NOTICES.md", "web/omp/LICENSE"}
 

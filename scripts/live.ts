@@ -1,3 +1,4 @@
+import { gateway } from "./gateway.ts";
 import { restoreIdleView } from "./upgrade-view.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -35,15 +36,17 @@ async function start() {
     identity: Identity;
     site: Site;
     discoverMac: boolean;
+    network?: string;
     relayPort?: number;
   };
   const site = settings.site;
-  const host = accessSite(site).host;
-  const allow = authorize(settings.identity, undefined, site);
+  const localGateway = settings.network === "private" ? gateway(root, site.host) : undefined;
+  const host = localGateway ? site.host : accessSite(site).host;
+  const allow = localGateway?.allow ?? authorize(settings.identity, undefined, site);
   const port = settings.relayPort ?? 17864;
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || typeof settings.discoverMac !== "boolean")
     throw Error("invalid settings");
-  const tunnel = connector(root, { supervised });
+  const tunnel = localGateway ?? connector(root, { supervised });
   const work = privateFolder(join(home, "Workspaces", "OMP-Pocket"));
   const data = privateFolder(join(home, ".local/share/omp-pocket"));
   // A host-only opt-in, never inferred from a phone request or the hostname.

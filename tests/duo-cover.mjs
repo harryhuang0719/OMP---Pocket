@@ -4,7 +4,8 @@ import { chromium, webkit } from "playwright";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, resolve } from "node:path";
 import assert from "node:assert/strict";
-const url = pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../OMP-Pocket.html")).href;
+const url =
+  pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../OMP-Pocket.html")).href + "#terminal";
 for (const [name, engine] of Object.entries({ webkit, chromium })) {
   const browser = await engine.launch({ headless: true });
   try {

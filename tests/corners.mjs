@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 const base = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const folder = resolve(base, "docs/glass");
 mkdirSync(resolve(folder, "checks"), { recursive: true });
-const demo = pathToFileURL(resolve(base, "OMP-Pocket.html")).href;
+const demo = pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal";
 const sizes = [
   ["inner-open", 951, 669, [82, 84, 34, 0], 84, 0],
   ["inner-left", 951, 669, [0, 0, 0, 84], 84, 0],

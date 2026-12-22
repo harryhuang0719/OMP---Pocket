@@ -3,7 +3,7 @@ import { webkit, chromium } from "playwright";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-const source = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href;
+const source = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal";
 const windows = [
   [320, 568, "en-US"],
   [393, 852, "zh-CN"],

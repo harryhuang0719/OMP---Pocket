@@ -28,7 +28,7 @@ import {
   maxNotes,
 } from "./review-model.ts";
 
-import { ReviewVault } from "./review-vault.ts";
+import { ReviewVault, sanitizeReview } from "./review-vault.ts";
 import { acceptance } from "./accept.ts";
 type Screen = "list" | "edit" | "draft";
 
@@ -994,6 +994,47 @@ export function reviews(o: {
     if (!dialog.open && current) removePrivate();
   };
   return {
+    async safeToLeave() {
+      const open = [...books.values()].filter(
+        (b) => b.pending || b.attempt || b.notes.length || b.rounds.length || b.editor,
+      );
+      if (!open.length) return true;
+      await vault.flush();
+      return (
+        vault.enabled &&
+        !storageProblem &&
+        open.every((b) => !!b.slot && !b.pending && !b.attempt && !vault.conflicted(b.slot))
+      );
+    },
+    async sharedCopy(): Promise<ReviewData | undefined> {
+      const b = book();
+      if (!b) return;
+      await b.loading;
+      if (!valid(b) || b.pending || b.attempt || vault.conflicted(b.slot)) throw Error("busy");
+      if (!b.notes.length && !b.rounds.length && !b.editor) return;
+      const { notes, message, rounds, editor } = b;
+      return structuredClone({ notes, message, rounds, editor });
+    },
+    async receiveCopy(value: ReviewData) {
+      const b = book();
+      if (!b || value.attempt) throw Error("busy");
+      const data = sanitizeReview(value);
+      await b.loading;
+      if (
+        !valid(b) ||
+        b.pending ||
+        b.attempt ||
+        b.notes.length ||
+        b.rounds.length ||
+        b.editor ||
+        vault.conflicted(b.slot)
+      )
+        throw Error("draftConflict");
+      Object.assign(b, data);
+      b.restored = true;
+      changed(b);
+      if (valid(b)) void check(b);
+    },
     open,
     link,
     accept: () => open(false, true),

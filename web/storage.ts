@@ -1,8 +1,10 @@
+import { scoped, activeSite } from "./sites.ts";
 export async function storage<T>(
   mode: IDBTransactionMode,
   fn: (s: IDBObjectStore) => IDBRequest<T>,
+  site = activeSite,
 ): Promise<T> {
-  const req = indexedDB.open("omp-pocket-local", 1);
+  const req = indexedDB.open(scoped("omp-pocket-local", site), 1);
   req.onupgradeneeded = () => req.result.createObjectStore("keys");
   const db = await new Promise<IDBDatabase>((ok, fail) => {
     req.onsuccess = () => ok(req.result);

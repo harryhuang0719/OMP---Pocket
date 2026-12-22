@@ -7901,6 +7901,18 @@ body.tiny #quickSkills:not(.sorting) .filter {
 .sheet-scroll textarea {
   resize: vertical;
 }
+/* Give answers their own height instead of the one-line terminal prompt. */
+#questionDialog #questionText {
+  flex: none;
+  height: clamp(44px, calc(var(--vh, 100dvh) * 0.21), 94px);
+  line-height: 22px;
+  padding-block: 10px;
+  overflow: auto;
+  scroll-padding-block: 8px;
+}
+body.shallow #questionDialog #questionText {
+  height: 66px;
+}
 #questionOpen {
   flex: none;
   margin: 4px 10px;

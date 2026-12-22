@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { webkit, chromium } from "playwright";
 
-const url = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href;
+const url = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal";
 for (const engine of [webkit, chromium]) {
   const b = await engine.launch();
   try {

@@ -131,7 +131,7 @@ for (const [name, impl] of Object.entries({ webkit, chromium })) {
     await p.addInitScript(() => {
       for (const k of ["landscape", "portrait"]) localStorage.setItem("pocket-" + k + "-top-verified", "yes");
     });
-    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href);
+    await p.goto(pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal");
     await p.evaluate(() => {
       window.rechecks = 0;
       const meta = document.querySelector("meta[name=viewport]");

@@ -25,7 +25,7 @@ const browser = await (engine === "webkit" ? webkit : chromium).launch({
 });
 const dir = join(base, process.env.POCKET_DUO_DIR || "docs/glass");
 mkdirSync(dir, { recursive: true });
-const url = pathToFileURL(join(base, "OMP-Pocket.html")).href;
+const url = pathToFileURL(join(base, "OMP-Pocket.html")).href + "#terminal";
 const ctx = await browser.newContext({
   isMobile: true,
   hasTouch: true,

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMP Pocket · {{TITLE}}</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--ink:#171d26;--mute:#526073;--rule:#d7dae0;--surface:#fff;--tone:#725500;--hint:#fef8de}
+@media(prefers-color-scheme:dark){:root{--bg:#0f141c;--ink:#eff2f8;--mute:#b7c1cf;--surface:#1b2430;--rule:#354256;--hint:#333122;--tone:#ffe571}}
+*{box-sizing:border-box}
+body{font:15px/1.57 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);margin:0}
+main{max-width:898px;padding:46px clamp(20px,6vw,60px);margin:auto}
+header{display:flex;align-items:center;gap:10px;font-weight:630}
+svg{color:var(--tone)}code{margin-left:auto;font:12px/1.4 ui-monospace,monospace;color:var(--mute)}
+h1{font-size:clamp(25px,5vw,36px);letter-spacing:-.03em;line-height:1.2;margin:35px 0 12px}
+p,small{color:var(--mute);margin:0}
+.checks,.choices,.inputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
+.checks{grid-template-columns:repeat(3,1fr);margin-top:30px;gap:0 22px}
+.checks span{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--rule);padding:10px 0}
+b{font-weight:575}
+legend{padding:0;font-size:18px;font-weight:670}
+fieldset{padding:0;min-width:0;border:0;margin:35px 0 0}
+label{display:grid;gap:4px;font-size:14px}
+.choices label{grid-template-columns:auto 1fr;background:var(--surface);border-radius:15px;padding:15px 17px;gap:5px 10px;cursor:pointer}
+.choices input{margin:5px 0 0;align-self:start;accent-color:var(--tone)}
+.choices small{grid-column:2;font-size:13px}
+.choices label:has(:checked){background:var(--hint);box-shadow:inset 0 0 0 1.5px #d2aa17}
+.inputs input{min-width:0;display:block;width:100%;height:45px;background:var(--surface);border-radius:10px;border:1px solid var(--rule);padding:10px;font-size:16px;color:var(--ink)}
+form:has(#cloud:checked) .private,form:has(#local:checked) .cloud{display:none}
+button{font:600 15px/1.2 inherit;font-family:inherit;min-height:46px;border:0;padding:13px 22px;margin-top:20px;border-radius:25px;background:#ffe04c;color:#1a1c21;font-weight:600;font-size:15px;cursor:pointer}
+input:focus-visible,button:focus-visible{outline:2px solid var(--tone);outline-offset:3px}
+@media(max-width:580px){.checks{grid-template-columns:1fr 1fr}.inputs,.choices{grid-template-columns:1fr}main{padding-top:24px}.checks small{font-size:11px}}
+input::placeholder{color:var(--mute);opacity:1}
+</style>
+</head>
+<body><main>
+<header><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="5"/><path d="m6 8 4 4-4 4m7 0h5"/></svg>OMP Pocket <code>{{PLATFORM}}</code></header>
+<h1>{{TITLE}}</h1><p>{{LEAD}}</p>
+<div class="checks">{{STATUS}}</div>
+<form action="{{ROUTE}}" method="post" autocomplete="off">
+<fieldset><legend>{{HOW}}</legend>
+<div class="choices">
+<label><input type="radio" name="mode" id="cloud" value="public" checked><b>{{PUBLIC}}</b><small>{{ACCESS}}</small></label>
+<label><input type="radio" name="mode" id="local" value="private"><b>{{PRIVATE}}</b><small>{{NETWORK}}</small></label>
+</div></fieldset>
+<div class="inputs cloud">{{SITE}}</div>
+<div class="inputs private">{{LAN}}</div>
+<p>{{HINT}}</p><button type="submit">{{GO}} →</button>
+</form></main></body></html>

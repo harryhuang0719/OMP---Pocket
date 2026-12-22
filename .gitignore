@@ -32,6 +32,13 @@ coverage/
 **/.venvs/
 **/connector.yml
 **/operator.lock
+**/private.caddy
+**/hosts-v2.json*
+**/version-backup.json*
+**/*-v2.sealed*
+**/*-v2.key*
+**/network-data/
+**/.impeccable/
 **/native-new.enabled
 **/library-v1.json
 **/projects-v1.json*
@@ -89,6 +96,8 @@ coverage/
 # The working tree also contains private handover notes and local verification
 # artifacts. Keep the documentation allowlist small. Only fixture screenshots.
 /docs/*
+!/docs/WORKSPACE.md
+!/docs/WORKSPACE.en.md
 !/docs/INSTALL.md
 !/docs/INSTALL.en.md
 !/docs/showcase/
@@ -215,3 +224,9 @@ coverage/
 !/docs/glass/approve-pages.png
 !/docs/glass/approve-cells.png
 !/docs/glass/approve-followup.png
+!/docs/showcase/home-zh.webp
+!/docs/showcase/home-en.webp
+!/docs/showcase/decide-zh.webp
+!/docs/showcase/decide-en.webp
+!/docs/showcase/sheet-zh.webp
+!/docs/showcase/sheet-en.webp

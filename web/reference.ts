@@ -850,6 +850,25 @@ export function reference(o: {
     }
   });
   const bar = $("refDrag");
+  let mirror = false;
+  try {
+    mirror = localStorage.getItem("pocket-preview-left") === "1";
+  } catch {}
+  function position() {
+    shell.classList.toggle("preview-left", mirror);
+    $("reversePanes").setAttribute("aria-checked", String(mirror));
+    $("mirrorPanes").setAttribute("aria-pressed", String(mirror));
+  }
+  position();
+  $("mirrorPanes").onclick = $("reversePanes").onclick = () => {
+    o.layout.keep();
+    mirror = !mirror;
+    position();
+    try {
+      localStorage.setItem("pocket-preview-left", mirror ? "1" : "0");
+    } catch {}
+    o.layout.schedule();
+  };
   function ratio(value: number) {
     const n = Math.max(32, Math.min(63, Math.round(value)));
     shell.style.setProperty("--preview-fraction", n + "%");
@@ -879,7 +898,9 @@ export function reference(o: {
     const n = Number(bar.getAttribute("aria-valuenow"));
     if (["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"].includes(e.key)) {
       e.preventDefault();
-      ratio(n + (["ArrowUp", "ArrowRight"].includes(e.key) ? -4 : 4));
+      const sign =
+        mirror && shell.classList.contains("dual") && e.key !== "ArrowDown" && e.key !== "ArrowUp" ? -1 : 1;
+      ratio(n + sign * (["ArrowUp", "ArrowRight"].includes(e.key) ? -4 : 4));
     }
     if (e.key === "Home") ratio(46);
   };
@@ -894,7 +915,9 @@ export function reference(o: {
     ratio(
       shell.classList.contains("peek")
         ? (100 * (e.clientY - frame.top)) / (chat.bottom - frame.top)
-        : (100 * (frame.right - e.clientX)) / (frame.right - chat.left),
+        : mirror
+          ? (100 * (e.clientX - frame.left)) / (chat.right - frame.left)
+          : (100 * (frame.right - e.clientX)) / (frame.right - chat.left),
     );
   };
   return {

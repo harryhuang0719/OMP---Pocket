@@ -1,5 +1,6 @@
 // Shared by Bun and Safari. JWE is the message format, HTTPS is still required off loopback.
 // Never accept a peer-selected algorithm or transmit an OMP capability.
+import { validOrigin } from "./work-items.ts";
 import { CompactEncrypt, compactDecrypt, base64url } from "jose";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -64,6 +65,7 @@ export async function unbox(key: CryptoKey, body: string) {
   return obj;
 }
 export type Keys = {
+  peer?: string;
   out: CryptoKey;
   input: CryptoKey;
   expires: number;
@@ -82,15 +84,17 @@ async function post(
   signal?: AbortSignal,
   kid?: string,
   keepalive = false,
+  peer?: string,
 ) {
+  if (peer && (!validOrigin(peer) || path !== "/v1")) throw new Error("origin");
   const id = crypto.randomUUID();
   const body = await box(out, { id, at: Date.now(), message }, kid);
-  const response = await fetch(path, {
+  const response = await fetch(peer ? peer + "/peer/v1" : path, {
     method: "POST",
-    headers: { "Content-Type": "application/jose" },
+    headers: { "Content-Type": peer ? "text/plain" : "application/jose" },
     body,
     keepalive,
-    credentials: "same-origin",
+    credentials: peer ? "include" : "same-origin",
     cache: "no-store",
     redirect: "error",
     referrerPolicy: "no-referrer",
@@ -117,9 +121,9 @@ export async function pair(invite: string, origin = "", signal?: AbortSignal): P
   };
 }
 export const sleeping = (keys: Keys) =>
-  post("/v1", keys.input, keys.out, { op: "away" }, undefined, keys.kid, true);
+  post("/v1", keys.input, keys.out, { op: "away" }, undefined, keys.kid, true, keys.peer);
 export const call = (keys: Keys, message: object, signal?: AbortSignal, origin = "") =>
-  post(origin + "/v1", keys.input, keys.out, message, signal, keys.kid);
+  post(origin + "/v1", keys.input, keys.out, message, signal, keys.kid, false, keys.peer);
 
 // Two fresh symmetric keys are wrapped to a single-use Mac public key.
 // Identity and delivery of the web code still rely on the Cloudflare-protected origin.
@@ -128,14 +132,19 @@ export async function enterTrial(
   signal?: AbortSignal,
   identity?: CryptoKeyPair,
   resume?: string,
+  peer?: string,
 ): Promise<Keys> {
+  if (peer) {
+    if (origin || !validOrigin(peer)) throw Error("origin");
+    origin = peer + "/peer";
+  }
   const options: RequestInit = {
     method: "POST",
-    credentials: "same-origin",
+    credentials: peer ? "include" : "same-origin",
     cache: "no-store",
     redirect: "error",
     referrerPolicy: "no-referrer",
-    headers: { "Content-Type": "application/jose" },
+    headers: { "Content-Type": peer ? "text/plain" : "application/jose" },
     signal,
   };
   const start = await fetch(origin + "/trial", { ...options, body: resume ? "resume:" + resume : "begin" });
@@ -148,8 +157,11 @@ export async function enterTrial(
   };
   // Use the actual HTTPS origin in the browser. Local Unix-socket fixtures
   // run without an HTTPS location and receive their host in the challenge.
-  const host =
-    typeof location !== "undefined" && location.protocol === "https:" ? location.hostname : challenge.host;
+  const host = peer
+    ? new URL(peer).host
+    : typeof location !== "undefined" && location.protocol === "https:"
+      ? location.host
+      : challenge.host;
   if (!host || (challenge.host !== undefined && challenge.host !== host)) throw new Error("origin");
   const { importJWK } = await import("jose");
   if (challenge.jwk.kty !== "EC" || challenge.jwk.crv !== "P-256" || challenge.jwk.d)
@@ -195,6 +207,7 @@ export async function enterTrial(
     out: await importKey(fromPhone, ["encrypt"]),
     input,
     expires: data.value.expires,
+    ...(peer ? { peer } : {}),
     ...(data.value.kid
       ? { kid: data.value.kid, device: data.value.device, generation: data.value.generation }
       : {}),

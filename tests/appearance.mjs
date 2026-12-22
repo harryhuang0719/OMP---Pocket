@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
 const base = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const source = pathToFileURL(resolve(base, "OMP-Pocket.html")).href;
+const source = pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal";
 const report = [];
 function rgb(value) {
   if (value.startsWith("#"))

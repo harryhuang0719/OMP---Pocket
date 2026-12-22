@@ -1,3 +1,4 @@
+import { version as webVersion } from "../package.json";
 import { testRoomLabel } from "./system-copy.ts";
 import { localizedLabels, quantity, msg, uiLocale, uiLabel } from "./locale.ts";
 import { createInbox } from "./inbox.ts";
@@ -17,6 +18,22 @@ export type Peer = {
   push?: { mode: "off" | "all" | "important"; key: string; failed: boolean };
 };
 export type Auxiliary =
+  | { op: "board" }
+  | { op: "work"; epoch: number }
+  | { op: "recover"; kind: "restore" | "discard"; epoch: number; revision: string; room: string; id: string }
+  | {
+      op: "exchange";
+      kind: "start" | "read" | "piece" | "remove" | "list";
+      epoch: number;
+      room: string;
+      id?: string;
+      data?: string;
+      draft?: boolean;
+      review?: boolean;
+      size?: number;
+      target?: string;
+      offset?: number;
+    }
   | { op: "ping" }
   | { op: "runLog"; room: string; epoch: number }
   | { op: "inbox"; epoch: number }
@@ -261,7 +278,8 @@ export function createCenter(o: {
         row.append(el("span", "", k), el("b", bad ? "warning" : "", v));
         lines.append(row);
       };
-      metric("Pocket", d.version + msg(" · 已连接"));
+      metric("Pocket · Web", webVersion);
+      metric("Pocket · Host", d.version + msg(" · 已连接"));
       metric(msg("设备往返"), latency + " ms");
       metric(msg("原生 OMP"), d.omp || msg("未响应"), !d.omp);
       metric(msg("默认新建"), d.mode ? msg("Mac 原生") : msg("隔离工作区"));
@@ -586,9 +604,9 @@ export function createCenter(o: {
     sync,
     open,
     allowed,
-    link(id: string) {
+    link(id: string, fast = false) {
       const saved = id && o.catalog().library?.completed.find((t) => t.id === id);
-      if (saved && allowed()) return showResult(saved);
+      if (saved && allowed()) return showResult(saved, fast);
       if (id && o.rooms().some((r) => r.id === id)) {
         o.dismiss();
         visit(id);

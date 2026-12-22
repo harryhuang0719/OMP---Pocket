@@ -219,6 +219,8 @@ def check_lsof(m: Machine) -> Iterator[str]:
 def check_tools(m: Machine, tools: Sequence[tuple] = TOOLS) -> Iterator[str]:
     env = selfhost.service_env("linux", m.environ)
     for name, arg in tools:
+        if name=="cloudflared" and selfhost.is_private(m.home):
+            name, arg = "caddy", "version"
         try:
             binary = m.find(name)
             if not binary:
@@ -710,7 +712,8 @@ def summary(m: Optional[Machine] = None) -> int:
     inspect("Python", check_python, True)
     inspect("lsof", check_lsof, True)
     for tool in TOOLS:
-        inspect(tool[0], lambda machine: check_tools(machine, (tool,)), True)
+        label="caddy" if tool[0]=="cloudflared" and selfhost.is_private(m.home) else tool[0]
+        inspect(label, lambda machine: check_tools(machine, (tool,)), True)
     inspect(ui("项目依赖", "dependencies"), check_packages, True)
     inspect(ui("套接字路径", "socket length"), check_sockets, True)
     inspect("ImageMagick/HEIC", check_photos, False)

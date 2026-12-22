@@ -2477,7 +2477,7 @@ class VerifyRunner(unittest.TestCase):
         steps = verify.suite("linux", "opk-2404", "im-heic", APP, self.BASE)
         labels = [s.label for s in steps]
         for name in (
-            "format:check", "check", "setup:test", "mac:picker", "share:test", "mac:catalog", "mac:approval",
+            "format:check", "check", "setup:test", "install:test", "station:test", "mac:picker", "share:test", "mac:catalog", "mac:approval",
             "mac:idle", "mac:questions", "project:test", "terminal:test", "upgrade:test", "e2e",
             "catalog:payload", "demo", "workflows", "mobile:work", "delivery:test", "terminal:chrome",
             "terminal:webkit", "workspace:pages", "mobile:continuity", "inbox:test", "approval:test",
@@ -2485,7 +2485,7 @@ class VerifyRunner(unittest.TestCase):
         ):
             self.assertIn("bun run " + name, verify.LINUX_SUITE)
         qa = verify.qa_commands((APP / "docs/QA.md").read_text())  # PP-21: six phone suites moved over from NOT_RUN
-        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (38, 23, 61))  # 1.8.0 adds offline and paired reading checks
+        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (40, 23, 63))  # 2.0 adds installer and workspace acceptance
         for label in verify.LINUX_SUITE + verify.QA_DESCRIBED + (
             "bun run linux:e2e",
             "bun run linux:real",

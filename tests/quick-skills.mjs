@@ -3,7 +3,8 @@ import { webkit, chromium } from "playwright";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve, dirname } from "node:path";
 import assert from "node:assert/strict";
-const demo = pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../OMP-Pocket.html")).href;
+const demo =
+  pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../OMP-Pocket.html")).href + "#terminal";
 const frames = [
   [951, 669, 84, 0, 34],
   [393, 852, 0, 59, 34],

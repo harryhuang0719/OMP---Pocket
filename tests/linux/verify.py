@@ -89,7 +89,7 @@ NOT_RUN = {
 LINUX_SUITE = tuple(
     "bun run " + name
     for name in (
-        "format:check check setup:test project:test mac:questions mobile:work mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
+        "format:check check setup:test install:test station:test project:test mac:questions mobile:work mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
         "approval:test workspace:pages native:mobile workflows delivery:test terminal:test share:test upgrade:test "
         "mac:picker mac:catalog mac:idle mac:approval mac:browser e2e demo catalog:payload duo:identity duo:reopen "
         "terminal:webkit terminal:chrome browser browser:webkit"
@@ -470,6 +470,24 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
         "bun run format:check": (r"All matched files use Prettier code style!",),
         "bun run check": (r"^\s*0 fail$", r"Ran \d+ tests? across %d files?" % checkn),
         "bun run setup:test": UNITTEST_OK,
+        "bun run install:test": UNITTEST_OK + tuple(
+            rf"^{engine} {form} PASS local form, origin and no credentials$"
+            for engine in ("webkit", "chromium") for form in ("zh public", "en private")
+        ),
+        "bun run station:test": tuple(
+            rf"^{engine} {scenario}$"
+            for engine in ("webkit", "chromium") for scenario in (
+                *(str(n) + " PASS cold Home, tabs, filters, smart start, question, preserved draft, offline"
+                  for n in (320, 393, 466, 669, 951, 1194, 1440)),
+                "browser PASS open and fold while typing with stale visual viewport",
+                "installed PASS open and fold while typing with stale visual viewport",
+                "PASS exact host opt-in, immediate revocation, direct origin and Access enforcement",
+                "PASS independent pairings, aggregate status and host-scoped send",
+                "PASS opt-in draft pickup after takeover, no send or overwrite",
+                "PASS observer does not see pending commands",
+                "PASS separate host restart, paused queue recovery and exactly one dispatch after confirmation",
+            )
+        ),
         "bun run public:test": UNITTEST_OK,
         "bun run mobile:continuity": tuple(
             rf"^{engine} PASS {scenario}$"

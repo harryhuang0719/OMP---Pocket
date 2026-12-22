@@ -70,8 +70,18 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
     assert(await p.locator("#binding").isHidden());
     assert.equal(await p.locator("#shortId").innerText(), original);
     assert.equal(await p.locator("#input").inputValue(), "");
+    await p.getByRole("heading", { name: "工作台", exact: true }).waitFor();
+    await p.locator("#station .mc-row").filter({ hasText: "浏览器重开验证" }).first().tap();
+    assert(await p.locator("#station").isHidden());
     await p.locator("#recoverUse").tap();
     assert.equal(await p.locator("#input").inputValue(), "未发送的临时草稿");
+    await p.evaluate(() => {
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    await p.waitForTimeout(250);
+    assert.equal(await p.locator("#input").inputValue(), "未发送的临时草稿");
+    assert(await p.locator("#station").isHidden());
     await p.locator("#input").fill("/context");
     await p.locator("#send").tap();
     await p.locator("#entries").getByText("窗口", { exact: false }).last().waitFor();

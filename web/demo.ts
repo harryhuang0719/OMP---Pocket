@@ -778,3 +778,5 @@ async function send(q: Send): Promise<CmdReply | void> {
   update();
 }
 update();
+// Deep links used by the terminal walkthrough preserve the sample conversation.
+if (location.hash !== "#terminal") ui.openHomeDemo();

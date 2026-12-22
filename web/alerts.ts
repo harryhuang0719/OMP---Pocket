@@ -1,4 +1,5 @@
-import { msg } from "./locale.ts";
+import { activeSite } from "./sites.ts";
+import { msg, isEnglish } from "./locale.ts";
 import { $ } from "./render.ts";
 import type { Auxiliary, Peer } from "./center.ts";
 
@@ -23,6 +24,10 @@ export function homeScreenStep(): string {
   return msg("在 Safari 点「") + share + msg(" → 添加到主屏幕」。\n开启「作为网页 App 打开」后添加。");
 }
 function capability() {
+  if (activeSite)
+    return isEnglish()
+      ? "Enable notifications on this computer’s own Home Screen app."
+      : "请从这台主机自己的主屏幕图标开启通知。";
   const step = homeScreenStep();
   if (step) return step + msg("再从新图标输入 /notify 开启通知。");
   if (
@@ -52,7 +57,7 @@ export function alerts(
       active !== "off" && (!("Notification" in window) || Notification.permission !== "granted");
     for (const button of options) {
       button.setAttribute("aria-pressed", String(button.dataset.push === active));
-      button.disabled = busy || !current || (button.dataset.push !== "off" && !!problem);
+      button.disabled = busy || !!activeSite || !current || (button.dataset.push !== "off" && !!problem);
     }
     test.hidden = active === "off" || !!problem || blocked;
     test.disabled = busy;
@@ -65,7 +70,7 @@ export function alerts(
   }
   async function configure(mode: "off" | "important" | "all") {
     const current = peer()?.push;
-    if (!current || busy) return;
+    if (activeSite || !current || busy) return;
     message("");
     try {
       busy = true;
@@ -121,7 +126,7 @@ export function alerts(
   }
   for (const b of options) b.onclick = () => void configure(b.dataset.push as "off" | "all" | "important");
   test.onclick = async () => {
-    if (busy) return;
+    if (activeSite || busy) return;
     busy = true;
     paint();
     try {

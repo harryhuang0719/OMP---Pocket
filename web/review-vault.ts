@@ -92,6 +92,9 @@ export class ReviewVault {
     if (this.active) void this.sweep().catch(() => {});
     else if (!demo) this.preference(false);
   }
+  async flush() {
+    await Promise.all([...this.states.values()].map((x) => x.writing));
+  }
   get enabled() {
     return this.active;
   }

@@ -1,3 +1,6 @@
+import { station } from "./station.ts";
+import { pickup } from "./pickup.ts";
+import { scoped } from "./sites.ts";
 import { testRoomLine, testRoomLabel } from "./system-copy.ts";
 import {
   localizedLabels,
@@ -90,6 +93,10 @@ export type Catalog = {
   client?: Peer;
 };
 export const errors: Record<string, string> = localizedLabels({
+  taskStorage: "主机未能安全保存记录。本次未投递，请检查存储。",
+  taskChanged: "记录已变化，请刷新恢复中心后核对。",
+  taskLimit: "请先清理一些过期任务。",
+  protectedQueue: "受保护的指令需在当前会话直接发送。",
   view: "当前会话只读。",
   shortcut: "命令名只用字母、数字和短横线，且不能与内置命令重名。",
   library: "Mac 无法写入设置，请核对数据目录权限。",
@@ -1830,6 +1837,7 @@ export function createUI(
     trace.sync();
     vault.paint();
     refs.update();
+    workbench.sync();
     if (opening) layout.measure();
     resize();
   }
@@ -1847,6 +1855,7 @@ export function createUI(
         previousClient.epoch !== meta.client.epoch ||
         previousClient.control !== meta.client.control)
     ) {
+      relay.cancel();
       // The list may contain a private excerpt or search query.
       switcher.reset();
       unread.clear();
@@ -1965,8 +1974,8 @@ export function createUI(
   }
   function sessionStorageSafe(key: string, val?: string) {
     try {
-      if (val !== undefined) sessionStorage.setItem("opk-" + key, val);
-      return sessionStorage.getItem("opk-" + key);
+      if (val !== undefined) sessionStorage.setItem(scoped("opk-" + key), val);
+      return sessionStorage.getItem(scoped("opk-" + key));
     } catch {
       return null;
     }
@@ -2102,6 +2111,11 @@ export function createUI(
       room = selected;
     if (["close", "handoff", "clear", "disconnect"].includes(name) && files.has(selected))
       return toast(msg("请先发送或移除草稿附件。"));
+    if (["home", "hosts", "recover", "relay"].includes(name) && !args) {
+      if (!preserve) enter();
+      if (name === "relay") return void relay.open();
+      return workbench.show(name === "recover" ? "work" : name === "hosts" ? "hosts" : "home");
+    }
     if (name === "close" && !args && s?.info?.macKey && s.info.windowId) {
       if (!center.allowed()) return center.open();
       if (!preserve) {
@@ -2966,10 +2980,101 @@ export function createUI(
     trace.paint();
     reader.drawDivider();
   });
+  const fillDraft = (text: string) => {
+    input.value = text;
+    input.setSelectionRange(text.length, text.length);
+    draft();
+    resize();
+    vault.paint();
+  };
+  const relay = pickup({
+    room: current,
+    catalog: () => catalog,
+    draft: () => input.value,
+    set: fillDraft,
+    request,
+    readReview: () => refs.review.sharedCopy(),
+    saveReview: (value) => refs.review.receiveCopy(value),
+  });
+  const workbench = station({
+    rooms: () => rooms,
+    catalog: () => catalog,
+    current,
+    demo,
+    offline: () => offline,
+    ask: request,
+    before: () => {
+      beforePanel();
+      reader.remember();
+      if (info.open) info.close();
+      if (selected) sessionStorageSafe("last", selected);
+    },
+    back: () => {
+      if (!$("shell").hidden) {
+        layout.measure();
+        resize();
+      }
+    },
+    select: choose,
+    result: (id) => center.link(id, true),
+    saved: (id) => switcher.show(id),
+    open: (action) => {
+      beforePanel();
+      if (info.open) info.close();
+      if (action === "settings") return $("openInfo").click();
+      if (action === "pickup") return void relay.open();
+      if (action === "sessions") return switcher.show();
+      if (action === "projects") return void folders.open();
+      if (action === "mac") return openMac();
+      if (action === "queue") return queueUI.open();
+      if (action === "question") return void inquiry.show();
+      center.open(action);
+    },
+    create: (kind, name) =>
+      void command((kind === "isolated" ? "/isolated" : "/new") + (name ? " " + name : ""), true),
+    canSwitch: async () => {
+      if (files.any() || submitted.size || startLock || rooms.some((r) => inquiry.hasDraft(r))) return false;
+      const hasDraft = !!input.value.trim() || [...drafts.values()].some((v) => v.trim());
+      if (
+        hasDraft &&
+        (!center.allowed() ||
+          drafts.get("")?.trim() ||
+          rooms.some((r) => drafts.get(r.id)?.trim() && (r.lab || r.access !== "control")) ||
+          !(await vault.safeToLeave()))
+      )
+        return false;
+      return refs.review.safeToLeave();
+    },
+    recover: (id, text) => {
+      if (
+        !center.allowed() ||
+        offline ||
+        drafts.get(id)?.trim() ||
+        (id === selected && input.value.trim()) ||
+        !rooms.find((x) => x.id === id && x.access === "control")
+      ) {
+        toast(
+          isEnglish()
+            ? "Finish the existing draft and check control first."
+            : "请先处理原有草稿，确认持有控制权。",
+        );
+        return false;
+      }
+      choose(id);
+      fillDraft(text);
+      return true;
+    },
+  });
   layout.measure();
   prefs();
   return {
     update,
+    land: workbench.land,
+    openHomeDemo() {
+      if (!demo) return;
+      workbench.show();
+      document.dispatchEvent(new CustomEvent("demo-inbox", { detail: sandboxLibrary }));
+    },
     positionDemo(id: string, lineId: string) {
       if (!demo || !rooms.some((r) => r.id === id)) return;
       choose(id);
@@ -2986,11 +3091,14 @@ export function createUI(
       if (!$("shell").hidden) render();
     },
     taskLink(id: string) {
+      workbench.hide();
       void refs.review.link(id).then((opened) => {
         if (!opened) center.link(id);
       });
     },
     clear(text: () => string, retry = false) {
+      workbench.wipe();
+      relay.cancel();
       center.reset();
       directory.clear();
       shortMenu.close();

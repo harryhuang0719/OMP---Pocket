@@ -1,10 +1,11 @@
+import { scoped } from "./sites.ts";
 import { msg } from "./locale.ts";
 import { storage } from "./storage.ts";
 import { box, unbox } from "../src/channel.ts";
 import type { Room } from "./ui.ts";
 import { $, toast } from "./render.ts";
 
-const prefix = "pocket-note-v1:";
+const prefix = scoped("pocket-note-v1") + ":";
 const lifetime = 24 * 3600000;
 type Note = { text: string; cursor?: number; until: number; tx?: string };
 const stamp = (s: Room) =>
@@ -40,6 +41,7 @@ export function recovery(opts: {
   let owner = "",
     generation = 0;
   let key: Promise<CryptoKey> | undefined;
+  const writing = new Set<Promise<void>>();
   const revisions = new Map<string, number>();
   const checked = new Set<string>();
   const notes = new Map<string, Note>();
@@ -132,13 +134,16 @@ export function recovery(opts: {
     revisions.set(id, rev);
     if (!tx) notes.delete(id);
     paint();
-    return (key ??= localKey())
+    const work = (key ??= localKey())
       .then((k) => box(k, { id, ...note }))
       .then((cipher) => {
         if (gen !== generation || revisions.get(id) !== rev) return;
         localStorage.setItem(id, JSON.stringify([note.until, cipher]));
       })
       .catch(unavailable);
+    writing.add(work);
+    void work.finally(() => writing.delete(work));
+    return work;
   }
   async function load(s: Room, id: string) {
     const gen = generation,
@@ -250,6 +255,10 @@ export function recovery(opts: {
           const tx = notes.get(slot(s, true))?.tx;
           if (tx && s.rows.some((x) => x.receipt === tx)) acknowledge(s, tx);
         }
+    },
+    async safeToLeave() {
+      await Promise.all([...writing]);
+      return on && !warned;
     },
     uncertain(s: Room, tx: string, text: string) {
       if (!can(s)) return;

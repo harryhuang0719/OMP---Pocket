@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 const base = resolve(dirname(fileURLToPath(import.meta.url)), ".."),
   dest = resolve(base, "docs/glass");
 mkdirSync(resolve(dest, "checks"), { recursive: true });
-const sample = pathToFileURL(resolve(base, "OMP-Pocket.html")).href;
+const sample = pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal";
 const rawWide = [82, 84, 34, 0],
   rawTall = [82, 0, 34, 0];
 // label, layout width and height, exposed safe area, visible keyboard height,

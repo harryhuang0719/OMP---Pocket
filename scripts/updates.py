@@ -1,0 +1,390 @@
+"""Update one operator-owned ZIP install. No HTTP endpoint can start this."""
+
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import secrets
+import shutil
+import stat
+import subprocess as sp
+import sys
+import tempfile
+from urllib.request import Request, urlopen
+import zipfile
+
+import selfhost
+from selfhost import ui
+from installer import download, secure_dependencies
+
+MAX_ARCHIVE = 80 * 1024 * 1024
+MAX_EXPANDED = 200 * 1024 * 1024
+
+
+def number(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[1-9][0-9]{0,3}\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})", value
+    ):
+        raise ValueError("Expected a stable OMP Pocket version")
+    return tuple(map(int, value.split(".")))
+
+
+def inspect_release(r):
+    tag = r.get("tag_name", "")
+    if r.get("draft") or r.get("prerelease") or not tag.startswith("v"):
+        raise ValueError("A stable release is required")
+    version = tag[1:]
+    number(version)
+    names = ["OMP-Pocket-" + version + ".zip", "SHA256SUMS"]
+    info = {}
+    for a in r["assets"]:
+        key = a.get("name")
+        if key not in names:
+            continue
+        if (
+            key in info
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", a.get("digest") or "")
+            or not 0 < a["size"] <= (1024 if key == "SHA256SUMS" else MAX_ARCHIVE)
+        ):
+            raise ValueError("Invalid release asset")
+        info[key] = (a["size"], a["digest"].split(":")[1])
+    if len(info) != 2:
+        raise ValueError("Expected a release ZIP and SHA256SUMS")
+    return version, info
+
+
+def latest(repo, private):
+    if private:
+        payload = sp.check_output(
+            [selfhost.tool("gh"), "api", "repos/" + repo + "/releases/latest"], timeout=45
+        )
+    else:
+        req = Request(
+            "https://api.github.com/repos/" + repo + "/releases/latest",
+            headers={"User-Agent": "OMP-Pocket-Updater"},
+        )
+        with urlopen(req, timeout=25) as response:
+            payload = response.read(1024 * 1024)
+    return inspect_release(json.loads(payload))
+
+
+def fetch(repo, private, version, assets, folder):
+    tag = "v" + version
+    name = "OMP-Pocket-" + version + ".zip"
+    if private:
+        sp.run(
+            [
+                selfhost.tool("gh"),
+                "release",
+                "download",
+                tag,
+                "--repo",
+                repo,
+                "--dir",
+                str(folder),
+                "-p",
+                name,
+                "-p",
+                "SHA256SUMS",
+            ],
+            check=True,
+            timeout=300,
+        )
+    for k, (size, h) in assets.items():
+        path = folder / k
+        if not private:
+            url = "https://github.com/" + repo + "/releases/download/" + tag + "/" + k
+            download(url, path, size, h)
+        if (
+            path.is_symlink()
+            or path.stat().st_size != size
+            or hashlib.sha256(path.read_bytes()).hexdigest() != h
+        ):
+            raise ValueError("Unexpected release checksum")
+    if (folder / "SHA256SUMS").read_text() != assets[name][1] + "  " + name + "\n":
+        raise ValueError("The archive and checksum file do not match")
+    return folder / name
+
+
+def unpack(archive, root):
+    seen = set()
+    size = 0
+    with zipfile.ZipFile(archive) as z:
+        if len(z.infolist()) > 4096:
+            raise ValueError("Too many files")
+        for e in z.infolist():
+            parts = e.filename.rstrip("/").split("/")
+            if (
+                not parts
+                or parts[0] != "omp-pocket"
+                or any(
+                    x in ("", ".", "..", ".git", "node_modules")
+                    or "\\" in x
+                    or ":" in x
+                    or any(ord(c) < 32 for c in x)
+                    for x in parts
+                )
+            ):
+                raise ValueError("Invalid ZIP path")
+            path = root.joinpath(*parts[1:])
+            mode = e.external_attr >> 16
+            key = e.filename.rstrip("/").casefold()
+            size += e.file_size
+            if (
+                key in seen
+                or size > MAX_EXPANDED
+                or (stat.S_IFMT(mode) not in (0, stat.S_IFDIR if e.is_dir() else stat.S_IFREG))
+            ):
+                raise ValueError("Unexpected ZIP content")
+            seen.add(key)
+            if e.is_dir():
+                path.mkdir(exist_ok=True, parents=True)
+            else:
+                path.parent.mkdir(exist_ok=True, parents=True)
+                with path.open("xb") as dest, z.open(e) as source:
+                    shutil.copyfileobj(source, dest)
+                path.chmod(0o700 if mode & 0o111 else 0o600)
+
+
+def identity(path):
+    with (path / "macos/Info.plist").open("rb") as source:
+        meta = plistlib.load(source)
+    manifest = json.loads((path / "package.json").read_text())
+    version = manifest["version"]
+    number(version)
+    if (
+        meta.get("CFBundleShortVersionString") != version
+        or not (path / "omp-pocket").is_file()
+        or not os.access(path / "omp-pocket", os.X_OK)
+    ):
+        raise ValueError("Inconsistent application version")
+    return version, meta["CFBundleIdentifier"]
+
+
+def guard(app):
+    forbidden = [
+        Path("/"),
+        selfhost.HOME,
+        selfhost.ROOT,
+        selfhost.HOME / ".local",
+        selfhost.HOME / "Workspaces",
+    ]
+    if (
+        app in forbidden
+        or app.resolve() != app
+        or app in selfhost.ROOT.parents
+        or selfhost.ROOT in app.parents
+        or not app.is_dir()
+        or app.is_mount()
+        or any(os.path.lexists(app / k) for k in (".git", ".env", ".ssh", ".config"))
+    ):
+        raise ValueError(
+            ui(
+                "请使用独立的解压安装目录。Git 工作副本请从原分支更新。",
+                "Use a dedicated ZIP installation. Update Git checkouts from their own branch.",
+            )
+        )
+    for part in (app, app.parent):
+        info = part.stat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError(
+                ui(
+                    "请核对安装目录及上级目录的归属和写入权限。",
+                    "Check ownership and write access on both the installation and its parent.",
+                )
+            )
+    return identity(app)
+
+
+def fingerprint(root):
+    # Only this exact backup may be reactivated with --rollback.
+    digest = hashlib.sha256()
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if "__pycache__" in rel.parts or p.name == ".DS_Store":
+            continue
+        info = p.lstat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o022 and not p.is_symlink():
+            raise ValueError("Check backup file ownership and permissions")
+        digest.update(str(rel).encode() + b"\0" + str(info.st_mode).encode() + b"\0")
+        if p.is_symlink():
+            if root not in p.resolve().parents:
+                raise ValueError("Unexpected external link in installation")
+            digest.update(os.readlink(p).encode())
+        elif p.is_file():
+            digest.update(hashlib.sha256(p.read_bytes()).digest())
+        elif not p.is_dir():
+            raise ValueError("Unexpected backup entry")
+    return digest.hexdigest()
+
+
+def exchange(app, next_dir, record, restart, start, quiesce=None):
+    old = app.with_name("." + app.name + ".previous-" + secrets.token_hex(6))
+    old_version = identity(app)[0]
+    previous = fingerprint(app)
+    last_record = record.read_bytes() if record.is_file() else None
+    moved = installed = recorded = False
+    # Complete every preflight check while the original host is still serving.
+    if restart and quiesce:
+        quiesce()
+    try:
+        os.rename(app, old)
+        moved = True
+        os.rename(next_dir, app)
+        installed = True
+        selfhost.replace(
+            record, json.dumps(dict(app=str(app), name=old.name, version=old_version, hash=previous)).encode()
+        )
+        recorded = True
+        if restart:
+            start()
+    except BaseException:
+        # Never swap a directory out from under a started service.
+        if selfhost.connected(selfhost.CONTROL) or selfhost.connected(selfhost.INGRESS):
+            print(
+                ui("请核对运行中服务。原代码保留在", "Check the running service. Previous files preserved at"),
+                old,
+            )
+            raise
+        if installed:
+            os.rename(app, next_dir)
+        if moved:
+            os.rename(old, app)
+        try:
+            if recorded:
+                if last_record is None:
+                    record.unlink(missing_ok=True)
+                else:
+                    selfhost.replace(record, last_record)
+        finally:
+            if restart:
+                start()
+        raise
+    return old
+
+
+def update(args, repo, private, api):
+    if args not in ([], ["--check"], ["--rollback"]):
+        return 2
+    app = selfhost.APP
+    ver, app_id = identity(app)
+    rollback = args == ["--rollback"]
+    if not rollback:
+        new, assets = latest(repo, private)
+        print(ui("已安装", "Installed"), ver, " · ", ui("稳定版", "Stable"), new)
+        if args or number(new) <= number(ver):
+            return 0
+    if not sys.stdin.isatty() or os.getuid() == 0:
+        raise ValueError(selfhost.login_user_hint())
+    if selfhost.other_installation():
+        raise ValueError(
+            ui("请由原维护者更新此安装。", "Ask the maintainer of this installation to update it.")
+        )
+    guard(app)
+    selfhost.read()
+    record = selfhost.ROOT / "version-backup.json"
+    if os.path.lexists(record):
+        selfhost.private(record)
+    fd = os.open(selfhost.ROOT / "update.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with tempfile.TemporaryDirectory(dir=app.parent, prefix=".pocket-update-") as d:
+            scratch = Path(d)
+            if rollback:
+                selfhost.private(record)
+                data = json.loads(record.read_text())
+                name = data["name"]
+                if data["app"] != str(app) or not re.fullmatch(
+                    re.escape("." + app.name) + r"\.previous-[0-9a-f]{12}", name
+                ):
+                    raise ValueError("No matching backup on this computer")
+                next_dir = app.with_name(name)
+                new = data["version"]
+                if guard(next_dir) != (new, app_id) or fingerprint(next_dir) != data["hash"]:
+                    raise ValueError("Check the original files before rolling back")
+            else:
+                next_dir = scratch / "candidate"
+                unpack(fetch(repo, private, new, assets, scratch), next_dir)
+                if identity(next_dir) != (new, app_id):
+                    raise ValueError("Wrong release or edition")
+                sp.run(
+                    [selfhost.tool("bun"), "--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts"],
+                    cwd=next_dir,
+                    check=True,
+                )
+                secure_dependencies(next_dir)
+            candidate_hash = fingerprint(next_dir)
+            result = sp.check_output(
+                [str(next_dir / "omp-pocket"), "--version"], cwd=next_dir, text=True, timeout=25
+            )
+            if result.strip() != "OMP Pocket " + new:
+                raise ValueError("Release self-check failed")
+            if selfhost.connected(selfhost.CONTROL):
+                status = api()
+                if status.get("live") or status.get("pending"):
+                    raise ValueError(
+                        ui(
+                            "请先完成任务、断开会话并核对待配对设备。",
+                            "Finish tasks and disconnect sessions and pending enrollments before updating.",
+                        )
+                    )
+            print(ver, "→", new, app)
+            print(
+                ui(
+                    "将保留旧代码和现有配置。请先备份数据并保存手机草稿。",
+                    "Old code and settings are retained. Back up data and save unsent drafts first.",
+                )
+            )
+            print(
+                ui(
+                    "同时检查本目录的依赖权限，保留共享缓存原样。",
+                    "This also secures this installation’s dependencies without changing the shared cache.",
+                )
+            )
+            if input(ui("输入 yes 继续 › ", "Type yes to continue › ")).strip() != "yes":
+                return 1
+            # A package installed from a cached tarball can have writable
+            # dependency files. Never relax the backup validation for those.
+            secure_dependencies(app)
+            if (
+                guard(app) != (ver, app_id)
+                or identity(next_dir) != (new, app_id)
+                or fingerprint(next_dir) != candidate_hash
+            ):
+                raise ValueError("The installation changed during confirmation")
+            restart = selfhost.connected(selfhost.CONTROL)
+            if not restart and selfhost.connected(selfhost.INGRESS):
+                raise ValueError("The host is still active")
+
+            def stop():
+                current = api()
+                if current.get("live") or current.get("pending"):
+                    raise ValueError("Host became busy")
+                selfhost.manage("stop", api)
+
+            def start():
+                sp.run([str(app / "omp-pocket"), "start"], cwd=app, check=True, timeout=80)
+
+            os.chdir(app.parent)
+            old = exchange(app, next_dir, record, restart, start, stop)
+            print(ui("已切换。保留的上一版位于", "Switched. Previous installation saved in"), old)
+            if selfhost.SYSTEM == "linux":
+                print(
+                    ui(
+                        "若此前启用自启，请重新执行 ./omp-pocket autostart on。",
+                        "If you use autostart, run ./omp-pocket autostart on again.",
+                    )
+                )
+            else:
+                print(
+                    ui(
+                        "如使用菜单栏应用，请同步更新对应版本。",
+                        "If installed, refresh the menu bar app as well.",
+                    )
+                )
+            return 0
+    finally:
+        os.close(fd)

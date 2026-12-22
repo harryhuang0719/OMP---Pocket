@@ -1,5 +1,19 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
+  工作台: "Home",
+  对调左右分栏: "Swap the two panes",
+  预览放在左侧: "Preview on the left",
+  打开多主机工作台: "Open the multi-host workspace",
+  查看与切换电脑: "Manage and switch hosts",
+  核对发送记录与暂停队列: "Check receipts and paused queues",
+  交接草稿和批注: "Hand off drafts and annotations",
+  "队列已暂停。请在任务中心核对本机记录。": "Queue paused. Check the records on this host.",
+  "主机未能安全保存记录。本次未投递，请检查存储。":
+    "Could not save this action on the host. Check storage before sending again.",
+  "记录已变化，请刷新恢复中心后核对。": "Records changed. Refresh Recovery and check before proceeding.",
+  "请先清理一些过期任务。": "Clear earlier task records first.",
+  "受保护的指令需在当前会话直接发送。": "Send protected instructions directly in this session.",
+
   未读: "Unread",
   体验跨会话未读: "Try multiple sessions",
   重连检查: "Reconnection",

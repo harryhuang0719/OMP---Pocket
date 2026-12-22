@@ -2,6 +2,18 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.0.0 · 工作台与设备接力 / Home and device handoff
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS) · [上手](WORKSPACE.md) · [English guide](WORKSPACE.en.md)
+
+- 打开工作台先看需要你回答的问题和待查看的成果。短暂切走保留原位置，点通知直接去对应任务。设置里可以改回终端优先。
+- `/hosts` 汇总已登记并单独配对的电脑。切换电脑时显示发送目标。权限、项目和工具仍由各台主机管理。
+- `/recover` 核对近 7 天指令和暂停队列。`/relay` 给另一台已绑定设备发送草稿、批注和审阅进度，接收方在 15 分钟内主动导入。不会代发消息或转交审批权限。
+- 支持调整终端与预览的左右顺序和宽度。大屏可同时查看会话列表、对话和文件。在 Duo 上打字时切换内外屏，工作区会校正异常的键盘高度。离线 HTML 默认进入可操作的工作台示例。
+- 新装有本机向导，支持自有域名或能直达的受控内网。老用户保留站点和原图标，先按[升级说明](RESTORE.md#更新与回退)更新程序。2.0 的独立 ZIP 安装之后可通过命令检查、更新和回退。
+
+Open Home for questions and results across paired computers. Switch back to the same conversation after a brief interruption. Use `/hosts` to verify the destination, `/recover` for receipts and paused queues, and `/relay` for an explicit, time-limited handoff. Preview panes can switch sides. On Duo, the editor adjusts when you open or fold the display while typing. The installer now offers your own domain or an existing private network. For upgrades from 1.x, keep the original icon and follow the [upgrade guide](WORKSPACE.en.md#upgrade-and-roll-back). Future ZIP updates support an integrity check and code rollback.
+
 ## 1.11.0 · Ubuntu 与 WSL2 / Ubuntu and WSL2
 
 [下载安装包](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS) · [Mac](INSTALL.md) · [Ubuntu 与 WSL2](LINUX.md)

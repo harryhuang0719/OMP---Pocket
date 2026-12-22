@@ -32,7 +32,7 @@ for (const engine of [webkit, chromium]) {
     });
     p.setDefaultTimeout(5500);
     try {
-      await p.goto(pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href);
+      await p.goto(pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal");
       await $("input").fill("/tasks");
       await tap("send");
       await tap("inboxTry");
@@ -146,7 +146,7 @@ async function checkTitlebar(browser) {
     await press("send");
   };
   try {
-    await p.goto(pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href);
+    await p.goto(pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal");
     await run("/tasks");
     await press("inboxTry");
     await press("centerClose");

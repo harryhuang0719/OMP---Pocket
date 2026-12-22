@@ -2,7 +2,7 @@ import { webkit, chromium } from "playwright";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-const start = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href;
+const start = pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal";
 for (const engine of [webkit, chromium]) {
   const browser = await engine.launch(),
     name = engine.name();

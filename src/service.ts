@@ -2,6 +2,10 @@ import { validLocation } from "./reading.ts";
 import { validQueueEdit } from "./turns.ts";
 import { browserLicense } from "./browser-license.ts";
 import { decodeProtectedHeader } from "jose";
+import { board, hosts, peerHeaders } from "./hosts.ts";
+import { validOrigin } from "./work-items.ts";
+import { Exchange } from "./exchange.ts";
+import { Tasks } from "./tasks.ts";
 import { ActivityLog } from "./activity.ts";
 import { PushRegistry } from "./push.ts";
 import type { Desk } from "./desk.ts";
@@ -18,6 +22,7 @@ import { resolve } from "node:path";
 const web = resolve(import.meta.dir, "../web");
 const ttl = 60 * 60_000;
 type Device = {
+  peer?: string;
   id?: string;
   kid?: string;
   focus?: string;
@@ -55,7 +60,9 @@ async function assets(trial: boolean, terminal = false) {
   let html = await Bun.file(resolve(web, "index.html")).text();
   if (terminal) html = html.replace("<head>", '<head><meta name="omp-terminal" content="live">');
   else if (trial) html = html.replace("<head>", '<head><meta name="omp-trial" content="isolated">');
-  const css = await Bun.file(resolve(web, "app.css")).text();
+  const css = (
+    await Promise.all(["app", "station"].map((name) => Bun.file(resolve(web, name + ".css")).text()))
+  ).join("\n");
   const license = await browserLicense();
   const mapped = new Map<string, [string | Uint8Array<ArrayBuffer>, string]>([
     ["/", [html, "text/html"]],
@@ -148,6 +155,16 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const t = phones.get(id);
     return !!t?.visible && (t.last ?? 0) > now() - 16500;
   }
+  // Bound to the current enrollment, not just the short device identifier.
+  const stamp = (id: string) => {
+    const device = terminal?.devices.list().find((d) => d.id === id);
+    return device ? id + "." + device.expires : "";
+  };
+  const trusted = (x: string) => !!x && stamp(x.split(".")[0]) === x;
+  const exchange = terminal
+    ? new Exchange(terminal.devices.folder, () => terminal.devices.list(), stamp, now)
+    : undefined;
+  const tasks = terminal ? new Tasks(terminal.devices.folder, trusted, now) : undefined;
   const activity = new ActivityLog((event) => {
     notifyChange();
     const s = bridge.sessions.get(event.room);
@@ -161,6 +178,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     }
     const review = s ? desk?.reviews.observe(s, event, items) : undefined;
     const taskId = desk?.organizer.observe(event);
+    tasks?.event(event, taskId);
     push?.notify(taskId ? { ...event, target: taskId } : event, foreground, review);
   }, now);
   let scheduled = false;
@@ -190,7 +208,10 @@ export async function createService(options: { lab?: boolean; now?: () => number
   let invite: { key: CryptoKey; expires: number } | null = null;
   let device: Device | null = null;
   const phones = new Map<string, Device>();
-  const claims = new Map<string, { key: Awaited<ReturnType<typeof issueChallenge>>; resume?: string }>();
+  const claims = new Map<
+    string,
+    { key: Awaited<ReturnType<typeof issueChallenge>>; resume?: string; peer?: string }
+  >();
   const push = terminal
     ? new PushRegistry(
         terminal.devices,
@@ -215,6 +236,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
     window = now(),
     lastSweep = 0;
   const revoke = () => {
+    tasks?.prune(true);
+    exchange?.interrupt();
+    exchange?.sweep();
     for (const s of bridge.sessions.values()) s.cancelQueued(false);
     desk?.clearDevice();
     epoch++;
@@ -241,6 +265,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
   function drop(id: string) {
     if (!phones.delete(id)) return;
     if (id === writer) {
+      exchange?.interrupt();
       writer = "";
       controlVersion++;
       for (const s of bridge.sessions.values()) s.cancelQueued(false);
@@ -253,7 +278,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
     if (invite && invite.expires <= now()) invite = null;
     if (device && device.expires <= now()) revoke();
     for (const [id, c] of claims) if (c.key.expires <= now()) claims.delete(id);
-    for (const [id, t] of phones) if (t.expires <= now() || !terminal?.devices.trusted(id)) drop(id);
+    for (const [id, t] of phones)
+      if (
+        t.expires <= now() ||
+        !terminal?.devices.trusted(id) ||
+        (t.peer && !hosts(terminal.devices.folder).allowed.includes(t.peer))
+      )
+        drop(id);
     if (now() - lastSweep > 10000) {
       for (const t of [device, ...phones.values()])
         if (t) for (const [id, at] of t.seen) if (at < now() - 65000) t.seen.delete(id);
@@ -265,6 +296,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
   const timer = setInterval(() => {
     sweep();
     sample();
+    tasks?.prune();
+    exchange?.sweep();
     desk?.background();
   }, 1000);
   timer.unref();
@@ -284,7 +317,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
   async function read(req: Request, key: CryptoKey, body?: string) {
     const encoded = body ?? (await req.text());
     const data = await unbox(key, encoded);
-    if (encoded.length > 24000 && (!terminal || data?.message?.op !== "upload")) throw Error("too large");
+    if (
+      encoded.length > 24000 &&
+      (!terminal ||
+        (data?.message?.op !== "upload" &&
+          !(data?.message?.op === "exchange" && data.message.kind === "piece")))
+    )
+      throw Error("too large");
     if (
       !exact(data, ["id", "at", "message"]) ||
       !Number.isSafeInteger(data.at) ||
@@ -310,7 +349,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const reply = await box(grant.key, { reply: id, value: { expires: d.expires } });
     return current(d) ? response(reply) : blank(401);
   }
-  async function startTrial(req: Request) {
+  async function startTrial(req: Request, peer?: string) {
     if (!trial || (!terminal && entering)) return blank(409);
     const body = await req.text();
     const resume = terminal && /^resume:[0-9a-f-]{36}$/.test(body) ? body.slice(7) : undefined;
@@ -320,7 +359,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     if (epoch !== generation) return blank(401);
     if (claims.size >= 12) claims.delete(claims.keys().next().value!);
     lastClaim = claim.nonce;
-    claims.set(lastClaim, { key: claim, resume });
+    claims.set(lastClaim, { key: claim, resume, peer });
     trial.audit?.("challenge");
     return response(
       JSON.stringify({ nonce: claim.nonce, jwk: claim.jwk, host: accessHost, mux: !!terminal }),
@@ -328,12 +367,12 @@ export async function createService(options: { lab?: boolean; now?: () => number
       "application/json",
     );
   }
-  async function joinTrial(req: Request) {
+  async function joinTrial(req: Request, peer?: string) {
     if (!trial || (!terminal && entering)) return blank(401);
     const payload = await req.text();
     const cid = decodeProtectedHeader(payload).kid ?? lastClaim;
     const grant = claims.get(cid);
-    if (!grant || grant.key.expires < now()) return blank(401);
+    if (!grant || grant.peer !== peer || grant.key.expires < now()) return blank(401);
     const { id, fromPhone, fromMac, point } = await grant.key.consume(payload);
     if (grant !== claims.get(cid) || grant.key.expires < now() || (!terminal && entering)) return blank(401);
     claims.delete(cid);
@@ -350,6 +389,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         // A sleeping, superseded tab cannot steal a newer signed channel.
         if (grant.resume && prior && prior.kid !== grant.resume) return blank(401);
         const ticket: Device = {
+          peer,
           id: auth.id,
           kid: id,
           fromPhone,
@@ -397,7 +437,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
       entering = false;
     }
   }
-  async function api(req: Request) {
+  async function api(req: Request, peer?: string) {
     const encoded = terminal ? await req.text() : undefined;
     const key = encoded ? decodeProtectedHeader(encoded).kid : undefined;
     const d = terminal
@@ -405,6 +445,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         ? [...phones.values()].find((t) => t.kid === key)
         : phones.get(writer)
       : device;
+    if (d && d.peer !== peer) return blank(401);
     if (!d) return trial?.previous ? await trial.previous.forward(req) : blank(401);
     const { id, message: m, at } = await read(req, d.fromPhone, encoded);
     if (!current(d) || d.seen.has(id) || d.seen.size >= 5500) return blank(401);
@@ -430,6 +471,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "locate",
         "runLog",
         "queueChange",
+        "recover",
+        "exchange",
+        "work",
         "projects",
         "projectCreate",
         "project",
@@ -443,11 +487,67 @@ export async function createService(options: { lab?: boolean; now?: () => number
     if (mutates) writes++;
     try {
       if (mutates) requireThat(d.id === writer, 409, "observer");
+      if (peer && (m?.op === "push" || m?.op === "pushTest")) throw new Fault(403, "view");
       if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
         await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
         if (!current(d) || req.signal.aborted || (d.id && d.id !== writer)) return blank(401);
       }
-      if (m?.op === "sync") {
+      const room = typeof m?.room === "string" ? bridge.sessions.get(m.room) : undefined;
+      if (
+        tasks &&
+        d.id &&
+        d.id === writer &&
+        room?.live &&
+        !room.lab &&
+        room.access === "control" &&
+        !room.journal
+      ) {
+        room.journal = tasks.bind(room, () => stamp(writer));
+      }
+      if (m?.op === "board" && tasks && desk && d.id && terminal && exact(m, ["op"])) {
+        const config = hosts(terminal.devices.folder),
+          control = writer === d.id;
+        const pickupRooms =
+          control && exchange ? exchange.destinations(stamp(d.id), bridge.sessions.values()) : [];
+        value = {
+          ...board(
+            desk,
+            accessHost,
+            config,
+            control,
+            control ? tasks.recoverable(stamp(d.id), bridge.sessions.values()) : 0,
+            pickupRooms.length,
+            tasks.unavailable,
+          ),
+          pickupRooms,
+        };
+      } else if (m?.op === "exchange" && exchange && desk && d.id) {
+        requireThat(room?.live && m.epoch === controlVersion && writer === d.id && current(d), 409, "stale");
+        value = exchange.request(m, stamp(d.id), room);
+        if (m.kind === "remove" || (m.kind === "piece" && (value as { complete: boolean }).complete))
+          notifyChange();
+      } else if (m?.op === "work" && tasks && desk && d.id) {
+        requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
+        value = tasks.list(stamp(d.id), bridge.sessions.values());
+      } else if (m?.op === "recover" && tasks && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "epoch", "kind", "revision", "id", "room"]) &&
+            m.epoch === controlVersion &&
+            (m.kind === "discard" || m.kind === "restore") &&
+            typeof m.id === "string" &&
+            typeof m.revision === "string" &&
+            typeof m.room === "string",
+          409,
+          "stale",
+        );
+        if (m.kind === "discard") tasks.discard(stamp(d.id), m.revision, m.id, bridge.sessions.values());
+        else {
+          requireThat(room?.live && !room.ended && room.access === "control", 410, "closed");
+          tasks.restore(stamp(d.id), m.revision, m.id, room);
+        }
+        value = { ok: true };
+        changed();
+      } else if (m?.op === "sync") {
         const presenceKeys = ["op", "since", "marks", "catalogId", "focus", "hold"];
         const life =
           exact(m, [...presenceKeys, "visible", "cursor"]) &&
@@ -513,7 +613,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 19,
+                version: 20,
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal
@@ -546,6 +646,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         requireThat(!writes && !desk.uploading(), 409, "busy");
         if (writer !== d.id) for (const room of bridge.sessions.values()) room.pauseQueue("takeover");
         desk.forgetAuthorization();
+        exchange?.interrupt();
         writer = d.id;
         controlVersion++;
         for (const t of phones.values()) t.preview = undefined;
@@ -563,7 +664,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
           400,
           "format",
         );
-        value = { status: bridge.sessions.get(m.room)?.receiptFor(m.tx) ?? "unknown" };
+        const receipt = bridge.sessions.get(m.room)?.receiptFor(m.tx) ?? "unknown";
+        value = {
+          status:
+            receipt === "unknown" && tasks && d.id && d.id === writer
+              ? tasks.receipt(stamp(d.id), m.room, m.tx)
+              : receipt,
+        };
       } else if (m?.op === "resumeUpload" && desk && exact(m, ["op", "room", "ids"])) {
         value = desk.resumeUpload(m.room, m.ids);
       } else if (m?.op === "inbox" && desk && d.id) {
@@ -873,20 +980,59 @@ export async function createService(options: { lab?: boolean; now?: () => number
       )
         return blank(403);
       const f = files.get(url.pathname);
-      if (req.method === "GET" && f)
+      if (req.method === "GET" && f) {
+        if (url.pathname === "/" && terminal && typeof f[0] === "string") {
+          const { peers } = hosts(terminal.devices.folder);
+          if (peers.length) {
+            const output = response(
+              f[0].replace(
+                "<head>",
+                '<head><meta name="pocket-sites" content="' +
+                  encodeURIComponent(JSON.stringify(peers)) +
+                  '">',
+              ),
+              200,
+              "text/html; charset=utf-8",
+            );
+            output.headers.set(
+              "content-security-policy",
+              headers["content-security-policy"].replace(
+                "connect-src 'self'",
+                "connect-src 'self' " + peers.map((x) => x.origin).join(" "),
+              ),
+            );
+            return output;
+          }
+        }
         return response(f[0], 200, f[1] + (f[1].startsWith("image/") ? "" : "; charset=utf-8"));
-      if (
-        req.method !== "POST" ||
-        !(trial ? ["/trial", "/enter", "/v1"] : ["/pair", "/v1"]).includes(url.pathname)
-      )
+      }
+      // A separate opt-in surface for paired consoles. The ordinary endpoints,
+      // Access policy, origin checks and device signatures remain mandatory.
+      const across = !!terminal && url.pathname.startsWith("/peer/");
+      const route = across ? url.pathname.slice(5) : url.pathname;
+      const origin = req.headers.get("origin");
+      let peer: string | undefined;
+      if (across) {
+        if (
+          !validOrigin(origin) ||
+          !hosts(terminal!.devices.folder).allowed.includes(origin) ||
+          req.headers.get("content-type") !== "text/plain" ||
+          !["cors", null].includes(req.headers.get("sec-fetch-mode"))
+        )
+          return blank(403);
+        peer = origin;
+      }
+      const answer = (result: Response) => (peer ? peerHeaders(result, peer) : result);
+      if (req.method !== "POST" || !(trial ? ["/trial", "/enter", "/v1"] : ["/pair", "/v1"]).includes(route))
         return blank(404);
       if (
-        req.headers.get("origin") !== (trial ? "https://" : "http://") + host ||
-        req.headers.get("content-type") !== "application/jose" ||
-        !["same-origin", null].includes(req.headers.get("sec-fetch-site"))
+        !across &&
+        (req.headers.get("origin") !== (trial ? "https://" : "http://") + host ||
+          req.headers.get("content-type") !== "application/jose" ||
+          !["same-origin", null].includes(req.headers.get("sec-fetch-site")))
       )
         return blank(403);
-      if (url.pathname !== "/v1" && Number(req.headers.get("content-length")) > 24000) return blank(413);
+      if (route !== "/v1" && Number(req.headers.get("content-length")) > 24000) return blank(413);
       if (now() - window >= 1000) {
         attempts = 0;
         window = now();
@@ -894,15 +1040,15 @@ export async function createService(options: { lab?: boolean; now?: () => number
       if (++attempts > 48) return blank(429);
       sweep();
       try {
-        if (url.pathname === "/trial") return await startTrial(req);
-        if (url.pathname === "/enter") {
+        if (route === "/trial") return answer(await startTrial(req, peer));
+        if (route === "/enter") {
           srv.timeout(req, 35);
-          return await joinTrial(req);
+          return answer(await joinTrial(req, peer));
         }
-        if (desk && url.pathname === "/v1") srv.timeout(req, 195);
-        return url.pathname === "/pair" ? await pairDevice(req) : await api(req);
+        if (desk && route === "/v1") srv.timeout(req, 195);
+        return route === "/pair" ? await pairDevice(req) : answer(await api(req, peer));
       } catch {
-        return blank(401);
+        return answer(blank(401));
       }
     },
     error() {
@@ -932,6 +1078,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
     revoke,
     reconcile() {
       sweep();
+      tasks?.prune(true);
+      exchange?.interrupt();
+      exchange?.sweep();
       push?.prune();
       changed();
     },

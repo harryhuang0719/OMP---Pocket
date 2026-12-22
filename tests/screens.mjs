@@ -235,13 +235,13 @@ try {
   p.on("request", (r) => {
     if (!/^(file|data):/.test(r.url())) errors.push("unexpected network");
   });
-  await p.goto(url);
+  await p.goto(url + "#terminal");
   let wasApp = true;
   for (const [idx, args] of matrix.entries()) {
     if (idx % 12 === 0) await p.emulateMedia({ colorScheme: idx % 24 === 0 ? "light" : "dark" });
     const [w, h, t, r, b, l, k, app, sw = w, sh = h] = args;
     if (app !== wasApp) {
-      await p.goto(app ? url : url + "?browser");
+      await p.goto((app ? url : url + "?browser") + "#terminal");
       wasApp = app;
     }
     const tuple = [w, h, t, r, b, l, k, app, sw, sh];
@@ -380,7 +380,7 @@ async function runKeyboardChecks(p) {
   assert.equal(await input.inputValue(), typed);
   await set({ w: 951, h: 823, screenW: 1032, screenH: 1376, edges: [24, 0, 20, 0] });
   assert.equal(await p.locator("#shell").evaluate((n) => n.clientHeight), 823);
-  await p.goto(url + "?browser");
+  await p.goto(url + "?browser#terminal");
   const browserWide = { ...wide, h: 338, app: false };
   await set(browserWide);
   await input.fill("/co");

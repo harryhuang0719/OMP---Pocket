@@ -191,7 +191,7 @@ async function run(browser, name) {
   await ctx.close();
 }
 async function demo(browser) {
-  const url = pathToFileURL(resolve(root, "OMP-Pocket.html")).href;
+  const url = pathToFileURL(resolve(root, "OMP-Pocket.html")).href + "#terminal";
   const c = await browser.newContext({
     locale: "zh-CN",
     viewport: { width: 375, height: 667 },

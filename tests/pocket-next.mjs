@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 const base = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const root = resolve(base, "docs/glass");
 mkdirSync(resolve(root, "checks"), { recursive: true });
-const url = pathToFileURL(resolve(base, "OMP-Pocket.html")).href;
+const url = pathToFileURL(resolve(base, "OMP-Pocket.html")).href + "#terminal";
 const records = [];
 for (const [engine, impl] of Object.entries({ webkit, chromium })) {
   const browser = await impl.launch();

@@ -9,13 +9,29 @@ const D = (
 ): CommandSpec => ({ name, hint, desc, group, aliases });
 // Pre-existing user shortcuts take precedence over later local panels.
 export const legacyShortcut = (name: string) =>
-  ["review", "accept", "outline", "quote", "bookmarks", "progress", "unread"].includes(name);
+  [
+    "review",
+    "accept",
+    "outline",
+    "quote",
+    "bookmarks",
+    "progress",
+    "unread",
+    "home",
+    "hosts",
+    "recover",
+    "relay",
+  ].includes(name);
 export const definitions = [
   D("command", "打开完整命令表", "screen", "", ["commands", "help", "?"]),
   D("new", "新建默认会话", "all", "[名称]"),
   D("project", "选取 Mac 登记的项目目录", "screen", "", ["projects"]),
   D("isolated", "独立目录 · 仅工作区工具", "all", "[名称]", ["sandbox"]),
   D("resume", "切换或恢复会话", "all", "[编号]", ["sessions"]),
+  D("home", "打开多主机工作台", "screen"),
+  D("hosts", "查看与切换电脑", "screen"),
+  D("recover", "核对发送记录与暂停队列", "screen"),
+  D("relay", "交接草稿和批注", "screen"),
   D("tasks", "跨项目待办、成果与任务历史", "screen"),
   D("review", "汇总当前会话的文件批注", "screen"),
   D("accept", "逐条验收改稿", "screen"),

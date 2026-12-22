@@ -2,9 +2,9 @@
 
 [English](LINUX.en.md) · [首次安装](INSTALL.md) · [Mac 运行与恢复](RESTORE.md) · [手机操作](USAGE.md) · [开发者复验](QA.md)
 
-**v1.11.0 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
+**v2.0.0 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
 
-先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机的「Mac」和 `/mac` 都指运行 Pocket 的电脑。
+校验并解压后，普通用户可用 `./omp-pocket install --terminal` 运行[安装向导](WORKSPACE.md)。已有 VPN 且手机能直达主机时，可选[内网入口](WORKSPACE.md#局域网或已有-vpn)。以下为公网手动流程，先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机的「Mac」和 `/mac` 都指运行 Pocket 的电脑。
 
 Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL2 x64 和 iPhone 上完成配对、`/lab` 和真实会话收发测试。升级后请用自己的手机再试一次，尤其是合盖和唤醒。
 
@@ -47,12 +47,12 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
-从 [v1.11.0 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.11.0) 的 **Assets** 下载 [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
+从 [v2.0.0 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.0.0) 的 **Assets** 下载 [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
 
 把文件放进 Linux 主目录。WSL 用户可以从 Windows 的下载目录复制，先把 `example` 换成自己的 Windows 用户名。普通 Ubuntu 用户跳过这一步。
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-1.11.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.0.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 在 Ubuntu 终端里安装解压工具，核对文件。看到 `OK` 和 `No errors detected` 才能继续。校验不通过时请重新下载。
@@ -61,14 +61,14 @@ cp "/mnt/c/Users/example/Downloads/OMP-Pocket-1.11.0.zip" "/mnt/c/Users/example/
 sudo apt update
 sudo apt install unzip
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-1.11.0.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.0.0.zip
 ```
 
 **仅限首次安装**　以下命令只在目标目录不存在时解压。若没有列出四个文件名，请先检查目录。
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-1.11.0.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.0.0.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -252,7 +252,7 @@ cd ~/omp-pocket
 
 1. 保留未发的草稿、附件和审批内容，等进行中的任务结束。按[数据位置与备份](#数据位置与备份)保存一份私密备份。继续使用原来的 Ubuntu 用户。
 2. 按[下载并校验](#下载并校验)核对新版。只做校验，先不要执行首次安装的解压命令。
-3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-1.11.0.zip -d ~/pocket-update-1.11.0`。给旧代码目录改名留作回退，再把 `~/pocket-update-1.11.0/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
+3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.0.0.zip -d ~/pocket-update-2.0.0`。给旧代码目录改名留作回退，再把 `~/pocket-update-2.0.0/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
 4. 用 Git 安装且跟踪 `main` 的用户可在工作区干净时执行 `git pull --ff-only`。之前使用测试分支的用户请改用上面的 ZIP 步骤。
 5. 在新目录依次执行以下命令。
 
@@ -306,7 +306,7 @@ bun install --frozen-lockfile --ignore-scripts
 
   `provision` 的图片选项：`--no-imagemagick`；`--imagemagick`（24.04、26.04 连 HEIC 插件一起装）；`--imagemagick-no-heif`（只用于 24.04、26.04）。不写时保持现状。
 - 全量复验：在 detached、干净（未跟踪的文件也算）、目录名若是 12 位提交号就与 HEAD 一致的检出里运行 `python3 -I tests/linux/verify.py run --suite <mac|linux|image|facts|systemd> --target <mac|opk-2204|opk-2404|opk-2604> [--config <noim|im|im-heic>] --base <基线提交> --out <结果目录> [--only <正则>]`，各平台跑完后用 `python3 -I tests/linux/verify.py merge --out <结果目录>` 汇总。实测事实和 systemd 场景写在 `tests/linux/checks.py` 里，只在三台测试虚拟机里由 `verify.py` 运行：事实以虚拟机用户的身份跑，个别检查在内部用 `sudo -n`；systemd 场景经 `sudo -n` 以 root 跑。`tests/linux/vm.sh` 要在装了 Lima 的 Apple 芯片 Mac 上、从仓库的 Git 检出里运行；ZIP 解出的副本没有 Git，`sync` 不了。
-- 核心清单：`format:check`、`check`、`setup:test`、`public:test`、`readme:test`、`quotes:test`、`outline:test`、`reading:test`、`reading:live`、`language:test`、`linux:real`、`linux:e2e`、`mac:picker`、`share:test`、`mac:catalog`、`mac:approval`、`mac:idle`、`mac:questions`、`project:test`、`workspace:pages`、`terminal:test`、`upgrade:test`、`e2e`、`catalog:payload`、`demo`、`lab` 冒烟，以及带 preview 后端的全部浏览器套件 `workflows`、`mobile:work`、`mobile:continuity`、`delivery:test`、`inbox:test`、`review:test`、`approval:test`、`privacy:test`、`native:mobile`、`mac:browser`、`duo:identity`、`duo:reopen`、`browser`、`browser:webkit`、`terminal:chrome`、`terminal:webkit`。没有 ImageMagick、有 ImageMagick 各跑一遍；24.04 和 26.04 上再分有、没有 HEIC 插件。
+- 核心清单：`format:check`、`check`、`setup:test`、`install:test`、`station:test`、`public:test`、`readme:test`、`quotes:test`、`outline:test`、`reading:test`、`reading:live`、`language:test`、`linux:real`、`linux:e2e`、`mac:picker`、`share:test`、`mac:catalog`、`mac:approval`、`mac:idle`、`mac:questions`、`project:test`、`workspace:pages`、`terminal:test`、`upgrade:test`、`e2e`、`catalog:payload`、`demo`、`lab` 冒烟，以及带 preview 后端的全部浏览器套件 `workflows`、`mobile:work`、`mobile:continuity`、`delivery:test`、`inbox:test`、`review:test`、`approval:test`、`privacy:test`、`native:mobile`、`mac:browser`、`duo:identity`、`duo:reopen`、`browser`、`browser:webkit`、`terminal:chrome`、`terminal:webkit`。没有 ImageMagick、有 ImageMagick 各跑一遍；24.04 和 26.04 上再分有、没有 HEIC 插件。
 - systemd 行为：autostart on、off、status；linger；重启虚拟机后服务自己起来；`systemctl --user restart omp-pocket` 后原生 tmux 会话还在；kill -9 bun 后自动重启，孤儿 cloudflared 被清掉，RPC 和 /lab 的 OMP 不残留；连接器退避重启；单元文件路径含空格、`%`、`$` 时能正常启动。
 - WSL 实机验收（Windows 工作站，真 iPhone，约半小时）：
   1. 从 zip 安装，依次运行 doctor、setup，再配对。

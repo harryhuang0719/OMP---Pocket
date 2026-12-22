@@ -151,6 +151,7 @@ export function questions(o: {
       !$("shell").hidden &&
       !composing &&
       !$("drawer").classList.contains("open") &&
+      $("station").hidden &&
       !document.querySelector("dialog[open],input:focus,textarea:focus:not(#input)")
     );
   }

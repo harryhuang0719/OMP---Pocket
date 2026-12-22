@@ -428,3 +428,72 @@ export class TabletKeyboard {
     if (view === height) m.edge = 0;
   }
 }
+
+// A display change while typing can leave WebKit's visual viewport at
+// zero (installed), negative (Safari), or smaller by the cover width
+// after returning. Trust real readings again as soon as they agree.
+// All measurements are local to the current, uninterrupted editing gesture.
+export class HingeKeyboard {
+  private last?: "cover" | "inner";
+  private docked = false;
+  private switched = false;
+  private clearances = new Map<number, number>();
+  private previous?: { w: number; view: number };
+
+  reset() {
+    this.last = undefined;
+    this.docked = false;
+    this.switched = false;
+    this.clearances.clear();
+    this.previous = undefined;
+  }
+
+  measure(w: number, full: number, view: number) {
+    const display =
+      ((w === 382 || w === 466) && full >= 510 && full <= 678) ||
+      ((w === 594 || w === 678) && full >= 320 && full <= 466)
+        ? "cover"
+        : (w === 951 && full >= 475 && full <= 669) || (w === 669 && full >= 735 && full <= 951)
+          ? "inner"
+          : undefined;
+    if (!display || !Number.isFinite(view)) return;
+    if (this.last && this.last !== display) this.switched = this.docked;
+    this.last = display;
+    const hidden = full - view;
+    const known = this.clearances.get(w);
+    if (this.switched) {
+      // On a quick unfold + quarter turn the keyboard's 68 px accessory
+      // sometimes replaces the entire occlusion. Require real keys from the
+      // other panel during this edit, never infer a keyboard on first focus.
+      // This occurs both in a single Safari tab (561 - 493) and the
+      // installed application (951 - 883). Browser chrome is already
+      // accounted for in the dynamic viewport height.
+      const barOnly = Math.abs(hidden - 68) <= 3;
+      if (((view <= 0 && view >= -195) || barOnly) && display === "inner") {
+        // Prefer this width's measured occlusion. In a single Safari tab,
+        // its docked keyboard takes about 26 px more than on the cover.
+        // Carry any extra candidate-row height with a small safety margin.
+        const cover = this.clearances.get(382);
+        const estimate = w < full ? 426 : barOnly && cover !== undefined ? Math.max(300, cover + 31) : 350;
+        return Math.max(124, full - (known ?? estimate));
+      }
+      if (
+        display === "cover" &&
+        w < full &&
+        (barOnly || (hidden >= 420 && hidden <= 484)) &&
+        known !== undefined
+      ) {
+        return full - known;
+      }
+    }
+    // Width may change one frame before visualViewport.height. Never
+    // learn the previous display's edge as a measurement of the new one.
+    if (this.previous && this.previous.w !== w && this.previous.view === view) return;
+    const minimum = display === "inner" ? 280 : 180;
+    if (view > 120 && hidden >= minimum && hidden <= 414 && view > full * 0.28) {
+      this.previous = { w, view };
+      this.docked = true;
+      this.clearances.set(w, hidden);
+    }
+  }
+}

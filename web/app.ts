@@ -1,7 +1,18 @@
 import { gateText, msg } from "./locale.ts";
 import type { Auxiliary } from "./center.ts";
 import type { Activity } from "../src/activity.ts";
-import { storage } from "./storage.ts";
+import {
+  daily,
+  readIdentity,
+  enrollIdentity,
+  save,
+  restore,
+  forget,
+  sessionSlot,
+  passive,
+} from "./connections.ts";
+import { activeSite, jumpSite, landing, scoped, siteName, type Landing } from "./sites.ts";
+import { isEnglish, onLanguageChange } from "./locale.ts";
 import { homeScreenStep } from "./alerts.ts";
 import { marks, merge, mergeCatalog, type CatalogPage, type View } from "../src/sync.ts";
 import { createUI, $, type Send } from "./ui.ts";
@@ -14,54 +25,21 @@ import {
   Refused,
   type Keys,
   AwaitingDevice,
-  newIdentity,
 } from "../src/channel.ts";
 
-// Channel keys and the local text recovery key stay non-exportable. No transcript cache.
-const daily = !!document.querySelector('meta[name="omp-terminal"]');
-const slot = daily ? "pocket-daily-slot" : "pocket-slot";
-// Keep the original device record across tabs, reconnects and UI upgrades.
-// The channel slot belongs to one tab. It must never delete a device record.
-const deviceSlot = "device-ec-v3";
-const readIdentity = () => storage<CryptoKeyPair | undefined>("readonly", (s) => s.get(deviceSlot));
-async function enrollIdentity(): Promise<CryptoKeyPair> {
-  const previous = await readIdentity();
-  if (previous) return previous;
-  const candidate = await newIdentity();
-  try {
-    // Another first-use tab may have finished between read and write. Never replace its key.
-    await storage("readwrite", (s) => s.add(candidate, deviceSlot));
-  } catch (e) {
-    const shared = await readIdentity();
-    if (!shared) throw e;
-    return shared;
-  }
-  const confirmed = await readIdentity();
-  if (!confirmed) throw Error("device storage unavailable");
-  return confirmed;
-}
-function sessionSlot() {
-  const id = sessionStorage.getItem(slot);
-  return id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null;
-}
-async function save(k: Keys) {
-  const id = crypto.randomUUID();
-  const prev = sessionSlot();
-  await storage("readwrite", (s) => {
-    if (prev) s.delete(prev);
-    return s.put(k, id);
-  });
-  sessionStorage.setItem(slot, id);
-}
-async function restore(): Promise<Keys | null> {
-  const id = sessionSlot();
-  return (id && (await storage("readonly", (s) => s.get(id)))) || null;
-}
-async function forget() {
-  const id = sessionSlot();
-  sessionStorage.removeItem(slot);
-  if (id) await storage("readwrite", (s) => s.delete(id));
-}
+const destination = landing();
+let openAfterLogin: Landing | undefined = destination;
+const cold =
+  daily &&
+  !sessionSlot() &&
+  !destination &&
+  (() => {
+    try {
+      return localStorage.getItem("pocket-landing") !== "terminal";
+    } catch {
+      return true;
+    }
+  })();
 const trial = document.querySelector('meta[name="omp-trial"]') !== null;
 let rows: View[] = [],
   keys: Keys | null = null,
@@ -86,6 +64,11 @@ if (daily)
       e.origin !== location.origin
     )
       return;
+    if (activeSite) {
+      ui.persist();
+      jumpSite("", { type: "task", id: e.data.room });
+      return;
+    }
     taskLink = e.data.room;
     restart();
   });
@@ -115,7 +98,7 @@ async function end(manual: boolean) {
     $("retry").onclick = () => {
       if (daily)
         try {
-          sessionStorage.setItem("pocket-connection-action", "reconnect");
+          sessionStorage.setItem(scoped("pocket-connection-action"), "reconnect");
         } catch {}
       location.reload();
     };
@@ -134,7 +117,13 @@ async function reconnect(prior: Keys) {
     try {
       const identity = await readIdentity();
       if (!identity) return false;
-      const next = await enterTrial("", AbortSignal.timeout(9000), identity, prior.kid);
+      const next = await enterTrial(
+        "",
+        AbortSignal.timeout(9000),
+        identity,
+        prior.kid,
+        activeSite || undefined,
+      );
       if (stopped || keys !== prior || next.device !== prior.device) return false;
       keys = next;
       since = 0;
@@ -199,6 +188,9 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
     if (
       ![
         "upload",
+        "board",
+        "work",
+        "exchange",
         "preview",
         "discard",
         "resumeUpload",
@@ -284,6 +276,11 @@ async function poll() {
       if (taskLink !== undefined) {
         ui.taskLink(taskLink);
         taskLink = undefined;
+        openAfterLogin = undefined;
+      } else if (openAfterLogin) {
+        const entry = openAfterLogin;
+        openAfterLogin = undefined;
+        ui.land(entry);
       }
       wait = 250;
     } catch (e) {
@@ -326,6 +323,27 @@ async function boot() {
         /* Private sessions without storage still work until reload. */
       }
     } else keys = await restore().catch(() => null);
+    if (activeSite) {
+      const display = () => {
+        const back = document.getElementById("backToPrimary")!,
+          login = document.getElementById("loginPeer") as HTMLAnchorElement;
+        back.hidden = login.hidden = false;
+        back.textContent = isEnglish() ? "Back to main host" : "返回主入口";
+        login.textContent =
+          (isEnglish() ? "Sign in to " : "登录 ") +
+          siteName(activeSite) +
+          " · " +
+          new URL(activeSite).hostname;
+        login.href = activeSite + "/";
+        back.onclick = () => jumpSite("", { type: "home" });
+      };
+      display();
+      onLanguageChange(display);
+    }
+    if (daily && !keys && (!!destination || (cold && matchMedia("(display-mode: standalone)").matches))) {
+      keys = (await passive(activeSite).catch(() => null)) ?? null;
+      if (keys && cold) openAfterLogin = { type: "home" };
+    }
     if (daily && (!keys || (Date.now() >= keys.expires && !(await reconnect(keys))))) {
       await dailyConnect();
       return;
@@ -413,7 +431,7 @@ async function dailyConnect() {
     return;
   }
   // A local key can belong to an unconfirmed browser. This hint never authorizes a login.
-  const waitHint = "pocket-awaiting-device";
+  const waitHint = scoped("pocket-awaiting-device");
   let awaiting = false;
   try {
     awaiting = localStorage.getItem(waitHint) === "1";
@@ -468,12 +486,19 @@ async function dailyConnect() {
           unavailable();
           return;
         }
-      const signed = await enterTrial("", AbortSignal.timeout(22000), identity);
+      const signed = await enterTrial(
+        "",
+        AbortSignal.timeout(22000),
+        identity,
+        undefined,
+        activeSite || undefined,
+      );
       if (paused || stopped) return;
       try {
         localStorage.removeItem(waitHint);
       } catch {}
       keys = signed;
+      if (cold && canReconnect && !openAfterLogin) openAfterLogin = { type: "home" };
       keep.hidden = true;
       binding.hidden = true;
       binding.textContent = "";
@@ -515,8 +540,8 @@ async function dailyConnect() {
   }
   button.onclick = () => void login();
   try {
-    if (sessionStorage.getItem("pocket-connection-action") === "reconnect") {
-      sessionStorage.removeItem("pocket-connection-action");
+    if (sessionStorage.getItem(scoped("pocket-connection-action")) === "reconnect") {
+      sessionStorage.removeItem(scoped("pocket-connection-action"));
       if (canReconnect) void login();
     }
   } catch {}

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { webkit, chromium } from "playwright";
-const site = pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../OMP-Pocket.html")).href;
+const site =
+  pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../OMP-Pocket.html")).href + "#terminal";
 const sizes = [
   [320, 568, 0, 20],
   [375, 667, 0, 20],
@@ -140,6 +141,17 @@ for (const engine of [webkit, chromium]) {
     await p.waitForTimeout(150);
     assert((await $("reference").boundingBox()).width > before.width + 5);
     await $("refDrag").press("Home");
+    await tap("mirrorPanes");
+    await p.waitForTimeout(180);
+    assert((await $("reference").boundingBox()).x < (await $("workspace").boundingBox()).x);
+    assert.equal(await $("input").inputValue(), draft);
+    assert(await $("drawer").isVisible(), "three panes on wide iPad");
+    assert.equal(await p.evaluate(() => localStorage.getItem("pocket-preview-left")), "1");
+    await resize(951, 669, 84, 0);
+    await fits(name + " reversed Duo", 669);
+    assert((await $("reference").boundingBox()).x < (await $("workspace").boundingBox()).x);
+    await tap("mirrorPanes");
+    assert.equal(await p.evaluate(() => localStorage.getItem("pocket-preview-left")), "0");
     await tap("refClose");
     assert.deepEqual(errors, []);
     console.log(

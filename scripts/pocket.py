@@ -84,7 +84,7 @@ def show_skills(keyword):
 
 def status(st):
     print(version()+"  ·  "+url())
-    if 'connector' in st: print(ui("连接器    ", "Connector    ")+{'registered':ui('已注册', "Registered"),'starting':ui('连接中', "Connecting"),'stopped':ui('已退出', "Stopped")}[st['connector']])
+    if 'connector' in st: print(ui("连接器    ", "Connector    ")+{'private':ui("内网 HTTPS","Private HTTPS"),'registered':ui('已注册', "Registered"),'starting':ui('连接中', "Connecting"),'stopped':ui('已退出', "Stopped")}[st['connector']])
     print(ui("设备信任  ", "Trust        ")+(ui("已绑定", "Paired") if st["enrolled"] else ui("未绑定", "Unpaired"))+ui("   当前连接  ", "   Connections  ")+(ui("已配对", "Paired") if st['paired'] else ui("等待手机", "Waiting")))
     if "nativeNew" in st:print(ui("手机新建  ", "New sessions  ")+(ui("Mac 原生   单独隔离用 /isolated", "Native Mac   Use /isolated for a separate workspace") if st["nativeNew"] else ui("隔离工作区", "Isolated workspace")))
     if "keepAwake" in st:print(ui("长任务保活  ", "Keep awake   ")+(ui("生效中", "Active") if st.get("awake") else ui("待命", "Standby") if st["keepAwake"] else ui("关闭", "Off"))+ui("   手机 /health 可调整", "   Change with /health on your phone"))
@@ -247,12 +247,23 @@ def main():
     if op in ('doctor', 'setup', 'address', 'start', 'stop', 'login', 'check') and len(args)!=1:
         print(ui("此操作不接受额外参数。令牌只在 setup 的隐藏提示中粘贴。", "No extra arguments allowed. Paste the token only at the hidden setup prompt."));return 2
     if op=='doctor':return selfhost.doctor()
+    if op=="update":
+        import updates
+        return updates.update(args[1:],"harryhuang0719/OMP---Pocket",False,api)
+    if op=="install":
+        import installer
+        return installer.install(args[1:])
+    if args==['setup-local']:
+        import network
+        return network.setup()
     if op=='setup':return selfhost.setup()
     if op=='address':
         return manual(op)
     if op in ("version","--version","-v"):print(version());return 0
     if op in ('-h','--help','help'):
         print(ui("选择提示语言   OMP_POCKET_LANG=zh 或 en", "Prompt language   OMP_POCKET_LANG=en or zh"))
+        print("./omp-pocket  install [--plan | --terminal] | setup-local | update [--check | --rollback]")
+        print("./omp-pocket  hosts list | name <name> | add <origin> [name] | remove <origin> | allow <origin> | deny <origin>")
         print("./omp-pocket  version | doctor | setup | start | address | check | status | pair | reject | revoke | stop")
         if selfhost.SYSTEM=='linux':
             print(ui("              doctor --summary   只显示本机检查摘要，便于反馈", "              doctor --summary   Local check summary for sharing"))
@@ -262,6 +273,9 @@ def main():
         return 0
     if op not in ('autostart', 'menu') and not selfhost.SETTINGS.is_file():
         raise ValueError(selfhost.MISSING)
+    if op in ('host','hosts'):
+        import hosts
+        return hosts.configure(BASE,url(),args[1:])
     if op in ('project','projects'):return project_menu(args[1:])
     if op=='skills':
         show_skills(' '.join(args[1:]))
@@ -336,3 +350,4 @@ if __name__=='__main__':
     except (OSError,http.client.HTTPException,subprocess.SubprocessError):
         print(ui("本机服务暂不可用。请检查安装和目录权限，运行 ./omp-pocket doctor 或 ./omp-pocket start。", "Service unavailable. Check setup and permissions. Run ./omp-pocket doctor or ./omp-pocket start."));sys.exit(1)
     except ValueError as e:print(ui("操作未完成", "Action incomplete"),safe(e)[:80]);sys.exit(1)
+    except (KeyError,TypeError):print(ui("请核对本机安装文件与版本。","Check the local installation and release metadata."));sys.exit(1)

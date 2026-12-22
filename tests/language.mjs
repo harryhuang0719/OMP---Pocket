@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
 const root = resolve(import.meta.dirname, "..");
-const demo = pathToFileURL(resolve(root, "OMP-Pocket.html")).href;
+const demo = pathToFileURL(resolve(root, "OMP-Pocket.html")).href + "#terminal";
 function actions(page) {
   page.setDefaultTimeout(11000);
   const $ = (id) => page.locator("#" + id);
