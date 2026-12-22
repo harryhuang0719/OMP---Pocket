@@ -1,3 +1,4 @@
+import { cooperation } from "./team.ts";
 import { version } from "../package.json";
 import { activeSite, jumpSite, peers, siteName, type Landing } from "./sites.ts";
 import { readBoard } from "./connections.ts";
@@ -9,7 +10,7 @@ import type { Auxiliary } from "./center.ts";
 import { el, glyph, toast, $ } from "./render.ts";
 import { isEnglish, onLanguageChange, uiLocale } from "./locale.ts";
 
-type Tab = "home" | "sessions" | "files" | "settings" | "hosts" | "work" | "new";
+type Tab = "team" | "home" | "sessions" | "files" | "settings" | "hosts" | "work" | "new";
 type Phase = "all" | "actions" | "live" | "past";
 type Machine = {
   site: string;
@@ -30,6 +31,7 @@ const amount = (n: number, zh: string, en: string) =>
 function title(tab: Tab) {
   return {
     home: t("工作台", "Home"),
+    team: t("协作", "Team"),
     sessions: t("会话", "Sessions"),
     files: t("成果", "Files"),
     settings: t("设置", "Settings"),
@@ -83,7 +85,8 @@ function state(i: DashboardItem) {
 }
 function phaseLabel(s: WorkState) {
   return {
-    held: t("未发送", "Not sent"),
+    unsent: t("未发送", "Not sent"),
+    held: t("待发", "Queued"),
     sending: t("等回执", "Sending"),
     observed: t("已送达", "Received"),
     running: t("执行中", "Running"),
@@ -202,6 +205,7 @@ type Props = {
   before: () => void;
   back: () => void;
   select: (id: string) => void;
+  canWrite: (id: string) => boolean;
   saved: (id: string) => void;
   result: (id: string) => void;
   open: (
@@ -277,7 +281,7 @@ export function station(o: Props) {
   const mainHosts = el("div", "mc-computers");
   const closeBtn = icon("shellIcon", "", hide),
     refreshBtn = icon("refreshIcon", "", () => void refresh(true)),
-    addBtn = icon("plus", "", () => show("new"), "mc-primary");
+    addBtn = icon("plus", "", () => (tab === "team" ? team.start() : show("new")), "mc-primary");
   const phoneBrand = el("button", "mc-origin");
   phoneBrand.append(glyph("pc"), el("span", ""), glyph("chev"));
   phoneBrand.onclick = () => show("hosts");
@@ -312,9 +316,54 @@ export function station(o: Props) {
     pickup = $<HTMLButtonElement>("pickupInfo"),
     homePrompt = $<HTMLButtonElement>("startHome");
   const identity = $("activeSiteName");
-  const order: Tab[] = ["home", "sessions", "files", "settings"];
+  const order: Tab[] = ["home", "sessions", "team", "files", "settings"];
+  const team = cooperation(content, aside, main, {
+    demo: o.demo,
+    hasSupport: () => o.demo || (o.catalog().version ?? 0) >= 21,
+    client: selected,
+    active: () => active && tab === "team",
+    host: () =>
+      o.demo
+        ? t("离线演示", "Offline demo")
+        : activeSite
+          ? siteName(activeSite) + " · " + new URL(activeSite).host
+          : location.host,
+    current: () => o.current()?.id,
+    room: (id) => o.rooms().find((r) => r.id === id),
+    canWrite: o.canWrite,
+    offline: o.offline,
+    open: (id) => {
+      if (o.rooms().some((s) => s.id === id)) {
+        hide();
+        o.select(id);
+        if (o.current()?.question && !o.current()?.question?.sent) o.open("question");
+      } else toast(t("请刷新会话列表。", "Refresh the session list."));
+    },
+    result: (id) => {
+      hide();
+      o.result(id);
+    },
+    draft: (id, value) => {
+      if (!o.canWrite(id) || !o.recover(id, value)) return false;
+      hide();
+      toast(t("已填入草稿，请核对后发送。", "Draft ready. Review before sending."));
+      return true;
+    },
+    recover: () => show("work"),
+    claim: () => go("tasks"),
+    start: () => show("sessions"),
+    request: o.ask,
+    status: (label) => {
+      status.textContent = status.title = label;
+      refreshBtn.hidden = team.editing();
+      addBtn.hidden = true;
+    },
+    back: hide,
+    focus: () => heading.focus({ preventScroll: true }),
+    label: phaseLabel,
+  });
   function labels() {
-    const icons = ["homeIcon", "shellIcon", "documents", "sliders"];
+    const icons = ["homeIcon", "shellIcon", "agentsIcon", "documents", "sliders"];
     for (const [i, k] of order.entries()) {
       const b = buttons.get(k) ?? el("button", "mc-tab");
       b.type = "button";
@@ -335,6 +384,12 @@ export function station(o: Props) {
       b.setAttribute("aria-label", str);
       b.title = str;
     }
+    $("agentsInfo").replaceChildren(
+      glyph("agentsIcon"),
+      document.createTextNode(title("team")),
+      el("kbd", "", "/agents"),
+    );
+    $("agentsInfo").onclick = () => show("team");
     viaInfo.replaceChildren(
       glyph("homeIcon"),
       document.createTextNode(title("home")),
@@ -383,6 +438,10 @@ export function station(o: Props) {
       root.hidden = false;
       size();
     }
+    clearTimeout(timer);
+    clearTimeout(delayed);
+    refreshBtn.removeAttribute("aria-busy");
+    if (tab === "team" && which !== "team") team.sleep();
     if (which !== "new") createdTitle = "";
     reset();
     tab = which;
@@ -391,11 +450,13 @@ export function station(o: Props) {
     busy = false;
     page = undefined;
     paint();
-    void refresh(true);
+    if (which === "team") team.show();
+    else void refresh(true);
     heading.focus({ preventScroll: true });
   }
   function hide() {
     if (!active) return;
+    if (tab === "team") team.sleep();
     active = false;
     shown++;
     busy = false;
@@ -415,6 +476,7 @@ export function station(o: Props) {
   }
   function wipe() {
     hide();
+    team.reset();
     for (const m of hosts.values()) {
       m.board = undefined;
       m.seen = undefined;
@@ -430,6 +492,10 @@ export function station(o: Props) {
   async function travel(h: Machine, destination: Landing) {
     if (h === local) return land(destination);
     const before = tab;
+    if (team.guard()) {
+      toast(t("请先完成或放弃协作分工。", "Finish or discard the assignment before switching."));
+      return;
+    }
     if (!(await o.canSwitch())) {
       toast(
         t("请先保存未发内容，并等当前操作完成。", "Save pending work and finish the current action first."),
@@ -506,6 +572,12 @@ export function station(o: Props) {
   }
   function paint() {
     if (!active) return;
+    if (o.demo && tab === "team")
+      local.board = localBoard(
+        o.rooms().filter((r) => !r.lab),
+        o.catalog(),
+        true,
+      );
     heading.textContent = title(tab);
     const machines = [...hosts.values()];
     const ready = machines.filter((h) => h.status === "online").length;
@@ -599,6 +671,14 @@ export function station(o: Props) {
       hosts.size > 1 ? hostLabel(h) : "",
       review ? state(i) : "",
       i.topic ? i.title : i.project,
+      i.agents?.active
+        ? t(
+            i.agents.active + "/" + i.agents.total + " 子任务运行中",
+            i.agents.active + "/" + i.agents.total + " agents active",
+          )
+        : i.agents?.failed
+          ? t(i.agents.failed + " 个子任务中断", i.agents.failed + " agents interrupted")
+          : "",
       i.files ? amount(i.files, "个文件", "file") : "",
       i.steps ? amount(i.steps, "步", "step") : "",
       i.queue ? amount(i.queue, "条待发", "queued message") : "",
@@ -638,6 +718,10 @@ export function station(o: Props) {
   }
   function draw() {
     if (!active) return;
+    if (tab === "team") {
+      team.paint();
+      return;
+    }
     const items = all(),
       todo = items.filter(({ item: i }) => attention(i)),
       live = items.filter(({ item: i }) => running(i) && !attention(i)),
@@ -1074,6 +1158,7 @@ export function station(o: Props) {
     const needed = all.filter(
       (x) =>
         x.state === "uncertain" ||
+        x.state === "unsent" ||
         (x.state === "held" && !x.attached) ||
         x.state === "failed" ||
         x.state === "stopped",
@@ -1170,7 +1255,7 @@ export function station(o: Props) {
               o.open("queue");
             }),
           );
-        if (q.text && ["failed", "stopped", "uncertain"].includes(q.state))
+        if (q.text && ["failed", "stopped", "uncertain", "unsent"].includes(q.state))
           content.append(
             link(
               t("取回为草稿", "Recover as draft"),
@@ -1205,7 +1290,7 @@ export function station(o: Props) {
             }
           }),
         );
-      if (!q.attached || ["failed", "uncertain", "stopped", "finished"].includes(q.state)) {
+      if (!q.attached || ["failed", "uncertain", "stopped", "finished", "unsent"].includes(q.state)) {
         const remove = action(
           t("移除此条记录", "Remove this record"),
           () => {
@@ -1259,6 +1344,7 @@ export function station(o: Props) {
     );
   }
   async function refresh(force = false) {
+    if (tab === "team") return team.load(force);
     if (!active || (busy && !force)) return;
     if (
       !force &&
@@ -1350,6 +1436,7 @@ export function station(o: Props) {
       o.demo || !c?.control || !o.current() || o.current()?.lab || o.current()?.access !== "control";
     if (epoch !== now) {
       epoch = now;
+      team.reset();
       local.board = undefined;
       page = undefined;
       if (active) paint();
@@ -1366,8 +1453,15 @@ export function station(o: Props) {
       paint();
       return;
     }
+    if (tab === "team" && team.rejoin()) {
+      local.status = "online";
+      paint();
+      return;
+    }
     const key = JSON.stringify([
-      o.rooms().map((s) => [s.id, s.working, s.waiting, s.queue?.revision, s.progress?.steps, s.alias]),
+      o
+        .rooms()
+        .map((s) => [s.id, s.working, s.waiting, s.queue?.revision, s.progress?.steps, s.agentTick, s.alias]),
       o.catalog().library?.completed.map((c) => [c.id, c.unread]),
     ]);
     if (key !== signature) {
@@ -1400,9 +1494,9 @@ export function station(o: Props) {
     "keydown",
     (e) => {
       if (!active || document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.isComposing) {
         e.preventDefault();
-        hide();
+        if (tab !== "team" || !team.back()) hide();
       }
       if (!e.isComposing) e.stopPropagation();
     },

@@ -7,12 +7,18 @@ import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
+import { assignmentFlow } from "./team-flow.mjs";
+const checkTeam = process.argv.includes("--team");
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const engine of [webkit, chromium]) {
-  const backend = spawn("bun", ["--no-env-file", "tests/station-hosts.ts"], {
-    cwd,
-    stdio: ["pipe", "pipe", "inherit"],
-  });
+  const backend = spawn(
+    "bun",
+    ["--no-env-file", "tests/station-hosts.ts", ...(checkTeam ? ["--team"] : [])],
+    {
+      cwd,
+      stdio: ["pipe", "pipe", "inherit"],
+    },
+  );
   const rl = createInterface({ input: backend.stdout, terminal: false });
   const first = once(rl, "line");
   const local = async (s) => {
@@ -149,6 +155,11 @@ for (const engine of [webkit, chromium]) {
     stage = "pair primary";
     await pair(p, "home");
     await p.locator("#entries").getByText("Studio sample", { exact: false }).waitFor();
+    if (checkTeam) {
+      await assignmentFlow({ name, p, tap, send, local, pair, phone, shot, go });
+      assert.deepEqual(errors, []);
+      continue;
+    }
     stage = "add another host";
     await go(p);
     await p.locator("#station .mc-origin").tap();

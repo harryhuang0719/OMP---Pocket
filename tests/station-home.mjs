@@ -135,6 +135,72 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
           width,
           "PASS cold Home, tabs, filters, smart start, question, preserved draft, offline",
         );
+        await p.reload();
+        await nav("team").tap();
+        await check();
+        await shot("team");
+        await ui.locator(".team-line[data-kind=start]").tap();
+        await check();
+        const goal = en ? "Check the missing dates" : "核对两行缺失的日期";
+        await ui.locator(".team-field textarea").first().fill(goal);
+        const select = ui.locator('[data-slot="2"]');
+        const value = await select.evaluate(
+          (el) => Array.from(el.options).find((x) => !x.disabled && x.value)?.value || "",
+        );
+        assert(value);
+        await select.selectOption(value);
+        assert((await ui.locator("select.team-select").first().boundingBox()).height >= 43);
+        if (width === 466) {
+          const last = ui.locator(".team-part textarea").last();
+          await last.focus();
+          // Focus a low field on the inner display, then close with a
+          // stale keyboard boundary. Only the editor pane should scroll.
+          await p.setViewportSize({ width: 951, height: 669 });
+          await p.waitForTimeout(231);
+          await p.setViewportSize({ width: 466, height: 438 });
+          await p.waitForTimeout(412);
+          const placed = await last.evaluate((field) => {
+            const box = field.getBoundingClientRect(),
+              pane = field.closest(".mc-main").getBoundingClientRect();
+            return {
+              active: field === document.activeElement,
+              visible: box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1,
+              root: window.scrollY,
+            };
+          });
+          assert.deepEqual(placed, { active: true, visible: true, root: 0 });
+          await p.setViewportSize({ width, height });
+          await p.waitForTimeout(240);
+        }
+        const next = ui.locator(".team-footer .primary");
+        assert((await next.boundingBox()).y < height);
+        await shot("roles");
+        await next.tap();
+        await check();
+        assert.equal(await ui.locator(".team-preview pre").count(), 2);
+        assert.match(await ui.locator(".team-preview pre").first().innerText(), new RegExp(goal));
+        await ui.locator(".team-button.back").tap();
+        assert.equal(await ui.locator(".team-field textarea").first().inputValue(), goal);
+        await next.tap();
+        await shot("verify");
+        await ui.locator("[data-commit]").tap();
+        await ui.locator(".team-member").nth(1).waitFor();
+        await check();
+        await shot("assigned");
+        await ui.locator("[data-team=group] .team-button.primary").tap();
+        await check();
+        const source = ui.locator(".team-check input");
+        await source.nth(1).waitFor();
+        assert.equal(await ui.locator(".team-check input:checked").count(), 0);
+        await source.nth(1).check();
+        await ui.locator(".team-select").selectOption("demo-a");
+        await ui.locator("[data-team=summary] .team-button.primary").tap();
+        await ui.waitFor({ state: "hidden" });
+        const draft = await p.locator("#input").inputValue();
+        assert.match(draft, /A03/);
+        assert.doesNotMatch(draft, /Two rows|两行缺少日期/);
+        assert.deepEqual(issues, []);
+        console.log(name, width, "PASS offline Team, reviewed prompts, selected reply and draft");
       } finally {
         await p.close();
       }
@@ -215,11 +281,28 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
         const wide = await measure(951, native ? 669 : 537, native ? 0 : -132);
         assert(wide >= 175 && wide <= (native ? 374 : 208), "unfolded editor below keyboard: " + wide);
         if (native) {
+          const short = await measure(669, 951, 175);
+          assert(short >= 500 && short <= 572, "portrait after a zero-height unfold: " + short);
           const tall = await measure(669, 951, 883);
           assert(tall >= 500 && tall <= 572, "accessory-only keyboard: " + tall);
           assert.equal(await measure(951, 669, 374), 374);
         }
         assert.equal(await measure(first.width, first.height, native ? 212 : 144), cover);
+        if (!native) {
+          await editor.press("End");
+          await editor.press("a");
+          await p.waitForTimeout(200);
+          const r = await p.locator("#send").boundingBox();
+          assert(r && r.y >= 0 && r.y + r.height <= 145, "send target behind Safari");
+          assert(
+            await editor.evaluate(
+              (e) => e.getBoundingClientRect().bottom <= 145 && document.activeElement === e,
+            ),
+          );
+          await editor.fill("Keep this draft");
+          assert.equal(await measure(382, 580, 311), 311);
+          assert((await p.locator("#send").boundingBox()).y > 180);
+        }
         console.log(
           name,
           native ? "installed" : "browser",

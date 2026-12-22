@@ -7,6 +7,7 @@ export type CallReceipt = {
   state: "running" | "done" | "ended" | "failed" | "background" | "interrupted";
 };
 export type RunView = {
+  agents?: import("./assignment.ts").AgentReport;
   start: number;
   steps: number;
   end?: number;

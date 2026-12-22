@@ -4,7 +4,9 @@
 
 Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。长任务期间请保持电脑唤醒。照片转换需要 ImageMagick。登记项目用 `./omp-pocket project add`。详见 [Linux 与 WSL 说明](LINUX.md#和-mac-版的差别)。
 
-**2.0 工作台**　[首次安装、添加电脑、任务恢复和设备接力](WORKSPACE.md) · [English](WORKSPACE.en.md)。同一图标冷启动先看全局待办，短暂回到前台保留原位置。点设置中的「智能进入」可以改成先看终端。只有主机上的原有授权决定每条会话可以做什么。
+**协作**　点工作台的「协作」，或在输入框输入 `/agents`（也可以用 `/team`）。先预览分工，再确认发送。收集回复只生成可编辑的草稿。使用前请核对当前主机和会话权限。[完整操作与断线处理](WORKSPACE.md#协作)
+
+**工作台**　[首次安装、添加电脑、任务恢复和设备接力](WORKSPACE.md) · [English](WORKSPACE.en.md)。同一图标冷启动先看全局待办，短暂回到前台保留原位置。点设置中的「智能进入」可以改成先看终端。只有主机上的原有授权决定每条会话可以做什么。
 
 [图文速查](../进入手机终端.html) · [离线演示](../OMP-Pocket.html) · [启动和更新](RESTORE.md)
 
@@ -35,7 +37,7 @@ Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。
 1. 在 Mac 项目目录执行 `./omp-pocket address`，用 Safari 打开自己的地址，完成 Cloudflare Access 登录。邮箱验证码只在登录页填写。
 2. 若计划从主屏幕使用，先在 Safari 的分享菜单中选「添加到主屏幕」，打开「作为网页 App 打开」。在 iPad 上可能要先点「查看更多」。[iPhone 操作指南](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios) · [iPad 操作指南](https://support.apple.com/zh-hans/guide/ipad/ipad8f1f7a29/27/ipados/27)
 3. 从今后要用的图标或浏览器点「申请设备编号」。在 Mac 上运行 `./omp-pocket pair` 或双击 项目文件夹里的 `Mac 配对.command`，核对并输入页面上的 8 位编号。编号 10 分钟有效。
-4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 2.0.0 沿用现有图标和绑定。**
+4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 2.1.0 沿用现有图标和绑定。**
 
 ## 语言和显示
 

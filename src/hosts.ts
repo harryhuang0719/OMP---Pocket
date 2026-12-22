@@ -103,6 +103,7 @@ export function board(
         files: data.outputs?.[s.id]?.total ?? 0,
         queue: hold?.items.length,
         waitingKey: snap.question?.id,
+        ...(snap.agents ? { agents: snap.agents } : {}),
       });
     }
     const live = new Map(items.filter((x) => x.ref).map((x) => [x.ref, x]));

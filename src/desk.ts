@@ -453,6 +453,34 @@ export class Desk {
     if (sources && watcher && !response.duplicate) this.reviews.track(s, tx, watcher, review, sources);
     return response;
   }
+  assignable(s: Session) {
+    return (
+      !this.stopping &&
+      this.bridge.sessions.get(s.id) === s &&
+      s.releasable &&
+      !this.inCommand.has(s.id) &&
+      !this.uploads.protected(s.id) &&
+      s.access === "control" &&
+      !!s.info &&
+      !s.lab
+    );
+  }
+  validateAssignment(s: Session, text: string) {
+    requireThat(this.assignable(s), 409, "busy");
+    this.validateInput(text);
+    // Private tools are authorized per prompt. Always route those through
+    // the ordinary, individually reviewed terminal rather than a batch.
+    requireThat(!protectedInput(text), 403, "singleOnly");
+    s.checkDispatch(text);
+  }
+  dispatchAssignment(s: Session, id: string, text: string) {
+    const previous = this.lastSelected;
+    try {
+      return this.post(s.id, id, "followUp", text);
+    } finally {
+      this.lastSelected = previous;
+    }
+  }
   post(
     room: string,
     tx: string,

@@ -1,4 +1,4 @@
-# Getting started with Pocket 2.0
+# Getting started with Pocket 2.1
 
 [简体中文](WORKSPACE.md) · [README](../README.en.md) · [Mac](INSTALL.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Upgrades](#upgrade-and-roll-back)
 
@@ -39,9 +39,30 @@ Use this option only for **fresh installs on a network you manage**. The phone m
 - **Sessions and Files** let you find a conversation by title, project or ID. Saved rows lead to the original record. Browsing history does not start another process. A single accessible file opens directly. On a wide iPad, keep the session list, terminal and preview side by side. Swap pane order or adjust the divider by dragging or using arrow keys. Narrow screens stack the panels.
 - **Terminal** is the icon at the top right. The shortcut bar keeps slash, Tab, arrows and Esc. Use `/home` to return, `/tasks` for this computer’s tasks and `/close` to close an idle Pocket window. Terminals you started yourself stay open.
 
+## Team
+
+Open **Team** on Home, or type `/agents` or `/team`. Check the host at the top. Team works on that computer only. It never starts new windows, resumes saved sessions or switches computers on your behalf.
+
+**Let one session delegate.** Open a writable native host session. Choose **New assignment → One session**, pick the main session and enter a goal and instructions. Review the plan and tap **Use draft**. Edit the prompt in the terminal and send it when ready. OMP decides whether to delegate. This requires a model with access to the `task` tool in that host session. An isolated workspace cannot launch native agents.
+
+When OMP reports child activity, Team and `/progress` show the role, state, elapsed time and available tool and token counts for up to 32 agents. Check the original session if progress is missing. A missing indicator does not mean the prompt failed.
+
+**Assign separate sessions.** Open 2–4 writable sessions on one computer. Finish or set aside existing drafts, attachments, queues and approvals first.
+
+1. Choose **New assignment → Parallel sessions**. Try “Check the dates for A03 and A07” as the shared goal.
+2. Pick two different idle sessions. Ask one to list rows with no dates. Ask the other to check the source records. The assignment name is optional. Leave sensitive details out of it.
+3. Tap **Review plan**, verify the host, session IDs and complete prompts, then confirm. Each session gets the shared goal and its own instructions. Existing permissions and model charges apply to each. Role labels do not restrict tools. Give each file a single writer if sessions share a directory. Use ordinary text only. Handle attachments, shortcuts and permissions in the original terminal.
+4. Open a row to review progress or answer a question. Tap **Collect replies**, select verified answers and choose a destination. Read the preview. Long excerpts may be shortened. Only the selected text goes into the draft. Files, conversation history and permissions stay in their original sessions. **Use draft** leaves the final send to you.
+
+**After a disconnect**, return to Team on the original device and check each receipt. Earlier prompts can keep running when a later send stops the batch. Open the original session before retrying any unconfirmed prompt. Use `/recover` to check individual commands or recover text as a draft. Pocket never resends the group automatically. If no matching receipt appears, inspect each destination first.
+
+Assignments share the host’s 256-entry recovery log. Each destination takes one entry, kept for up to seven days. Only the originating device in control can view this grouping. Ordinary session visibility still applies. Unsubmitted plans stay in the current page. Copy them before reloading or changing controllers.
+
+**Only a few lines visible after folding a Duo?** With the keyboard open, Safari can leave its address bar partway up the page. Pocket reduces the workspace to keep the input and Send button visible. Try dismissing the keyboard before continuing. For frequent use, open your paired Home Screen app. Keep the original icon and site data.
+
 ## Connect a second computer
 
-Install 2.0 on both computers. Keep separate addresses, logins, OMP installations and device permissions. Test login to both sites first. Replace the example origins below with HTTPS addresses you control.
+Install 2.1 on both computers. Keep separate addresses, logins, OMP installations and device permissions. Test login to both sites first. Replace the example origins below with HTTPS addresses you control.
 
 On the computer serving your main icon, run
 

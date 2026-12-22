@@ -479,12 +479,18 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
             for engine in ("webkit", "chromium") for scenario in (
                 *(str(n) + " PASS cold Home, tabs, filters, smart start, question, preserved draft, offline"
                   for n in (320, 393, 466, 669, 951, 1194, 1440)),
+                *(str(n) + " PASS offline Team, reviewed prompts, selected reply and draft"
+                  for n in (320, 393, 466, 669, 951, 1194, 1440)),
                 "browser PASS open and fold while typing with stale visual viewport",
                 "installed PASS open and fold while typing with stale visual viewport",
                 "PASS exact host opt-in, immediate revocation, direct origin and Access enforcement",
                 "PASS independent pairings, aggregate status and host-scoped send",
                 "PASS opt-in draft pickup after takeover, no send or overwrite",
                 "PASS observer does not see pending commands",
+                "PASS scoped agent progress and one-session draft without dispatch",
+                "PASS reconnect plan, reconcile lost receipt and preserve keyboard focus",
+                "PASS stale review blocked, one dispatch per destination and verified reply draft",
+                "PASS stop on uncertain send, no automatic retry and observer privacy",
                 "PASS separate host restart, paused queue recovery and exactly one dispatch after confirmation",
             )
         ),

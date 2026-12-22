@@ -2111,9 +2111,10 @@ export function createUI(
       room = selected;
     if (["close", "handoff", "clear", "disconnect"].includes(name) && files.has(selected))
       return toast(msg("请先发送或移除草稿附件。"));
-    if (["home", "hosts", "recover", "relay"].includes(name) && !args) {
+    if (["home", "hosts", "recover", "relay", "agents", "team"].includes(name) && !args) {
       if (!preserve) enter();
       if (name === "relay") return void relay.open();
+      if (name === "agents" || name === "team") return workbench.show("team");
       return workbench.show(name === "recover" ? "work" : name === "hosts" ? "hosts" : "home");
     }
     if (name === "close" && !args && s?.info?.macKey && s.info.windowId) {
@@ -3016,6 +3017,26 @@ export function createUI(
       }
     },
     select: choose,
+    canWrite: (id) => {
+      const room = rooms.find((r) => r.id === id);
+      return (
+        !!room &&
+        room.access === "control" &&
+        !room.lab &&
+        !room.working &&
+        !room.waiting &&
+        !room.pending &&
+        !room.stopping &&
+        !room.queue?.items.length &&
+        !room.saved &&
+        !drafts.get(id)?.trim() &&
+        !(id === selected && input.value.trim()) &&
+        !files.has(id) &&
+        !submitted.has(id) &&
+        !inquiry.hasDraft(room) &&
+        !vault.reserved(room)
+      );
+    },
     result: (id) => center.link(id, true),
     saved: (id) => switcher.show(id),
     open: (action) => {
@@ -3050,6 +3071,9 @@ export function createUI(
         !center.allowed() ||
         offline ||
         drafts.get(id)?.trim() ||
+        files.has(id) ||
+        submitted.has(id) ||
+        rooms.some((r) => r.id === id && vault.reserved(r)) ||
         (id === selected && input.value.trim()) ||
         !rooms.find((x) => x.id === id && x.access === "control")
       ) {

@@ -548,3 +548,40 @@ test("ordinary rotations, blurred fields, pinched or unrelated windows cannot bo
   k.reset();
   expect(k.measure(951, 669, 0)).toBeUndefined();
 });
+
+test("a cover edit followed by a zero-height unfold and short portrait keeps the keyboard boundary", () => {
+  const k = new HingeKeyboard();
+  expect(k.measure(669, 951, 175)).toBeUndefined();
+  expect(k.measure(466, 678, 306)).toBeUndefined();
+  expect(k.measure(951, 669, 0)).toBe(319);
+  expect(k.measure(669, 951, 175)).toBe(525);
+  expect(k.measure(669, 951, 176)).toBe(525);
+  expect(k.measure(669, 951, 538)).toBeUndefined();
+  expect(k.measure(951, 669, 337)).toBeUndefined();
+  expect(k.measure(669, 951, 176)).toBe(538);
+  expect(k.measure(669, 951, 951)).toBeUndefined();
+  expect(k.measure(466, 678, 472)).toBe(306);
+  expect(k.measure(466, 678, 212)).toBe(306);
+  expect(k.measure(466, 678, 345)).toBeUndefined();
+  expect(k.measure(669, 820, 176)).toBeUndefined();
+  expect(k.measure(668, 951, 176)).toBeUndefined();
+  k.reset();
+  expect(k.measure(669, 951, 176)).toBeUndefined();
+  k.measure(382, 580, 311);
+  k.measure(951, 537, -132);
+  expect(k.measure(669, 951, 176)).toBeUndefined();
+});
+
+test("a new field on the open display can return to a stale cover height", () => {
+  const k = new HingeKeyboard();
+  k.measure(669, 951, 533);
+  k.measure(951, 669, 337);
+  k.measure(951, 669, 464);
+  expect(k.measure(466, 678, 473)).toBe(305);
+  expect(k.measure(466, 678, 610)).toBe(305);
+  expect(k.measure(466, 678, 212)).toBe(305);
+  expect(k.measure(466, 678, 345)).toBeUndefined();
+  expect(k.measure(466, 678, 212)).toBe(345);
+  k.reset();
+  expect(k.measure(466, 678, 212)).toBeUndefined();
+});

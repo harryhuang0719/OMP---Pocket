@@ -4,7 +4,7 @@
 
 **先试再买域名。** 在电脑上解压源码，双击 `OMP-Pocket.html` 即可离线体验。实际使用需要自己的模型账号。外网方案准备自己的域名与 Cloudflare，内网或已有 VPN 可以不用域名。源码里没有可以共用的服务器、账号或网址。
 
-**2.0 安装向导**　先按第 1 步校验下载文件，确认有 Python 3.10 和 Homebrew 后，双击 `Install Pocket.command`。向导可按需安装工具，设置连接并显示手机入口。只查看安装计划用 `./omp-pocket install --plan`。使用[局域网或已有 VPN](WORKSPACE.md#局域网或已有-vpn)请改走对应步骤。已有安装直接[查看升级说明](RESTORE.md#更新与回退)。
+**安装向导**　先按第 1 步校验下载文件，确认有 Python 3.10 和 Homebrew 后，双击 `Install Pocket.command`。向导可按需安装工具，设置连接并显示手机入口。只查看安装计划用 `./omp-pocket install --plan`。使用[局域网或已有 VPN](WORKSPACE.md#局域网或已有-vpn)请改走对应步骤。已有安装直接[查看升级说明](RESTORE.md#更新与回退)。
 
 下面是使用自有域名的手动步骤。
 
@@ -27,7 +27,7 @@
 
 如果要用终端解压，可用 `ditto -x -k "/路径/源码包.zip" "/路径/空目录"`，避免中文文件名乱码。
 
-1. 下载本版的 [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.0.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
+1. 下载本版的 [OMP-Pocket-2.1.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.1.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
 2. 找到包含 `README.md`、`package.json` 和 `omp-pocket` 的文件夹，把这个文件夹重命名为 `omp-pocket`。按 **⌘C** 复制这个文件夹，按 **⇧⌘H** 打开个人主目录，再按 **⌘V** 粘贴。已有同名文件夹时请先看[更新方法](RESTORE.md#更新与回退)，不要覆盖。
 3. 按 **⌘ 空格**，搜索「终端」并打开。下文的代码块在这里逐行粘贴，按回车执行。若报错，先解决这一行再继续。每次新开终端先回到项目目录。
 

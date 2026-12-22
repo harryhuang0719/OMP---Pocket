@@ -1,3 +1,4 @@
+import type { AgentReport, Assignment, TeamView, WorkGroup, Member, Target } from "../src/assignment.ts";
 import { msg, onLanguageChange, isEnglish } from "./locale.ts";
 import { toast } from "./render.ts";
 import { applyQueueEdit, maxHeld, type QueueView } from "../src/turns.ts";
@@ -307,6 +308,7 @@ document.addEventListener("demo-inbox", (event) => {
     return;
   }
   const book = (event as CustomEvent<LibraryView>).detail;
+  demoTransfers = book;
   startedInbox = true;
   for (const [s, project, alias, title, kind] of [
     [a, msg("样本导入"), msg("日期补齐"), msg("A03、A07 缺少日期，导入时如何处理？"), "editor"],
@@ -348,8 +350,113 @@ document.addEventListener("demo-inbox", (event) => {
   }
   update();
 });
+let demoTransfers: LibraryView | undefined;
+const sampleTeams: WorkGroup[] = [];
+const exampleResults = new Map<string, { title: string; answer: string }>();
+const toTarget = (r: Room): Target => ({
+  id: r.id,
+  mark: r.id + "." + (r.rows.at(-1)?.id ?? ""),
+  label: r.alias,
+  short: r.info!.short,
+  kind: r.info?.kind === "share" ? "share" : "workspace",
+  project: r.info?.project,
+  reason: r.waiting ? "waiting" : r.working ? "busy" : undefined,
+  ...(r === rooms.find((q) => q.question && !q.question.sent && q.info?.kind === "share")
+    ? { agents: sampleAgents() }
+    : {}),
+});
+function sampleAgents(): AgentReport {
+  return {
+    hidden: 0,
+    children: [
+      {
+        number: 1,
+        role: "explore",
+        phase: "completed",
+        started: now - 30120,
+        elapsed: 4130,
+        calls: 4,
+        tokens: 1140,
+      },
+      {
+        number: 2,
+        role: "reviewer",
+        phase: "completed",
+        started: now - 29740,
+        elapsed: 5280,
+        calls: 7,
+        tokens: 2090,
+      },
+    ],
+  };
+}
+function demoTeam(): TeamView {
+  const targets = rooms.filter((r) => r.access === "control" && !r.lab && r.info).map(toTarget);
+  return { targets, groups: sampleTeams.slice(), unavailable: false };
+}
+function sampleDispatch(p: Assignment) {
+  if (!sampleTeams.some((g) => g.id === p.id)) {
+    const v = demoTeam();
+    if (p.parts.some((q) => !v.targets.some((t) => t.id === q.room && t.mark === q.mark && !t.reason)))
+      throw Error("stale");
+    const members: Member[] = p.parts.map((part, index) => {
+      const s = rooms.find((r) => r.id === part.room)!;
+      const ticket = crypto.randomUUID();
+      const reply =
+        (isEnglish() ? "Offline example · " : "离线示例 · ") +
+        (index % 2 === 0
+          ? isEnglish()
+            ? "Two rows have missing dates. Keep the original data intact."
+            : "两行缺少日期，请保留原数据。"
+          : isEnglish()
+            ? "Check A03 and A07 separately. Do not infer the missing dates."
+            : "分别核对 A03 和 A07，避免补入推测的日期。");
+      s.rows.push(row("phone", part.text, 0), row("assistant", reply, 1));
+      const ref = roomRef(s);
+      exampleResults.set(ticket, { title: s.alias, answer: reply });
+      demoTransfers?.completed.unshift({
+        id: ticket,
+        ref,
+        room: s.id,
+        kind: "finished",
+        start: Date.now() - 1,
+        at: Date.now(),
+        steps: 0,
+        count: 0,
+        reply: true,
+        unread: true,
+      });
+      return {
+        id: crypto.randomUUID(),
+        ref,
+        room: s.id,
+        label: s.alias,
+        role: part.role,
+        index,
+        state: "finished",
+        steps: 0,
+        at: Date.now(),
+        ticket,
+        available: false,
+      };
+    });
+    sampleTeams.unshift({
+      id: p.id,
+      created: Date.now(),
+      at: Date.now(),
+      size: members.length,
+      members,
+      title: p.title,
+    });
+    update();
+  }
+  return { id: p.id, reused: false, submitted: p.parts.length, unknown: 0, unsent: 0 };
+}
 // A demonstrable round trip without a server, test credentials or model calls.
 async function localRequest(q: import("./center.ts").Auxiliary) {
+  if (q.op === "team") return demoTeam();
+  if (q.op === "dispatchTeam") return sampleDispatch(q.plan);
+  if (q.op === "result" && exampleResults.has(q.id)) return { ...exampleResults.get(q.id), files: [] };
   if (q.op === "runLog") {
     const r = rooms.find((r) => r.id === q.room);
     if (!r || r.access !== "control") throw Error("view");
@@ -369,6 +476,7 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
       steps: calls.length,
       calls,
       skipped: 0,
+      agents: r.info ? toTarget(r).agents : undefined,
       end,
       files: [],
     };

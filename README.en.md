@@ -10,11 +10,11 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[v2.0.0 · Home, task recovery and device handoff](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.0.0)** Your computer runs the work. Your phone keeps your place.
+**[v2.1.0 · Agent collaboration](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.1.0)** Assign work from your phone. It runs on your Mac, Ubuntu machine or WSL2 instance.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 **Open the question about A03 and A07.** Type “Keep those rows on a separate sheet” and tap **Later**. Go back to Home and open **Samples.csv**. The sheet sits alongside the conversation that produced it. The screenshots below use the included sample.
 
@@ -28,9 +28,23 @@ Once paired, a cold start shows decisions across your connected computers. A bri
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
+## One spreadsheet, two checks
+
+A03 and A07 have no dates. Ask one session to find the missing values and a second to check the source. Read both answers before deciding what to do.
+
+Open **Team → New assignment** in the offline demo. Enter “Check the dates for A03 and A07.” Choose another idle session for the second role. Tap **Review plan**, read each prompt, then tap **Try dispatch**. The example uses fixed replies and works offline.
+
+<p align="center">
+  <a href="docs/showcase/team-en.webp"><img width="248" src="docs/showcase/team-en.webp" alt="Native agents and available sessions"></a>
+  <a href="docs/showcase/dispatch-en.webp"><img width="248" src="docs/showcase/dispatch-en.webp" alt="Review the exact prompt for each destination"></a>
+  <a href="docs/showcase/replies-en.webp"><img width="248" src="docs/showcase/replies-en.webp" alt="Choose which replies to quote and preview the draft"></a>
+</p>
+
+Once connected, type `/agents`. Ask one OMP session to delegate or assign separate tasks to 2–4 sessions on the same host. Pick the replies to quote. You can edit the draft before sending it. [How Team handles permissions and disconnects](docs/WORKSPACE.en.md#team)
+
 ## Connect your own computer
 
-Download [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
+Download [OMP-Pocket-2.1.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
 
 - **From outside your network** use your domain, email and Cloudflare account. Limit access before you connect the tunnel.
 - **On your LAN or existing VPN** you can skip the domain. You need a stable private address, a separate password and a trusted certificate. Read the [private connection guide](docs/WORKSPACE.en.md#lan-or-existing-vpn) first.
@@ -131,6 +145,7 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 
 | Command | On your phone |
 | --- | --- |
+| `/agents` | Assign work, follow agents and collect selected replies in a draft |
 | `/home` | Review questions, results and active work |
 | `/hosts` | Check the destination and switch between separately paired computers |
 | `/recover` | Check up to seven days of receipts. Restored queues stay paused. Uncertain messages can be recovered as drafts |

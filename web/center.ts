@@ -18,6 +18,7 @@ export type Peer = {
   push?: { mode: "off" | "all" | "important"; key: string; failed: boolean };
 };
 export type Auxiliary =
+  | import("../src/assignment.ts").TeamRequest
   | { op: "board" }
   | { op: "work"; epoch: number }
   | { op: "recover"; kind: "restore" | "discard"; epoch: number; revision: string; room: string; id: string }
@@ -542,7 +543,8 @@ export function createCenter(o: {
         (latest.kind === "waiting" || latest.kind === "resumed") &&
         (!!r.question || $("questionDialog").hasAttribute("open"));
       if (r && latest.kind !== "started" && !answering && !document.hidden && !panel.open) {
-        const whom = o.current()?.id === r.id ? "" : nameOf(r) + " · ";
+        const inTeam = !$("station").hidden && $("station").dataset.tab === "team";
+        const whom = !inTeam && o.current()?.id === r.id ? "" : nameOf(r) + " · ";
         const detail = latest.kind === "progress" ? " · " + elapsed(latest.at - latest.start) : "";
         const review = latest.kind === "finished" && o.catalog().library?.reviewScopes?.[latest.room]?.ready;
         toast(whom + (review ? msg("改稿已返回，可在任务中验收") : labels[latest.kind]) + detail);

@@ -4,7 +4,7 @@
 
 **Try the offline demo first.** Unzip the project and open `OMP-Pocket.html` on your computer. The demo works without OMP, a model account or a domain. To run real tasks from a phone, set up your own installation below. There is no shared service or default login.
 
-**New in 2.0**. Verify the files in step 1. With Python 3.10 or later and Homebrew ready, double-click `Install Pocket.command` to open the local installer. Preview the plan with `./omp-pocket install --plan`. For a [LAN or existing VPN](WORKSPACE.en.md#lan-or-existing-vpn), follow the private connection instructions instead of configuring Cloudflare. Existing users can [upgrade in place](WORKSPACE.en.md#upgrade-and-roll-back).
+**Setup wizard** Verify the files in step 1. With Python 3.10 or later and Homebrew ready, double-click `Install Pocket.command` to open the local installer. Preview the plan with `./omp-pocket install --plan`. For a [LAN or existing VPN](WORKSPACE.en.md#lan-or-existing-vpn), follow the private connection instructions instead of configuring Cloudflare. Existing users can [upgrade in place](WORKSPACE.en.md#upgrade-and-roll-back).
 
 The steps below cover the manual setup with your own domain.
 
@@ -21,7 +21,7 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
-Download [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.0.0.zip: OK`. If the check fails, download both files again from the same release.
+Download [OMP-Pocket-2.1.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.1.0.zip: OK`. If the check fails, download both files again from the same release.
 
 Double-click the ZIP in Finder. To preserve Chinese filenames from Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
 

@@ -488,6 +488,21 @@ export function viewport(opts: {
     if (!transient) stableFrame = current;
     if (!stableFrame) return;
     const { w, layout, view, top } = stableFrame;
+    // After folding in Safari, its address field can float over the
+    // original keyboard boundary. A subsequent keystroke clips painting
+    // strictly to the short visual viewport. Keep the layout height for
+    // continuity, but put interactive controls inside the actual clip.
+    const visualEdge = Math.floor(vv?.height ?? view);
+    const browserClip =
+      panel &&
+      !installed() &&
+      w === 382 &&
+      visualEdge >= 124 &&
+      visualEdge <= 158 &&
+      view > visualEdge + 24 &&
+      editing
+        ? visualEdge
+        : 0;
     const native = installed(),
       focus = document.activeElement;
     const edit = focus === composer,
@@ -767,6 +782,7 @@ export function viewport(opts: {
       w,
       h,
       inset,
+      browserClip,
       keyboard,
       keyboard && edit,
       keyboard && search,
@@ -843,6 +859,7 @@ export function viewport(opts: {
       native: native && !segments,
       keyboard,
     });
+    if (browserClip && keyboard) frame.bottom = Math.max(frame.bottom, h - browserClip);
     const { left, right, top: padT, bottom: padB, band } = frame;
     for (const n of [shell, $("gate")]) {
       for (const [side, val] of Object.entries({ L: left, R: right, T: padT, B: padB }))
@@ -1013,7 +1030,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 2.0.0";
+      " · 2.1.0";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +

@@ -189,6 +189,7 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
       ![
         "upload",
         "board",
+        "team",
         "work",
         "exchange",
         "preview",

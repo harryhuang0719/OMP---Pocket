@@ -61,6 +61,22 @@ async function make(id: string, name: string) {
     },
   });
   const sent: string[] = [];
+  const together = process.argv.includes("--team") && id === "home";
+  const records = new Map<string, string[]>();
+  let injectFailure = "",
+    dropReceipt = false,
+    dropped = 0;
+  function delivered(s: Session, text: string) {
+    s.fromAgent("phone", text, crypto.randomUUID());
+    if (!together) return;
+    const answer = "Verified by " + s.alias;
+    s.receive({ t: "event", event: { type: "agent_start" } });
+    setTimeout(() => {
+      if (!s.live || s.ended) return;
+      s.fromAgent("assistant", answer, crypto.randomUUID());
+      s.receive({ t: "event", event: { type: "agent_end" } });
+    }, 600).unref();
+  }
   const s = new Session(
     name + " build",
     "control",
@@ -68,7 +84,7 @@ async function make(id: string, name: string) {
     (m) => {
       if (m.t === "prompt") {
         sent.push(m.text);
-        queueMicrotask(() => s.fromAgent("phone", m.text, crypto.randomUUID()));
+        queueMicrotask(() => delivered(s, m.text));
       }
     },
     app.bridge.change,
@@ -77,6 +93,34 @@ async function make(id: string, name: string) {
   app.bridge.sessions.set(s.id, s);
   s.initManaged({ kind: "workspace", short: id === "home" ? "aa00bb11" : "cc22dd33", project: "Mobile" });
   s.append("assistant", name + " sample");
+  records.set(s.alias, sent);
+  if (together) {
+    for (const [alias, scope] of [
+      ["Check results", "bb010203"],
+      ["Lead", "cc010203"],
+      ["Private viewer", "dd010203"],
+    ]) {
+      const sent: string[] = [];
+      records.set(alias, sent);
+      const other = new Session(
+        alias,
+        alias === "Private viewer" ? "view" : "control",
+        scope,
+        (m) => {
+          if (m.t === "prompt") {
+            sent.push(m.text);
+            if (injectFailure === alias) throw Error("offline");
+            queueMicrotask(() => delivered(other, m.text));
+          }
+        },
+        app.bridge.change,
+        () => app.bridge.sessions.delete(other.id),
+      );
+      app.bridge.sessions.set(other.id, other);
+      other.initManaged({ kind: "share", short: scope, project: "Validation" });
+      other.append("assistant", "A prior answer must not leak into a summary");
+    }
+  }
   let offline = false;
   async function serve(req: Request, route: string) {
     if (offline) return new Response(null, { status: 503 });
@@ -84,13 +128,23 @@ async function make(id: string, name: string) {
     if (!req.headers.has("x-test-anonymous")) pass.set("cf-access-jwt-assertion", token);
     for (const key of ["origin", "sec-fetch-mode", "sec-fetch-site", "content-type"])
       if (req.headers.has(key)) pass.set(key, req.headers.get(key)!);
+    const count = sent.length;
+    const body = req.method === "POST" ? await req.text() : undefined;
     const reply = await fetch("http://localhost" + route, {
       unix: socket,
       headers: pass,
       method: req.method,
-      body: req.method === "POST" ? await req.text() : undefined,
+      body,
       signal: req.signal,
     });
+    if (dropReceipt && sent.length > count && route === "/v1" && (body?.length || 0) > 540) {
+      dropReceipt = false;
+      dropped++;
+      offline = true;
+      await reply.arrayBuffer();
+      await Bun.sleep(420);
+      return new Response(null, { status: 503 });
+    }
     return new Response(reply.body, { headers: reply.headers, status: reply.status });
   }
   const run = (cmd: string, val: string) => {
@@ -99,15 +153,67 @@ async function make(id: string, name: string) {
       devices.confirm(val, cmd === "add", cmd === "add" ? "Tablet" : "Phone");
       app.reconcile();
     }
-    if (cmd === "offline" || cmd === "online") offline = cmd === "offline";
+    if (cmd === "offline" || cmd === "online") {
+      offline = cmd === "offline";
+      app.bridge.change();
+    }
     if (cmd === "busy" || cmd === "idle")
       s.receive({ t: "event", event: { type: cmd === "busy" ? "agent_start" : "agent_end" } });
     if (cmd === "revoke") {
       devices.forget();
       app.revoke();
     }
+    if (cmd === "delegates") {
+      const lead = [...app.bridge.sessions.values()].find((r) => r.alias === "Lead")!;
+      if (val === "start") {
+        lead.receive({ t: "event", event: { type: "agent_start" } });
+        lead.receive({
+          t: "event",
+          event: {
+            type: "tool_execution_start",
+            toolName: "task",
+            toolCallId: "demo-task",
+            args: { description: "NEVER_DISPLAY" },
+          },
+        });
+        for (const [i, agent] of ["explore", "reviewer"].entries()) {
+          lead.receive({
+            t: "bus",
+            channel: "task:subagent:progress",
+            data: {
+              parentToolCallId: "demo-task",
+              progress: {
+                id: "private-task-" + i,
+                agent,
+                status: i ? "running" : "completed",
+                toolCount: 4 + i,
+                tokens: 510 + i,
+                task: "NEVER_DISPLAY",
+                currentTool: "read",
+                recentOutput: ["NEVER_DISPLAY"],
+              },
+            },
+          });
+        }
+      } else {
+        lead.receive({
+          t: "bus",
+          channel: "task:subagent:lifecycle",
+          data: { parentToolCallId: "demo-task", id: "private-task-1", status: "completed" },
+        });
+        lead.receive({
+          t: "event",
+          event: { type: "tool_execution_end", toolCallId: "demo-task", toolName: "task", result: null },
+        });
+        lead.receive({ t: "event", event: { type: "agent_end" } });
+      }
+    }
+    if (cmd === "lose") dropReceipt = true;
+    if (cmd === "interrupt") injectFailure = "Check results";
+    if (cmd === "change") s.append("mac", "Desktop update");
     if (cmd === "state")
       return {
+        ...(together ? { dropped, records: Object.fromEntries(records) } : {}),
         live: s.live,
         sent,
         paired: devices.list().length,

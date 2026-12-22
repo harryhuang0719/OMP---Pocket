@@ -469,7 +469,14 @@ export class HingeKeyboard {
       // installed application (951 - 883). Browser chrome is already
       // accounted for in the dynamic viewport height.
       const barOnly = Math.abs(hidden - 68) <= 3;
-      if (((view <= 0 && view >= -195) || barOnly) && display === "inner") {
+      // In a Home Screen app, unfolding during a full keyboard edit can
+      // produce a zero landscape viewport, then only 175–176px when turned
+      // upright. The real keyboard still begins below 500px. Only correct
+      // this implausible reading after measuring keys on the cover during
+      // this same edit. Never inherit the estimate on a cold focus.
+      const shortPortrait =
+        w === 669 && full === 951 && this.clearances.has(466) && view > 0 && view < full * 0.28;
+      if (((view <= 0 && view >= -195) || barOnly || shortPortrait) && display === "inner") {
         // Prefer this width's measured occlusion. In a single Safari tab,
         // its docked keyboard takes about 26 px more than on the cover.
         // Carry any extra candidate-row height with a small safety margin.
@@ -477,10 +484,25 @@ export class HingeKeyboard {
         const estimate = w < full ? 426 : barOnly && cover !== undefined ? Math.max(300, cover + 31) : 350;
         return Math.max(124, full - (known ?? estimate));
       }
+      // Changing fields on the inner panel intentionally discards the
+      // old cover sample. If both inner orientations measured real keys
+      // and a fold returns the stale 212px edge, use the conservative
+      // cover allowance until an actual cover reading arrives.
+      if (
+        w === 466 &&
+        full === 678 &&
+        known === undefined &&
+        this.clearances.has(669) &&
+        this.clearances.has(951) &&
+        (Math.abs(view - 212) <= 3 || Math.abs(view - 472) <= 3 || barOnly)
+      )
+        return Math.floor(full * 0.45);
       if (
         display === "cover" &&
         w < full &&
-        (barOnly || (hidden >= 420 && hidden <= 484)) &&
+        (barOnly ||
+          (hidden >= 420 && hidden <= 484) ||
+          (w === 466 && full === 678 && Math.abs(view - 472) <= 3)) &&
         known !== undefined
       ) {
         return full - known;
@@ -489,8 +511,11 @@ export class HingeKeyboard {
     // Width may change one frame before visualViewport.height. Never
     // learn the previous display's edge as a measurement of the new one.
     if (this.previous && this.previous.w !== w && this.previous.view === view) return;
-    const minimum = display === "inner" ? 280 : 180;
-    if (view > 120 && hidden >= minimum && hidden <= 414 && view > full * 0.28) {
+    // A transient 472px viewport on the 678px cover excludes only 206px.
+    // It must not replace the keyboard measurement from before the fold.
+    const minimum = display === "inner" || (w === 466 && full === 678) ? 280 : 180;
+    const maximum = w === 669 && full === 951 ? 435 : 414;
+    if (view > 120 && hidden >= minimum && hidden <= maximum && view > full * 0.28) {
       this.previous = { w, view };
       this.docked = true;
       this.clearances.set(w, hidden);

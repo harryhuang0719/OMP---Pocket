@@ -1,9 +1,10 @@
+import { agentRows } from "./team.ts";
 import type { CallReceipt, RunView } from "../src/run-log.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Delivery } from "../src/transfer.ts";
 import type { Auxiliary } from "./center.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
-import { msg, quantity, localizedLabels } from "./locale.ts";
+import { msg, quantity, localizedLabels, isEnglish } from "./locale.ts";
 
 const labels = localizedLabels({
   running: "运行中",
@@ -181,6 +182,8 @@ export function timeline(o: {
     list.replaceChildren(...data.sort((a, b) => a.at - b.at).map((x) => x.line));
     if (!data.length) list.append(el("li", "trace-empty", msg("任务开始后，这里会显示执行记录。")));
     files.replaceChildren();
+    if (log.agents?.children.length)
+      files.append(el("h3", "", isEnglish() ? "OMP agents" : "OMP 子任务"), agentRows(log.agents));
     const currentFiles = log.files.filter((item) => !unavailable.has(item.key));
     if (currentFiles.length || unavailable.size || log.missing) files.append(el("h3", "", msg("本轮文件")));
     for (const item of currentFiles) {
@@ -212,7 +215,11 @@ export function timeline(o: {
       window.clearInterval(clock);
       clock = 0;
     } else if (!clock) clock = window.setInterval(tick, 1000);
-    $("progressCount").textContent = r?.progress ? quantity(r.progress.steps, " 次工具") : "";
+    $("progressCount").textContent = r?.agents?.active
+      ? r.agents.active + "/" + r.agents.total + (isEnglish() ? " agents" : " 子任务")
+      : r?.progress
+        ? quantity(r.progress.steps, " 次工具")
+        : "";
     time.textContent = r?.progress ? elapsed(now() - r.progress.start) : "";
     tick();
     if (!r || !panel.open || !session || scope !== session) return;
@@ -224,6 +231,7 @@ export function timeline(o: {
       r.waiting,
       r.progress?.start,
       r.progress?.steps,
+      r.agentTick,
       r.tool,
       r.info?.executing,
       r.rows.at(-1)?.id,

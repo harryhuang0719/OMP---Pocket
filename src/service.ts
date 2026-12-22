@@ -5,6 +5,7 @@ import { decodeProtectedHeader } from "jose";
 import { board, hosts, peerHeaders } from "./hosts.ts";
 import { validOrigin } from "./work-items.ts";
 import { Exchange } from "./exchange.ts";
+import { dispatchTeam, teamView } from "./team.ts";
 import { Tasks } from "./tasks.ts";
 import { ActivityLog } from "./activity.ts";
 import { PushRegistry } from "./push.ts";
@@ -178,7 +179,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     }
     const review = s ? desk?.reviews.observe(s, event, items) : undefined;
     const taskId = desk?.organizer.observe(event);
-    tasks?.event(event, taskId);
+    tasks?.event(event, taskId, s);
     push?.notify(taskId ? { ...event, target: taskId } : event, foreground, review);
   }, now);
   let scheduled = false;
@@ -474,6 +475,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "recover",
         "exchange",
         "work",
+        "team",
+        "dispatchTeam",
         "projects",
         "projectCreate",
         "project",
@@ -526,6 +529,25 @@ export async function createService(options: { lab?: boolean; now?: () => number
         value = exchange.request(m, stamp(d.id), room);
         if (m.kind === "remove" || (m.kind === "piece" && (value as { complete: boolean }).complete))
           notifyChange();
+      } else if (m?.op === "team" && tasks && desk && d.id) {
+        requireThat(
+          exact(m, ["op", "epoch"]) && m.epoch === controlVersion && current(d) && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        value = teamView(desk, tasks, stamp(d.id));
+      } else if (m?.op === "dispatchTeam" && tasks && desk && d.id) {
+        requireThat(exact(m, ["op", "epoch", "plan"]), 400, "format");
+        value = dispatchTeam(
+          desk,
+          tasks,
+          stamp(d.id),
+          m.plan,
+          () => current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          () => stamp(writer),
+        );
+        trial?.audit?.("command");
+        notifyChange();
       } else if (m?.op === "work" && tasks && desk && d.id) {
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
         value = tasks.list(stamp(d.id), bridge.sessions.values());
@@ -613,7 +635,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 20,
+                version: 21,
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal

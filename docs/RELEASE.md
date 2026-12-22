@@ -2,6 +2,18 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.1.0 · 多智能体协作 / Agent collaboration
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/SHA256SUMS) · [上手](WORKSPACE.md) · [English guide](WORKSPACE.en.md)
+
+- 工作台点「协作」或输入 `/agents`。单会话先拟好分工草稿。原生 OMP 报告子任务时，在协作页和 `/progress` 查看进度。
+- 多会话模式把同一目标分别发给当前主机的 2–4 个空闲会话。先核对每条指令，再确认发送。会话权限保持不变。
+- 断线后按编号查回执，没有自动重发。勾选已完成的回复，预览后放入目标会话的草稿，不会自动发送。
+- 修正 Duo 带键盘展开、旋转后分工表单被遮挡的问题。更换输入框再折回时，正在编辑的文字会留在可见区域内。Safari 地址栏出现异常时，可见行数会减少。建议从主屏幕图标进入。
+- 更新前先处理草稿、附件、审批和运行中的任务。按[升级说明](RESTORE.md#更新与回退)更新主机，在原图标内刷新。保留绑定、历史和已登记的主机。详见[协作指南](WORKSPACE.md#协作)。
+
+Open **Team** or type `/agents`. Draft instructions for one native OMP session or review separate prompts for 2–4 idle sessions on the current host. Follow reported agents and check delivery after reconnecting. Collect selected answers in an editable draft. Each session keeps its own permissions. Duo keeps the active field visible through display changes. If Safari's address bar reduces the space after folding, use the paired Home Screen app. [Team guide](WORKSPACE.en.md#team) · [Upgrade and roll back](WORKSPACE.en.md#upgrade-and-roll-back)
+
 ## 2.0.0 · 工作台与设备接力 / Home and device handoff
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS) · [上手](WORKSPACE.md) · [English guide](WORKSPACE.en.md)

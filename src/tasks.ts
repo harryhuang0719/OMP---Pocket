@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import type { Assignment, AssignmentMark, TeamReceipt, WorkGroup } from "./assignment.ts";
+import { createHash, randomUUID } from "node:crypto";
 import type { Activity } from "./activity.ts";
 import { Fault, requireThat, type Session, type Journal } from "./session.ts";
 import { Locker } from "./locker.ts";
@@ -23,6 +24,8 @@ type Row = {
   start?: number;
   sentAt?: number;
   ticket?: string;
+  replyId?: string;
+  assignment?: AssignmentMark & { digest: string };
 };
 const limit = 256,
   life = 7 * 86400000;
@@ -33,6 +36,7 @@ const safeLabel = (s: Session) => [...s.alias.replace(/[\p{Cc}\p{Cf}]/gu, " ").t
 const redact = (x: Row, state: WorkState): Row => ({ ...x, state, text: undefined, order: undefined });
 export class Tasks {
   private disk: Locker<Row[]>;
+  private dispatching?: string;
   private rows: Row[] = [];
   private revision: string = randomUUID();
   private blocked = false;
@@ -162,9 +166,23 @@ export class Tasks {
             409,
             "taskChanged",
           );
-        else requireThat(!previous, 409, "taskChanged");
+        else if (previous)
+          requireThat(
+            this.dispatching === p.id &&
+              !!previous.assignment &&
+              previous.room === s.id &&
+              previous.scope === s.workScope &&
+              previous.device === stamp &&
+              previous.state === "unsent" &&
+              previous.text === p.text,
+            409,
+            "taskChanged",
+          );
         const q = this.row(s, stamp, p.id, "sending", keepText ? p.text : undefined);
-        if (previous) q.created = previous.created;
+        if (previous) {
+          q.created = previous.created;
+          q.assignment = previous.assignment;
+        }
         q.sentAt = q.at;
         // Steering belongs to the turn already in progress. A new follow-up
         // may be dispatched while the previous turn's completion settles.
@@ -186,7 +204,7 @@ export class Tasks {
       },
     };
   }
-  event(e: Activity, ticket?: string) {
+  event(e: Activity, ticket?: string, session?: Session) {
     if (this.blocked || (e.kind === "progress" && !this.rows.some((x) => x.room === e.room && live(x))))
       return;
     let dirty = false;
@@ -215,15 +233,129 @@ export class Tasks {
         start: e.start,
         steps: e.steps,
         ticket: ticket ?? q.ticket,
+        ...(state === "finished" && q.assignment && session?.id === q.room && session.workScope === q.scope
+          ? { replyId: session.assignmentReply(q.id) }
+          : {}),
       };
     });
     if (dirty) this.saveOutcome(next);
+  }
+  // Validate every part before entering this synchronous section. Persist
+  // all "unsent" rows together. The normal journal advances exactly one
+  // row before each send, even when the process goes away mid-batch.
+  private groupReceipt(id: string, rows: Row[], size: number, reused: boolean): TeamReceipt {
+    const unsent = rows.filter((r) => r.state === "unsent").length;
+    const unknown =
+      size - rows.length + rows.filter((r) => r.state === "uncertain" || r.state === "dismissed").length;
+    return { id, reused, submitted: size - unknown - unsent, unknown, unsent };
+  }
+  previous(device: string, plan: Assignment): TeamReceipt | undefined {
+    requireThat(!this.blocked, 503, "taskStorage");
+    requireThat(this.trusted(device), 409, "stale");
+    const rows = this.rows.filter((r) => r.assignment?.id === plan.id);
+    if (!rows.length) return;
+    const digest = createHash("sha256").update(JSON.stringify(plan)).digest("hex");
+    requireThat(
+      rows.every((r) => r.device === device && r.assignment?.digest === digest),
+      409,
+      "taskChanged",
+    );
+    return this.groupReceipt(plan.id, rows, plan.parts.length, true);
+  }
+  assign(
+    device: string,
+    plan: Assignment,
+    sessions: Session[],
+    post: (room: Session, id: string, text: string) => void,
+    valid: () => boolean,
+  ) {
+    const prior = this.previous(device, plan);
+    if (prior) return prior;
+    requireThat(!this.dispatching && valid() && sessions.length === plan.parts.length, 409, "stale");
+    const digest = createHash("sha256").update(JSON.stringify(plan)).digest("hex");
+    const batch = plan.parts.map((part, index) => {
+      const s = sessions[index];
+      requireThat(s.id === part.room && s.assignmentMark === part.mark && !!s.journal, 409, "stale");
+      const row = this.row(s, device, randomUUID(), "unsent", part.text);
+      requireThat(row.text === part.text, 403, "singleOnly");
+      row.assignment = {
+        id: plan.id,
+        title: plan.title,
+        index,
+        size: plan.parts.length,
+        role: part.role,
+        digest,
+      };
+      return row;
+    });
+    this.change([...this.rows, ...batch]);
+    for (let i = 0; i < batch.length; i++) {
+      if (this.blocked || !valid() || !this.trusted(device)) break;
+      this.dispatching = batch[i].id;
+      try {
+        post(sessions[i], batch[i].id, plan.parts[i].text);
+      } catch {
+        // A refused dispatch or lost receipt stops the rest of the batch.
+        // Do not roll back or retry any command that may have crossed the socket.
+        break;
+      } finally {
+        this.dispatching = undefined;
+      }
+    }
+    requireThat(!this.blocked, 503, "taskStorage");
+    return this.groupReceipt(
+      plan.id,
+      this.rows.filter((r) => r.assignment?.id === plan.id),
+      plan.parts.length,
+      false,
+    );
+  }
+  groups(device: string, rooms: Iterable<Session>): WorkGroup[] {
+    if (this.blocked || !this.trusted(device)) return [];
+    const visible = [...rooms].filter(attachable);
+    const groups = new Map<string, WorkGroup>();
+    for (const x of this.rows) {
+      const a = x.assignment;
+      if (!a || x.device !== device || x.state === "dismissed" || x.at <= this.now() - life) continue;
+      const match =
+        visible.find((s) => s.id === x.room && s.workScope === x.scope) ??
+        visible.find((s) => s.workScope === x.scope);
+      const group = groups.get(a.id) ?? {
+        id: a.id,
+        title: a.title,
+        created: x.created,
+        at: x.at,
+        size: a.size,
+        members: [],
+      };
+      const state = live(x) && match?.id !== x.room ? "uncertain" : x.state;
+      group.members.push({
+        id: x.id,
+        room: match?.id,
+        label: x.label,
+        ref: x.ref,
+        role: a.role,
+        index: a.index,
+        at: x.at,
+        steps: x.steps,
+        ticket: x.ticket,
+        replyId: match?.id === x.room ? x.replyId : undefined,
+        state,
+        available: !!x.text,
+      });
+      group.created = Math.min(x.created, group.created);
+      group.at = Math.max(x.at, group.at);
+      groups.set(a.id, group);
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.at - a.at)
+      .map((g) => ({ ...g, members: g.members.sort((a, b) => a.index - b.index) }));
   }
   receipt(device: string, room: string, tx: string) {
     const q = this.rows.find((x) => x.device === device && x.room === room && x.id === tx);
     if (!q || this.blocked || !this.trusted(device) || q.at <= this.now() - life) return "unknown";
     if (q.state === "held") return "queued";
-    if (q.state === "dismissed") return "cancelled";
+    if (q.state === "dismissed" || q.state === "unsent") return "cancelled";
     if (q.state === "sending" || q.state === "uncertain") return "unknown";
     return "observed";
   }
@@ -257,7 +389,7 @@ export class Tasks {
   }
   recoverable(device: string, sessions: Iterable<Session>) {
     return this.list(device, sessions).items.filter(
-      (x) => (!x.attached && x.state === "held") || x.state === "uncertain",
+      (x) => (!x.attached && x.state === "held") || x.state === "uncertain" || x.state === "unsent",
     ).length;
   }
   discard(device: string, revision: string, id: string, sessions: Iterable<Session>) {

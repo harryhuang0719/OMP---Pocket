@@ -1,3 +1,4 @@
+import { Delegates } from "./delegates.ts";
 import { RunLog } from "./run-log.ts";
 import { Transcript } from "./transcript.ts";
 import {
@@ -139,12 +140,79 @@ export class Session {
   private result: "failed" | "stopped" | undefined;
   private steps = 0;
   private readonly log = new RunLog();
+  private readonly delegates = new Delegates();
+  private get canInspectAgents() {
+    return this.live && !this.ended && !this.lab && this.info?.kind === "share" && this.access === "control";
+  }
+  agentReport() {
+    return this.canInspectAgents ? this.delegates.view() : undefined;
+  }
+  private get agentJobs() {
+    return this.canInspectAgents ? this.delegates.background : 0;
+  }
+  get assignmentMark() {
+    return hash(
+      JSON.stringify([
+        "dispatch-v1",
+        this.activityMark,
+        this.workScope,
+        this.info?.short,
+        this.alias,
+        this.access,
+        this.info?.model,
+        this.info?.effort,
+        this.info?.project,
+        this.expires,
+      ]),
+    );
+  }
+  checkDispatch(text: string) {
+    this.expire();
+    requireThat(this.releasable && !this.lab && this.access === "control", 409, "busy");
+    requireThat(this.receipts.size < 1024, 429, "budget");
+    requireThat(!(Date.now() - this.lastSend.at < 3000 && this.lastSend.hash === hash(text)), 409, "repeat");
+  }
+  // A detached OMP task can finish its children, then deliver their
+  // results to the parent in a separate agent_start about a second later.
+  // Keep the turn, queue and result ticket together through that handoff.
+  private wake?: ReturnType<typeof setTimeout>;
+  private resuming = false;
+  private cancelWake() {
+    clearTimeout(this.wake);
+    this.wake = undefined;
+  }
+  private waitForParent() {
+    if (
+      this.wake ||
+      this.working ||
+      !this.canInspectAgents ||
+      this.agentJobs ||
+      !this.delegates.awaitingResult ||
+      this.result
+    )
+      return;
+    this.wake = setTimeout(() => {
+      this.wake = undefined;
+      if (!this.live || this.ended) return;
+      this.scheduleQueued();
+      this.change();
+    }, 2500);
+    this.wake.unref();
+  }
+  private newTurn() {
+    this.resuming = false;
+    this.delegates.begin();
+    this.log.begin();
+    this.result = undefined;
+    this.steps = 0;
+    this.turnBegan = Date.now();
+  }
   private turnBegan = 0;
   // Native OMP can detach a long bash tool and end the assistant turn before
   // the job completes. Keep only opaque job IDs. Never forward payloads or args.
   private backgroundJobs = new Set<string>();
   private get running() {
-    return this.working || this.backgroundJobs.size > 0;
+    return this.working || this.backgroundJobs.size > 0 || this.agentJobs > 0 || !!this.wake;
   }
   private trackJob(details: unknown) {
     const job = (details as { async?: { state?: unknown; jobId?: unknown } } | null)?.async;
@@ -154,6 +222,7 @@ export class Session {
     return true;
   }
   private jobResults(details: unknown) {
+    if (this.canInspectAgents) this.delegates.jobs(details);
     const jobs = (details as { jobs?: unknown } | null)?.jobs;
     if (!Array.isArray(jobs)) return;
     for (const item of jobs) {
@@ -197,7 +266,20 @@ export class Session {
   }
   runLog() {
     const { start, steps, result } = this.taskState;
-    return { ...this.log.snapshot(), start, steps, result };
+    return { ...this.log.snapshot(), start, steps, result, agents: this.agentReport() };
+  }
+  // Anchor shared-session summaries when the turn actually finishes.
+  // A detached child can yield an interim parent answer and a final one.
+  assignmentReply(tx: string) {
+    const tail = this.items.tail();
+    const index = tail.findIndex((r) => r.role === "phone" && r.receipt === tx);
+    if (index < 0) return;
+    let last: string | undefined;
+    for (const r of tail.slice(index + 1)) {
+      if (r.role === "assistant") last = r.id;
+      else if (r.role !== "tool") break;
+    }
+    return last;
   }
   get activityMark() {
     return this.id + "." + this.actions + "." + (this.items.last?.id ?? "");
@@ -384,6 +466,7 @@ export class Session {
     this.waiting.clear();
     this.runningTools.clear();
     this.backgroundJobs.clear();
+    this.cancelWake();
     this.drop();
     this.change();
   }
@@ -407,7 +490,7 @@ export class Session {
       window: numeric(s.contextUsage?.contextWindow),
       yolo: this.lab ? true : undefined,
     };
-    if (!this.working && (s.isStreaming || s.isCompacting || s.isRetrying)) {
+    if (!this.working && !this.wake && !this.agentJobs && (s.isStreaming || s.isCompacting || s.isRetrying)) {
       this.turnBegan = Date.now();
       this.result = undefined;
       this.steps = 0;
@@ -430,8 +513,11 @@ export class Session {
   private entry(e: SessionEntry, historical = false) {
     if (!e.id || this.seen.has(e.id)) return;
     this.seen.add(e.id);
-    if (!historical && e.type === "custom_message" && e.customType === "async-result")
+    if (!historical && e.type === "custom_message" && e.customType === "async-result") {
       this.jobResults(e.details);
+      this.resuming = false;
+      if (!this.delegates.awaitingResult) this.cancelWake();
+    }
     if (
       !historical &&
       e.type === "message" &&
@@ -485,6 +571,7 @@ export class Session {
       }
     }
     if (!role || !text) return;
+    if (!historical && this.resuming && (role === "mac" || role === "phone")) this.newTurn();
     const at = historical ? Date.parse(e.timestamp) : Date.now();
     // On native re-attach the last non-synthetic human message is a better
     // estimate than the time the guest socket was opened. A verified upgrade
@@ -554,7 +641,15 @@ export class Session {
       return;
     }
     if (!this.live) return;
+    const hadChildren = this.agentJobs > 0;
     switch (f.t) {
+      case "bus": {
+        if (!this.canInspectAgents) return;
+        const before = this.delegates.tick;
+        this.delegates.bus(f.channel, f.data);
+        if (this.delegates.tick === before) return;
+        break;
+      }
       case "state":
         this.state(f.state);
         break;
@@ -579,18 +674,19 @@ export class Session {
         const e = f.event;
         switch (e.type) {
           case "agent_start":
-            this.log.begin();
+            this.resuming = (!!this.wake || hadChildren) && !this.pending;
+            this.cancelWake();
+            if (!this.resuming) this.newTurn();
             this.runningTools.clear();
             if (this.info) this.info.executing = undefined;
-            this.result = undefined;
-            this.steps = 0;
-            this.turnBegan = Date.now();
             this.resetGuard();
             this.actions++;
             this.working = true;
             this.notice = "";
             break;
           case "agent_end":
+            this.resuming = false;
+            this.delegates.settle();
             this.log.stop(Date.now());
             if (this.info) this.info.executing = undefined;
             this.actions++;
@@ -600,15 +696,26 @@ export class Session {
             this.runningTools.clear();
             break;
           case "tool_execution_start":
+            if (this.canInspectAgents && e.toolName === "task") this.delegates.open(e.toolCallId);
             this.actions++;
             if (!this.runningTools.has(e.toolCallId)) this.steps++;
             if (!this.runningTools.has(e.toolCallId)) this.runningTools.set(e.toolCallId, Date.now());
             this.log.start(e.toolCallId, e.toolName, this.runningTools.get(e.toolCallId)!);
             if (this.info) this.info.executing = this.log.executing;
             break;
+          case "tool_execution_update": {
+            if (!this.canInspectAgents || e.toolName !== "task") return;
+            const before = this.delegates.tick;
+            this.delegates.tool(e.toolCallId, e.partialResult);
+            if (this.delegates.tick === before) return;
+            break;
+          }
           case "tool_execution_end": {
+            if (this.canInspectAgents && e.toolName === "task")
+              this.delegates.tool(e.toolCallId, e.result, true, e.isError);
             const background =
-              e.toolName === "bash" && this.trackJob((e.result as { details?: unknown } | null)?.details);
+              (e.toolName === "task" && this.agentJobs > 0) ||
+              (e.toolName === "bash" && this.trackJob((e.result as { details?: unknown } | null)?.details));
             const began = this.runningTools.get(e.toolCallId);
             this.runningTools.delete(e.toolCallId);
             this.log.finish(
@@ -657,6 +764,7 @@ export class Session {
       default:
         return;
     }
+    if (hadChildren || (f.t === "event" && f.event.type === "agent_end")) this.waitForParent();
     this.scheduleQueued();
     this.change();
   }
@@ -845,6 +953,8 @@ export class Session {
   }
   snapshot() {
     const prompt = this.pendingQuestion()?.entry;
+    const jobs = this.backgroundJobs.size + this.agentJobs;
+    const agents = this.canInspectAgents ? this.delegates.counts() : undefined;
     return {
       ...(prompt ? { question: { id: prompt.public.id, sent: prompt.sent } } : {}),
       id: this.id,
@@ -854,7 +964,8 @@ export class Session {
       expires: this.expires,
       lab: this.lab,
       working: this.running,
-      ...(!this.working && this.backgroundJobs.size ? { background: this.backgroundJobs.size } : {}),
+      ...(!this.working && jobs ? { background: jobs } : {}),
+      ...(agents ? { agents, agentTick: this.delegates.tick } : {}),
       waiting: this.waiting.size > 0,
       ...(this.running && this.turnBegan ? { progress: { start: this.turnBegan, steps: this.steps } } : {}),
       tool: this.runningTools.size > 0,

@@ -1,6 +1,7 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
   工作台: "Home",
+  "查看子任务、分派会话和汇总回复": "Monitor agents, assign sessions and collect replies",
   对调左右分栏: "Swap the two panes",
   预览放在左侧: "Preview on the left",
   打开多主机工作台: "Open the multi-host workspace",

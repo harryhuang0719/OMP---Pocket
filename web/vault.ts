@@ -44,6 +44,7 @@ export function recovery(opts: {
   const writing = new Set<Promise<void>>();
   const revisions = new Map<string, number>();
   const checked = new Set<string>();
+  const loading = new Map<string, Promise<void>>();
   const notes = new Map<string, Note>();
   let expandedReceipt: string | undefined;
   let on = true,
@@ -72,6 +73,7 @@ export function recovery(opts: {
     generation++;
     notes.clear();
     checked.clear();
+    loading.clear();
     try {
       for (const id of Object.keys(localStorage)) if (id.startsWith(prefix)) localStorage.removeItem(id);
     } catch {}
@@ -232,6 +234,7 @@ export function recovery(opts: {
         owner = device;
         generation++;
         checked.clear();
+        loading.clear();
         notes.clear();
         try {
           for (const id of Object.keys(localStorage))
@@ -250,11 +253,22 @@ export function recovery(opts: {
           for (const id of [slot(s), slot(s, true)])
             if (!checked.has(id)) {
               checked.add(id);
-              void load(s, id);
+              const pending = load(s, id);
+              loading.set(id, pending);
+              void pending.finally(() => {
+                if (loading.get(id) === pending) loading.delete(id);
+              });
             }
           const tx = notes.get(slot(s, true))?.tx;
           if (tx && s.rows.some((x) => x.receipt === tx)) acknowledge(s, tx);
         }
+    },
+    reserved(s: Room) {
+      if (!can(s)) return false;
+      // Don't replace an encrypted draft while its device key is still loading.
+      return [slot(s), slot(s, true)].some(
+        (id) => loading.has(id) || (notes.get(id)?.until ?? 0) > Date.now(),
+      );
     },
     async safeToLeave() {
       await Promise.all([...writing]);
@@ -277,6 +291,7 @@ export function recovery(opts: {
       owner = "";
       generation++;
       checked.clear();
+      loading.clear();
       notes.clear();
       hideRecovery();
     },

@@ -92,6 +92,7 @@ export async function launchFixture(
   startup = true,
   approval: "yolo" | "always-ask" = "yolo",
   homePicker = false,
+  taskTrial = false,
 ) {
   if (!/^ws:\/\/127\.0\.0\.1:\d+$/.test(relay)) throw new Error("Local relay required");
   const source = Bun.which("omp");
@@ -164,29 +165,33 @@ export async function launchFixture(
         .reverse()
         .map((x: string) => x.match(/记住代号[ ：:]*([a-zA-Z0-9_-]{1,20})[。.]?$/)?.[1])
         .find(Boolean);
-      const text = asked
-        ? /(?:大屏测试|MobileQA)/.test(plain(last.content)) &&
-          /csv|表格/.test(plain(last.content)) &&
-          /landscape|横屏/.test(plain(last.content))
-          ? "三步回答已确认"
-          : /(?:date|日期)/.test(plain(last.content)) && /(?:name|名称)/.test(plain(last.content))
-            ? "两个选项已收到"
-            : plain(last.content).includes("csv") || plain(last.content).includes("表格")
-              ? "收到选择：表格"
-              : plain(last.content).includes("复核稿")
-                ? "收到标题：复核稿"
-                : "收到其他答案"
-        : toolResult
-          ? proof()
-            ? "Mac 已自动写入测试文件，无需审批。"
-            : "工具已返回，暂未核实文件。"
-          : currentText.includes("代号是什么")
-            ? saved
-              ? "这条会话里记录的代号是 " + saved + "。"
-              : "还没收到代号。试试发「记住代号 A17」。"
-            : /记住代号[ ：:]*([a-zA-Z0-9_-]{1,20})[。.]?$/.test(currentText)
-              ? "已记录。接下来可以问我「代号是什么」。"
-              : answer(currentText);
+      const text = taskTrial
+        ? toolResult
+          ? "Waiting for two checks."
+          : "Both rows checked."
+        : asked
+          ? /(?:大屏测试|MobileQA)/.test(plain(last.content)) &&
+            /csv|表格/.test(plain(last.content)) &&
+            /landscape|横屏/.test(plain(last.content))
+            ? "三步回答已确认"
+            : /(?:date|日期)/.test(plain(last.content)) && /(?:name|名称)/.test(plain(last.content))
+              ? "两个选项已收到"
+              : plain(last.content).includes("csv") || plain(last.content).includes("表格")
+                ? "收到选择：表格"
+                : plain(last.content).includes("复核稿")
+                  ? "收到标题：复核稿"
+                  : "收到其他答案"
+          : toolResult
+            ? proof()
+              ? "Mac 已自动写入测试文件，无需审批。"
+              : "工具已返回，暂未核实文件。"
+            : currentText.includes("代号是什么")
+              ? saved
+                ? "这条会话里记录的代号是 " + saved + "。"
+                : "还没收到代号。试试发「记住代号 A17」。"
+              : /记住代号[ ：:]*([a-zA-Z0-9_-]{1,20})[。.]?$/.test(currentText)
+                ? "已记录。接下来可以问我「代号是什么」。"
+                : answer(currentText);
       const id = "chatcmpl-" + crypto.randomUUID();
       const created = Math.floor(Date.now() / 1000);
       const base = { id, created, model: "echo-test" };
@@ -208,7 +213,28 @@ export async function launchFixture(
           };
           try {
             put({ role: "assistant", content: "" });
-            if (question) {
+            if (taskTrial && requests.length === 1 && currentText.includes("POCKET_ROLE_TRIAL")) {
+              const args = {
+                context: "Local QA only. Return READY. Do not use any tools.",
+                i: "Check two constant strings",
+                wake: "all",
+                tasks: [
+                  { task: "Confirm sample row A03", solutionSpace: "read-only sample", agent: "scout" },
+                  { task: "Check sample row A07", solutionSpace: "read-only sample", agent: "reviewer" },
+                ],
+              };
+              put({
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "call_" + crypto.randomUUID().replaceAll("-", ""),
+                    type: "function",
+                    function: { name: "task", arguments: JSON.stringify(args) },
+                  },
+                ],
+              });
+              put({}, "tool_calls");
+            } else if (question) {
               const html = currentText.includes(ASK_STEPS)
                 ? '<form><fieldset><legend>选择输出类型</legend><label><input type="radio" name="export" value="plain">文字</label><label><input type="radio" name="export" value="csv">表格</label></fieldset><label>输入报告标题<input name="report" type="text" required></label><fieldset><legend>选择页面方向</legend><label><input type="radio" name="direction" value="portrait">竖屏</label><label><input type="radio" name="direction" value="landscape">横屏</label></fieldset></form>'
                 : currentText.includes(ASK_MANY)
@@ -314,7 +340,7 @@ export async function launchFixture(
     "pocketlocal/echo-test",
     "--no-tools",
     "--tools",
-    "write,ask",
+    taskTrial ? "task" : "write,ask",
     "--no-extensions",
     "--no-skills",
     "--no-rules",

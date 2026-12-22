@@ -10,11 +10,11 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[v2.0.0 · 工作台、任务恢复与设备接力](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.0.0)**　手机接着聊，任务留在你自己的 Mac、Ubuntu 或 Windows 上的 WSL2 里。
+**[v2.1.0 · 多智能体协作](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.1.0)**　手机分工，电脑执行。支持 Mac、Ubuntu 和 Windows 上的 WSL2。
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 **先点「A03、A07 缺少日期」**，写下「把这两条单独放一张表」，点「稍后」。回到工作台点「样本检查.csv」，一边看表，一边对照原话。下图来自离线演示，同一份样本就能试完。
 
@@ -28,9 +28,23 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 想马上动手？试试[找出一处漏填的日期](#a03-的日期去哪了)或[引用一行代码追问](#再看一眼代码)。
 
+## 一份表，两种查法
+
+A03 和 A07 的日期空着。让一个会话找漏项，另一个独立复核，最后把两边的答案并排读一遍。
+
+在离线演示点 **协作 → 新建分工**。写下「核对 A03 和 A07 两行的日期」，给第二项选择另一个空闲会话。点「预览分工」看清每条指令，再点「演示分发」。回复固定，整个过程可以断网操作。
+
+<p align="center">
+  <a href="docs/showcase/team-zh.webp"><img width="248" src="docs/showcase/team-zh.webp" alt="协作页里的原生子任务和可选会话"></a>
+  <a href="docs/showcase/dispatch-zh.webp"><img width="248" src="docs/showcase/dispatch-zh.webp" alt="确认前核对两条独立指令"></a>
+  <a href="docs/showcase/replies-zh.webp"><img width="248" src="docs/showcase/replies-zh.webp" alt="勾选回复并查看汇总草稿"></a>
+</p>
+
+**真正接上电脑后**，输入 `/agents` 打开协作。你可以交给一个主会话调度，也可以给同一台主机上的 2–4 个会话分别发任务。只把勾选的回复放入草稿，最后由你决定是否发送。[分工、权限与断线处理](docs/WORKSPACE.md#协作)
+
 ## 让手机接上你的电脑
 
-下载 [OMP-Pocket-2.0.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/OMP-Pocket-2.0.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.0.0/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
+下载 [OMP-Pocket-2.1.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
 
 - **外出也能用**　使用自己的域名、邮箱和 Cloudflare 账号。先限制登录，再接通隧道。
 - **只在局域网或已有 VPN 使用**　可以不买域名。需要固定内网地址、独立密码和可信证书。请先读[内网配置](docs/WORKSPACE.md#局域网或已有-vpn)。
@@ -131,6 +145,7 @@ Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL
 
 | 命令 | 在手机上能做什么 |
 | --- | --- |
+| `/agents` | 分配任务、查看子任务，选取回复生成草稿 |
 | `/home` | 看谁在等你回答，查看成果和运行进度 |
 | `/hosts` | 核对当前电脑，切到另一台独立配对的主机 |
 | `/recover` | 核对最近 7 天的指令。恢复后队列先暂停，发没发过拿不准时只取回草稿 |

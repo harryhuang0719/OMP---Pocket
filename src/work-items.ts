@@ -63,6 +63,7 @@ export type DashboardItem = {
   unread?: boolean;
   queue?: number;
   waitingKey?: string;
+  agents?: import("./assignment.ts").AgentCounts;
   topic?: string;
 };
 export type HostBoard = {
@@ -74,6 +75,7 @@ export type HostBoard = {
   issue?: boolean;
 };
 export type WorkState =
+  | "unsent"
   | "held"
   | "sending"
   | "observed"

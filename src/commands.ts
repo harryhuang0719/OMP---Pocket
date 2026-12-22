@@ -21,6 +21,8 @@ export const legacyShortcut = (name: string) =>
     "hosts",
     "recover",
     "relay",
+    "agents",
+    "team",
   ].includes(name);
 export const definitions = [
   D("command", "打开完整命令表", "screen", "", ["commands", "help", "?"]),
@@ -29,6 +31,7 @@ export const definitions = [
   D("isolated", "独立目录 · 仅工作区工具", "all", "[名称]", ["sandbox"]),
   D("resume", "切换或恢复会话", "all", "[编号]", ["sessions"]),
   D("home", "打开多主机工作台", "screen"),
+  D("agents", "查看子任务、分派会话和汇总回复", "screen", "", ["team"]),
   D("hosts", "查看与切换电脑", "screen"),
   D("recover", "核对发送记录与暂停队列", "screen"),
   D("relay", "交接草稿和批注", "screen"),

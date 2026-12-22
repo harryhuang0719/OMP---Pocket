@@ -35,6 +35,11 @@ export function hhmm(t: number) {
 }
 let hide: number;
 let watchToast: ResizeObserver | undefined;
+export function dismissToast() {
+  clearTimeout(hide);
+  watchToast?.disconnect();
+  $("toast").hidden = true;
+}
 export function toast(text: string) {
   clearTimeout(hide);
   const node = $("toast"),
