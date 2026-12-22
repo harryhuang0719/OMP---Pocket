@@ -3,6 +3,7 @@
 import { test, expect } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { scratchRoot } from "./scratch.mjs";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { HOST, ISSUER, accessSite, authorize } from "../src/access.ts";
 import { enterTrial, AwaitingDevice, newIdentity, call } from "../src/channel.ts";
@@ -35,7 +36,7 @@ test("host and team accept only DNS labels, never URLs, ports or arbitrary key s
 });
 
 test("self-hosted Access, Origin, browser signature and Mac control stay on the configured site", async () => {
-  const root = mkdtempSync(join("/private/tmp", "opk-site-"));
+  const root = mkdtempSync(join(scratchRoot(), "opk-site-"));
   const socket = join(root, "web.sock");
   const admin = join(root, "control.sock");
   const identity = { email: "owner@example.invalid", aud: "c".repeat(64) };

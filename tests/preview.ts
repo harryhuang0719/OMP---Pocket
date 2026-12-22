@@ -14,7 +14,9 @@ import { launchFixture, until, pause } from "../scripts/fixture.ts";
 import { pilotRoom } from "../scripts/pilot.ts";
 import { createInterface } from "node:readline";
 import { artifacts } from "./artifacts.ts";
-const root = mkdtempSync("/private/tmp/opk-"),
+import { scratchRoot } from "./scratch.mjs";
+import { stopTmux } from "./tmux.ts";
+const root = mkdtempSync(join(scratchRoot(), "opk-")),
   socket = root + "/preview.sock";
 const id = { aud: "b".repeat(64), email: "lab-preview@example.invalid" };
 const keys = await generateKeyPair("RS256"),
@@ -206,11 +208,7 @@ async function end() {
   await internal.desk?.shutdown();
   internal.close();
   if (!macBrowse) fakeHost?.close();
-  if (macBrowse || nativeNew)
-    Bun.spawnSync(["/opt/homebrew/bin/tmux", "-S", root + "/data/mac.tmux.sock", "kill-server"], {
-      stderr: "ignore",
-      stdout: "ignore",
-    });
+  if (macBrowse || nativeNew) stopTmux(root + "/data/mac.tmux.sock");
   await fixture?.close();
   await lab.close();
   rmSync(root, { recursive: true, force: true });

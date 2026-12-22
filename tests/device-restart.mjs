@@ -3,13 +3,14 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { mkdtempSync, rmSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { scratchRoot } from "./scratch.mjs";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { webkit, chromium } from "playwright";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const [name, engine] of Object.entries({ webkit, chromium })) {
-  const directory = mkdtempSync("/private/tmp/opk-reopen-");
+  const directory = mkdtempSync(join(scratchRoot(), "opk-reopen-"));
   const backend = spawn("bun", ["tests/preview.ts", "terminal"], {
     cwd: root,
     stdio: ["pipe", "pipe", "inherit"],

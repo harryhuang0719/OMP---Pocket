@@ -20,7 +20,10 @@ import {
 import { randomUUID } from "node:crypto";
 import { hosts, type Bridge, type Client, type Host } from "./collab.ts";
 import { clients } from "./desktop.ts";
+import { HOST } from "./platform.ts";
 import {
+  procStamp,
+  exitedChild,
   resourceUsage,
   type WindowUsage,
   IdleWindows,
@@ -340,6 +343,7 @@ export class MacCatalog {
       );
       // Terminate only the verified OMP child of our detached one-pane session.
       // Do not send terminal input, kill a tmux server or escalate the signal.
+      const stamp = HOST === "linux" ? procStamp(b.host.pid) : undefined;
       try {
         process.kill(b.host.pid, "SIGTERM");
       } catch {
@@ -348,10 +352,12 @@ export class MacCatalog {
       for (let i = 0; i < 36; i++) {
         await pause(150);
         // A missing tmux row alone isn't an exit receipt. Independently
-        // require the exact original PID to be gone and its OMP lease free.
+        // require the original child to have exited and its OMP lease to be free.
         try {
           process.kill(b.host.pid, 0);
-          continue;
+          // kill(pid, 0) also succeeds for Linux zombies. Only accept a
+          // confirmed exit of the same process, then check pane and lease.
+          if (!stamp || !exitedChild(stamp, procStamp(b.host.pid))) continue;
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ESRCH") continue;
         }

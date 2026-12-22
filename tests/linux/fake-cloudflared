@@ -1,0 +1,43 @@
+#!/bin/sh
+# Offline stand-in for cloudflared in the systemd checks. Same checks as the fake in tests/setup.py
+# (pinned by test_fake_cloudflared_agrees_with_the_setup_py_fake); in addition it appends its start time to
+# fake-starts and fails while fake-mode says so. On SIGTERM or SIGINT it reads fake-mode at that moment:
+# drain = exit 0 after 2 s (the real one drains for --grace-period 2s), stubborn = keep running until SIGKILL,
+# anything else = exit 0 at once.
+case "$*" in
+  --version) echo 'offline test connector'; exit 0;;
+  *--help*) echo '--token-file'; exit 0;;
+esac
+test "$HOME" = "$PWD" || exit 1
+test -z "$TUNNEL_TOKEN" || exit 2
+printf '%s\n' "$@" > args
+date +%s >> fake-starts
+prev='' pidfile='' tokenfile=''
+for a in "$@"; do
+  case $prev in
+    --pidfile) pidfile=$a;;
+    --token-file) tokenfile=$a;;
+  esac
+  prev=$a
+done
+test "$tokenfile" = "$HOME/tunnel.token" && test -s "$tokenfile" || exit 3
+if [ "$(cat fake-mode 2>/dev/null || echo ok)" != ok ]; then exit 1; fi
+echo $$ > "$pidfile"
+child=''
+on_signal() {
+  case "$(cat fake-mode 2>/dev/null || echo ok)" in
+    stubborn) return;;
+    drain) kill "$child" 2>/dev/null; /bin/sleep 2;;
+    *) kill "$child" 2>/dev/null;;
+  esac
+  exit 0
+}
+trap on_signal TERM INT
+# One-second sleeps, as in tests/setup.py, so that a SIGKILLed stand-in leaves no child behind for more than 1 s.
+i=0
+while [ "$i" -lt 600 ]; do
+  /bin/sleep 1 &
+  child=$!
+  wait "$child"
+  i=$((i + 1))
+done

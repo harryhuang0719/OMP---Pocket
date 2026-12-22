@@ -233,10 +233,24 @@ for (const engine of [webkit, chromium]) {
     assert.doesNotMatch(await $("statusLines").innerText(), /fixture-only-data/);
     passed("MCP registry to /health, explicit semantic probe displays only status");
     await shot("health");
-    await tap("keepAwake");
-    await p.waitForFunction(
-      () => document.querySelector("#keepAwake").getAttribute("aria-checked") === "false",
-    );
+    if (process.platform === "darwin") {
+      await tap("keepAwake");
+      await p.waitForFunction(
+        () => document.querySelector("#keepAwake").getAttribute("aria-checked") === "false",
+      );
+    } else {
+      // No keep-awake off the Mac: shown off without a warning, a tap is refused, nothing changes.
+      const wake = $("statusLines").locator(".health-line").filter({ hasText: "防止空闲睡眠" }).locator("b");
+      assert.equal(await wake.innerText(), "关闭");
+      assert.equal(await wake.evaluate((n) => n.classList.contains("warning")), false);
+      assert.equal(await $("keepAwake").getAttribute("aria-checked"), "false");
+      await tap("keepAwake");
+      await p.waitForFunction(() => {
+        const t = document.querySelector("#toast");
+        return !!t && !t.hidden && t.textContent === "此操作不可用。";
+      });
+      assert.equal(await $("keepAwake").getAttribute("aria-checked"), "false");
+    }
     await tap("centerClose");
     await temp.locator("#takeHere").tap();
     await temp.locator("#claimControl").tap();
@@ -245,7 +259,12 @@ for (const engine of [webkit, chromium]) {
     await tap("centerClose");
     assert.equal(await $("input").inputValue(), "草稿保留");
     await $("input").fill("");
-    passed("observer loses preview and URL, new controller sees favorite, alias and changes wake preference");
+    passed(
+      "observer loses preview and URL, new controller sees favorite, alias and " +
+        (process.platform === "darwin"
+          ? "changes wake preference"
+          : "is refused the unavailable wake switch"),
+    );
     step = "records";
     await type("/recent");
     await p.locator(".recordMore").first().tap();

@@ -23,6 +23,7 @@ type Opts = {
   shelf: () => Workspace[];
   test: boolean;
   profile: () => Promise<{ skills: string[] }>;
+  power?: PowerGuard;
 };
 export function artifact(names: string[], answer?: string): Artifact | undefined {
   if (names.length > 1) return "file";
@@ -41,7 +42,7 @@ export function artifact(names: string[], answer?: string): Artifact | undefined
 export class Organizer {
   private store: Library;
   private search = new HistorySearch();
-  readonly power = new PowerGuard();
+  readonly power: PowerGuard;
   private baseline = new WeakMap<Session, Set<string>>();
   private pending = new WeakMap<Session, { start: number; keys: Set<string> }>();
   private changes = new Map<string, { at: number; count: number; total: number; stamp: string }>();
@@ -49,6 +50,7 @@ export class Organizer {
   private autoNamed = new WeakSet<Session>();
   constructor(private o: Opts) {
     this.store = new Library(o.data);
+    this.power = o.power ?? new PowerGuard();
   }
   private identity = (ref: string) => {
     const key = ref.slice(2);
@@ -91,6 +93,7 @@ export class Organizer {
   }
   view(controller: boolean) {
     const book = this.store.view(this.identity, this.power.active, controller);
+    if (!this.power.supported) book.keepAwake = false;
     if (controller) book.outputs = Object.fromEntries(this.changes);
     return book;
   }
@@ -134,9 +137,10 @@ export class Organizer {
     return { questions, filenames, projects: [] };
   }
   get enabled() {
-    return this.store.awake;
+    return this.power.supported && this.store.awake;
   }
   async edit(change: Organize, valid: () => boolean) {
+    requireThat(change?.kind !== "keepAwake" || this.power.supported, 409, "action");
     let installed: Set<string> | undefined;
     if ((change?.kind === "shortcut" && change.skill) || (change?.kind === "favorite" && change.value)) {
       requireThat(

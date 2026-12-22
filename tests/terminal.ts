@@ -14,6 +14,7 @@ import {
   unlinkSync,
 } from "node:fs";
 import { join } from "node:path";
+import { scratchRoot } from "./scratch.mjs";
 import { request } from "node:http";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createService } from "../src/service.ts";
@@ -23,10 +24,15 @@ import { launchFixture, pause, until, PROBE } from "../scripts/fixture.ts";
 import { controlSocket } from "../src/console.ts";
 import { Devices } from "../src/devices.ts";
 import { Desk } from "../src/desk.ts";
-import { Workspace } from "../src/workspace.ts";
+import { Workspace, WORKSPACE_NOTICE } from "../src/workspace.ts";
+import { RPC } from "../src/rpc.ts";
 import { makeBridge } from "../src/collab.ts";
 import { definitions, parseLine } from "../src/commands.ts";
-const root = mkdtempSync("/private/tmp/opk-desk-"),
+import { findImageConverter } from "../src/attachments.ts";
+import { hostOS } from "../src/platform.ts";
+const os = hostOS(),
+  imaging = os === "darwin" || findImageConverter() !== undefined;
+const root = mkdtempSync(join(scratchRoot(), "opk-desk-")),
   socket = join(root, "incoming.sock"),
   control = join(root, "owner.sock");
 const user = { aud: "1".repeat(64), email: "qa@example.invalid" };
@@ -163,6 +169,9 @@ try {
   assert.equal(data.archive.length, 1);
   assert(!JSON.stringify(data).includes(root));
   pass("new session through encrypted request, one transaction creates one actual OMP process");
+  const notices = (rows: any[]) =>
+    rows.filter((m: any) => m.role === "tool" && m.text === WORKSPACE_NOTICE).length;
+  assert.equal(notices(data.rooms[0].rows), os === "darwin" ? 0 : 1);
   const before = f.requests.length;
   for (const bad of [
     "/unknown",
@@ -193,6 +202,9 @@ try {
   pass(
     "real /session, /context, /usage, /tools, /effort, /model and /rename execute with zero LLM turns; malformed commands stay local",
   );
+  // The service admits 48 requests a second. Where OMP starts in under a second (the Linux VMs),
+  // the requests above and the polls below would otherwise share one window.
+  await pause(1050);
   await send(selected, "记住代号 ABC83");
   await until(async () => {
     const r = (await sync()).rooms[0];
@@ -233,7 +245,12 @@ try {
   await assert.rejects(call(k, chunk(tx(), "late.txt", testData, blockSize)), Refused);
   const beforeFiles = f.requests.length;
   for (const offset of [0, 0, blockSize]) await call(k, chunk(first, "行程表.txt", testData, offset));
-  await call(k, chunk(second, "屏幕截图.png", sample));
+  if (imaging) await call(k, chunk(second, "屏幕截图.png", sample));
+  else
+    await assert.rejects(
+      call(k, chunk(second, "屏幕截图.png", sample)),
+      (e) => e instanceof Refused && e.message === "imageTool",
+    );
   assert.equal(app.desk!.canStop, false, "the operator must not stop the service during an upload");
   assert.equal(f.requests.length, beforeFiles);
   const packet = {
@@ -242,7 +259,7 @@ try {
     tx: tx(),
     action: "followUp",
     text: "核对两份附件",
-    files: [first, second],
+    files: imaging ? [first, second] : [first],
   };
   await call(k, packet);
   await call(k, packet);
@@ -252,16 +269,24 @@ try {
     20000,
   );
   assert.equal(f.requests.length, beforeFiles + 1, "duplicate with attachment dispatches once");
-  assert.equal(f.imageCounts.at(-1), 1, "native model receives an actual image block");
+  assert.equal(f.imageCounts.at(-1), imaging ? 1 : 0, "native model receives an actual image block");
   const incoming = join(folder, "attachments");
   assert.equal(readdirSync(incoming).length, 1);
   const upload = join(incoming, readdirSync(incoming)[0]);
   assert(readFileSync(join(upload, "1-行程表.txt")).equals(testData));
-  assert(readFileSync(join(upload, "2-屏幕截图.png")).equals(sample));
+  if (imaging) assert(readFileSync(join(upload, "2-屏幕截图.png")).equals(sample));
+  else assert.deepEqual(readdirSync(upload), ["1-行程表.txt"]);
   assert(!JSON.stringify(await sync()).includes(sample.toString("base64").slice(0, 70)));
-  pass(
-    "encrypted chunked file + native image, byte-for-byte originals, verified digest, duplicate and path guards",
-  );
+  if (imaging)
+    pass(
+      "encrypted chunked file + native image, byte-for-byte originals, verified digest, duplicate and path guards",
+    );
+  else {
+    pass(
+      "encrypted chunked file, verified digest, duplicate and path guards; photo refused at its first chunk with imageTool",
+    );
+    console.log("SKIP native image block：没有图片转换工具（ImageMagick）");
+  }
   const additional = (await command(selected, "/new Case-B")).select;
   await pause(1050);
   const reviewFile = join(folder, "review-check.csv");
@@ -315,6 +340,7 @@ try {
   assert.notEqual(restored, selected);
   const item = (await sync()).rooms.find((x: any) => x.id === restored);
   assert.equal(item.alias, "手机目录");
+  assert.equal(notices(item.rows), os === "darwin" ? 0 : 1);
   assert(item.rows.some((r: any) => r.text.includes("ABC83")));
   assert.equal((await op("/input", { id: restored, text: "代号是什么" })).status, 200);
   await until(async () => {
@@ -324,6 +350,11 @@ try {
   pass(
     "independent files and conversation IDs, resume preserved context, old handles denied and Mac continued same session",
   );
+  const store = join(root, "data", short);
+  const journals = readdirSync(store).filter((n) => n.endsWith(".jsonl"));
+  assert(journals.length > 0, "OMP journal found");
+  for (const name of journals)
+    assert(!readFileSync(join(store, name), "utf8").includes(WORKSPACE_NOTICE), "notice stays out of OMP");
   await command(restored, "/clear");
   assert(existsSync(join(folder, "omp-pocket-proof.txt")));
   assert(
@@ -338,15 +369,51 @@ try {
   assert((await ws.run("read", { path: "other.txt" })).isError);
   unlinkSync(join(folder, "other.txt"));
   assert(!(await ws.run("write", { path: "app.js", content: "console.log(6 * 7)" })).isError);
-  assert.equal((await ws.run("bash", { command: "node app.js" })).text.trim(), "exit 0\n42");
-  const outside = join(root, "sibling");
-  writeFileSync(outside, "not for child");
-  for (const cmd of ["touch ../elsewhere", "cat ../../sibling", "touch .env", "mkdir .omp"])
-    assert((await ws.run("bash", { command: cmd })).isError);
-  assert(!existsSync(join(root, "work/elsewhere")));
-  pass(
-    "sandbox permits normal Node programs, rejects path traversal, symlink reads, sibling writes and settings injection",
-  );
+  if (os === "darwin") {
+    assert.equal((await ws.run("bash", { command: "node app.js" })).text.trim(), "exit 0\n42");
+    const outside = join(root, "sibling");
+    writeFileSync(outside, "not for child");
+    for (const cmd of ["touch ../elsewhere", "cat ../../sibling", "touch .env", "mkdir .omp"])
+      assert((await ws.run("bash", { command: cmd })).isError);
+    assert(!existsSync(join(root, "work/elsewhere")));
+    pass(
+      "sandbox permits normal Node programs, rejects path traversal, symlink reads, sibling writes and settings injection",
+    );
+  } else {
+    const listing = readdirSync(folder).sort();
+    for (const command of ["node app.js", "touch made-by-bash", "touch ../elsewhere", "mkdir .omp"])
+      assert.deepEqual(await ws.run("bash", { command }), { text: "unsupported tool", isError: true });
+    assert.deepEqual(readdirSync(folder).sort(), listing);
+    assert(!existsSync(join(root, "work/elsewhere")));
+    pass("bash is not a workspace tool here: refused as unsupported, no files created; path guards hold");
+  }
+  const probeId = crypto.randomUUID(),
+    probeShort = probeId.slice(0, 8);
+  const probe = await RPC.start({
+    directory: join(root, "work", probeShort),
+    store: join(root, "data", probeShort),
+    sessionId: probeId,
+    alias: "Linux 分支",
+    short: probeShort,
+    fixture: f,
+    model: "pocketlocal/echo-test",
+    effort: "off",
+    os: "linux",
+    onChange: () => {},
+    onClose: () => {},
+  });
+  try {
+    assert.deepEqual(
+      probe.session.snapshot().rows.map((m) => [m.role, m.text]),
+      [["tool", WORKSPACE_NOTICE]],
+    );
+  } finally {
+    probe.session.close();
+    await probe.finish();
+  }
+  for (const name of readdirSync(join(root, "data", probeShort)).filter((n) => n.endsWith(".jsonl")))
+    assert(!readFileSync(join(root, "data", probeShort, name), "utf8").includes(WORKSPACE_NOTICE));
+  pass("Linux RPC branch: real OMP accepts five tools without bash; notice shown by Pocket only");
   const t = (await enterTrial("", undefined, b).catch((e) => e)) as AwaitingDevice;
   assert.equal((await op("/approve", { code: t.code })).status, 200);
   await assert.rejects(sync(), Ended);

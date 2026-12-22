@@ -132,6 +132,8 @@ coverage/
 !/docs/RESTORE.md
 !/docs/RELEASE.md
 !/docs/USAGE.md
+!/docs/LINUX.md
+!/docs/LINUX.en.md
 !/docs/glass/
 /docs/glass/*
 !/docs/glass/wide-code.png

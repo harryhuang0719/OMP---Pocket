@@ -1,10 +1,10 @@
 import { restoreIdleView } from "./upgrade-view.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { existsSync, lstatSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { createService } from "../src/service.ts";
 import { accessSite, authorize, type Identity, type Site } from "../src/access.ts";
-import { connector } from "./connector.ts";
+import { connector, takeSupervised } from "./connector.ts";
 import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
 import { localClient } from "../src/collab.ts";
@@ -14,10 +14,19 @@ import { pilotRoom } from "./pilot.ts";
 
 async function start() {
   process.umask(0o077);
+  const supervised = takeSupervised();
   const home = homedir();
   const root = realpathSync(process.cwd());
   if (root !== join(home, ".config/omp-pocket")) throw Error("unexpected configuration directory");
   privateFolder(root);
+  // Match the CLI's guard against sharing a data store with another installation.
+  // Inspect names only. No settings from a second profile are read.
+  const configHome = join(home, ".config");
+  for (const dir of readdirSync(configHome, { withFileTypes: true })) {
+    if (dir.name === "omp-pocket" || !dir.isDirectory()) continue;
+    if (lstatSync(join(configHome, dir.name, "omp-pocket"), { throwIfNoEntry: false }))
+      throw Error("existing installation");
+  }
   const config = join(root, "settings.json");
   const st = lstatSync(config);
   if (!st.isFile() || st.nlink !== 1 || st.mode & 0o077 || st.uid !== process.getuid?.())
@@ -34,10 +43,10 @@ async function start() {
   const port = settings.relayPort ?? 17864;
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || typeof settings.discoverMac !== "boolean")
     throw Error("invalid settings");
-  const tunnel = connector(root);
+  const tunnel = connector(root, { supervised });
   const work = privateFolder(join(home, "Workspaces", "OMP-Pocket"));
   const data = privateFolder(join(home, ".local/share/omp-pocket"));
-  // A Mac-only opt-in, never inferred from a phone request or the hostname.
+  // A host-only opt-in, never inferred from a phone request or the hostname.
   const nativeNew = () => {
     try {
       const marker = lstatSync(join(root, "native-new.enabled"), { throwIfNoEntry: false });
@@ -135,8 +144,16 @@ async function start() {
   tunnel?.start();
   console.log("OMP Pocket live ready.");
 }
+// Fixed words only: never paths, settings values or tokens.
+const REFUSALS = [
+  "unexpected configuration directory",
+  "existing installation",
+  "configuration permissions",
+  "endpoint in use",
+];
 if (import.meta.main)
-  start().catch(() => {
+  start().catch((err) => {
     console.error("Live start refused.");
+    if (err instanceof Error && REFUSALS.includes(err.message)) console.error("Reason: " + err.message);
     process.exit(1);
   });

@@ -2,6 +2,12 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## Ubuntu and WSL2 preview · Linux 测试分支
+
+本分支同步了 1.10.0 的跨会话未读。受控设备输入 `/unread all` 查看有新消息的在线会话。需要反馈安装问题时，先运行 `./omp-pocket doctor --summary`。摘要只列固定的检查项和结果，完整诊断请保留在本机。[Ubuntu 和 WSL 安装](LINUX.md)
+
+This preview includes the 1.10.0 Unread view. For setup feedback, run `./omp-pocket doctor --summary`. It shows local prerequisites using fixed status labels. Keep detailed logs on the host. Windows WSL2 x64 and a physical phone still need hands-on verification. [Ubuntu and WSL guide](LINUX.en.md)
+
 ## 1.10.0 · 跨会话未读 / Unread sessions
 
 - 「最近」新增「未读」视图。输入 `/unread all`，点会话从第一条新消息开始读。窄屏也可以直接点侧栏的未读数。

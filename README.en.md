@@ -12,6 +12,8 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 **[1.10.0 · Unread sessions](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.10.0)**　Three sessions running. Which one replied? Type `/unread all` and pick up at the first new message. [Try it](#pick-up-where-you-left-off)
 
+> **Linux development branch.** Use Code → Download ZIP here to try this revision. The Linux links below retain the earlier pinned build.
+
 ## Try it in a minute
 
 [Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
@@ -29,6 +31,8 @@ Bring your own model account, domain, email and Cloudflare account. Pick the com
 | WSL2 on Windows | [Same Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Check Ubuntu and systemd first](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md#1-choose-the-computer) |
 
 **First time on a Mac?** Follow the [setup guide](docs/INSTALL.en.md). [Step 4](docs/INSTALL.en.md#4-choose-your-own-domain) walks you through buying a domain or using one you already control.
+
+**On Ubuntu or WSL2?** Start with the [Linux guide](docs/LINUX.en.md). Install OMP inside Linux and pair using your own domain and tunnel. This branch is for testing. Native Windows sessions stay separate.
 
 **Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
 

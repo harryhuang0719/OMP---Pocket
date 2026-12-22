@@ -26,9 +26,14 @@ HOST = "desk.pocket.internal"
 COMMAND = APP / "omp-pocket"
 
 
+def scratch_root(platform=sys.platform):
+    """Real directory for test files: macOS keeps /tmp as a symlink, so use its target there."""
+    return "/private/tmp" if platform == "darwin" else os.path.realpath(tempfile.gettempdir())
+
+
 class Setup(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir="/private/tmp", prefix="opk-install-")
+        self.tmp = tempfile.TemporaryDirectory(dir=scratch_root(), prefix="opk-install-")
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name)
         self.base = self.home / ".config/omp-pocket"
@@ -60,7 +65,9 @@ while [ "$#" -gt 0 ]; do
 done
 test "$tokenfile" = "$HOME/tunnel.token" && test -s "$tokenfile" || exit 3
 echo $$ > "$pidfile"
-exec /bin/sleep 80
+# Keep this argv in /proc/<pid>/cmdline: serve recognizes a leftover connector by it.
+i=0
+while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
 """)
         cf.chmod(0o700)
 
@@ -116,6 +123,14 @@ exec /bin/sleep 80
                             buf += os.read(master, 16384)
                     log += buf
                     os.write(master, value.encode() + b"\n")
+                # Read on until the process exits. On macOS /bin/sh (bash 3.2) opens the
+                # terminal named by stdin, so the pty becomes the session's controlling
+                # terminal, and the kernel holds the exit until that output is read.
+                end = time.monotonic() + 5
+                while proc.poll() is None:
+                    self.assertTrue(time.monotonic() < end, "exit")
+                    if select.select([master], [], [], 0.1)[0]:
+                        log += os.read(master, 16384)
                 self.assertEqual(proc.wait(5), 0 if confirm == "yes" else 1)
                 self.assertNotIn(DUMMY.encode(), log)
             finally:
@@ -162,7 +177,7 @@ exec /bin/sleep 80
         self.assertIn("OMP Pocket 1.10.0", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
-        self.assertIn("Mac 终端", self.run_cli("setup", False))
+        self.assertIn("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", self.run_cli("setup", False))
         self.configure(confirm="no")
         settings = self.base / "settings.json"
         token = self.base / "tunnel.token"
@@ -191,7 +206,13 @@ exec /bin/sleep 80
         token.chmod(0o600)
         try:
             self.assertIn("pocket.sock", self.run_cli("start"))
-            self.assertIn("未绑定", self.run_cli("status"))
+            status = self.run_cli("status")
+            self.assertIn("未绑定", status)
+            # Keep-awake is a Mac feature; elsewhere /state and status leave it out.
+            if selfhost.SYSTEM == "darwin":
+                self.assertIn("长任务保活  待命", status)
+            else:
+                self.assertNotIn("长任务保活", status)
             self.assertIn("隔离工作区", self.run_cli("native"))
             self.run_cli("native on", False)
             folder = self.home / "Demo-Pocket"
@@ -309,6 +330,128 @@ exec /bin/sleep 80
         self.assertIn("原有部署", self.run_cli("setup", False))
         self.assertEqual(record.read_text(), "[]")
         self.assertFalse(self.base.exists())
+
+
+class Scratch(unittest.TestCase):
+    def test_scratch_root_by_platform(self):
+        self.assertEqual(scratch_root("darwin"), "/private/tmp")
+        self.assertEqual(scratch_root("linux"), os.path.realpath(tempfile.gettempdir()))
+        self.assertEqual(os.path.realpath(scratch_root()), scratch_root())
+
+
+LAUNCH_PROBE = """import json, os, sys
+print(json.dumps({"pid": os.getpid(), "argv": sys.argv[1:], "file": __file__,
+                  "isolated": sys.flags.isolated, "executable": sys.executable}))
+"""
+DARWIN_PYTHONS = ("/opt/homebrew/bin/python3", "/usr/local/bin/python3")
+LINUX_PYTHONS = ("/usr/bin/python3", "/usr/local/bin/python3")
+HIDE_HOMEBREW_PYTHON = '(version 1)(allow default)(deny file-read* (subpath "/opt/homebrew") (subpath "/usr/local"))'
+
+
+def launcher_python():
+    """The interpreter omp-pocket has to choose on this machine."""
+    if sys.platform == "darwin":
+        return next(p for p in DARWIN_PYTHONS if os.access(p, os.X_OK))
+    new_enough = "import sys; sys.exit(sys.version_info < (3, 10))"
+    return next(
+        p
+        for p in LINUX_PYTHONS
+        if os.access(p, os.X_OK) and subprocess.run([p, "-I", "-c", new_enough]).returncode == 0
+    )
+
+
+class Launcher(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir=scratch_root(), prefix="opk-launch-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.app = self.root / "app dir"
+        (self.app / "scripts").mkdir(parents=True)
+        shutil.copy2(COMMAND, self.app / "omp-pocket")
+        self.link = self.root / "link dir" / "omp pocket"
+        self.link.parent.mkdir()
+        self.link.symlink_to("../app dir/omp-pocket")
+        self.env = {"HOME": str(self.root), "PATH": "/usr/bin:/bin"}
+
+    def launch(self, *args, uname=None):
+        env = dict(self.env)
+        if uname:
+            fake = self.root / "fake bin"
+            fake.mkdir()
+            (fake / "uname").write_text(f"#!/bin/sh\necho {uname}\n")
+            (fake / "uname").chmod(0o755)
+            env["PATH"] = f"{fake}:/usr/bin:/bin"
+        return subprocess.run([self.link, *args], env=env, capture_output=True, text=True, timeout=20)
+
+    def test_launcher_follows_symlink_with_spaces(self):
+        (self.app / "scripts/pocket.py").write_text(LAUNCH_PROBE)
+        with subprocess.Popen(
+            [self.link, "a b", "", "c"], env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True
+        ) as proc:
+            try:
+                out, err = proc.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()  # a launcher that blocks fails the test instead of hanging the suite
+                try:
+                    out, err = proc.communicate(timeout=5)
+                except subprocess.TimeoutExpired as e:  # a process it started still holds the pipes
+                    out, err = (b.decode(errors="replace") if isinstance(b, bytes) else b or "" for b in (e.stdout, e.stderr))
+                self.fail(f"the launcher did not exit within 20 s\nstdout:\n{out}\nstderr:\n{err}")
+        self.assertEqual(proc.returncode, 0, err)
+        seen = json.loads(out)
+        self.assertEqual(seen["pid"], proc.pid)
+        self.assertEqual(seen["argv"], ["a b", "", "c"])
+        self.assertEqual(seen["file"], str(self.app / "scripts/pocket.py"))
+        self.assertEqual(seen["isolated"], 1)
+        self.assertEqual(os.path.realpath(seen["executable"]), os.path.realpath(launcher_python()))
+
+    def test_real_cli_version_through_symlink_with_spaces(self):
+        shutil.copytree(APP / "scripts", self.app / "scripts", dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy2(APP / "package.json", self.app / "package.json")
+        version = json.loads((APP / "package.json").read_text())["version"]
+        r = self.launch("--version")
+        self.assertEqual((r.returncode, r.stdout), (0, f"OMP Pocket {version}\n"), r.stderr)
+
+    def test_launcher_refuses_other_systems(self):
+        r = self.launch("--version", uname="FreeBSD")
+        self.assertEqual(
+            (r.returncode, r.stdout, r.stderr),
+            (1, "", "暂不支持这个系统（FreeBSD）。OMP Pocket 只支持 macOS 和 Ubuntu（含 WSL）。\n"),
+        )
+
+    def test_darwin_branch_text_is_unchanged(self):
+        text = COMMAND.read_text()
+        self.assertTrue(text.startswith("#!/bin/sh\nset -eu\n"))
+        self.assertNotIn("\r", text)
+        self.assertIn("  for python in /opt/homebrew/bin/python3 /usr/local/bin/python3; do\n", text)
+        self.assertIn('"请先安装 Homebrew 的 Python。在 Mac 终端执行 brew install python" >&2\n', text)
+        self.assertIn('"请先安装 Python 3.10 或更新版本：sudo apt install python3" >&2\n', text)
+        # The Linux branch (spec 6.1): the two candidates in this order, each taken only at Python 3.10 or later.
+        # No VM has an older python3, so nothing else would notice a change here.
+        self.assertIn("  for python in /usr/bin/python3 /usr/local/bin/python3; do\n", text)
+        self.assertIn("sys.version_info < (3, 10)", text)
+        self.assertIn(
+            """    if [ -x "$python" ] && "$python" -I -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then\n"""
+            '      exec "$python" -I "$dir/scripts/pocket.py" "$@"\n',
+            text,
+        )
+
+    def test_darwin_message_without_homebrew_python(self):
+        if sys.platform == "darwin":
+            # The real Darwin branch, with both Homebrew candidates hidden by a deny-read profile.
+            r = subprocess.run(
+                ["/usr/bin/sandbox-exec", "-p", HIDE_HOMEBREW_PYTHON, self.link, "--version"],
+                env=self.env, capture_output=True, text=True, timeout=20,
+            )
+        else:
+            self.assertEqual([p for p in DARWIN_PYTHONS if os.path.exists(p)], [])
+            r = self.launch("--version", uname="Darwin")
+        self.assertEqual(
+            (r.returncode, r.stdout, r.stderr),
+            (1, "", "请先安装 Homebrew 的 Python。在 Mac 终端执行 brew install python\n"),
+        )
 
 
 if __name__ == "__main__":

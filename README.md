@@ -12,6 +12,8 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 **[1.10.0 · 跨会话未读](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.10.0)**　三个会话一起跑，哪一个有新回复？输入 `/unread all`，只看有新消息的会话。[试试看](#接着上次读)
 
+> **当前是 Linux 开发分支。** 要试这版，请选本页 Code → Download ZIP。下表的 Linux 链接保留先前验收的固定版本。
+
 ## 第一次用，先试一分钟
 
 [下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
@@ -29,6 +31,8 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 | Windows 上的 WSL2 | [同一份 Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [先确认 Ubuntu 和 systemd](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md#开始前) |
 
 **第一次装 Mac 版**　从[安装指南](docs/INSTALL.md)开始。还没有域名？[第 4 步](docs/INSTALL.md#4-购买或复用自己的域名)会带你选购域名，已有域名也能用。
+
+**用 Ubuntu 或 WSL2**　先看 [Linux 安装指南](docs/LINUX.md)。在 Linux 里安装 OMP，用自己的域名和隧道配对。此分支供测试，Windows 原生会话不在列表里。
 
 **切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
 

@@ -12,6 +12,7 @@ import {
   linkSync,
   readdirSync,
 } from "node:fs";
+import { scratchRoot } from "./scratch.mjs";
 import { randomBytes, createECDH, createHash } from "node:crypto";
 import { ActivityLog, type Activity } from "../src/activity.ts";
 import { Devices } from "../src/devices.ts";
@@ -30,7 +31,7 @@ function add(dev: Devices, p = point()) {
   return dev.list().at(-1)!.id;
 }
 test("legacy key is read unchanged, added devices expire and revoke independently", () => {
-  const root = mkdtempSync("/private/tmp/opk-keys-");
+  const root = mkdtempSync(join(scratchRoot(), "opk-keys-"));
   try {
     let now = 400;
     const legacy = { point: point(), expires: now + 1000 };
@@ -104,7 +105,7 @@ test("progress is throttled, approval edges are distinct, idle snapshots never t
   expect(feed.list()).toHaveLength(0);
 });
 test("VAPID push uses encrypted bodies, restricted destinations, per-device modes and foreground suppression", async () => {
-  const root = mkdtempSync("/private/tmp/opk-push-");
+  const root = mkdtempSync(join(scratchRoot(), "opk-push-"));
   try {
     const dev = new Devices(root);
     const id = add(dev);
@@ -190,7 +191,7 @@ test("streaming reconstructs every suffix and recovers on edits and cursor misma
   expect(delta).toBeTrue();
 });
 test("output files are limited to the active workspace or explicit project outbox and remain unchanged across chunks", async () => {
-  const root = mkdtempSync("/private/tmp/opk-return-");
+  const root = mkdtempSync(join(scratchRoot(), "opk-return-"));
   try {
     const dir = join(root, "12345678"),
       sub = join(dir, "Pocket-Out");

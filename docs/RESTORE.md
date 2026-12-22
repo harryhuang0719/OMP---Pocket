@@ -4,6 +4,8 @@
 
 以下命令都在 Mac 的「终端」里执行。第一次打开终端先运行 `cd ~/omp-pocket`。随时可用 `./omp-pocket help` 查看命令。
 
+Ubuntu 或 WSL2 上的开机自启、更新、停用和备份，见 [Linux 与 WSL 说明](LINUX.md)。
+
 ## 日常管理
 
 | 命令 | 用途 |
