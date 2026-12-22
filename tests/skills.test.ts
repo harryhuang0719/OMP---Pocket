@@ -125,3 +125,35 @@ test("new native session uses one real v3 journal, is visible in all Mac pickers
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("OMP 19.8 keeps grouped servers alongside the individual session tools", () => {
+  const group = "- \x60mcp-work_tools\x60 — MCP server work-tools: 27 tools as subcommands";
+  const text = [
+    "<skills>",
+    "- reports: private contents",
+    "</skills>",
+    "- \x60mcp-preamble\x60 — MCP server preamble: 13 tools as subcommands",
+    "## More commands (help on demand)",
+    group,
+    group,
+    "- \x60mcp-index_one\x60 — MCP server Index.One: 15 tools as subcommands",
+    "- \x60mcp-small\x60 — MCP server small: 50 tools as subcommands",
+    "- \x60mcp-unrelated\x60 — MCP server private: 20 tools as subcommands",
+    "- \x60mcp-invalid\x60 — MCP server invalid: 0 tools as subcommands",
+    "- \x60mcp-too_many\x60 — MCP server too-many: 123456789 tools as subcommands",
+    "- \x60mcp-other\x60 — MCP server other: 90 tools as subcommands (example)",
+    "# General",
+    "- \x60mcp-footnote\x60 — MCP server footnote: 14 tools as subcommands",
+  ].join("\r\n");
+  const result = parseSkills(text, "Session tool names: bash, mcp__small_get, mcp__small_put.");
+  expect(result).toEqual({
+    skills: ["reports"],
+    servers: [
+      ["small", 2],
+      ["work-tools", 27],
+      ["index-one", 15],
+    ],
+  });
+  expect(parseSkills("## More commands (help on demand)\n" + group).servers).toEqual([["work-tools", 27]]);
+  expect(parseSkills("<skills>\n</skills>\n" + group).servers).toEqual([]);
+});

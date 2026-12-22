@@ -218,3 +218,42 @@ test("the distributed server never opts in through files or registration", async
     close();
   }
 });
+
+test("a grouped MCP service requires a valid local grant even if its command is listed", async () => {
+  const { access, token, marker, write, close } = temp();
+  try {
+    const command = "mcp-" + id.replaceAll("-", "_");
+    const raw = parseSkills(
+      [
+        "<skills>",
+        "- " + id + ": sample",
+        "</skills>",
+        "## More commands (help on demand)",
+        "- \x60" + command + "\x60 — MCP server " + id + ": 27 tools as subcommands",
+        "- \x60mcp-notes\x60 — MCP server notes: 14 tools as subcommands",
+      ].join("\n"),
+      "Session tool names: bash, read.",
+    );
+    const listed = { ...raw, commands: [] };
+    expect(raw.servers).toEqual([
+      [id, 27],
+      ["notes", 14],
+    ]);
+    expect(protectedInput(command + " lookup")).toBeTrue();
+    expect(protectedInput("mcp-notes search")).toBeFalse();
+    expect((await new KnowledgeAccess().directory(listed, true)).servers).toEqual([["notes", 14]]);
+    write(marker);
+    write(token, "offline-test-grant");
+    expect((await access.directory(listed, true)).servers).toEqual([
+      [id, 27],
+      ["notes", 14],
+    ]);
+    write(token, "offline-test-revoked");
+    const denied = await access.directory(listed, true);
+    expect(denied.servers).toEqual([["notes", 14]]);
+    expect(denied.skills).toEqual([]);
+    expect(JSON.stringify(denied)).not.toContain(id);
+  } finally {
+    close();
+  }
+});

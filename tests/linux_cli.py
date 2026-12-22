@@ -1749,11 +1749,11 @@ print(d.PASSED)
             calls = [ast.unparse(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)]
             self.assertEqual(calls.count(prefix + "known_omp_version"), 1)
             self.assertEqual(calls.count(prefix + "omp_version_hint"), 1)
-        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0"))
+        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0", "19.8.6"))
         for build in selfhost.TESTED_OMP:
             self.assertTrue(selfhost.known_omp_version("omp/" + build))
             self.assertIn(build, selfhost.omp_version_hint())
-        for other in ("19.6.10", "19.7.0-beta", "19.6.0", "unknown"):
+        for other in ("19.6.10", "19.7.0-beta", "19.6.0", "19.8.60", "19.8.6-rc.1", "unknown"):
             self.assertFalse(selfhost.known_omp_version(other))
 
     SHOW_ENV = ("systemctl", "--user", "show-environment")
@@ -1880,10 +1880,10 @@ ENTRY_DOCS = {
     "docs/QA.md": "浏览器二进制由 Playwright 提供。",
 }
 ENTRY_LINES = {
-    "README.md": "**用 Ubuntu 或 WSL2**　先看 [Linux 安装指南](docs/LINUX.md)。在 Linux 里安装 OMP，用自己的域名和隧道配对。此分支供测试，Windows 原生会话不在列表里。",
+    "README.md": "**用 Ubuntu 或 WSL2**　在同一个 Ubuntu 里运行 OMP 和 Pocket。手机的「Mac」标签指这台主机。Windows 原生会话需要单独管理。",
     "docs/RESTORE.md": "Ubuntu 或 WSL2 上的开机自启、更新、停用和备份，见 [Linux 与 WSL 说明](LINUX.md)。",
-    "docs/USAGE.md": "在 Ubuntu 或 WSL2 上有四处不同：隔离工作区只有五个文件工具（没有 `bash`），没有长任务防休眠，照片要先装 ImageMagick，登记项目用 `./omp-pocket project add`。详见 [Linux 与 WSL 说明](LINUX.md#和-mac-版的差别)。",
-    "docs/QA.md": "上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 分支的命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。",
+    "docs/USAGE.md": "Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。长任务期间请保持电脑唤醒。照片转换需要 ImageMagick。登记项目用 `./omp-pocket project add`。详见 [Linux 与 WSL 说明](LINUX.md#和-mac-版的差别)。",
+    "docs/QA.md": "上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。",
 }
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 LINUX_FACTS = {
@@ -2068,7 +2068,8 @@ class LinuxDocs(unittest.TestCase):
             text = doc.read_text(encoding="utf-8")
             self.assertEqual(text.splitlines().count(line), 1, rel)
             links = [t for t in LINK.findall(text) if (doc.parent / unquote(t.partition("#")[0])).resolve() == linux]
-            self.assertEqual(len(links), 1, rel)
+            self.assertEqual(len(links), 2 if rel == "README.md" else 1, rel)
+            self.assertEqual(len(links), len(set(links)), rel)
             self.assertIn(ENTRY_DOCS[rel], text, rel)
 
     def test_linux_instructions_in_both_languages(self):
@@ -2076,13 +2077,22 @@ class LinuxDocs(unittest.TestCase):
             guide = APP / ("docs/LINUX" + suffix + ".md")
             text = guide.read_text(encoding="utf-8")
             self.assertFalse(self.ignored(str(guide.relative_to(APP))))
-            for key in ("linux/port-1.5.1", "systemd", "OMP_POCKET_LANG", "22.04", "24.04", "26.04", "umask 022",
+            version = json.loads((APP / "package.json").read_text())["version"]
+            archive = f"OMP-Pocket-{version}.zip"
+            download = f"/releases/download/v{version}/"
+            self.assertNotIn("linux/port-1.5.1", text)
+            for key in (download + archive, download + "SHA256SUMS", "sha256sum -c SHA256SUMS",
+                        "unzip -tq " + archive, "unzip -nq " + archive, "test ! -e omp-pocket", "systemd", "OMP_POCKET_LANG", "22.04", "24.04", "26.04", "umask 022",
                         "autostart on", "autostart off", "loginctl", "ImageMagick", "libheif-plugin-libde265",
                         "instanceIdleTimeout=-1", "cloudflared service install", "--binary --ref v19.6.1",
                         "./omp-pocket start", "./omp-pocket setup", "./omp-pocket pair", "./omp-pocket doctor"):
                 self.assertIn(key, text, guide)
             for doc in (guide, APP / ("README" + suffix + ".md"), APP / ("docs/INSTALL" + suffix + ".md")):
-                targets = [t for t in LINK.findall(doc.read_text(encoding="utf-8")) if not re.match(r"[a-z]+:", t)]
+                content = doc.read_text(encoding="utf-8")
+                for asset in (archive, "SHA256SUMS"):
+                    self.assertIn(download + asset, content, doc)
+                self.assertNotIn("linux/port-1.5.1", content)
+                targets = [t for t in LINK.findall(content) if not re.match(r"[a-z]+:", t)]
                 if doc != guide:
                     self.assertIn(guide, [(doc.parent / unquote(t.partition("#")[0])).resolve() for t in targets])
                 else:

@@ -201,7 +201,7 @@ def tool(name, system=None):
 
 # Keep the onboarding guide and doctor aligned with the standalone OMP versions
 # checked in a clean home. Other versions receive a warning, not a hard block.
-TESTED_OMP = ("19.6.1", "19.7.0")
+TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6")
 
 
 def omp_version_hint():

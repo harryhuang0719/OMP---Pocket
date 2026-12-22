@@ -6,9 +6,9 @@ Start with the offline demo. Tell us the device, OS, browser, Home Screen or Saf
 
 ## 准备环境 · Set up
 
-Ubuntu 与 WSL2 测试版请从 [Linux 指南](docs/LINUX.md) 开始。独立终端用 `bun run linux:cli` 检查命令行，Ubuntu 上另有 `bun run linux:real` 和 `bun run linux:e2e`。完整的虚拟机复验会改动客机软件包、用户和系统服务并重启客机，只能在专用测试机上运行。
+Ubuntu 与 WSL2请从 [Linux 指南](docs/LINUX.md) 开始。独立终端用 `bun run linux:cli` 检查命令行，Ubuntu 上另有 `bun run linux:real` 和 `bun run linux:e2e`。完整的虚拟机复验会改动客机软件包、用户和系统服务并重启客机，只能在专用测试机上运行。
 
-For the Ubuntu and WSL2 preview, start with the [Linux guide](docs/LINUX.en.md). Run `bun run linux:cli` on either host. Ubuntu also runs `bun run linux:real` and `bun run linux:e2e`. The full Lima suite changes packages, creates a test user, changes services and restarts the guest. Use only disposable test VMs.
+For Ubuntu and WSL2, start with the [Linux guide](docs/LINUX.en.md). Run `bun run linux:cli` on either host. Ubuntu also runs `bun run linux:real` and `bun run linux:e2e`. The full Lima suite changes packages, creates a test user, changes services and restarts the guest. Use only disposable test VMs.
 
 完整的主机与设备测试在 macOS 上运行。先按[安装指南](docs/INSTALL.md)准备独立版 OMP、Bun、Homebrew Python、tmux 及 cloudflared。浏览器测试还需要 Node.js。下列检查不要求购买域名、创建隧道、连接生产设备或填写真实模型密钥。
 

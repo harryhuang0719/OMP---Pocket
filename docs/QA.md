@@ -84,10 +84,14 @@ bun run browser:webkit
 
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
-上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 分支的命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
+上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
-## Linux 分支的交互回归
+## 1.11.0 主机与手机联调
+
+- 在空目录核对发行包的 `SHA256SUMS`，确认 `./omp-pocket --version`、手机标题详情和安装包版本一致。旧版升级还要对照原设备、会话、项目和待处理项。
+- Ubuntu 22.04、24.04 和 26.04 分别运行命令行、真实 OMP、隔离工作区和模拟隧道测试。检查 `doctor --summary` 的两种语言，确认输出中没有主目录、域名或令牌。
+- WSL2 需要在真实 Windows 电脑单独核对配对和收发。记录实际 Pocket 与 OMP 版本。关掉终端、系统重启及休眠恢复逐项记录，未测的行为不当作通过。
 
 - `bun run mobile:continuity` 让滚动通知晚于同步结果到达。收到新消息时保留阅读位置，点「最新」后恢复跟随。
 - `bun run approval:test` 先在批注待定时加入同类型候选文件，核对「通过」始终可点，单次触摸即可进入下一条。在最后一次通过后分别替换已批注的表格和写入无关文件。前者要求重新复核受影响的条目，后者允许一次触摸完成。测试仍检查模型调用次数和本地记录清除。

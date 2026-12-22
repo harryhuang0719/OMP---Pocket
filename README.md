@@ -1,6 +1,6 @@
 # OMP Pocket
 
-**简体中文** · [English](README.en.md) · [Mac 安装](docs/INSTALL.md) · [Ubuntu / WSL2 预览](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md) · [使用手册](docs/USAGE.md) · [更新记录](docs/RELEASE.md)
+**简体中文** · [English](README.en.md) · [Mac 安装](docs/INSTALL.md) · [Ubuntu / WSL2](#让手机接上你的电脑) · [使用手册](docs/USAGE.md) · [更新记录](docs/RELEASE.md)
 
 刚到电梯口，OMP 问「要补条测试吗？」
 
@@ -10,29 +10,27 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[1.10.0 · 跨会话未读](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.10.0)**　三个会话一起跑，哪一个有新回复？输入 `/unread all`，只看有新消息的会话。[试试看](#接着上次读)
-
-> **当前是 Linux 开发分支。** 要试这版，请选本页 Code → Download ZIP。下表的 Linux 链接保留先前验收的固定版本。
+**[v1.11.0 · 一份安装包，三种主机](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.11.0)**　手机接着聊，任务留在你自己的 Mac、Ubuntu 或 Windows 上的 WSL2 里。
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 想马上动手？试试[找出一处漏填的日期](#a03-的日期去哪了)或[引用一行代码追问](#再看一眼代码)。
 
 ## 让手机接上你的电脑
 
-联网使用要自备模型账号、域名、邮箱和 Cloudflare 账号。按**运行 OMP 的电脑**选择安装包。
+下载 [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS)，从同一发布页取这两个文件。联网使用需要自己的模型账号、域名、邮箱和 Cloudflare 账号。
 
-| 电脑 | 下载 | 从这里开始 |
+| 运行 OMP 的电脑 | 先准备好 | 安装指南 |
 | --- | --- | --- |
-| Apple 芯片 Mac | [1.10.0 稳定版](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip) · [校验值](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/SHA256SUMS) | [从零安装](docs/INSTALL.md) · [旧版升级](docs/RESTORE.md#更新与回退) |
-| Ubuntu 22.04、24.04、26.04 | [Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [在 Linux 主目录安装](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md) |
-| Windows 上的 WSL2 | [同一份 Linux 预览版](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [先确认 Ubuntu 和 systemd](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.md#开始前) |
+| Apple 芯片 Mac | 在终端里登录 OMP | [Mac 第一次安装](docs/INSTALL.md) |
+| Ubuntu 22.04、24.04、26.04 | 普通用户的主目录 | [Ubuntu 安装与校验](docs/LINUX.md) |
+| Windows 上的 WSL2 | Ubuntu 发行版和 systemd | [先检查 WSL2 设置](docs/LINUX.md#开始前) |
 
-**第一次装 Mac 版**　从[安装指南](docs/INSTALL.md)开始。还没有域名？[第 4 步](docs/INSTALL.md#4-购买或复用自己的域名)会带你选购域名，已有域名也能用。
+**第一次装 Mac 版**　从[安装指南](docs/INSTALL.md)开始。还没有域名？[第 4 步](docs/INSTALL.md#4-购买或复用自己的域名)会带你选购或复用域名。
 
-**用 Ubuntu 或 WSL2**　先看 [Linux 安装指南](docs/LINUX.md)。在 Linux 里安装 OMP，用自己的域名和隧道配对。此分支供测试，Windows 原生会话不在列表里。
+**用 Ubuntu 或 WSL2**　在同一个 Ubuntu 里运行 OMP 和 Pocket。手机的「Mac」标签指这台主机。Windows 原生会话需要单独管理。
 
 **切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
 
@@ -46,11 +44,11 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 <details>
 <summary>用 Linux 时，为什么手机上还写着 Mac？</summary>
 
-上方的 Linux 下载固定在 [`3f69fb6`](https://github.com/harryhuang0719/OMP---Pocket/commit/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4)。已在三个版本的 Ubuntu arm64 虚拟机上验证，**Windows 上的 WSL2 x64 和真实手机还待联调**。[查看测试范围](https://github.com/harryhuang0719/OMP---Pocket/pull/1)
+Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL2 x64 和 iPhone 上完成配对、`/lab` 和真实会话收发测试。升级后请用自己的手机再试一次，尤其是合盖和唤醒。
 
 - OMP 和 Pocket 用同一个 Linux 用户，装在同一个 Ubuntu 发行版。手机上的 **Mac** 和 `/mac` 指这台主机，Windows 原生会话另行管理。
 - Linux 隔离工作区支持五个文件工具，不提供 Bash。原生会话需要在电脑上另外授权。Linux 版无法阻止系统休眠。
-- 若同时保留一台 Mac，请分别使用独立子域名、隧道和配对信息。Linux 预览包里应有 `docs/LINUX.md`。
+- 若同时保留一台 Mac，请分别使用独立子域名、隧道和配对信息。
 
 ![在 Ubuntu 查看本机会话、使用独立工作区和开启 systemd 用户服务](docs/showcase/ubuntu-zh.webp)
 

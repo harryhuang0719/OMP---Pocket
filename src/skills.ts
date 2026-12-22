@@ -51,11 +51,29 @@ export function parseSkills(text: string, tools = ""): Pick<Summary, "skills" | 
       servers.set(server, group);
     }
   }
-  if (!names.size && !servers.size && !text.includes("<skills>")) throw new Fault(503, "profileUnavailable");
-  return {
-    skills: [...names].sort(),
-    servers: Array.from(servers, ([id, tools]) => [id.replaceAll("_", "-"), tools.size]),
-  };
+  const counts = new Map(
+    Array.from(servers, ([id, tools]) => [id.replaceAll("_", "-"), tools.size] as const),
+  );
+  // OMP 19.8 batches large servers into a single shell command. They aren't
+  // present in "Session tool names". Accept only OMP's matching name/count
+  // pairs in this section; descriptions, examples and skill text stay local.
+  const heading = "## More commands (help on demand)";
+  const lines = text.split(/\r?\n/);
+  const start = lines.indexOf(heading);
+  if (start !== -1) {
+    for (const line of lines.slice(start + 1)) {
+      if (/^#{1,6}\s/.test(line)) break;
+      const ns =
+        /^- \x60mcp-([a-z][a-z0-9_]{0,47})\x60 — MCP server ([\w.-]{1,48}): ([1-9]\d{0,4}) tools as subcommands$/.exec(
+          line,
+        );
+      if (!ns || ns[1] !== ns[2].toLowerCase().replace(/[._-]+/g, "_")) continue;
+      const id = ns[1].replaceAll("_", "-");
+      if (!counts.has(id)) counts.set(id, Number(ns[3]));
+    }
+  }
+  if (!names.size && !counts.size && !text.includes("<skills>")) throw new Fault(503, "profileUnavailable");
+  return { skills: [...names].sort(), servers: Array.from(counts) };
 }
 
 async function inspectProfile(client: Client, ...args: string[]) {

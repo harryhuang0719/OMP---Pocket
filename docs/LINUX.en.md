@@ -2,13 +2,13 @@
 
 [简体中文](LINUX.md) · [README](../README.en.md) · [Set up your domain](INSTALL.en.md) · [Security](../SECURITY.md)
 
-**Development branch based on 1.10.0. The branch name still includes 1.5.1. The pinned 1.5.1 download is unchanged.** A phone or tablet controls OMP on one computer. In this build the **Mac** tab and `/mac` point to the host running Pocket, including a Linux host. Running OMP in Windows and Pocket in Ubuntu will give you two different sets of sessions.
+**v1.11.0 stable** uses the same ZIP for Mac, Ubuntu and WSL2. The **Mac** tab and `/mac` refer to the computer running Pocket. Keep OMP and Pocket in the same Ubuntu distribution.
 
 For a five-minute tour, open `OMP-Pocket.html` on your computer. The sample files and conversations work offline. To run real tasks, you need your own OMP provider account, domain, email and Cloudflare account. The repository contains no deployment credentials.
 
 ## 1. Choose the computer
 
-Target systems are Ubuntu 22.04, 24.04 and 26.04 on arm64 or x86_64, including Ubuntu in WSL2 with systemd. The automated Ubuntu tests run on arm64. Windows, WSL2 x64 and a real phone need separate hands-on verification. WSL1 and native Windows OMP sessions are outside this build.
+Target systems are Ubuntu 22.04, 24.04 and 26.04 on arm64 or x86_64, including Ubuntu in WSL2 with systemd. Automated tests run in arm64 Ubuntu VMs. A separate WSL2 x64 and iPhone test on v1.9.0 covered pairing, `/lab` and a live conversation. After upgrading, check your own phone and test sleep and wake on your PC. WSL1 and native Windows OMP sessions are outside this build.
 
 - Use a regular Linux account for OMP and Pocket. Only package installation and OS administration need elevated privileges.
 - Put the project and your working files on the Linux filesystem under your home directory. Windows mounts such as `/mnt/c` can have incompatible permissions.
@@ -29,33 +29,31 @@ If the first line says `root`, set up a regular user before installing Pocket. I
 
 Group-writable sessions may be hidden. Use `umask 022` for a session created from a shell with umask 002. Keep an existing stricter setting such as 077.
 
-## 2. Get the Linux source
+## 2. Download and verify the release
 
-In GitHub, select the `linux/port-1.5.1` branch before choosing **Code → Download ZIP**. Older Mac packages do not contain the Linux launcher. Download only from a source you trust. If a checksum is provided, compare it with `sha256sum`.
+Download [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS) from the **Assets** section of the [v1.11.0 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.11.0). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
 
-Move the ZIP into your Linux home folder and use `pocket.zip` as its filename for the example. In WSL, copy from your Windows Downloads folder first. Replace `example` with your Windows username.
+Place both files in your Linux home folder. In WSL, replace `example` with your Windows username and copy the two files from Downloads. Skip this step on standalone Ubuntu.
 
 ```sh
-# WSL only
-cp "/mnt/c/Users/example/Downloads/pocket.zip" ~/pocket.zip
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-1.11.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
-For a fresh installation, run the following inside Ubuntu. Leave an existing installation intact and see the update instructions below.
+In Ubuntu, install the tools and check the download. Continue only if the output shows `OK` and `No errors detected`. If either check fails, download both files again.
 
 ```sh
 sudo apt update
 sudo apt install python3 tmux lsof unzip curl openssl qrencode
 cd ~
-unzip -tq pocket.zip
-unzip -q pocket.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-1.11.0.zip
 ```
 
-Check that the archive passed, then rename the extracted project folder to `omp-pocket`. Go to that directory.
+**First install only.** This extracts the archive only when the destination is free. Check that all four filenames appear.
 
 ```sh
-cd ~/omp-pocket
-ls README.md package.json omp-pocket docs/LINUX.md
-chmod +x ./omp-pocket
+cd ~
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-1.11.0.zip && cd omp-pocket &&
+  ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
 ## 3. Install the tools and test locally
@@ -129,7 +127,14 @@ After a successful manual connection, `./omp-pocket autostart on` installs a use
 - A user service can run before Linux login if lingering is allowed. Check `loginctl show-user "$USER" -p Linger`. Autostart tries to enable lingering for this account. On a shared system, check the local policy first.
 - On Windows, starting a user service requires a running distribution. Start it after sign-in, for example with `wsl.exe -d Ubuntu --exec /bin/true`, substituting the name from `wsl -l -v`. To avoid idle shutdown, use **Keep WSL running** if available or review `instanceIdleTimeout=-1` under `[general]` in [the global WSL configuration](https://learn.microsoft.com/windows/wsl/wsl-config). Windows sleep and sign-out can still interrupt a connection.
 - If a shell-only proxy is required, configure the user service environment separately. Avoid putting credentials in the repository. Run `systemctl --user daemon-reload` after changing the configuration and restart when idle.
-- To update, save drafts, finish active jobs, and back up the installation and data privately. Keep `~/.config/omp-pocket`, `~/.local/share/omp-pocket`, `~/Workspaces/OMP-Pocket`, OMP settings and original project folders on this host. Stop Pocket before swapping the code. Reinstall frozen dependencies, run `doctor` and re-register autostart if used. Restore the previous code and matching backup if needed.
 - `./omp-pocket autostart off` removes startup registration. Run `./omp-pocket stop` separately to stop the current service. Revoke unneeded devices before stopping. Remove only this installation's hostname, tunnel and Access application when retiring it.
 
 For acceptance, try pairing, creating and closing a test session, resuming a saved one, a photo, a restart and a sleep/wake cycle. Check after closing all WSL windows. A green Linux VM run alone cannot verify Windows power management, the real phone keyboard or an external route.
+
+### Update and roll back
+
+1. Save drafts and attachments. Finish pending approvals and active jobs. Back up the old code and keep `~/.config/omp-pocket`, `~/.local/share/omp-pocket`, `~/Workspaces/OMP-Pocket`, OMP settings and project folders private on this host.
+2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-1.11.0.zip -d ~/pocket-update-1.11.0`. Run `./omp-pocket stop` in the old project. Rename the old code folder and put the new `omp-pocket` folder in its place. Keep your existing settings.
+3. In `~/omp-pocket` run `chmod +x ./omp-pocket`, `bun install --frozen-lockfile --ignore-scripts` and `./omp-pocket doctor`. If you use autostart, register the new path with `./omp-pocket autostart on` and run `systemctl --user restart omp-pocket`. Otherwise run `./omp-pocket start`.
+4. Check `./omp-pocket --version` and `./omp-pocket check`. Reopen the same home screen icon. Tap the session title and refresh. Your browser keeps its original pairing. Try `/lab` before resuming a real task.
+5. To roll back, stop Pocket and restore the previous Linux-compatible code and its matching dependencies. Register autostart again if needed. Keep the backup until you've checked your original sessions.

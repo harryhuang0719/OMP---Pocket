@@ -22,18 +22,18 @@
     </nav>
     <main>
       <div>
-        <h1>iPhone、iPad 与 Mac</h1>
-        <p>首次部署请读 <a href="docs/INSTALL.md">Mac 安装指南</a> 或 <a href="docs/INSTALL.en.md" lang="en">English setup</a>。已有 Pocket 网址并希望接收系统通知，请先安装到主屏幕，再从图标配对。</p>
+        <h1>用 iPhone 或 iPad 连接电脑</h1>
+        <p>先在电脑上设置 <a href="docs/INSTALL.md">Mac</a> 或 <a href="docs/LINUX.md">Ubuntu / WSL2</a>。Windows 用户请在运行 OMP 的同一个 Ubuntu 里安装。手机上先添加到主屏幕，再从图标配对。</p>
         <p>在配对页或点会话标题，选择「语言」中的「自动、中文、English」。选择「自动」会跟随设备。Mac 菜单栏的「语言」单独设置。</p>
         <h2>安装到主屏幕</h2>
         <p>用 Safari 登录自己的 Pocket 网址，确认看到连接页。iPhone 点「共享 → 添加到主屏幕」，iPad 点「分享 → 查看更多 → 添加到主屏幕」。开启「作为网页 App 打开」后点「添加」。</p>
-        <p>从新图标进入，点「申请设备编号」。在 Mac 的 <code>~/omp-pocket</code> 目录运行下方命令，输入手机上的 8 位编号。已有图标的用户可以直接连接。</p>
+        <p>从新图标进入，点「申请设备编号」。在电脑的 <code>~/omp-pocket</code> 目录运行下方命令，输入手机上的 8 位编号。已有图标的用户可以直接连接。</p>
         <div class="terminal"><span>❯</span><code>./omp-pocket pair</code><button>复制</button></div>
         <p>连上后，输入 <code>/notify</code> 选择提醒方式，允许系统通知，再点「发送测试通知」。在通知中心看到「通知已开启」即表示测试送达。</p>
         <h2>直接新建</h2>
-        <p>点 <code>+</code>，或输入下方命令。Mac 无需先开 OMP。</p>
+        <p>点 <code>+</code>，或输入下方命令。电脑无需先开 OMP。</p>
         <div class="terminal"><span>❯</span><code>/new 手机工作</code><button>复制</button></div>
-        <p>新安装默认使用独立工作区，工具会自动执行并可能消耗模型额度。先用 <code>/lab</code> 试收发。若 Mac 已允许查看本机历史，可在电脑运行 <code>./omp-pocket native on</code>，让 ＋ 直接运行原生 OMP。原生工具可按权限读写本机文件和使用已登录服务。</p>
+        <p>新安装默认使用独立工作区，工具会自动执行并可能消耗模型额度。先用 <code>/lab</code> 试收发。若电脑已允许查看本机历史，可在电脑运行 <code>./omp-pocket native on</code>，让 ＋ 直接运行原生 OMP。原生工具可按权限读写本机文件和使用已登录服务。</p>
         <p>需要隔离时输入 <code>/isolated</code>。回到原生会话，会话标题旁会显示 <code>MAC</code>。</p>
         <h2>在项目目录开工</h2>
         <p>启用原生新建后，输入下面的命令，点「添加项目」，输入名称即可在 Mac 上创建空项目，位置在 <code>~/Workspaces/OMP-Pocket/Projects/</code>。创建时不会启动 OMP。</p>
@@ -222,7 +222,7 @@
         <a href="docs/INSTALL.md">安装</a><a href="docs/USAGE.md">使用手册</a><a href="docs/RELEASE.md">版本说明</a
         ><a href="docs/RESTORE.md">运行与恢复</a><a href="OMP-Pocket.html">离线演示</a>
       </div>
-      <small>OMP Pocket 1.10.0 · iPhone / iPad</small>
+      <small>OMP Pocket 1.11.0 · iPhone / iPad</small>
     </footer>
     <script>
       const snippets = {

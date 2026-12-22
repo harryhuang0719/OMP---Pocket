@@ -2,11 +2,23 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
-## Ubuntu and WSL2 preview · Linux 测试分支
+## 1.11.0 · Ubuntu 与 WSL2 / Ubuntu and WSL2
 
-本分支同步了 1.10.0 的跨会话未读。受控设备输入 `/unread all` 查看有新消息的在线会话。需要反馈安装问题时，先运行 `./omp-pocket doctor --summary`。摘要只列固定的检查项和结果，完整诊断请保留在本机。[Ubuntu 和 WSL 安装](LINUX.md)
+[下载安装包](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS) · [Mac](INSTALL.md) · [Ubuntu 与 WSL2](LINUX.md)
 
-This preview includes the 1.10.0 Unread view. For setup feedback, run `./omp-pocket doctor --summary`. It shows local prerequisites using fixed status labels. Keep detailed logs on the host. Windows WSL2 x64 and a physical phone still need hands-on verification. [Ubuntu and WSL guide](LINUX.en.md)
+- 电脑用 Apple 芯片 Mac、Ubuntu 22.04 / 24.04 / 26.04 或 Windows 上的 WSL2，都下载同一个 ZIP。手机和 iPad 继续用原来的界面。在 WSL2 里，Pocket 只看到当前 Ubuntu 发行版里的 OMP 会话。
+- 修复 OMP 19.8.6 把多个工具合成一个命令后，`/skills` 和 `/health` 漏列 MCP 服务的问题。服务名称和工具数量会一起显示，私人数据源仍需单独授权。
+- Linux 新增中英文自检、`./omp-pocket doctor --summary`、可选的 systemd 用户服务和隧道重连。独立工作区提供五个文件工具。照片转换需要 ImageMagick。长任务期间请保持主机唤醒。
+- 初次安装先在电脑上登录 OMP，再用自己的域名、Access 和 Tunnel 配对。每台主机使用独立的入口。已有安装请[备份并更新](RESTORE.md#更新与回退)，保存草稿后刷新原图标，无需重新配对。
+- Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL2 x64 和 iPhone 上完成配对、`/lab` 和真实会话收发测试。升级后请用自己的手机再试一次，尤其是合盖和唤醒。
+
+[Mac installation](INSTALL.en.md) · [Ubuntu and WSL2 installation](LINUX.en.md)
+
+- Use one ZIP for Apple silicon Macs, Ubuntu 22.04, 24.04 and 26.04, or Ubuntu inside WSL2. The phone connects to the host you choose. In WSL2 it sees OMP sessions inside that distribution.
+- Fixed missing MCP entries in `/skills` and `/health` when OMP 19.8.6 groups tools under one command. The directory lists service names and tool counts. Private integrations still require their own authorization.
+- Linux adds bilingual diagnostics, a compact `./omp-pocket doctor --summary` report, optional systemd startup and supervised tunnel recovery. The separate workspace has five file tools. Image conversion needs ImageMagick. Keep the host awake for long jobs.
+- Sign in to OMP on the host. Set up a separate hostname, Access policy and tunnel per computer. To update, finish current tasks, back up, replace the code and refresh the original home screen app after saving drafts. Keep the existing pairing.
+- Automated tests run in arm64 Ubuntu VMs. A separate WSL2 x64 and iPhone test on v1.9.0 covered pairing, `/lab` and a live conversation. After upgrading, check your own phone and test sleep and wake on your PC.
 
 ## 1.10.0 · 跨会话未读 / Unread sessions
 

@@ -17,9 +17,9 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
-Use Finder to open the ZIP. From Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. If macOS `unzip` garbles filenames, extract again into a fresh directory.
+Download [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-1.11.0.zip: OK`. If the check fails, download both files again from the same release.
 
-In the GitHub repository, select **Code → Download ZIP**. Unzip it. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
+Double-click the ZIP in Finder. To preserve Chinese filenames from Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
 
 Press **⌘ Space**, search for **Terminal** and run these lines one at a time. Return to the same folder whenever you open a new window.
 
@@ -46,7 +46,7 @@ bun install --frozen-lockfile --ignore-scripts
 
 ## 3. Get an answer on the Mac first
 
-Check `omp --version`. If you already use a working standalone OMP binary, keep your installation and login. The workspace checks require a standalone executable. Local tests cover OMP 19.6.1 and 19.7.0. The following command uses the [upstream installer](https://omp.sh/install) and the [19.6.1 baseline](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md) used by the compatibility check. Review the installer before running it. Run these three lines only for a new installation.
+Check `omp --version`. If you already use a working standalone OMP binary, keep your installation and login. The workspace checks require a standalone executable. Local tests cover OMP 19.6.1, 19.7.0 and 19.8.6. The following command uses the [upstream installer](https://omp.sh/install) and the [19.6.1 baseline](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md) used by the compatibility check. Review the installer before running it. Run these three lines only for a new installation.
 
 ```sh
 curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.6.1

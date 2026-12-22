@@ -1,6 +1,6 @@
 # OMP Pocket
 
-[简体中文](README.md) · **English** · [Mac setup](docs/INSTALL.en.md) · [Ubuntu / WSL2 preview](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md) · [Commands](docs/INSTALL.en.md#everyday-commands) · [Changes](docs/RELEASE.md)
+[简体中文](README.md) · **English** · [Mac setup](docs/INSTALL.en.md) · [Ubuntu / WSL2](docs/LINUX.en.md) · [Commands](docs/INSTALL.en.md#everyday-commands) · [Changes](docs/RELEASE.md)
 
 You're halfway to the elevator when OMP asks, “Want me to add a regression test?”
 
@@ -10,29 +10,27 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[1.10.0 · Unread sessions](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.10.0)**　Three sessions running. Which one replied? Type `/unread all` and pick up at the first new message. [Try it](#pick-up-where-you-left-off)
-
-> **Linux development branch.** Use Code → Download ZIP here to try this revision. The Linux links below retain the earlier pinned build.
+**[v1.11.0 · One download for Mac, Ubuntu and WSL2](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.11.0)** Your computer runs the work. Your phone keeps your place.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
 
 ## Connect your own computer
 
-Bring your own model account, domain, email and Cloudflare account. Pick the computer that **runs OMP**.
+Download [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS) from the same release. For a live connection, bring your own model account, domain, email and Cloudflare account.
 
-| Computer | Download | Start here |
+| Where OMP runs | What to prepare | Start here |
 | --- | --- | --- |
-| Apple silicon Mac | [1.10.0 stable](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/OMP-Pocket-1.10.0.zip) · [Checksum](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.10.0/SHA256SUMS) | [First install](docs/INSTALL.en.md) · [Update](docs/INSTALL.en.md#update-or-stop) |
-| Ubuntu 22.04, 24.04 or 26.04 | [Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Install under your Linux home folder](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md) |
-| WSL2 on Windows | [Same Linux preview](https://github.com/harryhuang0719/OMP---Pocket/archive/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4.zip) | [Check Ubuntu and systemd first](https://github.com/harryhuang0719/OMP---Pocket/blob/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4/docs/LINUX.en.md#1-choose-the-computer) |
+| Apple silicon Mac | Sign in to OMP in Terminal | [Set up a Mac](docs/INSTALL.en.md) |
+| Ubuntu 22.04, 24.04 or 26.04 | A regular user's home directory | [Install and verify on Ubuntu](docs/LINUX.en.md) |
+| WSL2 on Windows | Ubuntu with systemd | [Check WSL2 settings](docs/LINUX.en.md#before-starting-in-wsl) |
 
-**First time on a Mac?** Follow the [setup guide](docs/INSTALL.en.md). [Step 4](docs/INSTALL.en.md#4-choose-your-own-domain) walks you through buying a domain or using one you already control.
+**Need a domain?** [Step 4](docs/INSTALL.en.md#4-choose-your-own-domain) explains how to register one or use a domain you already control.
 
-**On Ubuntu or WSL2?** Start with the [Linux guide](docs/LINUX.en.md). Install OMP inside Linux and pair using your own domain and tunnel. This branch is for testing. Native Windows sessions stay separate.
+**Using WSL2?** Run OMP and Pocket as the same user inside one Ubuntu distribution. The **Mac** tab shows sessions on that host. Native Windows sessions stay separate.
 
 **Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
 
@@ -46,11 +44,11 @@ Bring your own model account, domain, email and Cloudflare account. Pick the com
 <details>
 <summary>What changes on Linux, and why is the tab called Mac?</summary>
 
-The Linux download above is pinned to [`3f69fb6`](https://github.com/harryhuang0719/OMP---Pocket/commit/3f69fb6346c672cd25a937f1fd1a0c1ee3374aa4). We've tested all three Ubuntu releases in arm64 virtual machines. **WSL2 x64 on Windows and a physical phone still need hands-on testing.** [See the test coverage](https://github.com/harryhuang0719/OMP---Pocket/pull/1).
+Automated tests run in arm64 Ubuntu VMs. A separate WSL2 x64 and iPhone test on v1.9.0 covered pairing, `/lab` and a live conversation. After upgrading, check your own phone and test sleep and wake on your PC.
 
 - Run Pocket and OMP as the same Linux user in the same Ubuntu distribution. **Mac** and `/mac` refer to that host. Native Windows sessions stay separate.
 - The Linux workspace has five file tools and no shell. Native sessions need separate permission on the host. Pocket can't prevent sleep on Linux.
-- Keeping a Mac online too? Use a separate subdomain, tunnel and pairing for each computer. The Linux download contains `docs/LINUX.en.md`.
+- Keeping a Mac online too? Use a separate subdomain, tunnel and pairing for each computer.
 
 ![The Ubuntu session list, file tools and optional systemd user service.](docs/showcase/ubuntu-en.webp)
 

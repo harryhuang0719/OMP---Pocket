@@ -2,11 +2,11 @@
 
 [English](LINUX.en.md) · [首次安装](INSTALL.md) · [Mac 运行与恢复](RESTORE.md) · [手机操作](USAGE.md) · [开发者复验](QA.md)
 
-这个分支已同步 1.10.0。分支名仍含 1.5.1，已发布的固定测试包保持原样。
+**v1.11.0 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
 
-这份测试版把 OMP 和 Pocket 放在同一台 Ubuntu 电脑或同一个 WSL2 发行版里。先在本机装好工具，确认 OMP 能回答问题，再用自己的域名、Cloudflare 和邮箱完成配对。手机里「Mac」和 `/mac` 沿用原来的名字，指的是运行 Pocket 的电脑。
+先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机的「Mac」和 `/mac` 都指运行 Pocket 的电脑。
 
-**进度**　Ubuntu arm64 与 Windows 上的 WSL2 x64 分开验收。WSL2 仍需要在 Windows 上实测。只想试界面，可以直接在电脑上打开 `OMP-Pocket.html`，无需登录。
+Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL2 x64 和 iPhone 上完成配对、`/lab` 和真实会话收发测试。升级后请用自己的手机再试一次，尤其是合盖和唤醒。
 
 ## 支持范围
 
@@ -47,28 +47,32 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
-**先选 Linux 分支。** 在本项目的 GitHub 分支菜单选择 `linux/port-1.5.1`，点 **Code → Download ZIP**。主分支和旧版 Mac 下载包不含这份移植。若以后从发布页的 **Assets** 下载，确认压缩包里有 `docs/LINUX.md`。
+从 [v1.11.0 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v1.11.0) 的 **Assets** 下载 [OMP-Pocket-1.11.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/OMP-Pocket-1.11.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v1.11.0/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
 
-把下载的 ZIP 重命名为 `OMP-Pocket-X.Y.Z.zip`，或将下面的文件名改为实际文件名。普通 Ubuntu 用户把 ZIP 放进 Linux 主目录，跳过 `cp`。WSL 用户请将示例中的 Windows 用户名换成自己的，用户名带空格时保留引号。已有 `~/omp-pocket` 时先看[更新与回退](#更新与回退)，避免覆盖。
+把文件放进 Linux 主目录。WSL 用户可以从 Windows 的下载目录复制，先把 `example` 换成自己的 Windows 用户名。普通 Ubuntu 用户跳过这一步。
+
+```sh
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-1.11.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+```
+
+在 Ubuntu 终端里安装解压工具，核对文件。看到 `OK` 和 `No errors detected` 才能继续。校验不通过时请重新下载。
 
 ```sh
 sudo apt update
 sudo apt install unzip
-cp "/mnt/c/Users/<Windows 用户名>/Downloads/OMP-Pocket-X.Y.Z.zip" ~/  # 仅 WSL
 cd ~
-unzip -tq OMP-Pocket-X.Y.Z.zip
-unzip -q OMP-Pocket-X.Y.Z.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-1.11.0.zip
 ```
 
-`unzip -tq` 应输出 `No errors detected`，否则重新下载。把解压后的项目目录移到 `~/omp-pocket`。以下命令从项目根目录执行。
+**仅限首次安装**　以下命令只在目标目录不存在时解压。若没有列出四个文件名，请先检查目录。
 
 ```sh
-cd ~/omp-pocket
-ls README.md package.json omp-pocket docs/LINUX.md
-chmod +x ./omp-pocket
+cd ~
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-1.11.0.zip && cd omp-pocket &&
+  ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
-看到四个文件名就找对了。仓库、配置和数据都放在 Linux 文件系统里，不要放在 `/mnt/c`。Windows 挂载盘上的文件权限可能无法通过检查。
+仓库、配置和数据都放在 Linux 文件系统里，不要放在 `/mnt/c`。Windows 挂载盘上的文件权限可能无法通过检查。
 
 ## 安装依赖
 
@@ -111,6 +115,8 @@ bun install --frozen-lockfile --ignore-scripts
 
 ## 安装 OMP 并登录
 
+先运行 `omp --version`。已有可用的独立版时，沿用当前版本和登录，跳过下面的安装命令。首次安装请先查看[安装脚本](https://omp.sh/install)，示例使用本项目 Ubuntu 测试环境的独立版。请在同一个发行版的终端里执行。
+
 ```sh
 curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.6.1
 export PATH="$HOME/.local/bin:$PATH"
@@ -119,7 +125,7 @@ cd ~
 omp login
 ```
 
-保留 `--binary --ref v19.6.1`，确保安装独立版。看到 `omp/19.6.1` 后，按 OMP 提示登录。运行 `omp` 请它回复一句话，确认后退出。不要在聊天里发送 API 密钥。
+首次安装按示例保留 `--binary --ref v19.6.1`。看到 `omp/19.6.1` 后，按 OMP 提示登录。运行 `omp` 请它回复一句话，确认后退出。不要在聊天里发送 API 密钥。
 
 Pocket 启动的 OMP（/mac 恢复的会话、项目会话、隔离会话、/lab）只用 OMP 自己的登录和默认目录 `~/.omp/agent`，看不到终端里的环境变量，与 Mac 相同。下面三种情况会让这些会话调不了模型，请改掉：
 
@@ -146,7 +152,7 @@ cd ~/omp-pocket
 
 它只做本机检查，列出 Pocket 版本、系统类型、架构和固定项目的检查结果。看「需处理」确定缺少的工具，「请核对」中可能包括照片转换、二维码或系统设置。必要项失败时返回非零状态。需要详细原因时在本机运行 `./omp-pocket doctor`。
 
-摘要不会自动发送，也不会访问会话记录、启动隧道或更改系统设置。分享前请先过目。请保留完整日志、域名、令牌和设备编号。摘要通过不代表已经完成登录、配对、常开或真机测试。
+摘要不会自动发送，也不会访问会话记录、启动隧道或更改系统设置。分享前请先过目。完整日志、域名、令牌和设备编号只留在本机。摘要通过不代表已经完成登录、配对、常开或真机测试。
 
 ## 配置 Cloudflare 并启动
 
@@ -244,7 +250,11 @@ cd ~/omp-pocket
 
 ## 更新与回退
 
-先按 [Mac 的更新步骤](RESTORE.md#更新与回退)处理待发任务、草稿、未交的答案和附件，执行 `./omp-pocket stop`，再替换文件：用 ZIP 的，照[下载并校验](#下载并校验)下载和检查，但把新版解压到单独的目录：`unzip -q OMP-Pocket-X.Y.Z.zip -d ~/omp-pocket-new`（不要解压到旧目录里，两个版本的文件不能混在一起），在里面找到包含 `README.md`、`package.json` 和 `omp-pocket` 的文件夹；把旧版文件夹改名留作备份，再把这个文件夹放到 `~/omp-pocket`；用 Git 的，在 WSL 终端里 `git pull --ff-only`。然后：
+1. 保留未发的草稿、附件和审批内容，等进行中的任务结束。按[数据位置与备份](#数据位置与备份)保存一份私密备份。继续使用原来的 Ubuntu 用户。
+2. 按[下载并校验](#下载并校验)核对新版。只做校验，先不要执行首次安装的解压命令。
+3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-1.11.0.zip -d ~/pocket-update-1.11.0`。给旧代码目录改名留作回退，再把 `~/pocket-update-1.11.0/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
+4. 用 Git 安装且跟踪 `main` 的用户可在工作区干净时执行 `git pull --ff-only`。之前使用测试分支的用户请改用上面的 ZIP 步骤。
+5. 在新目录依次执行以下命令。
 
 ```sh
 cd ~/omp-pocket
@@ -284,7 +294,7 @@ bun install --frozen-lockfile --ignore-scripts
 ## 复验
 
 - Linux 通过不等于 Mac 通过；arm64 虚拟机通过也不等于 WSL x64 通过。iOS 模拟器和 `bun run menu:test` 只在 Mac 上跑。
-- Mac 上照 [QA.md](QA.md#运行测试) 回归时，`bun run setup:test` 会顺带跑 `tests/linux_cli.py`，Linux 分支的命令行逻辑在 Mac 上也会跑到；只跑这一个文件用 `bun run linux:cli`。
+- Mac 上照 [QA.md](QA.md#运行测试) 回归时，`bun run setup:test` 会顺带跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上也会跑到；只跑这一个文件用 `bun run linux:cli`。
 - 虚拟机：在 Mac 上用 `tests/linux/vm.sh`（要装 Lima 的 `limactl`）。三台是 opk-2204、opk-2404、opk-2604，即 Ubuntu 22.04、24.04、26.04 的 arm64 虚拟机，带 systemd，不挂载 Mac 的目录。`provision` 先同步代码再装依赖；之后改了代码，先 `sync` 再 `run`：
 
   ```sh

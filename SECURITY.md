@@ -8,13 +8,13 @@
 
 ### 使用边界
 
-- [Ubuntu 与 WSL2 测试版](docs/LINUX.md)没有 macOS 的系统沙箱。独立工作区的五个文件工具不包含 Bash。原生会话仍有本机用户的权限，WSL 的互操作和磁盘挂载可能让原生会话访问 Windows 文件与程序。手机里的「Mac」在该版本指运行 Pocket 的主机。
+- [Ubuntu 与 WSL2](docs/LINUX.md)没有 macOS 的系统沙箱。独立工作区的五个文件工具不包含 Bash。原生会话仍有本机用户的权限，WSL 的互操作和磁盘挂载可能让原生会话访问 Windows 文件与程序。手机里的「Mac」在该版本指运行 Pocket 的主机。
 
 - 每套部署面向一名使用者。浏览器配对是设备授权。配对前核对设备，切换控制权前核对当前设备。能同步查看的设备也能看见内容。不要为不信任的人开通查看或控制。
 - 先在 Cloudflare Access 给整个主机名设置单个邮箱的 Allow，再发布 Tunnel。Pocket 还会校验主机名、Access 签名、签发方、应用 AUD 和邮箱。只发布 `pocket.sock`。管理套接字、协作中继和临时演练地址只留本机。[部署步骤](docs/INSTALL.md)
-- `/lab` 使用临时配置和固定回复。`/new` 默认工作区会自动执行工具并使用真实模型。原生 OMP 可按本机账号与项目权限操作文件和已登录服务。打开原生新建和 Mac 历史前，先检查设备、项目和工具权限。请勿把个人 Mac 当多人共享服务。
+- `/lab` 使用临时配置和固定回复。`/new` 默认工作区会自动执行工具并使用真实模型。原生 OMP 可按本机账号与项目权限操作文件和已登录服务。打开原生新建和 Mac 历史前，先检查设备、项目和工具权限。请勿把个人主机当多人共享服务。
 - 网站、模型、MCP 和可选通知分别涉及你的服务商。提示、工具结果和附件内容可能由已配置的模型或工具处理。确认适合发送后再提交。切勿把聊天框当作密钥输入框。
-- 设备密钥、草稿和部分批注保存在设备上，配置、历史与上传文件可保留在 Mac 上。撤销信任不会删除历史文件，也不保证正在运行的工作立即停止。[数据位置与备份](docs/RESTORE.md#数据留在哪里)
+- 设备密钥、草稿和部分批注保存在设备上，配置、历史与上传文件可保留在主机上。撤销信任不会删除历史文件，也不保证正在运行的工作立即停止。[数据位置与备份](docs/RESTORE.md#数据留在哪里)
 
 ### 设备丢失或凭据泄漏
 
@@ -28,12 +28,12 @@
 
 ### Trust model
 
-- On the [Ubuntu and WSL2 preview](docs/LINUX.en.md), the separate workspace offers five file tools without Bash. Linux has no macOS system sandbox. Native OMP runs with the host user's permissions. With WSL interoperability and drive mounts enabled, native sessions can also use Windows tools and files. The Mac tab refers to the connected host.
-- Use one installation per person. A paired viewer can read content. A device that takes control can act with the current session's permissions. Confirm each device on the Mac. Do not share access with others.
+- On [Ubuntu and WSL2](docs/LINUX.en.md), the separate workspace offers five file tools without Bash. Linux has no macOS system sandbox. Native OMP runs with the host user's permissions. With WSL interoperability and drive mounts enabled, native sessions can also use Windows tools and files. The Mac tab refers to the connected host.
+- Use one installation per person. A paired viewer can read content. A device that takes control can act with the current session's permissions. Confirm each device on the host. Do not share access with others.
 - Apply a single-email Access policy to the whole hostname before publishing the tunnel. Pocket also checks the host, signature, issuer, application audience and email. Route only `pocket.sock`. Keep management sockets, the collaboration relay and temporary lab links local. [Setup guide](docs/INSTALL.en.md)
-- `/lab` uses scripted replies. A fresh `/new` runs tools automatically with a real model in a separate workspace. Native sessions can act on the Mac user's files and signed-in services. Check device and project permissions before enabling native creation or history discovery.
+- `/lab` uses scripted replies. A fresh `/new` runs tools automatically with a real model in a separate workspace. Native sessions can act on the host user's files and signed-in services. Check device and project permissions before enabling native creation or history discovery.
 - Your infrastructure, model, MCP and optional push providers each have their own data practices. Configured models and tools can process prompts, tool results and file contents. Check what you send. Never paste secrets into chat.
-- Device keys, drafts and some review state live on the device. The Mac can retain settings, history and uploads. Revoking a device does not erase prior files or necessarily stop work already in progress.
+- Device keys, drafts and some review state live on the device. The host can retain settings, history and uploads. Revoking a device does not erase prior files or necessarily stop work already in progress.
 
 ### Lost device or exposed credential
 

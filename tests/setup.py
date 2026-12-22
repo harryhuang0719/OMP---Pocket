@@ -140,7 +140,7 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
                 os.close(slave)
 
     def test_documented_standalone_versions(self):
-        for value in ("omp/19.6.1", "omp/19.7.0", "19.7.0 (standalone)"):
+        for value in ("omp/19.6.1", "omp/19.7.0", "19.7.0 (standalone)", "omp/19.8.6"):
             self.assertTrue(selfhost.known_omp_version(value))
         for value in ("19.7.1", "omp/19.7.0-beta.1", "19.6.10", "unrecognized"):
             self.assertFalse(selfhost.known_omp_version(value))
@@ -174,7 +174,7 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
         self.assertIn("Request device code", self.run_cli("address"))
 
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 1.10.0", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 1.11.0", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", self.run_cli("setup", False))

@@ -16,7 +16,8 @@ export const protectedAlias = (value: string) =>
   value.toLowerCase() === knowledge.alias || protectedName(value);
 export const protectedInput = (text: unknown) =>
   typeof text === "string" &&
-  (/\bmcp__private_search_[A-Za-z0-9_]+\b/i.test(text) ||
+  (/\bmcp-private[._-]search\b/i.test(text) ||
+    /\bmcp__private_search_[A-Za-z0-9_]+\b/i.test(text) ||
     /(?:^|[\s(])skill:\/\/(?:[\w-]+\/)*private[._-]search(?=$|[^\w-])/i.test(text) ||
     /^\s*[/／](?:(?:queue|steer)\s+[/／])?(?:lookup|private[._-]search|skill(?:\s+|:)(?:[\w-]+\/)*private[._-]search)(?:\s|$)/i.test(
       text,
