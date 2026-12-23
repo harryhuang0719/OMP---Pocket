@@ -365,6 +365,7 @@ export class Attachments {
     ids: string[],
     active: () => boolean,
     dispatch: (body: string, images: ImageContent[]) => { status: string },
+    saved?: { name: string; hash: string; bytes: Buffer }[],
   ) {
     writable(s);
     requireThat(
@@ -384,7 +385,7 @@ export class Attachments {
       400,
       "upload",
     );
-    const digest = sha(JSON.stringify([s.id, action, text, ids])),
+    const digest = sha(JSON.stringify([s.id, action, text, ids, saved?.map((x) => x.hash)])),
       previous = this.receipts.get(tx);
     if (previous) {
       requireThat(previous.digest === digest, 409, "conflict");
@@ -392,15 +393,27 @@ export class Attachments {
     }
     requireThat(this.receipts.size < 1024, 429, "budget");
     requireThat(!s.busy && !this.committing.has(s.id), 409, "busy");
-    const parts = ids.map((id) => {
-      const draft = this.pieces.get(id);
+    if (saved)
       requireThat(
-        draft && draft.room === s.id && draft.size === draft.used && draft.expires > Date.now(),
+        saved.length === ids.length &&
+          saved.every(
+            (f) => f.bytes.length <= singleLimit && f.bytes.length > 0 && sha(f.bytes) === f.hash,
+          ) &&
+          saved.reduce((n, p) => n + p.bytes.length, 0) <= batchLimit,
         400,
-        "upload",
+        "uploadLimit",
       );
-      return draft;
-    });
+    const parts = saved
+      ? saved.map((f) => ({ ...f, name: safeName(f.name), size: f.bytes.length }))
+      : ids.map((id) => {
+          const draft = this.pieces.get(id);
+          requireThat(
+            draft && draft.room === s.id && draft.size === draft.used && draft.expires > Date.now(),
+            400,
+            "upload",
+          );
+          return draft;
+        });
     if (this.os !== "darwin" && parts.some((f) => isPhoto(f.name)))
       requireThat(findImageConverter(this.converters), 503, "imageTool");
     const generation = this.generation;
@@ -435,7 +448,7 @@ export class Attachments {
         const result = dispatch(body, images);
         handedOff = true;
         this.accepted += parts.reduce((n, p) => n + p.size, 0);
-        for (const id of ids) this.pieces.delete(id);
+        if (!saved) for (const id of ids) this.pieces.delete(id);
         return result;
       } finally {
         if (!handedOff) {

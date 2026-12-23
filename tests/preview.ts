@@ -238,6 +238,23 @@ for await (const l of rl) {
     console.log("updated");
     continue;
   }
+  if (nativeNew && fixture && l === "intake-samples") {
+    const dir = join(
+      fixture.home,
+      "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/OMP-Pocket-Inbox",
+    );
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const stat = (await import("node:fs")).statSync(dir, { bigint: true });
+    writeFileSync(
+      join(root, "data/intake-v1.json"),
+      JSON.stringify({ version: 1, dev: String(stat.dev), ino: String(stat.ino) }),
+      { mode: 0o600 },
+    );
+    writeFileSync(join(dir, "经营表.csv"), "年份,口径,备注\n2025,验收,待核实\n", { mode: 0o600 });
+    writeFileSync(join(dir, "管理层纪要.txt"), "请确认下周会面时间。", { mode: 0o600 });
+    console.log("fixture-intake");
+    continue;
+  }
   if (
     nativeNew &&
     fixture &&

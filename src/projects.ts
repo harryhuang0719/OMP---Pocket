@@ -27,7 +27,12 @@ export type ProjectCard = {
   available: boolean;
   keys: string[];
 };
-export type Project = Omit<ProjectCard, "available" | "keys"> & { root: string; dev: string; ino: string };
+export type Project = Omit<ProjectCard, "available" | "keys"> & {
+  root: string;
+  dev: string;
+  ino: string;
+  materialKey?: string;
+};
 export const projectId = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{32}$/.test(s);
 const modelId = /^[a-zA-Z0-9][a-zA-Z0-9_./:+~-]{0,118}$/;
 const degrees = ["", "off", "minimal", "low", "medium", "high", "xhigh", "max", "persistent", "auto"];
@@ -37,6 +42,7 @@ function valid(p: Project) {
   return (
     !!p &&
     projectId(p.id) &&
+    (p.materialKey === undefined || projectId(p.materialKey)) &&
     permitted(p.name) &&
     typeof p.root === "string" &&
     isAbsolute(p.root) &&
@@ -116,7 +122,8 @@ export class Projects {
             Array.isArray(entries) &&
             entries.length <= 48 &&
             entries.every(valid) &&
-            new Set(entries.map((p) => p.id)).size === entries.length,
+            new Set(entries.map((p) => p.id)).size === entries.length &&
+            new Set(entries.map((p) => p.materialKey ?? p.id)).size === entries.length,
           409,
           "projects",
         );
@@ -264,6 +271,10 @@ export class Projects {
         JSON.stringify(prior.skills) === JSON.stringify(record.skills)
       )
         return this.local({ action: "list" });
+      // Rotate the launch id with settings, but retain the shelf for the
+      // same verified folder. Removal / recreation starts a separate shelf.
+      if (prior && this.available(prior) && sameFolder(prior, record, this.os))
+        record.materialKey = prior.materialKey ?? prior.id;
       all = [record, ...all.filter((p) => p.root !== root)];
       this.save(all);
     } else if (input.action === "remove") {
@@ -272,7 +283,10 @@ export class Projects {
       all = all.filter((p) => p !== match[0]);
       this.save(all);
     } else requireThat(input.action === "list", 400, "format");
-    return all.map(({ dev, ino, ...x }) => ({ ...x, available: this.available({ ...x, dev, ino }) }));
+    return all.map(({ dev, ino, materialKey: _key, ...x }) => ({
+      ...x,
+      available: this.available({ ...x, dev, ino }),
+    }));
   }
   cards(lookup: (root: string) => string[]): ProjectCard[] {
     const all = this.load();

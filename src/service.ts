@@ -322,6 +322,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
       encoded.length > 24000 &&
       (!terminal ||
         (data?.message?.op !== "upload" &&
+          !(data?.message?.op === "materials" && data.message.kind === "piece") &&
           !(data?.message?.op === "exchange" && data.message.kind === "piece")))
     )
       throw Error("too large");
@@ -479,6 +480,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "dispatchTeam",
         "projects",
         "projectCreate",
+        "materials",
+        "intakeCount",
         "project",
         "organize",
         "question",
@@ -635,7 +638,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 21,
+                version: 22,
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal
@@ -770,6 +773,23 @@ export async function createService(options: { lab?: boolean; now?: () => number
       } else if (m?.op === "windows" && desk && d.id) {
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
         value = { windows: desk.usage() };
+      } else if (m?.op === "intakeCount" && desk && d.id && terminal) {
+        requireThat(
+          exact(m, ["op", "epoch"]) &&
+            current(d) &&
+            writer === d.id &&
+            m.epoch === controlVersion &&
+            !req.signal.aborted,
+          409,
+          "stale",
+        );
+        value = { count: desk.intakeCount() };
+      } else if (m?.op === "materials" && desk && d.id && terminal) {
+        const active = () =>
+          current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted;
+        requireThat(active(), 409, "stale");
+        value = await desk.materialsRequest(m, stamp(d.id), active);
+        requireThat(active(), 409, "stale");
       } else if (m?.op === "projects" && desk && d.id) {
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
         requireThat(desk.nativeNew, 409, "newMode");
@@ -920,6 +940,29 @@ export async function createService(options: { lab?: boolean; now?: () => number
           m.text,
           m.review,
           m.reviewLink === undefined ? undefined : { device: d.id, link: m.reviewLink },
+        );
+        trial?.audit?.("command");
+      } else if (
+        m?.op === "send" &&
+        desk &&
+        d.id &&
+        terminal &&
+        exact(m, ["op", "room", "tx", "action", "text", "materials", "epoch"])
+      ) {
+        requireThat(
+          m.action === "followUp" &&
+            typeof m.room === "string" &&
+            typeof m.text === "string" &&
+            typeof m.tx === "string",
+          400,
+          "format",
+        );
+        value = await desk.attachSaved(
+          m.room,
+          m.tx,
+          m.text,
+          m.materials,
+          () => current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted,
         );
         trial?.audit?.("command");
       } else if (m?.op === "send" && desk && exact(m, ["op", "room", "tx", "action", "text", "files"])) {

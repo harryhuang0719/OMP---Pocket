@@ -47,7 +47,8 @@ class Distribution(unittest.TestCase):
 
     def test_no_accidental_data(self):
         for name in [".config/app/settings.json", "nested/.env.local", "device.json",
-                     "user/Pocket-Out/result.csv", "private/key.pem", "profile.sqlite", "a.log"]:
+                     "user/Pocket-Out/result.csv", "intake-v1.json", "materials-v1/notes.txt",
+                     "OMP-Pocket-Inbox/personal.txt", "shelf.sqlite-wal", "private/key.pem", "profile.sqlite", "a.log"]:
             self.assertTrue(list(scan.issues(name, b"")), name)
         for text in ["name@" + "personal.org", "aud=" + "a" * 64, "/Users/" + "someone/file",
                      "https://user:" + "pass" + "@service.invalid/", "eyJ" + "a" * 83]:

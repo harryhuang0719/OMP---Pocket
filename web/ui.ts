@@ -70,6 +70,7 @@ export type Send =
       action: Action;
       text: string;
       files?: string[];
+      materials?: import("../src/material-types.ts").Selection;
       review?: string[];
       reviewLink?: string;
       epoch?: number;
@@ -106,6 +107,7 @@ export const errors: Record<string, string> = localizedLabels({
   previewRequired: "请刷新 Mac 列表，先预览再继续。",
   upload: "附件没有上传完整，请重新发送。",
   uploadLimit: "附件超过容量限制，请减少文件或压缩后重试。",
+  materialsChanged: "材料清单已更新。请移除附件，再从材料库选取。",
   resumeUpload: "上传暂时中断，联网后点发送继续。",
   checkFile: "请先核对 Mac 是否已收到附件。不会自动重发。",
   observer: "这台设备正在同步查看，请先接手控制。",
@@ -712,6 +714,9 @@ export function createUI(
     if (error) toast(error);
   }
   const folders = projects({
+    stage: (id, items) => files.stage(id, items),
+    hasFiles: (id) => files.has(id) || submitted.has(id),
+    current,
     demo,
     rooms: () => rooms,
     catalog: () => catalog,
@@ -735,6 +740,7 @@ export function createUI(
           throw Error("uncertain");
         if (rooms.some((r) => r.id === result.select)) choose(result.select);
         else focused = result.select;
+        return result.select as string;
       } finally {
         startLock = false;
         if (!$("shell").hidden) render();
@@ -1856,6 +1862,7 @@ export function createUI(
         previousClient.control !== meta.client.control)
     ) {
       relay.cancel();
+      files.clearSaved();
       // The list may contain a private excerpt or search query.
       switcher.reset();
       unread.clear();
@@ -2176,6 +2183,10 @@ export function createUI(
         raw,
       );
       return;
+    }
+    if (name === "materials") {
+      if (!preserve) enter();
+      return void folders.open(undefined, true);
     }
     if (name === "project") {
       if (!preserve) enter();
@@ -3045,6 +3056,8 @@ export function createUI(
       if (action === "settings") return $("openInfo").click();
       if (action === "pickup") return void relay.open();
       if (action === "sessions") return switcher.show();
+      if (action === "intake") return void folders.open(undefined, true, false, true);
+      if (action === "materials") return void folders.open(undefined, true);
       if (action === "projects") return void folders.open();
       if (action === "mac") return openMac();
       if (action === "queue") return queueUI.open();

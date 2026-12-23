@@ -4,15 +4,17 @@ import { $, el, glyph, toast } from "./render.ts";
 import { singleLimit, batchLimit, countLimit, blockSize, bulkSize, isPhoto } from "../src/transfer.ts";
 import type { Room, Send } from "./ui.ts";
 import type { CmdReply } from "../src/commands.ts";
+import type { MaterialDraft } from "../src/material-types.ts";
+type Attachment = File | MaterialDraft;
 type Task = { retrying?: boolean; stopped: boolean; final: boolean; progress: number };
 const size = (n: number) =>
   n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB";
-const base64 = (block: Uint8Array) => {
+export const base64 = (block: Uint8Array) => {
   let str = "";
   for (let i = 0; i < block.length; i += 8192) str += String.fromCharCode(...block.subarray(i, i + 8192));
   return btoa(str);
 };
-const sha = async (b: ArrayBuffer) =>
+export const sha = async (b: ArrayBuffer) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (v) =>
     v.toString(16).padStart(2, "0"),
   ).join("");
@@ -23,7 +25,7 @@ export function attachments(o: {
   resume?: (room: string, ids: string[]) => Promise<{ offsets: number[] }> | undefined;
   send: (q: Send) => Promise<CmdReply | void>;
 }) {
-  const draft = new Map<string, File[]>(),
+  const draft = new Map<string, Attachment[]>(),
     jobs = new Map<string, Task>();
   const picker = $<HTMLInputElement>("filePicker"),
     button = $<HTMLButtonElement>("pickAttachment"),
@@ -33,10 +35,10 @@ export function attachments(o: {
     abort = $<HTMLButtonElement>("abortUpload");
   const paused = new Map<
     string,
-    { files: File[]; ids: string[]; tx: string; uncertain?: boolean; text?: string }
+    { files: Attachment[]; ids: string[]; tx: string; uncertain?: boolean; text?: string }
   >();
   const thumbs = new Set<string>();
-  async function thumbnail(chip: HTMLButtonElement, f: File, batch: File[]) {
+  async function thumbnail(chip: HTMLButtonElement, f: File, batch: Attachment[]) {
     try {
       if (
         !isPhoto(f.name) ||
@@ -62,7 +64,7 @@ export function attachments(o: {
       /* The file icon is also the fallback for unsupported image types. */
     }
   }
-  let last: File[] | undefined,
+  let last: Attachment[] | undefined,
     recipient = "";
   const allowed = (s: Room | undefined) => !!s && !s.lab && s.access === "control" && o.enabled();
   function add(files: File[], id: string) {
@@ -70,6 +72,7 @@ export function attachments(o: {
     if (!s || id !== s.id || !allowed(s)) return toast(msg("会话已变，请在目标会话重新选择附件。"));
     if (jobs.has(id)) return toast(msg("正在上传，请稍后。"));
     if (!files.length) return;
+    if (draft.get(id)?.some((f) => !("arrayBuffer" in f))) return toast(msg("请先发送或移除已选项目材料。"));
     const all = [...(draft.get(id) ?? []), ...files];
     if (all.length > countLimit) return toast(msg("每次最多选择 4 个文件"));
     if (all.some((f) => !f.size || f.size > singleLimit)) return toast(msg("请选择非空文件，单个最多 16 MB"));
@@ -128,14 +131,16 @@ export function attachments(o: {
       last = files;
       items.replaceChildren();
       files?.forEach((f, i) => {
+        const saved = !("arrayBuffer" in f);
+        const label = saved ? [f.name, f.badge, f.source].join(" · ") : f.name;
         const chip = el("button", "file-chip");
         chip.type = "button";
-        chip.title = f.name;
-        chip.setAttribute("aria-label", msg("移除 ") + f.name);
+        chip.title = label;
+        chip.setAttribute("aria-label", msg("移除 ") + label);
         chip.append(
           glyph(isPhoto(f.name) ? "photo" : "documents"),
           el("span", "", f.name),
-          el("small", "", size(f.size)),
+          el("small", saved ? "mat-chip-version" : "", saved ? f.badge + " · " + size(f.size) : size(f.size)),
           glyph("x"),
         );
         chip.onclick = () => {
@@ -147,7 +152,7 @@ export function attachments(o: {
           o.change();
         };
         items.append(chip);
-        void thumbnail(chip, f, files);
+        if (!saved) void thumbnail(chip, f, files);
       });
       items.scrollLeft = 0;
     }
@@ -171,7 +176,8 @@ export function attachments(o: {
   function discard(id: string) {
     const prev = paused.get(id);
     paused.delete(id);
-    if (prev && !prev.uncertain) void o.send({ op: "discard", room: id, ids: prev.ids }).catch(() => {});
+    if (prev && !prev.uncertain && prev.files[0] instanceof File)
+      void o.send({ op: "discard", room: id, ids: prev.ids }).catch(() => {});
   }
   function drop(id: string) {
     const job = jobs.get(id);
@@ -198,6 +204,39 @@ export function attachments(o: {
     const total = files.reduce((n, f) => n + f.size, 0);
     let sent = 0;
     try {
+      const first = files[0];
+      if (!("arrayBuffer" in first)) {
+        if (
+          !files.every(
+            (f) =>
+              !("arrayBuffer" in f) &&
+              f.project === first.project &&
+              f.epoch === first.epoch &&
+              f.revision === first.revision,
+          )
+        )
+          throw Error("materialsChanged");
+        job.final = true;
+        prior.text = original;
+        show();
+        const res = await o.send({
+          op: "send",
+          room: id,
+          tx: prior.tx,
+          action: "followUp",
+          text,
+          epoch: first.epoch,
+          materials: {
+            project: first.project,
+            revision: first.revision,
+            ids: (files as MaterialDraft[]).map((x) => x.id),
+          },
+        });
+        if (!res || res.status === "unknown") throw Error("uncertain");
+        draft.delete(id);
+        paused.delete(id);
+        return res;
+      }
       const resuming = o.resume?.(id, ids);
       const offsets = resuming ? (await resuming).offsets : files.map(() => 0);
       const step = resuming ? bulkSize : blockSize;
@@ -208,6 +247,7 @@ export function attachments(o: {
           throw Error("upload");
         sent += pos;
         if (pos === f.size) continue;
+        if (!("arrayBuffer" in f)) throw Error("upload");
         const data = await f.arrayBuffer(),
           hash = await sha(data),
           key = ids[n];
@@ -271,6 +311,14 @@ export function attachments(o: {
     show,
     post,
     drop,
+    stage(id: string, items: MaterialDraft[]) {
+      if (!items.length || draft.has(id) || jobs.has(id)) throw Error("fileDraft");
+      draft.set(id, items);
+      o.change();
+    },
+    clearSaved() {
+      for (const [id, batch] of draft) if (batch.some((f) => !("arrayBuffer" in f))) drop(id);
+    },
     delivered(r: Room) {
       const t = paused.get(r.id);
       if (!t?.uncertain || !r.rows.some((x) => x.receipt === t.tx)) return;

@@ -11,6 +11,8 @@ import { Attachments } from "./attachments.ts";
 import type { Piece } from "./transfer.ts";
 import type { ImageContent } from "@oh-my-pi/pi-wire";
 import { Projects } from "./projects.ts";
+import { Materials } from "./materials.ts";
+import type { MaterialRequest, Selection } from "./material-types.ts";
 import { MacCatalog } from "./mac-catalog.ts";
 import { ProfileSummary, summarize } from "./skills.ts";
 import { attachShared } from "./desktop.ts";
@@ -73,6 +75,7 @@ export class Desk {
   private desktop?: MacCatalog;
   readonly projects: Projects;
   private uploads: Attachments;
+  private materials: Materials;
   private observer?: ReturnType<typeof attachShared>;
   private lab?: Session;
   private lastSelected = "";
@@ -95,6 +98,7 @@ export class Desk {
       profile: () => this.inspectSkills(""),
     });
     this.uploads = new Attachments(opts);
+    this.materials = new Materials(opts.data, this.projects, opts.picker?.home ?? "");
     privateFolder(opts.work);
     privateFolder(opts.data);
     this.index = join(opts.data, "sessions.json");
@@ -156,6 +160,7 @@ export class Desk {
   }
   background() {
     this.uploads.clean((id) => !!this.bridge.sessions.get(id)?.live);
+    this.materials.sweep();
     this.desktop?.background();
   }
   piece(p: Piece) {
@@ -164,7 +169,7 @@ export class Desk {
     return this.uploads.piece(s, p);
   }
   uploading() {
-    return [...this.bridge.sessions.keys()].some((id) => this.uploads.protected(id));
+    return this.materials.busy || [...this.bridge.sessions.keys()].some((id) => this.uploads.protected(id));
   }
   resumeUpload(room: string, ids: string[]) {
     const s = this.bridge.sessions.get(room);
@@ -186,6 +191,52 @@ export class Desk {
       () => active() && !this.stopping && this.bridge.sessions.get(room) === s,
       (body, images) => this.post(room, tx, action, body, images, true),
     );
+  }
+  intakeCount() {
+    requireThat(this.nativeNew && !this.stopping, 409, "newMode");
+    return this.materials.pendingCount();
+  }
+  materialsRequest(m: MaterialRequest, device: string, active: () => boolean) {
+    requireThat(this.nativeNew && !this.stopping, 409, "newMode");
+    return this.materials.request(m, device, () => active() && this.nativeNew && !this.stopping);
+  }
+  async attachSaved(room: string, tx: string, text: string, selection: Selection, active: () => boolean) {
+    const s = this.bridge.sessions.get(room);
+    requireThat(
+      s?.live &&
+        !this.stopping &&
+        this.nativeNew &&
+        s.access === "control" &&
+        s.info?.kind === "share" &&
+        active(),
+      409,
+      "stale",
+    );
+    const saved = this.materials.select(selection);
+    const valid = () =>
+      active() &&
+      !this.stopping &&
+      this.nativeNew &&
+      this.bridge.sessions.get(room) === s &&
+      !!this.desktop?.matchesRoot(room, saved.project.root) &&
+      saved.valid();
+    requireThat(valid(), 409, "projectChanged");
+    const result = await this.uploads.submit(
+      s,
+      tx,
+      "followUp",
+      text,
+      selection.ids,
+      valid,
+      (body, images) => this.post(room, tx, "followUp", body, images, true),
+      saved.parts,
+    );
+    // A failed bookkeeping write cannot turn an accepted send into a retry.
+    if (result.status !== "unknown")
+      try {
+        saved.mark();
+      } catch {}
+    return result;
   }
   presence(room: string | string[], held: string[]) {
     this.desktop?.presence(room, held);
@@ -548,6 +599,7 @@ export class Desk {
     this.cache.clear();
     this.createdProjects.clear();
     this.uploads.clear();
+    this.materials.clear();
     this.desktop?.resetPresence();
   }
   desktopInput(room: string, text: string) {
@@ -814,6 +866,7 @@ export class Desk {
     this.stopping = true;
     this.organizer.close();
     this.uploads.clear();
+    this.materials.clear();
     this.observer?.stop();
     this.desktop?.shutdown();
     const all = [...this.workers.values()];

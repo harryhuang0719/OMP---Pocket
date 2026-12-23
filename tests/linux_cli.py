@@ -2479,13 +2479,13 @@ class VerifyRunner(unittest.TestCase):
         for name in (
             "format:check", "check", "setup:test", "install:test", "station:test", "mac:picker", "share:test", "mac:catalog", "mac:approval",
             "mac:idle", "mac:questions", "project:test", "terminal:test", "upgrade:test", "e2e",
-            "catalog:payload", "demo", "workflows", "mobile:work", "delivery:test", "terminal:chrome",
+            "catalog:payload", "demo", "workflows", "mobile:work", "materials:test", "delivery:test", "terminal:chrome",
             "terminal:webkit", "workspace:pages", "mobile:continuity", "inbox:test", "approval:test",
             "native:mobile", "mac:browser", "duo:identity", "duo:reopen", "browser", "browser:webkit",  # PP-21
         ):
             self.assertIn("bun run " + name, verify.LINUX_SUITE)
         qa = verify.qa_commands((APP / "docs/QA.md").read_text())  # PP-21: six phone suites moved over from NOT_RUN
-        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (40, 23, 63))  # 2.0 adds installer and workspace acceptance
+        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (41, 23, 64))  # 2.2 adds the project materials browser suite
         for label in verify.LINUX_SUITE + verify.QA_DESCRIBED + (
             "bun run linux:e2e",
             "bun run linux:real",

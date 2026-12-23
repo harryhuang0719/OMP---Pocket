@@ -263,6 +263,8 @@ def main():
         return manual(op)
     if op in ("version","--version","-v"):print(version());return 0
     if op in ('-h','--help','help'):
+        if selfhost.SYSTEM=="darwin":
+            print(ui("./omp-pocket  intake on/off/status   从 iCloud 收件", "./omp-pocket  intake on/off/status   iCloud intake"))
         print(ui("选择提示语言   OMP_POCKET_LANG=zh 或 en", "Prompt language   OMP_POCKET_LANG=en or zh"))
         print("./omp-pocket  install [--plan | --terminal] | setup-local | update [--check | --rollback]")
         print("./omp-pocket  hosts list | name <name> | add <origin> [name] | remove <origin> | allow <origin> | deny <origin>")
@@ -278,6 +280,9 @@ def main():
     if op in ('host','hosts'):
         import hosts
         return hosts.configure(BASE,url(),args[1:])
+    if op == "intake":
+        import intake
+        return intake.configure(Path.home(), selfhost.SYSTEM, args[1:], ui)
     if op in ('project','projects'):return project_menu(args[1:])
     if op=='skills':
         show_skills(' '.join(args[1:]))

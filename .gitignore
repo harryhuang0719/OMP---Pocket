@@ -70,6 +70,10 @@ coverage/
 **/.omp/
 **/*.keychain*
 **/Pocket-Out/
+**/materials-v1/
+**/OMP-Pocket-Inbox/
+**/intake-v1.json
+**/intake-v1.json.*
 **/uploads/
 **/*.pptx
 **/*.pdf
@@ -96,12 +100,16 @@ coverage/
 # The working tree also contains private handover notes and local verification
 # artifacts. Keep the documentation allowlist small. Only fixture screenshots.
 /docs/*
+!/docs/MATERIALS.md
+!/docs/MATERIALS.en.md
 !/docs/WORKSPACE.md
 !/docs/WORKSPACE.en.md
 !/docs/INSTALL.md
 !/docs/INSTALL.en.md
 !/docs/showcase/
 /docs/showcase/*
+!/docs/showcase/materials-zh.webp
+!/docs/showcase/materials-en.webp
 !/docs/showcase/cover-zh.webp
 !/docs/showcase/cover-en.webp
 !/docs/showcase/language-zh.webp

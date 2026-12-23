@@ -89,7 +89,7 @@ NOT_RUN = {
 LINUX_SUITE = tuple(
     "bun run " + name
     for name in (
-        "format:check check setup:test install:test station:test project:test mac:questions mobile:work mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
+        "format:check check setup:test install:test station:test project:test mac:questions mobile:work materials:test mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
         "approval:test workspace:pages native:mobile workflows delivery:test terminal:test share:test upgrade:test "
         "mac:picker mac:catalog mac:idle mac:approval mac:browser e2e demo catalog:payload duo:identity duo:reopen "
         "terminal:webkit terminal:chrome browser browser:webkit"
@@ -123,7 +123,7 @@ SYNC_DEPS = (
 BROWSER_BOTH = tuple(
     "bun run " + name
     for name in (
-        "mobile:work mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test review:test approval:test workflows delivery:test privacy:test "
+        "mobile:work materials:test mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test review:test approval:test workflows delivery:test privacy:test "
         "native:mobile mac:browser duo:identity duo:reopen"
     ).split()
 )
@@ -549,6 +549,12 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
                 "PASS localized test transcript with unchanged write receipt",
                 "PASS Chinese anchor to English draft to Chinese revision, exact comment and filename preserved",
             )
+        ),
+        "bun run materials:test": tuple(
+            rf"^{engine} PASS {re.escape(s)}$"
+            for engine in ("webkit","chromium")
+            for s in ("real project library, excerpt, file import, dedup, version choice, search and preview, zero agents",
+                      "7 viewports, explicit draft, 1 native send, reuse, removal, takeover privacy")
         ),
         "bun run menu:test": UNITTEST_OK,
         "bun run linux:cli": UNITTEST_OK,

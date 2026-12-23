@@ -29,6 +29,7 @@ bun run menu:test
 bun run project:test
 bun run mac:questions
 bun run mobile:work
+bun run materials:test
 bun run mobile:continuity
 bun run quotes:test
 bun run reading:test
@@ -88,6 +89,12 @@ bun run browser:webkit
 
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
+
+## 2.2.0 项目材料库
+
+- `bun run check` 包括独立项目、权限交接、分块校验、去重、同名新版、旧版本冻结、重启、目录变化、批量回滚、收件夹链接和源文件保留。
+- `bun run materials:test` 用独立签名设备和本地固定应答器检查文件、摘录、预览、选择会话、送出一次、关闭和接手后的隐私。Mac 在临时目录模拟 iCloud 已下载副本，不会使用测试者的 iCloud 云盘。其他主机走文件选择器。
+- 真机另验微信能否交出文件、同一账户同步、未下载项和弱网重开。使用无业务内容的虚构样本，记录版本与通过情况即可。
 
 ## 2.1.1 工具目录验收
 

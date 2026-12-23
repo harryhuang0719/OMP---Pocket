@@ -213,6 +213,8 @@ type Props = {
       | "settings"
       | "tasks"
       | "projects"
+      | "materials"
+      | "intake"
       | "get"
       | "sessions"
       | "health"
@@ -415,7 +417,9 @@ export function station(o: Props) {
   }
   const observer = new ResizeObserver(size);
   observer.observe(root);
+  let intake = 0;
   function reset() {
+    intake = 0;
     search = "";
     find.value = "";
     phase = "all";
@@ -727,10 +731,11 @@ export function station(o: Props) {
       live = items.filter(({ item: i }) => running(i) && !attention(i)),
       done = items.filter(({ item: i }) => finished(i));
     const available = [...hosts.values()].filter((h) => origin === undefined || origin === h.site);
-    const n = available.reduce(
-      (sum, h) => sum + (h.board?.recoverable ?? 0) + (h.board?.alerts ?? 0),
-      todo.length,
-    );
+    const pendingFiles =
+      local.board?.host.control && local.board.host.native && selected()?.control ? intake : 0;
+    const n =
+      (pendingFiles ? 1 : 0) +
+      available.reduce((sum, h) => sum + (h.board?.recoverable ?? 0) + (h.board?.alerts ?? 0), todo.length);
     const focus = document.activeElement instanceof HTMLElement && document.activeElement.dataset.job;
     content.replaceChildren();
     aside.replaceChildren();
@@ -742,6 +747,8 @@ export function station(o: Props) {
     );
     if (local.board?.host.native)
       aside.append(link(t("项目目录", "Projects"), "folder", () => go("projects")));
+    if (local.board?.host.native && (o.demo || ((o.catalog().version ?? 0) >= 22 && selected()?.control)))
+      aside.append(link(t("项目材料", "Materials"), "documents", () => go("materials")));
     if (tab === "home") {
       tabs.replaceChildren();
       const modes: [Phase, string, number][] = [
@@ -790,6 +797,15 @@ export function station(o: Props) {
             );
         }
         rows(content, t("等你处理", "Needs you"), todo);
+        if (pendingFiles)
+          content.append(
+            link(
+              t("iCloud 待归档", "iCloud intake") + " · " + pendingFiles,
+              "documents",
+              () => go("intake"),
+              hostLabel(local) + " · " + t("选择项目", "Choose a project"),
+            ),
+          );
         if (!n && available.every((h) => h.status === "online" && h.board?.host.control && !h.board.issue))
           note(content, t("暂时没有待处理的事项。", "You're caught up."));
       }
@@ -1103,6 +1119,15 @@ export function station(o: Props) {
           t("选择本机已登记的项目", "Use a registered folder"),
         ),
       );
+      if (o.demo || ((o.catalog().version ?? 0) >= 22 && selected()?.control))
+        content.append(
+          link(
+            t("项目材料", "Materials"),
+            "documents",
+            () => go("materials"),
+            t("先归档，再决定何时使用", "Collect files without starting a session"),
+          ),
+        );
       content.append(
         link(
           t("改用独立工作区", "Use a separate workspace"),
@@ -1363,6 +1388,23 @@ export function station(o: Props) {
           if (o.offline()) throw Error("offline");
           if (o.demo || (o.catalog().version ?? 0) < 20) result = localBoard(o.rooms(), o.catalog(), o.demo);
           else result = await o.ask({ op: "board" });
+          // Refresh this count only on entry or explicit refresh. Never
+          // return names to the board or scan other connected computers.
+          if (
+            force &&
+            tab === "home" &&
+            current?.control &&
+            result?.host.native &&
+            result.host.control &&
+            !o.demo &&
+            (o.catalog().version ?? 0) >= 22
+          ) {
+            const n = await o
+              .ask({ op: "intakeCount", epoch: current.epoch })
+              .then((x) => x.count)
+              .catch(() => 0);
+            if (active && gen === shown) intake = Number.isSafeInteger(n) && n > 0 ? n : 0;
+          }
         } else result = await readBoard(h.site);
         if (!result?.host || !Array.isArray(result.items)) result = undefined;
         if (
@@ -1436,6 +1478,7 @@ export function station(o: Props) {
       o.demo || !c?.control || !o.current() || o.current()?.lab || o.current()?.access !== "control";
     if (epoch !== now) {
       epoch = now;
+      intake = 0;
       team.reset();
       local.board = undefined;
       page = undefined;

@@ -1,4 +1,6 @@
-import { quantity, msg } from "./locale.ts";
+import { quantity, msg, isEnglish } from "./locale.ts";
+import type { MaterialDraft } from "../src/material-types.ts";
+import { materialPanel } from "./materials.ts";
 import { validProjectName } from "../src/commands.ts";
 import { $, el, glyph, toast } from "./render.ts";
 import type { ProjectCard } from "../src/projects.ts";
@@ -15,7 +17,10 @@ export function projects(o: {
   send: (m: Auxiliary) => Promise<any>;
   pick: (v: MacRecord) => void;
   choose: (room: string) => void;
-  launch: (project: ProjectCard, title: string, epoch: number) => Promise<void>;
+  current: () => Room | undefined;
+  hasFiles: (id: string) => boolean;
+  stage: (id: string, items: MaterialDraft[]) => void;
+  launch: (project: ProjectCard, title: string, epoch: number) => Promise<string>;
 }) {
   const dialog = $<HTMLDialogElement>("projectDialog"),
     list = $("projectList"),
@@ -35,6 +40,41 @@ export function projects(o: {
     busy = false,
     composing = false;
   let known: ProjectCard[] = [];
+  const pane = $("materialsPane"),
+    library = $<HTMLButtonElement>("projectMaterials");
+  const canCollect = () => o.demo || (o.catalog().version ?? 0) >= 22;
+  let fromIntake = false;
+  let direct = false,
+    shelf: ReturnType<typeof materialPanel> | undefined;
+  function clearShelf() {
+    shelf?.destroy();
+    shelf = undefined;
+    pane.replaceChildren();
+    pane.hidden = true;
+    dialog.classList.remove("shelf-open");
+    back.setAttribute("aria-label", msg("返回项目列表"));
+  }
+  function collect(p: ProjectCard) {
+    if (!canCollect() || !allowed() || busy || !p.available) return;
+    clearShelf();
+    selected = p;
+    error.textContent = "";
+    details.hidden = list.hidden = place.hidden = add.hidden = reload.hidden = $("projectFoot").hidden = true;
+    pane.hidden = back.hidden = false;
+    dialog.classList.add("shelf-open");
+    heading.textContent = p.name;
+    back.setAttribute("aria-label", isEnglish() ? "Back" : "返回");
+    const t = ++rev;
+    shelf = materialPanel({
+      ...o,
+      project: p,
+      epoch,
+      pane,
+      fromIntake,
+      valid: () => t === rev && dialog.open && allowed() && canCollect(),
+      finish: close,
+    });
+  }
   function canCreate() {
     return o.demo || (o.catalog().version ?? 0) >= 12;
   }
@@ -43,6 +83,7 @@ export function projects(o: {
   }
   function reset() {
     rev++;
+    clearShelf();
     selected = undefined;
     busy = false;
     composing = false;
@@ -69,7 +110,7 @@ export function projects(o: {
   function sync() {
     const can = o.available();
     for (const id of ["projectHome", "projectSide", "projectInfo"]) $(id).hidden = !can;
-    if (dialog.open && !allowed()) close();
+    if (dialog.open && (!allowed() || (shelf && !canCollect()))) close();
   }
   function row(t: string, desc: string, icon: string, action: () => void) {
     const entry = el("button", "preview-entry");
@@ -83,6 +124,16 @@ export function projects(o: {
     return entry;
   }
   function detail(p: ProjectCard, created = false) {
+    clearShelf();
+    library.hidden = !canCollect();
+    library.className = "preview-entry";
+    const summaryLabel = el("span", "");
+    summaryLabel.append(
+      el("strong", "", isEnglish() ? "Project materials" : "项目材料"),
+      el("small", "", isEnglish() ? "Files, excerpts and iCloud" : "文件、摘录与 iCloud 收件"),
+    );
+    library.replaceChildren(glyph("documents"), summaryLabel, glyph("right"));
+    library.onclick = () => collect(p);
     selected = p;
     add.hidden = place.hidden = reload.hidden = true;
     error.textContent = "";
@@ -138,13 +189,20 @@ export function projects(o: {
     details.scrollTop = 0;
     back.focus({ preventScroll: true });
   }
-  async function open(pickId?: string) {
+  async function open(pickId?: string, materials = false, suggest = true, intake = false) {
+    if (materials && !canCollect())
+      return toast(isEnglish() ? "Update Pocket on your host." : "请先更新电脑端 Pocket。");
     if (!o.available()) return toast(msg("需要连接可控制的 Mac，并启用原生新建。"));
     if (!dialog.open) {
       o.prepare();
       dialog.showModal();
     }
     reset();
+    direct = materials;
+    fromIntake = intake;
+    if (intake) heading.textContent = isEnglish() ? "iCloud · Choose project" : "iCloud · 选择项目";
+    else if (materials)
+      heading.textContent = isEnglish() ? "Materials · Choose project" : "材料库 · 选择项目";
     epoch = o.catalog().client?.epoch ?? 0;
     const t = rev;
     error.textContent = msg("读取项目…");
@@ -152,6 +210,11 @@ export function projects(o: {
       const data: ProjectCard[] = (await o.send({ op: "projects", epoch })).projects;
       if (!dialog.open || t !== rev || !allowed()) return;
       known = data;
+      if (materials && !pickId && suggest) {
+        const key = o.current()?.info?.macKey;
+        const connected = key && data.filter((p) => p.available && p.keys.includes(key));
+        if (connected && connected.length === 1) return collect(connected[0]);
+      }
       if (pickId) {
         const p = data.find((x) => x.id === pickId && x.available);
         if (p) {
@@ -184,7 +247,7 @@ export function projects(o: {
               p.keys.length ? quantity(p.keys.length, " 条会话") : msg("新项目"),
             ].join(" · ")
           : msg("目录已变化，请在 Mac 重新登记");
-        const b = row(p.name, label, "folder", () => detail(p));
+        const b = row(p.name, label, "folder", () => (direct ? collect(p) : detail(p)));
         b.disabled = !p.available;
         list.append(b);
       }
@@ -240,7 +303,7 @@ export function projects(o: {
     updateNew();
     projectName.focus({ preventScroll: true });
   };
-  reload.onclick = () => void open();
+  reload.onclick = () => void open(undefined, direct, false, fromIntake);
   projectName.oninput = updateNew;
   projectName.addEventListener("compositionstart", () => {
     composing = true;
@@ -272,7 +335,10 @@ export function projects(o: {
       const created = (projects as ProjectCard[]).find((p) => p.id === id && p.available && p.name === label);
       if (!created) throw Error("uncertain");
       known = projects;
-      detail(created, true);
+      if (direct) {
+        busy = false;
+        collect(created);
+      } else detail(created, true);
     } catch (e) {
       if (t !== rev) return;
       const code = e instanceof Error ? e.message : "";
@@ -325,10 +391,24 @@ export function projects(o: {
       }
     }
   };
-  back.onclick = () => {
-    if (!busy) void open();
+  function goBack() {
+    if (busy) return;
+    if (shelf) {
+      if (shelf.back()) return;
+      if (!direct && selected) return detail(selected);
+    }
+    void open(undefined, direct, false, fromIntake);
+  }
+  back.onclick = goBack;
+  $("projectClose").onclick = () => {
+    if (!shelf?.guard()) close();
   };
-  $("projectClose").onclick = close;
+  dialog.oncancel = (e) => {
+    if (shelf) {
+      e.preventDefault();
+      goBack();
+    }
+  };
   dialog.onclose = () => {
     if (!dialog.open) reset();
   };
@@ -336,7 +416,7 @@ export function projects(o: {
     e.stopPropagation();
     if (e.key === "Escape" && (selected || !place.hidden) && !busy && !e.isComposing) {
       e.preventDefault();
-      void open();
+      goBack();
     }
   };
   $("projectSide").onclick = () => void open();

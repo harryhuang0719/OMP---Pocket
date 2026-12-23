@@ -10,13 +10,13 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[v2.1.1 · 工具目录兼容修复](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.1.1)**　手机分工，电脑执行。支持 Mac、Ubuntu 和 Windows 上的 WSL2。
+**[v2.2.0 · 项目材料库](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.0)**　周一收到表格，周二补一张截图。周三打开同一个项目，勾选两份材料，再交给 OMP。
 
-**升级提示**　如果 `/skills` 一直报 `profileUnavailable`，请将主机更新到 2.1.1，再刷新原图标。OMP 只提供会话命令时，Pocket 会显示能确认的本机工具，并在 `/health` 说明来源。已有权限不变。[查看更新步骤](docs/RESTORE.md#更新与回退)
+**先收件，不开会话。** 在启用原生项目的主机上输入 `/materials`。文件、聊天摘录和不同版本可以跨会话保存。Mac 还可以选用独立的 iCloud 收件夹。Ubuntu 和 WSL2 支持直接选文件。[试试收件](docs/MATERIALS.md) · [更新主机并刷新原图标](docs/RESTORE.md#更新与回退)
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/OMP-Pocket-2.1.1.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.0/OMP-Pocket-2.2.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 **先点「A03、A07 缺少日期」**，写下「把这两条单独放一张表」，点「稍后」。回到工作台点「样本检查.csv」，一边看表，一边对照原话。下图来自离线演示，同一份样本就能试完。
 
@@ -46,7 +46,7 @@ A03 和 A07 的日期空着。让一个会话找漏项，另一个独立复核�
 
 ## 让手机接上你的电脑
 
-下载 [OMP-Pocket-2.1.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/OMP-Pocket-2.1.1.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
+下载 [OMP-Pocket-2.2.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.0/OMP-Pocket-2.2.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.0/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
 
 - **外出也能用**　使用自己的域名、邮箱和 Cloudflare 账号。先限制登录，再接通隧道。
 - **只在局域网或已有 VPN 使用**　可以不买域名。需要固定内网地址、独立密码和可信证书。请先读[内网配置](docs/WORKSPACE.md#局域网或已有-vpn)。

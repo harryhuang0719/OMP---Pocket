@@ -1,5 +1,9 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
+  收取与选用项目材料: "Collect and use project materials",
+  "材料清单已更新。请移除附件，再从材料库选取。":
+    "The collection changed. Remove these attachments and pick again.",
+  "请先发送或移除已选项目材料。": "Send or remove the selected materials first.",
   工作台: "Home",
   "查看子任务、分派会话和汇总回复": "Monitor agents, assign sessions and collect replies",
   对调左右分栏: "Swap the two panes",

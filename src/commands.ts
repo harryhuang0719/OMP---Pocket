@@ -23,10 +23,12 @@ export const legacyShortcut = (name: string) =>
     "relay",
     "agents",
     "team",
+    "materials",
   ].includes(name);
 export const definitions = [
   D("command", "打开完整命令表", "screen", "", ["commands", "help", "?"]),
   D("new", "新建默认会话", "all", "[名称]"),
+  D("materials", "收取与选用项目材料", "screen"),
   D("project", "选取 Mac 登记的项目目录", "screen", "", ["projects"]),
   D("isolated", "独立目录 · 仅工作区工具", "all", "[名称]", ["sandbox"]),
   D("resume", "切换或恢复会话", "all", "[编号]", ["sessions"]),

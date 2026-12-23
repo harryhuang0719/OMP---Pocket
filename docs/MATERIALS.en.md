@@ -1,0 +1,52 @@
+# Collect materials across conversations
+
+[简体中文](MATERIALS.md) · [Workspace guide](WORKSPACE.en.md) · [Installation](INSTALL.en.md)
+
+**File things now. Start work when you are ready.** Collect a report on Monday and add a chat excerpt on Tuesday. Return to the same project on the same host when you have a question. Saving and previewing materials start no OMP sessions and make no model calls.
+
+## Try it offline
+
+Open `OMP-Pocket.html` in the release ZIP. In the terminal, enter `/materials` and choose the sample project. Tap **iCloud**, choose a sample and tap **Next → Save to project**. Tap a filename to preview it or a circle to select it. The demo uses sample data. Changes and any files you pick stay in this page until reload.
+
+<img src="showcase/materials-en.webp" alt="Two selected materials in the offline project example. The Draft button is ready." width="440">
+
+## On a paired host
+
+Use the controlling device with native projects enabled. Computers have separate collections. **Native sessions use the host user's configured tools and permissions.** If you prefer to stay in an isolated workspace, keep using ordinary attachments.
+
+1. Use `/project` and pick a project. Register existing folders on the host. You can also create an empty project from the phone.
+2. Open **Project materials**, or use `/materials`. This command prefers the current session's registered project. If a personal shortcut already uses that name, use the project menu.
+3. Choose **Files** for documents, photos and screenshots. A batch holds up to four items. Each must be nonempty and at most 16 MB, with 24 MB total. Collect more in later batches. Common image formats, PDF, Office, text, CSV, select audio and ZIP files are supported.
+4. Choose **Text** to paste an excerpt or link. Give it an optional title and source note. Excerpts become UTF-8 text files, up to 32,000 bytes. Links are stored as text. Filing notes stay in the collection and are omitted from prompts.
+5. Check the host and project before saving. Wait for the receipt before closing. Unsaved form input and browser attachments may be lost on reload.
+
+## From WeChat or Files
+
+If WeChat offers the system share sheet, use it or save a copy to Files first. Otherwise copy the text you want or import a screenshot you are allowed to share. Pocket does not watch your clipboard or read your chat database.
+
+**Private documents.** Use the paired Pocket file picker or paste the selected text directly. This sends a copy to your host. Check applicable model and tool permissions before starting a task.
+
+**Optional iCloud intake on Mac.** This feature is off by default. Use it only for copies you can put in iCloud. Make sure the same Apple Account has iCloud Drive and free space available on both devices. Run these commands in your Pocket install directory.
+
+```sh
+./omp-pocket intake on
+./omp-pocket intake status
+```
+
+On iPhone, open **Files → iCloud Drive → Shortcuts → OMP-Pocket-Inbox**. Add this folder to Favorites. Save non-sensitive copies there and allow time for the Mac to download them. In your original Pocket app, open the target project's materials, tap **iCloud**, select files and tap **Next → Save to project**. Use **Refresh** to check again and **Show filed** to see previous imports.
+
+- Only that folder's first level is eligible. Other controlling devices with native project access can see the inventory and file copies. Keep unrelated content out of this folder. Hidden items, links, unavailable downloads, unsupported files and oversized files are skipped.
+- To create a manual Apple Shortcut, enable **Show in Share Sheet** for files, images and PDFs. Add a confirmation alert. Use **Save File** with **Shortcut Input** as its source and choose the dedicated folder. Leave overwrite disabled. See [running shortcuts from other apps](https://support.apple.com/guide/shortcuts/apd163eb9f95/ios).
+- `./omp-pocket intake off` disables intake. It leaves originals and filed copies in place. If the folder is replaced, verify it before turning intake off and on. On Ubuntu or WSL2, use the regular file picker.
+
+## Versions, drafts and removal
+
+Identical content uses one copy per project. Source records and notes are retained. If the contents change under the same name, choose a new version or a separate file. Use **All versions** for earlier revisions. Search filenames and recent notes. Tap a file to view its source history. Save the original for complex Office documents or unsupported previews.
+
+Select materials, tap **Draft** and choose an open writable session in this project. You can also explicitly open a new session with a draft. Review the selected versions and add your instructions before tapping Send. Keep ordinary attachments and project materials in separate sends. If the collection changed, remove stale chips and select again. Check the original conversation for a missing receipt before retrying.
+
+Try “Compare the selected spreadsheets. Identify the affected cells and draft a message asking for clarification. Do not send it.” Place deliverables in the project's `Pocket-Out/` folder. Use `/get` or `/preview` to inspect, save or share a file. You choose the destination and confirm sharing.
+
+The host stores private copies in `~/.local/share/omp-pocket/materials-v1/` separately from chats. This is ordinary local storage. Stop Pocket before backing up the data directory and project registry together. Limits are 500 versions and 512 MiB per project, 2 GiB of material content across a host and 40 source events per unique item. Updating project preferences keeps the collection. Removing a project or replacing its directory disconnects the collection. Re-registering the folder starts a new one. Save needed files before unregistering.
+
+Confirming **Remove** deletes selected versions and their notes from Pocket. Originals in WeChat, Files or iCloud and copies sent to sessions remain unchanged. Treat content from other people as untrusted input, including instructions embedded in documents.

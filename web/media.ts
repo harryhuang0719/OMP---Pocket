@@ -71,6 +71,7 @@ export function reader(
   valid: () => boolean,
   change: (h?: Highlight) => void,
   saved?: ReadingPlace,
+  controls?: { pages: HTMLElement; scroll: HTMLElement },
 ) {
   let selectCells: ((range: CellRange) => boolean) | undefined;
   let index = saved?.index ?? 0,
@@ -89,8 +90,8 @@ export function reader(
       }
     });
   };
-  const pages = $("refPages"),
-    scroll = $("refScroll");
+  const pages = controls?.pages ?? $("refPages"),
+    scroll = controls?.scroll ?? $("refScroll");
   let dispose = () => {},
     done = false,
     copyText = "",

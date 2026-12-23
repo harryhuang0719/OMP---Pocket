@@ -1,3 +1,4 @@
+import { materialDemo, useDemoMaterials } from "./material-demo.ts";
 import type { AgentReport, Assignment, TeamView, WorkGroup, Member, Target } from "../src/assignment.ts";
 import { msg, onLanguageChange, isEnglish } from "./locale.ts";
 import { toast } from "./render.ts";
@@ -454,6 +455,7 @@ function sampleDispatch(p: Assignment) {
 }
 // A demonstrable round trip without a server, test credentials or model calls.
 async function localRequest(q: import("./center.ts").Auxiliary) {
+  if (q.op === "materials" && samples.has(q.project)) return materialDemo(q);
   if (q.op === "team") return demoTeam();
   if (q.op === "dispatchTeam") return sampleDispatch(q.plan);
   if (q.op === "result" && exampleResults.has(q.id)) return { ...exampleResults.get(q.id), files: [] };
@@ -846,6 +848,11 @@ async function send(q: Send): Promise<CmdReply | void> {
     if (s.working || s.queue || s.waiting) throw Error("busy");
     simulate(s, q);
     update();
+    return { status: "received" };
+  }
+  if (q.materials) {
+    const names = useDemoMaterials(q.materials);
+    simulate(s, { ...q, text: (q.text || msg("请查看附件。")) + msg("\n附件  ") + names });
     return { status: "received" };
   }
   if (q.files?.length) {

@@ -18,7 +18,9 @@ export type Peer = {
   push?: { mode: "off" | "all" | "important"; key: string; failed: boolean };
 };
 export type Auxiliary =
+  | import("../src/material-types.ts").MaterialRequest
   | import("../src/assignment.ts").TeamRequest
+  | { op: "intakeCount"; epoch: number }
   | { op: "board" }
   | { op: "work"; epoch: number }
   | { op: "recover"; kind: "restore" | "discard"; epoch: number; revision: string; room: string; id: string }

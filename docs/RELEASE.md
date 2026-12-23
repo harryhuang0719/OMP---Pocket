@@ -2,6 +2,17 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.2.0 · 项目材料库 / Project materials
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.0/OMP-Pocket-2.2.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.0/SHA256SUMS) · [中文指南](MATERIALS.md) · [English guide](MATERIALS.en.md)
+
+- 手机收件时不必启动 OMP。`/materials` 按项目保存文件、文字摘录和来源备注。支持相同内容合并、保留同名新版、预览和选材。
+- 在启用原生项目的主机，选好后复用项目中的在线会话，或明确新建会话。材料先进入草稿，点发送才开始处理。
+- Mac 可用 `./omp-pocket intake on` 启用 iCloud 云盘的专用文件夹。只放可同步的副本，回到 Pocket 确认归档。默认关闭，不会扫描聊天记录。Ubuntu 与 WSL2 继续用文件选择器。
+- 先备份并升级主机，再刷新原手机图标。保留现有会话和设备。个人 iOS 原型不属于发行包。
+
+Save files and text to a project across multiple sessions. Choose exactly which versions to use. Preview the draft before sending to a writable session in that project. Requires native project access. The Mac-only iCloud intake folder is opt-in. Update the host first and refresh the existing Home Screen app.
+
 ## 2.1.1 · 工具目录兼容修复 / Tool directory fix
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/OMP-Pocket-2.1.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/SHA256SUMS) · [更新与回退](RESTORE.md#更新与回退) · [English guide](WORKSPACE.en.md#when-the-tool-directory-looks-empty)

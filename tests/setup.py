@@ -31,6 +31,44 @@ def scratch_root(platform=sys.platform):
     return "/private/tmp" if platform == "darwin" else os.path.realpath(tempfile.gettempdir())
 
 
+class Intake(unittest.TestCase):
+    def test_only_one_local_folder_after_explicit_opt_in(self):
+        import intake
+        with tempfile.TemporaryDirectory(dir=scratch_root()) as tmp:
+            home=Path(tmp).resolve()
+            data=home / ".local/share/omp-pocket"
+            data.mkdir(parents=True,mode=0o700)
+            doc=home / "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents"
+            doc.mkdir(parents=True,mode=0o700)
+            drop=doc / intake.NAME
+            flag=data / "intake-v1.json"
+            def call(arg,platform="darwin"):
+                with patch('builtins.print'):
+                    return intake.configure(home,platform,[arg],lambda zh,en:en)
+            self.assertEqual(call("status"),0)
+            self.assertFalse(drop.exists())
+            with self.assertRaises(ValueError):
+                call("on","linux")
+            self.assertEqual(call("on"),0)
+            self.assertTrue(drop.is_dir())
+            self.assertEqual(flag.stat().st_mode & 0o777,0o600)
+            self.assertEqual(call("status"),0)
+            old=doc / "previous"
+            (drop / "original.txt").write_text("test")
+            drop.rename(old)
+            drop.mkdir()
+            with self.assertRaises(ValueError):
+                call("on")
+            self.assertEqual(call("off"),0)
+            self.assertFalse(flag.exists())
+            self.assertEqual((old/"original.txt").read_text(),"test")
+            drop.rmdir()
+            drop.symlink_to(old)
+            with self.assertRaises(ValueError):
+                call("on")
+            self.assertFalse(flag.exists())
+
+
 class Setup(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(dir=scratch_root(), prefix="opk-install-")
@@ -174,7 +212,7 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
         self.assertIn("Request device code", self.run_cli("address"))
 
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 2.1.1", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 2.2.0", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", self.run_cli("setup", False))
