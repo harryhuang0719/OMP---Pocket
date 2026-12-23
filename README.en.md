@@ -10,11 +10,13 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[v2.1.0 · Agent collaboration](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.1.0)** Assign work from your phone. It runs on your Mac, Ubuntu machine or WSL2 instance.
+**[v2.1.1 · Tool directory fix](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.1.1)** Assign work from your phone. It runs on your Mac, Ubuntu machine or WSL2 instance.
+
+**Seeing `profileUnavailable` in `/skills`?** [Update the host](docs/WORKSPACE.en.md#upgrade-and-roll-back) and refresh your existing app. When OMP lists only session commands, Pocket shows the local tools it can verify. Check `/health` for the source status. Access rules stay the same.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/OMP-Pocket-2.1.1.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 **Open the question about A03 and A07.** Type “Keep those rows on a separate sheet” and tap **Later**. Go back to Home and open **Samples.csv**. The sheet sits alongside the conversation that produced it. The screenshots below use the included sample.
 
@@ -44,7 +46,7 @@ Once connected, type `/agents`. Ask one OMP session to delegate or assign separa
 
 ## Connect your own computer
 
-Download [OMP-Pocket-2.1.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
+Download [OMP-Pocket-2.1.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/OMP-Pocket-2.1.1.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
 
 - **From outside your network** use your domain, email and Cloudflare account. Limit access before you connect the tunnel.
 - **On your LAN or existing VPN** you can skip the domain. You need a stable private address, a separate password and a trusted certificate. Read the [private connection guide](docs/WORKSPACE.en.md#lan-or-existing-vpn) first.

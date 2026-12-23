@@ -37,7 +37,7 @@ Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。
 1. 在 Mac 项目目录执行 `./omp-pocket address`，用 Safari 打开自己的地址，完成 Cloudflare Access 登录。邮箱验证码只在登录页填写。
 2. 若计划从主屏幕使用，先在 Safari 的分享菜单中选「添加到主屏幕」，打开「作为网页 App 打开」。在 iPad 上可能要先点「查看更多」。[iPhone 操作指南](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios) · [iPad 操作指南](https://support.apple.com/zh-hans/guide/ipad/ipad8f1f7a29/27/ipados/27)
 3. 从今后要用的图标或浏览器点「申请设备编号」。在 Mac 上运行 `./omp-pocket pair` 或双击 项目文件夹里的 `Mac 配对.command`，核对并输入页面上的 8 位编号。编号 10 分钟有效。
-4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 2.1.0 沿用现有图标和绑定。**
+4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 2.1.1 沿用现有图标和绑定。**
 
 ## 语言和显示
 
@@ -470,6 +470,8 @@ Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。
 [常用技能](glass/quick-skills.png) · [完整列表](glass/favorites.png) · [设置简写](glass/shortcuts.png)
 
 ## 调用 Mac 技能和工具
+
+**遇到 `profileUnavailable`。** 先运行 `./omp-pocket --version` 和 `./omp-pocket skills`。在 2.1.1 中，若 OMP 只列出会话内可用的命令，Pocket 会核对两份清单，显示能确认的 CLI 并提示来源未标明。`技能 0` 或 `MCP 0` 不代表独立服务的登录状态。仍报错时，先确认 Pocket 与 OMP 使用同一个系统用户，且 `omp render-system --no-project` 和 `omp render-system --no-project --tool-prompts` 均能在本机完成。输出可能包含私人上下文，不要把原文发到问题报告里。
 
 先选一条可控制的 `MAC` 会话。只读窗口不能发任务，显示「同步查看」时需先接手控制。
 

@@ -89,6 +89,12 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.1.1 工具目录验收
+
+- `bun run check` 用合成输入核对普通会话命令、换行、缺失清单、名称不匹配和已登记的 MCP 服务。无法核实的输出继续报错。
+- 另在 OMP 19.8.6 上执行 `node tests/bare-commands.mjs`。临时用户只加载 26 个独立命令。WebKit 和 Chromium 分别用中英文走签名配对、`/skills`、带筛选的目录和 `/health`。检查零推理请求、无探测按钮、无命令名或描述泄露。
+- Ubuntu 的验收使用无主机目录挂载的测试环境。单独核对 Windows 上的 WSL 和真机结果。
+
 ## 2.1.0 协作验收
 
 - `bun run check` 覆盖分工全量预检、重复提交、同一会话的两种入口、设备撤销、发送中断、重启恢复、子任务脱离父回合及最终回复归属。

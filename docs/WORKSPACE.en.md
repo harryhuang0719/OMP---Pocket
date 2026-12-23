@@ -39,6 +39,12 @@ Use this option only for **fresh installs on a network you manage**. The phone m
 - **Sessions and Files** let you find a conversation by title, project or ID. Saved rows lead to the original record. Browsing history does not start another process. A single accessible file opens directly. On a wide iPad, keep the session list, terminal and preview side by side. Swap pane order or adjust the divider by dragging or using arrow keys. Narrow screens stack the panels.
 - **Terminal** is the icon at the top right. The shortcut bar keeps slash, Tab, arrows and Esc. Use `/home` to return, `/tasks` for this computer’s tasks and `/close` to close an idle Pocket window. Terminals you started yourself stay open.
 
+## When the tool directory looks empty
+
+Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
+
+If `profileUnavailable` persists on 2.1.1, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+
 ## Team
 
 Open **Team** on Home, or type `/agents` or `/team`. Check the host at the top. Team works on that computer only. It never starts new windows, resumes saved sessions or switches computers on your behalf.

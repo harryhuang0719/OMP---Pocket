@@ -298,6 +298,7 @@ export function createCenter(o: {
       );
       if (d.skills !== undefined) {
         metric(msg("技能"), String(d.skills));
+        if (d.sessionOnly) metric(msg("工具清单"), msg("仅会话命令，来源未标明"));
         if (d.commands.length) metric(msg("命令行"), d.commands.join(" · "));
         for (const [name, count] of d.services) metric(name, quantity(count, " 个工具"));
       } else metric(msg("工具清单"), msg("不可用"));

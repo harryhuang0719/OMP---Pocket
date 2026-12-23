@@ -90,7 +90,12 @@ export class Check {
   async run(
     c: Client,
     remote: boolean,
-    summary: () => Promise<{ servers: [string, number][]; commands: string[]; skills: string[] }>,
+    summary: () => Promise<{
+      servers: [string, number][];
+      commands: string[];
+      skills: string[];
+      sessionOnly?: true;
+    }>,
     base: Pick<Diagnostics, "mode" | "awake" | "keepAwake" | "error">,
   ) {
     const [omp, raw] = await Promise.all([ompVersion(c), summary().catch(() => undefined)]);
@@ -115,6 +120,7 @@ export class Check {
       commands: shown?.commands ?? [],
       services: shown?.servers ?? [],
       skills: shown?.skills.length,
+      ...(shown?.sessionOnly ? { sessionOnly: true as const } : {}),
       ...base,
       ...(visible ? { searchTitle: knowledge.title, ...diagnosis } : {}),
     };

@@ -157,3 +157,44 @@ test("OMP 19.8 keeps grouped servers alongside the individual session tools", ()
   expect(parseSkills("## More commands (help on demand)\n" + group).servers).toEqual([["work-tools", 27]]);
   expect(parseSkills("<skills>\n</skills>\n" + group).servers).toEqual([]);
 });
+
+test("a bare command-only profile remains readable without inventing an MCP service", () => {
+  const tools = Array.from({ length: 26 }, (_, i) => "probe_" + i);
+  for (const eol of ["\n", "\r\n"]) {
+    const body = [
+      "## More commands (help on demand)",
+      ...tools.map((n) => "- \x60" + n + "\x60 — Internal-only example"),
+    ].join(eol);
+    const list = "Session tool names: bash, " + tools.join(", ") + "." + eol;
+    const bare = parseSkills(body, list);
+    expect(bare).toEqual({ skills: [], servers: [], sessionOnly: true });
+    const info = { ...bare, commands: ["git", "uv"] };
+    expect(summarize(info, "")).toContain("git  uv");
+    expect(summarize(info, "")).toContain("只列出了会话命令");
+    expect(summarize(info, "probe")).not.toContain("git");
+    expect(JSON.stringify([bare, summarize(info, "probe")])).not.toMatch(/probe_|Internal-only|×26/);
+  }
+});
+test("a missing registry, invalid entries or a mismatched bare command cannot pass discovery", () => {
+  const line = "- \x60probe_1\x60 — Example";
+  for (const [s, r] of [
+    [line, ""],
+    [line, "Session tool names: probe_2."],
+    [line, "Session tool names: \nprobe_1."],
+    ["Look for \x60probe_1\x60.", "Session tool names: probe_1."],
+    ["- \x60mcp-fake\x60 — invalid", "Session tool names: mcp-fake."],
+    ["- \x60../bad\x60 — invalid", "Session tool names: ../bad."],
+  ])
+    expect(() => parseSkills(s, r)).toThrow("profileUnavailable");
+  const full = parseSkills(
+    "<skills>\n- example: Demonstration\n</skills>\n" + line,
+    "Session tool names: probe_1.",
+  );
+  expect(full).toEqual({ skills: ["example"], servers: [] });
+  const grouped = parseSkills(
+    "## More commands (help on demand)\n- \x60mcp-notes\x60 — MCP server notes: 27 tools as subcommands\n" +
+      line,
+    "Session tool names: probe_1.",
+  );
+  expect(grouped).toEqual({ skills: [], servers: [["notes", 27]] });
+});

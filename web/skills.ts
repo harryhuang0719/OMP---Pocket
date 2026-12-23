@@ -277,12 +277,20 @@ export function directoryView(data: SkillDirectory, query: string, actions: Acti
       const empty = el(
         "div",
         "directory-empty",
-        total ? msg("没有匹配的技能或工具") : msg("Mac 未报告技能或工具"),
+        data.sessionOnly
+          ? msg("OMP 只列出了会话命令，未标明技能或 MCP 服务。")
+          : total
+            ? msg("没有匹配的技能或工具")
+            : msg("Mac 未报告技能或工具"),
       );
       if (total) empty.append(showAll);
       list.append(empty);
     }
-    hint.textContent = active === "servers" ? msg("工具数 · 点选复制") : msg("点名称复制");
+    hint.textContent = data.sessionOnly
+      ? msg("仅会话命令，来源未标明")
+      : active === "servers"
+        ? msg("工具数 · 点选复制")
+        : msg("点名称复制");
     if (isSkills) {
       const edit = el("button", "shortcut-open", msg("快捷命令"));
       edit.type = "button";

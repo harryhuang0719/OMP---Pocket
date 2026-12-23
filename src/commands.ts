@@ -155,6 +155,7 @@ export const validProjectName = (name: unknown): name is string =>
   /[\p{L}\p{N}]/u.test(name);
 
 export type SkillDirectory = {
+  sessionOnly?: true;
   projectSkills?: string[];
   skills: string[];
   servers: [string, number][];

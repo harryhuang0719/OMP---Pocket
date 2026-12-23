@@ -73,6 +73,8 @@ def show_skills(keyword):
             else:
                 row = {
                     "Mac · OMP 默认配置": "Mac · OMP defaults",
+                    "OMP 只列出了会话命令，未标明技能或 MCP 服务。":
+                        "OMP listed session commands without identifying skills or MCP services.",
                     "未发现匹配。试试 /skills 查看全部技能。": "No matches. Use /skills to list all skills.",
                     "按当前会话权限执行，项目设置和服务登录可能不同。":
                         "Session permissions apply. Project settings and service access may vary.",

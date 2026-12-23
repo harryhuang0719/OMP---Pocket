@@ -1216,6 +1216,9 @@ export const english = {
   "复制 ": "Copy ",
   没有匹配的技能或工具: "No matching skills or tools",
   "Mac 未报告技能或工具": "No skills or tools reported",
+  "仅会话命令，来源未标明": "Session commands only · source unknown",
+  "OMP 只列出了会话命令，未标明技能或 MCP 服务。":
+    "OMP listed session commands without identifying skills or MCP services.",
   "工具数 · 点选复制": "Tool count · Tap to copy",
   点名称复制: "Tap a name to copy",
   "当前会话只读。": "This session is read only.",

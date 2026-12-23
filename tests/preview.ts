@@ -46,7 +46,14 @@ const fixture = daily
     )
   : undefined;
 const privateTest = process.argv[3] === "health" || process.argv[3] === "unlicensed";
-if (nativeNew && fixture) {
+if (nativeNew && fixture && process.argv[3] === "bare") {
+  mkdirSync(fixture.agent + "/tools", { recursive: true, mode: 0o700 });
+  writeFileSync(
+    fixture.agent + "/tools/check.ts",
+    `export default pi=>Array.from({length:26},(_,i)=>({name:"fixture_probe_"+i,label:"Example",description:"LOCAL_FIXTURE_ONLY",parameters:pi.zod.object({}),async execute(){throw Error("inventory only");}}))`,
+    { mode: 0o600 },
+  );
+} else if (nativeNew && fixture) {
   if (privateTest) {
     const dirRoot = fixture.home + "/.config/omp-pocket";
     mkdirSync(dirRoot, { recursive: true, mode: 0o700 });

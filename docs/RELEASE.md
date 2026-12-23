@@ -2,6 +2,14 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.1.1 · 工具目录兼容修复 / Tool directory fix
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/OMP-Pocket-2.1.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.1/SHA256SUMS) · [更新与回退](RESTORE.md#更新与回退) · [English guide](WORKSPACE.en.md#when-the-tool-directory-looks-empty)
+
+当 OMP 只有独立的会话命令、没有技能块和 MCP 分组时，旧版会把整个目录判为不可用。2.1.1 会核对命令条目与会话工具清单，保留可核实的本机 CLI，在 `/skills` 和 `/health` 显示来源提示。不会根据裸名称猜测服务归属或放开访问。升级后刷新原图标，无需重新配对。
+
+Pocket now handles profiles that list session commands without a skills block or an MCP group. The host checks the command list against the session roster, shows verified local executables and reports the limited source information. It never infers an MCP service or grants access from a bare name. Update the host, keep the original icon and refresh.
+
 ## 2.1.0 · 多智能体协作 / Agent collaboration
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/OMP-Pocket-2.1.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.1.0/SHA256SUMS) · [上手](WORKSPACE.md) · [English guide](WORKSPACE.en.md)

@@ -6,8 +6,8 @@
  <key>CFBundleIdentifier</key><string>io.github.harryhuang0719.omp-pocket</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>CFBundleExecutable</key><string>OMP Pocket</string>
- <key>CFBundleShortVersionString</key><string>2.1.0</string>
- <key>CFBundleVersion</key><string>28</string>
+ <key>CFBundleShortVersionString</key><string>2.1.1</string>
+ <key>CFBundleVersion</key><string>29</string>
  <key>CFBundleIconFile</key><string>Pocket.icns</string>
  <key>LSMinimumSystemVersion</key><string>13.0</string>
  <key>LSUIElement</key><true/>

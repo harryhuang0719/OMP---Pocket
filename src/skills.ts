@@ -5,7 +5,7 @@ import { skillName, type SkillDirectory as Summary } from "./commands.ts";
 
 // OMP provides no per-room command registry over Collab. Read the Mac's
 // default discovery output on demand, never send the prompt or tool schemas.
-export function parseSkills(text: string, tools = ""): Pick<Summary, "skills" | "servers"> {
+export function parseSkills(text: string, tools = ""): Pick<Summary, "skills" | "servers" | "sessionOnly"> {
   const block = text.match(/(?:^|\n)<skills>\r?\n([\s\S]*?)\r?\n<\/skills>/)?.[1] ?? "";
   const names = new Set<string>();
   for (const line of block.split("\n")) {
@@ -33,7 +33,7 @@ export function parseSkills(text: string, tools = ""): Pick<Summary, "skills" | 
     }
   // The prose summary can truncate the final server. OMP 19.6 also prints a
   // complete session tool name line. Only use it if it actually exists.
-  const registered = /^Session tool names:\s*(.+)$/m.exec(tools)?.[1].replace(/\.$/, "");
+  const registered = /^Session tool names:[ \t]*([^\r\n]+)$/m.exec(tools)?.[1].trim().replace(/\.$/, "");
   if (registered) {
     // An installation with many tools can omit an entire server from the prose.
     // Still recognize its registered namespace so the access filter applies.
@@ -72,7 +72,25 @@ export function parseSkills(text: string, tools = ""): Pick<Summary, "skills" | 
       if (!counts.has(id)) counts.set(id, Number(ns[3]));
     }
   }
-  if (!names.size && !counts.size && !text.includes("<skills>")) throw new Fault(503, "profileUnavailable");
+  if (!names.size && !counts.size && !text.includes("<skills>")) {
+    // OMP can register bare bash builtins with no skill block or MCP
+    // namespace. Cross-check the session roster against a command line in
+    // the rendered profile. No tool names, descriptions or inferred server
+    // identities leave this function for the bare-only case.
+    const plain = new Set(
+      registered
+        ?.split(/,[ \t]*/)
+        .filter((name) => /^[a-zA-Z_][\w.-]{0,179}$/.test(name) && !/^mcp(?:__|-)/i.test(name)),
+    );
+    const confirmed =
+      plain.size > 0 &&
+      lines.some((line) => {
+        const entry = /^[ \t]*[-*][ \t]+\x60([a-zA-Z_][\w.-]{0,179})\x60(?:[ \t]|$)/.exec(line);
+        return !!entry && plain.has(entry[1]);
+      });
+    if (!confirmed) throw new Fault(503, "profileUnavailable");
+    return { skills: [], servers: [], sessionOnly: true };
+  }
   return { skills: [...names].sort(), servers: Array.from(counts) };
 }
 
@@ -106,9 +124,12 @@ export function summarize(summary: Summary, filter: string, brief = false) {
   const parts = [
     "Mac · OMP 默认配置",
     "技能 " + names.length + (brief ? " · /skills 查看" : names.length ? "  " + names.join("  ") : ""),
+    ...(summary.sessionOnly ? ["OMP 只列出了会话命令，未标明技能或 MCP 服务。"] : []),
     ...(mcp.length ? ["MCP  " + mcp.join("  ")] : []),
     ...(cli.length ? ["CLI  " + cli.join("  ")] : []),
-    ...(!names.length && !mcp.length && !cli.length ? ["未发现匹配。试试 /skills 查看全部技能。"] : []),
+    ...(!summary.sessionOnly && !names.length && !mcp.length && !cli.length
+      ? ["未发现匹配。试试 /skills 查看全部技能。"]
+      : []),
     ...(!brief && names.length ? ["用法  /skill " + (filter ? names[0] : names[0]) + " 任务"] : []),
     "按当前会话权限执行，项目设置和服务登录可能不同。",
   ];
