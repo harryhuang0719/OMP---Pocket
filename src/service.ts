@@ -638,7 +638,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 22,
+                version: 23,
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal
@@ -783,7 +783,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           409,
           "stale",
         );
-        value = { count: desk.intakeCount() };
+        value = desk.intakeSummary();
       } else if (m?.op === "materials" && desk && d.id && terminal) {
         const active = () =>
           current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted;

@@ -192,6 +192,10 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         "team",
         "work",
         "exchange",
+        // The project panel owns these responses. Restarting the session
+        // poll for every chunk can exhaust the host's shared request limit.
+        "materials",
+        "intakeCount",
         "preview",
         "discard",
         "resumeUpload",

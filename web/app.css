@@ -11956,3 +11956,35 @@ body.shallow #materialsPane .mat-search input:focus {
   flex: none;
   color: var(--accent);
 }
+
+/* File name opens the document. The leading control is separate. */
+#materialsPane .cloud-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--accent);
+}
+#materialsPane .cloud-download svg {
+  width: 19px;
+  height: 19px;
+}
+#materialsPane .cloud-waiting .mat-open small {
+  color: var(--accent);
+}
+#materialsPane[data-step="previewCloud"] .mat-body:has(> p:only-child) {
+  padding: 12px 0;
+}
+#projectDialog.shelf-open:has([data-step="previewCloud"]) {
+  width: min(812px, calc(100vw - 22px));
+}
+#materialsPane[data-step="previewCloud"] .mat-foot {
+  gap: 3px;
+}
+#materialsPane[data-step="previewCloud"] .mat-save {
+  white-space: normal;
+  text-align: center;
+}
+#materialsPane[data-step="previewCloud"] .mat-primary {
+  flex-shrink: 0;
+}

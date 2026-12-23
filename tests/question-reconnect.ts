@@ -55,6 +55,22 @@ try {
   };
   room.send(crypto.randomUUID(), "followUp", ASK_STEPS);
   let question = await pending();
+  // OMP can deliver ui-request before tool_execution_start. The restart
+  // fixture saves both, so require the first question and its real progress
+  // together. Later reattachments must still restore progress immediately.
+  await until(
+    () => {
+      const view = room.snapshot();
+      return (
+        view.question?.id === question.id &&
+        !view.question.sent &&
+        !!view.progress?.start &&
+        view.progress.steps > 0
+      );
+    },
+    "first native question and its tool start",
+    14000,
+  );
   for (const [n, title] of ["选择输出类型", "输入报告标题", "选择页面方向"].entries()) {
     assert(question.title.includes(title));
     assert.equal(f.requests.length, 1);

@@ -159,15 +159,26 @@ export class Materials {
     return this.importing;
   }
   pendingCount() {
-    if (!this.cloud.enabled) return 0;
-    const { items } = this.cloud.list();
-    if (!items.length) return 0;
-    return this.withDb((db) => {
-      const filed = new Set(
-        (db.query("SELECT token FROM cloud").all() as { token: string }[]).map((x) => x.token),
-      );
-      return items.filter((x) => !filed.has(x.id)).length;
-    });
+    return this.intakeSummary().count;
+  }
+  // Counts only. Never include filenames or trigger downloads from the board.
+  intakeSummary() {
+    if (!this.cloud.enabled) return { count: 0, enabled: false };
+    const { items, skipped } = this.cloud.list();
+    const pending = items.length
+      ? this.withDb((db) => {
+          const filed = new Set(
+            (db.query("SELECT token FROM cloud").all() as { token: string }[]).map((x) => x.token),
+          );
+          return items.filter((x) => !filed.has(x.id));
+        })
+      : [];
+    return {
+      count: pending.length,
+      enabled: true,
+      remote: pending.filter((x) => x.needsDownload).length,
+      skipped,
+    };
   }
   private piece(m: Extract<MaterialRequest, { kind: "piece" }>, key: string) {
     const { id, name, size, offset, hash: checksum, data } = m;
@@ -330,6 +341,16 @@ export class Materials {
         requireThat(row, 409, "materialsChanged");
         return { history: JSON.parse(row.history) };
       });
+    }
+    if (m.kind === "prepareIncoming" && fields("id") && hex(m.id)) {
+      const value = await this.cloud.prepare(m.id, current);
+      requireThat(current(), 409, "stale");
+      return value;
+    }
+    if (m.kind === "readIncoming" && fields("id", "offset") && hex(m.id)) {
+      const value = await this.cloud.preview(m.id, m.offset, current);
+      requireThat(current(), 409, "stale");
+      return value;
     }
     if (m.kind === "incoming" && fields()) {
       const { items, skipped } = this.cloud.list();

@@ -192,9 +192,9 @@ export class Desk {
       (body, images) => this.post(room, tx, action, body, images, true),
     );
   }
-  intakeCount() {
+  intakeSummary() {
     requireThat(this.nativeNew && !this.stopping, 409, "newMode");
-    return this.materials.pendingCount();
+    return this.materials.intakeSummary();
   }
   materialsRequest(m: MaterialRequest, device: string, active: () => boolean) {
     requireThat(this.nativeNew && !this.stopping, 409, "newMode");

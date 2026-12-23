@@ -6,7 +6,7 @@
 
 ## Try it offline
 
-Open `OMP-Pocket.html` in the release ZIP. In the terminal, enter `/materials` and choose the sample project. Tap **iCloud**, choose a sample and tap **Next → Save to project**. Tap a filename to preview it or a circle to select it. The demo uses sample data. Changes and any files you pick stay in this page until reload.
+Open `OMP-Pocket.html` from the release ZIP. In the terminal, enter `/materials` and choose the sample project. Tap **iCloud**, then the name next to the download icon. Preview the sample, tap **Select** and then **Next → Save to project**. This demo simulates the download offline. Changes stay in this page until reload.
 
 <img src="showcase/materials-en.webp" alt="Two selected materials in the offline project example. The Draft button is ready." width="440">
 
@@ -33,9 +33,15 @@ If WeChat offers the system share sheet, use it or save a copy to Files first. O
 ./omp-pocket intake status
 ```
 
-On iPhone, open **Files → iCloud Drive → Shortcuts → OMP-Pocket-Inbox**. Add this folder to Favorites. Save non-sensitive copies there and allow time for the Mac to download them. In your original Pocket app, open the target project's materials, tap **iCloud**, select files and tap **Next → Save to project**. Use **Refresh** to check again and **Show filed** to see previous imports.
+In Files, go to **iCloud Drive → Shortcuts → OMP-Pocket-Inbox**. Use Favorites for easy access. Put only non-sensitive copies there.
 
-- Only that folder's first level is eligible. Other controlling devices with native project access can see the inventory and file copies. Keep unrelated content out of this folder. Hidden items, links, unavailable downloads, unsupported files and oversized files are skipped.
+1. Open your existing Home Screen app and refresh Home. Once the Mac can see a file's metadata, it counts as pending even if the Mac still needs to download the file. Home shows counts only. With no pending files the folder remains available. You can also use `/materials`, select your project and tap **iCloud**.
+2. Tap a **filename** to preview it. The download icon requests that item on the Mac before previewing. Use the sheet picker for a workbook. Listing files alone does not request downloads.
+3. From the preview, tap **Select**. You can also use the circles next to files already downloaded. Choose **Next**, review the project and files, then **Save to project**. Use **Show filed** for previous imports. Previewing or saving a copy to the phone does not file it or start OMP.
+
+**Missing file?** Check control status and update the host and web app to 2.2.1. If a download is pending, use **Refresh intake** a little later. Check the dedicated folder in Finder on the Mac. Download the item in Finder if needed. If a copy changed, select it again. Use local files on your device for materials that should stay out of iCloud.
+
+- Only files in the top level qualify. Empty files, links, unsupported formats, hidden items, folders and oversize files are skipped. Other controllers with native project access can list, preview and file eligible copies. Keep unrelated content out.
 - To create a manual Apple Shortcut, enable **Show in Share Sheet** for files, images and PDFs. Add a confirmation alert. Use **Save File** with **Shortcut Input** as its source and choose the dedicated folder. Leave overwrite disabled. See [running shortcuts from other apps](https://support.apple.com/guide/shortcuts/apd163eb9f95/ios).
 - `./omp-pocket intake off` disables intake. It leaves originals and filed copies in place. If the folder is replaced, verify it before turning intake off and on. On Ubuntu or WSL2, use the regular file picker.
 

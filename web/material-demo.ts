@@ -5,6 +5,7 @@ import { bulkSize } from "../src/transfer.ts";
 import type { MaterialRequest, Material, Origin, Selection } from "../src/material-types.ts";
 
 type Example = Material & { bytes: Uint8Array<ArrayBuffer>; digest: string; cloud?: string };
+let exampleReady = false;
 const collections = new Map<string, { items: Example[]; revision: number }>();
 const chunks = new Map<string, Uint8Array<ArrayBuffer>>();
 const bytes = (s: string) => new Uint8Array(new TextEncoder().encode(s));
@@ -61,11 +62,28 @@ export async function materialDemo(q: MaterialRequest) {
       items: texts().map(([name, body], index) => ({
         name,
         id: String(index),
+        ...(index === 1 && !exampleReady ? { needsDownload: true as const } : {}),
         size: bytes(body).length,
         modified: Date.now(),
         filed: c.items.some((x) => x.cloud === String(index)),
       })),
     };
+  if (q.kind === "prepareIncoming") {
+    if (q.id !== "1") throw Error("intakeChanged");
+    exampleReady = true;
+    return { ready: true, id: q.id };
+  }
+  if (q.kind === "readIncoming") {
+    const sample = texts()[Number(q.id)];
+    if (!sample || (q.id === "1" && !exampleReady)) throw Error("intakePending");
+    const contents = bytes(sample[1]);
+    return {
+      key: q.id,
+      offset: q.offset,
+      checksum: await sha(contents.buffer),
+      bytes: contents.slice(q.offset, q.offset + bulkSize),
+    };
+  }
   if (q.kind === "history") return { history: c.items.find((x) => x.id === q.id)?.history ?? [] };
   if (q.kind === "read") {
     const item = c.items.find((x) => x.id === q.id);

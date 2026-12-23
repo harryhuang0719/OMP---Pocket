@@ -71,6 +71,7 @@ export function projects(o: {
       epoch,
       pane,
       fromIntake,
+      canPreviewIntake: o.demo || (o.catalog().version ?? 0) >= 23,
       valid: () => t === rev && dialog.open && allowed() && canCollect(),
       finish: close,
     });

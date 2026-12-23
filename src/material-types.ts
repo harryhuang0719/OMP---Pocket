@@ -11,12 +11,21 @@ export type Material = {
   historyCount?: number;
   history: { via: Origin; at: number; note: string; name: string }[];
 };
-export type Incoming = { id: string; name: string; size: number; modified: number; filed: boolean };
+export type Incoming = {
+  id: string;
+  name: string;
+  size: number;
+  modified: number;
+  filed: boolean;
+  needsDownload?: true;
+};
 export type MaterialList = { revision: number; items: Material[]; cloud: boolean };
 export type SourceFile = { id: string; via: Origin; as: "auto" | "version" | "separate" };
 export type MaterialRequest = { op: "materials"; epoch: number; project: string } & (
   | { kind: "list" }
   | { kind: "incoming" }
+  | { kind: "prepareIncoming"; id: string }
+  | { kind: "readIncoming"; id: string; offset: number }
   | { kind: "history"; id: string }
   | { kind: "read"; id: string; offset: number }
   | { kind: "piece"; id: string; name: string; size: number; hash: string; offset: number; data: string }

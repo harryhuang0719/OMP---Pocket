@@ -417,9 +417,17 @@ export function station(o: Props) {
   }
   const observer = new ResizeObserver(size);
   observer.observe(root);
-  let intake = 0;
+  type IntakeStatus = {
+    count: number;
+    remote?: number;
+    skipped?: number;
+    enabled?: boolean;
+    failed?: boolean;
+  };
+  let intake: IntakeStatus | undefined;
+  let checkedIntake = 0;
   function reset() {
-    intake = 0;
+    intake = undefined;
     search = "";
     find.value = "";
     phase = "all";
@@ -731,8 +739,11 @@ export function station(o: Props) {
       live = items.filter(({ item: i }) => running(i) && !attention(i)),
       done = items.filter(({ item: i }) => finished(i));
     const available = [...hosts.values()].filter((h) => origin === undefined || origin === h.site);
-    const pendingFiles =
-      local.board?.host.control && local.board.host.native && selected()?.control ? intake : 0;
+    const inbox =
+      local.board?.host.control && local.board.host.native && selected()?.control && available.includes(local)
+        ? intake
+        : undefined;
+    const pendingFiles = inbox?.count ?? 0;
     const n =
       (pendingFiles ? 1 : 0) +
       available.reduce((sum, h) => sum + (h.board?.recoverable ?? 0) + (h.board?.alerts ?? 0), todo.length);
@@ -797,16 +808,32 @@ export function station(o: Props) {
             );
         }
         rows(content, t("等你处理", "Needs you"), todo);
-        if (pendingFiles)
+        if (inbox && (pendingFiles || inbox.enabled || inbox.failed)) {
+          const hint = inbox.failed
+            ? t("暂时无法读取，点此检查", "Unavailable · Check intake")
+            : inbox.remote
+              ? inbox.remote + t(" 份待下载到 Mac", " to download on Mac")
+              : pendingFiles
+                ? t("选择项目", "Choose a project")
+                : inbox.skipped
+                  ? t("有项目已跳过，点此查看", "Some items skipped · Check folder")
+                  : t("暂无新文件，打开收件夹", "No new files · Open folder");
           content.append(
             link(
-              t("iCloud 待归档", "iCloud intake") + " · " + pendingFiles,
-              "documents",
+              pendingFiles
+                ? t("iCloud 待归档", "iCloud intake") + " · " + pendingFiles
+                : t("iCloud 收件夹", "iCloud folder"),
+              inbox.failed ? "warningMark" : "documents",
               () => go("intake"),
-              hostLabel(local) + " · " + t("选择项目", "Choose a project"),
+              hostLabel(local) + " · " + hint,
             ),
           );
-        if (!n && available.every((h) => h.status === "online" && h.board?.host.control && !h.board.issue))
+        }
+        if (
+          !n &&
+          !inbox?.failed &&
+          available.every((h) => h.status === "online" && h.board?.host.control && !h.board.issue)
+        )
           note(content, t("暂时没有待处理的事项。", "You're caught up."));
       }
       if (phase === "all" || phase === "live") {
@@ -1388,10 +1415,11 @@ export function station(o: Props) {
           if (o.offline()) throw Error("offline");
           if (o.demo || (o.catalog().version ?? 0) < 20) result = localBoard(o.rooms(), o.catalog(), o.demo);
           else result = await o.ask({ op: "board" });
-          // Refresh this count only on entry or explicit refresh. Never
-          // return names to the board or scan other connected computers.
+          // Only refresh the local count while Home is visible. Files stay
+          // on the host until a controller deliberately opens the folder.
           if (
-            force &&
+            (force || !intake || Date.now() - checkedIntake >= 11500) &&
+            !document.hidden &&
             tab === "home" &&
             current?.control &&
             result?.host.native &&
@@ -1399,11 +1427,16 @@ export function station(o: Props) {
             !o.demo &&
             (o.catalog().version ?? 0) >= 22
           ) {
-            const n = await o
+            const report: IntakeStatus = await o
               .ask({ op: "intakeCount", epoch: current.epoch })
-              .then((x) => x.count)
-              .catch(() => 0);
-            if (active && gen === shown) intake = Number.isSafeInteger(n) && n > 0 ? n : 0;
+              .catch(() => ({ count: 0, failed: true }));
+            if (active && gen === shown && selected()?.epoch === current.epoch && selected()?.control) {
+              checkedIntake = Date.now();
+              intake =
+                report && Number.isSafeInteger(report.count) && report.count >= 0
+                  ? report
+                  : { count: 0, failed: true };
+            }
           }
         } else result = await readBoard(h.site);
         if (!result?.host || !Array.isArray(result.items)) result = undefined;
@@ -1478,7 +1511,7 @@ export function station(o: Props) {
       o.demo || !c?.control || !o.current() || o.current()?.lab || o.current()?.access !== "control";
     if (epoch !== now) {
       epoch = now;
-      intake = 0;
+      intake = undefined;
       team.reset();
       local.board = undefined;
       page = undefined;
@@ -1531,7 +1564,10 @@ export function station(o: Props) {
     if (active) paint();
   });
   document.addEventListener("visibilitychange", () => {
-    if (active && !document.hidden) tick();
+    if (active && !document.hidden) {
+      checkedIntake = 0;
+      tick();
+    }
   });
   window.addEventListener(
     "keydown",

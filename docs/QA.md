@@ -90,6 +90,10 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.2.1 收件夹验收
+
+`bun run check` 测试零分配块的非空文件、下载中的替换和撤销、分块校验与陈旧版本。`bun run materials:test` 在两种浏览器模拟下载成功。Mac 另在未登录 iCloud 的临时目录模拟未下载项、失败和恢复。打开两张工作表后返回，核对勾选不丢失、尚未归档、没有启动 OMP。同名文件连续保存后，导入一份 10 MiB 合成文件，检查没有返回 429、关闭面板或多出模型请求。实机云同步须另行验证，只用用户自选的非敏感样本。
+
 ## 2.2.0 项目材料库
 
 - `bun run check` 包括独立项目、权限交接、分块校验、去重、同名新版、旧版本冻结、重启、目录变化、批量回滚、收件夹链接和源文件保留。

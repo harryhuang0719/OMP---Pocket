@@ -15,11 +15,14 @@ import {
   statSync,
   readFileSync,
   unlinkSync,
+  truncateSync,
+  utimesSync,
 } from "node:fs";
 import { Materials } from "../src/materials.ts";
 import { Projects } from "../src/projects.ts";
 import { CloudIntake } from "../src/intake.ts";
-import { blockSize } from "../src/transfer.ts";
+import { blockSize, bulkSize } from "../src/transfer.ts";
+import { requestLocal, type Download } from "../src/icloud-download.ts";
 import { intakeFolder } from "../src/material-types.ts";
 const digest = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 async function fixture(run: (f: ReturnType<typeof create>) => Promise<void>) {
@@ -205,4 +208,132 @@ test("opt-in iCloud lists a single bound folder. Explicit import, stale input, l
     await expect(pending()).rejects.toThrow("intakeChanged");
     chmodSync(flag, 0o644);
     expect((await list()).cloud).toBe(false);
+  }));
+
+function bind(data: string, cloud: string) {
+  const st = statSync(cloud, { bigint: true });
+  writeFileSync(
+    join(data, "intake-v1.json"),
+    JSON.stringify({ version: 1, dev: String(st.dev), ino: String(st.ino) }),
+    { mode: 0o600 },
+  );
+}
+function placeholder(path: string) {
+  const date = Math.trunc(Date.now() / 1000) + 100;
+  writeFileSync(path, "", { mode: 0o600 });
+  truncateSync(path, 38551);
+  utimesSync(path, date, date);
+  expect(statSync(path).blocks).toBe(0);
+  return date;
+}
+test("pending count includes a 38,551-byte cloud placeholder without fetching. Explicit prepare plus pre-filing preview keeps all content unfiled", () =>
+  fixture(async ({ data, projects, home, cloud, a, save, call }) => {
+    bind(data, cloud);
+    const filename = join(cloud, "Forecast 03.xlsx");
+    const when = placeholder(filename);
+    let requests = 0;
+    const bytes = Buffer.alloc(38551, 73);
+    const download: Download = async (path) => {
+      expect(path).toBe(filename);
+      requests++;
+      writeFileSync(path, bytes);
+      utimesSync(path, when, when);
+      return "requested";
+    };
+    const shelf = new Materials(data, projects, home, new CloudIntake(data, home, "darwin", download));
+    const run = (req: any) => call(req, a, shelf);
+    expect(shelf.intakeSummary()).toEqual({ enabled: true, count: 1, remote: 1, skipped: 0 });
+    const row = (await run({ kind: "incoming" })).items[0];
+    expect(row.name).toEqual("Forecast 03.xlsx");
+    expect(row.needsDownload).toBe(true);
+    await expect(run({ kind: "readIncoming", id: row.id, offset: 0 })).rejects.toThrow("intakePending");
+    await expect(run(save(0, row.id, "auto", "icloud"))).rejects.toThrow("intakePending");
+    await expect(run({ kind: "prepareIncoming", id: row.id, path: filename })).rejects.toThrow("format");
+    expect(requests).toBe(0);
+    const response = await run({ kind: "prepareIncoming", id: row.id });
+    expect(requests).toBe(1);
+    expect(response.ready).toBe(true);
+    expect(shelf.intakeSummary()).toEqual({ enabled: true, count: 1, remote: 0, skipped: 0 });
+    const copy = await run({ kind: "readIncoming", id: response.id, offset: 0 });
+    expect(copy.checksum).toBe(digest(bytes));
+    expect(Buffer.from(copy.bytes).equals(bytes)).toBe(true);
+    const again = await run({ kind: "prepareIncoming", id: response.id });
+    expect(again.ready).toBe(true);
+    expect(requests).toBe(1);
+    const list = await run({ kind: "list" });
+    expect(list.items).toHaveLength(0);
+    expect(list.revision).toBe(0);
+    expect((await run(save(0, response.id, "auto", "icloud"))).kept.length).toBe(1);
+    expect(shelf.pendingCount()).toBe(0);
+  }));
+test("an iCloud download fails closed for stale controllers, replacements, moves and revoked folders", () =>
+  fixture(async ({ data, home, cloud }) => {
+    bind(data, cloud);
+    const path = join(cloud, "Budget.xlsx");
+    placeholder(path);
+    let allowed = true,
+      started = 0;
+    const interrupted = new CloudIntake(data, home, "darwin", async () => {
+      started++;
+      allowed = false;
+      return "requested";
+    });
+    const id = interrupted.list().items[0].id;
+    await expect(interrupted.prepare(id, () => false)).rejects.toThrow("intakeChanged");
+    expect(started).toBe(0);
+    await expect(interrupted.prepare(id, () => allowed)).rejects.toThrow("stale");
+    const replacement = new CloudIntake(data, home, "darwin", async () => {
+      renameSync(path, path + ".old");
+      writeFileSync(path, Buffer.alloc(38551, 10), { mode: 0o600 });
+      return "requested";
+    });
+    await expect(replacement.prepare(id, () => true)).rejects.toThrow("intakeChanged");
+    await expect(replacement.preview(id, 0, () => true)).rejects.toThrow("intakeChanged");
+    unlinkSync(path);
+    placeholder(path);
+    const off = new CloudIntake(data, home, "darwin", async () => {
+      unlinkSync(join(data, "intake-v1.json"));
+      return "requested";
+    });
+    await expect(off.prepare(off.list().items[0].id, () => true)).rejects.toThrow("intakeOff");
+    expect(statSync(path).blocks).toBe(0);
+  }));
+test("multi-block intake preview independently verifies the whole version and refuses invalid or replaced ranges", () =>
+  fixture(async ({ data, home, cloud }) => {
+    bind(data, cloud);
+    const path = join(cloud, "Sample.txt"),
+      bytes = Buffer.alloc(bulkSize * 2 + 27, 65);
+    bytes[bulkSize] = 66;
+    bytes[bytes.length - 1] = 67;
+    writeFileSync(path, bytes, { mode: 0o600 });
+    const shelf = new CloudIntake(data, home, "darwin");
+    const id = shelf.list().items[0].id;
+    for (const offset of [-1, 1, bulkSize * 3])
+      await expect(shelf.preview(id, offset, () => true)).rejects.toThrow("format");
+    const first = await shelf.preview(id, 0, () => true),
+      second = await shelf.preview(id, bulkSize, () => true),
+      third = await shelf.preview(id, 2 * bulkSize, () => true);
+    expect(first.checksum).toBeUndefined();
+    expect(second.checksum).toBeUndefined();
+    expect(third.checksum).toBe(digest(bytes));
+    expect(Buffer.concat([first.bytes, second.bytes, third.bytes]).equals(bytes)).toBe(true);
+    let n = 0;
+    await expect(shelf.preview(id, 2 * bulkSize, () => ++n <= 2)).rejects.toThrow("stale");
+    writeFileSync(path, "new");
+    await expect(shelf.preview(id, 0, () => true)).rejects.toThrow("intakeChanged");
+  }));
+test("the macOS download adapter never issues a request for a local non-iCloud file or a stale file identity", () =>
+  fixture(async ({ cloud }) => {
+    if (process.platform !== "darwin") {
+      expect(new CloudIntake(cloud, cloud, "linux").enabled).toBe(false);
+      return;
+    }
+    const path = join(cloud, '样表 ("1").xlsx');
+    placeholder(path);
+    const s = statSync(path, { bigint: true });
+    await expect(requestLocal(path, s)).rejects.toThrow("intakeDownload");
+    renameSync(path, path + ".old");
+    placeholder(path);
+    await expect(requestLocal(path, s)).rejects.toThrow("intakeChanged");
+    expect(statSync(path).blocks).toBe(0);
   }));

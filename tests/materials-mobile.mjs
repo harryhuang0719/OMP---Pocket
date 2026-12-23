@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -49,6 +50,9 @@ for (const engine of [webkit, chromium]) {
     });
     tab.setDefaultTimeout(17000);
     tab.on("pageerror", (e) => errors.push(e.name + " " + e.message));
+    tab.on("response", (r) => {
+      if (r.status() === 429) errors.push("unexpected request limit");
+    });
     tab.on("request", (r) => {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
@@ -64,13 +68,56 @@ for (const engine of [webkit, chromium]) {
     return tab;
   };
   try {
+    // Exercise the success path without requiring an Apple account or putting
+    // anything in a runner's real iCloud Drive.
+    p = await browser.newPage({
+      viewport: { width: 320, height: 568 },
+      isMobile: true,
+      hasTouch: true,
+      locale: "en-US",
+      colorScheme: "light",
+      offline: true,
+    });
+    p.setDefaultTimeout(8000);
+    p.on("pageerror", (e) => errors.push(e.name));
+    p.on("request", (r) => {
+      if (!/^(data|file|blob):/.test(r.url())) errors.push("unexpected demo network");
+    });
+    await p.goto(pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal");
+    await issue("/materials");
+    await p.locator("#projectList .preview-entry").first().tap();
+    await tap("materialIntake");
+    await $("intakeNext").waitFor();
+    const offline = $("materialsPane");
+    await offline.getByRole("button", { name: "Select Handover.csv", exact: true }).tap();
+    await shot("narrow-incoming");
+    await offline.getByRole("button", { name: "Download and preview Client note.txt", exact: true }).tap();
+    await offline.getByText("Confirm the revised dates.", { exact: false }).first().waitFor();
+    await shot("narrow-before");
+    assert(await $("intakeSelect").isEnabled());
+    await tap("intakeSelect");
+    await $("intakeNext").waitFor();
+    assert.match(await $("intakeNext").innerText(), /2/);
+    assert.equal(await offline.locator(".cloud-waiting").count(), 0);
+    await tap("projectBack");
+    await $("materialList").waitFor();
+    assert.equal(await p.locator("#materialList .mat-row").count(), 1);
+    assert.deepEqual(errors, []);
+    await p.close();
+    console.log(
+      name,
+      "PASS offline download, pending file preview, two retained selections, no filing or external request",
+    );
     origin = (await initial)[0].split(" ")[1];
     assert.match(origin, /^http:\/\/127\.0\.0\.1:/);
     p = await pair();
 
     await local("project-add");
     const cloud = process.platform === "darwin";
-    if (cloud) assert.equal(await local("intake-samples"), "fixture-intake");
+    if (cloud) {
+      assert.equal(await local("intake-samples"), "fixture-intake");
+      assert.equal(await local("intake-stub"), "stub");
+    }
     const show = async () => {
       await tap("projectHome");
       await $("projectList").getByText("数据导入", { exact: true }).tap();
@@ -80,15 +127,51 @@ for (const engine of [webkit, chromium]) {
     if (cloud) {
       await issue("/home");
       const pending = $("station")
-        .getByText(/iCloud 待归档.*2/)
+        .getByText(/iCloud 待归档.*3/)
         .first();
       await pending.waitFor();
       assert(!(await $("station").innerText()).includes("管理层纪要.txt"));
+      assert(!(await $("station").innerText()).includes("季度更新.xlsx"));
+      assert.match(await $("station").innerText(), /1 份待下载到 Mac/);
       await shot("pending");
       await pending.tap();
       await $("projectList").getByText("数据导入", { exact: true }).tap();
       await $("intakeNext").waitFor();
+      const panel = $("materialsPane");
+      assert(await $("intakeNext").isDisabled());
+      await panel.getByRole("button", { name: "选取 管理层纪要.txt", exact: true }).tap();
+      await shot("placeholder");
+      await panel.getByRole("button", { name: "下载并预览 季度更新.xlsx", exact: true }).tap();
+      // The sparse test file is local and deliberately not an iCloud item.
+      // A failed native request must leave no submission and permit refresh.
+      await panel.getByText(/Mac 未能下载/).waitFor();
+      await shot("offline-intake");
+      assert.equal(await local("intake-ready"), "ready");
+      await panel.getByRole("button", { name: "刷新收件夹", exact: true }).tap();
+      assert.equal(
+        await panel
+          .getByRole("button", { name: "选取 管理层纪要.txt", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await panel.getByRole("button", { name: "预览 季度更新.xlsx", exact: true }).tap();
+      await panel.locator(".sheet-grid").getByText("42", { exact: true }).waitFor();
+      await shot("incoming-xlsx");
+      await panel.locator(".mat-pages select").selectOption("1");
+      await panel.locator(".sheet-grid").getByText("93", { exact: true }).waitFor();
+      await tap("intakeSelect");
+      await $("intakeNext").waitFor();
+      assert.match(await $("intakeNext").innerText(), /2/);
+      assert.equal((await counts()).native, 0);
+      assert.equal((await counts()).turns, 0);
+      await shot("prior-to-filing");
       await tap("projectBack");
+      await $("materialList").waitFor();
+      assert.equal(await p.locator("#materialList .mat-row").count(), 0);
+      console.log(
+        name,
+        "PASS cloud placeholder counted, safe retry, verified two-sheet XLSX preview and preserved selections before filing",
+      );
     } else await show();
     const pane = $("materialsPane");
     const entries = p.locator("#materialList .mat-row");
@@ -123,7 +206,9 @@ for (const engine of [webkit, chromium]) {
       await tap("materialIntake");
       await $("intakeNext").waitFor();
       await shot("icloud");
-      await pane.getByText("经营表.csv", { exact: true }).tap();
+      await pane.getByRole("button", { name: "预览 经营表.csv", exact: true }).tap();
+      await pane.locator(".sheet-grid").getByText("验收", { exact: true }).waitFor();
+      await tap("intakeSelect");
       await tap("intakeNext");
     } else await add("年份,口径,备注\n2025,验收,待核实\n");
     assert(await $("materialSave").isDisabled());
@@ -273,6 +358,16 @@ for (const engine of [webkit, chromium]) {
     await issue("/materials");
     await $("materialList").waitFor();
     await p.setViewportSize({ width: 393, height: 852 });
+    // More chunks than the host allows in a one-second burst. A fast local
+    // upload must keep the panel, control epoch and session intact.
+    const large = "batch-input.csv";
+    await add(Buffer.alloc(10 * 1024 * 1024, 65), large);
+    await save();
+    assert.equal(await entries.filter({ hasText: large }).count(), 1);
+    assert.equal((await counts()).turns, 1);
+    assert.equal((await counts()).native, 1);
+    assert.deepEqual(errors, []);
+    console.log(name, "PASS 10 MiB import without rate limit or extra turn");
     const second = await pair(true);
     await second.locator("#observing").waitFor();
     assert(!(await second.locator("#projectMaterials").isVisible()));

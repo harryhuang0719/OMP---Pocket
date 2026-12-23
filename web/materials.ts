@@ -26,6 +26,7 @@ type Options = {
   project: ProjectCard;
   epoch: number;
   fromIntake: boolean;
+  canPreviewIntake: boolean;
   demo: boolean;
   valid: () => boolean;
   send: (m: Auxiliary) => Promise<any>;
@@ -74,6 +75,16 @@ function input(hint: string, area = false) {
 function errorMessage(e: unknown) {
   const code = e instanceof Error ? e.message : "";
   switch (code) {
+    case "intakeDownload":
+      return t(
+        "Mac 未能下载。请检查 iCloud 或在访达中下载原件，再刷新。",
+        "The Mac couldn't download this file. Check iCloud or download it in Finder, then refresh.",
+      );
+    case "intakePending":
+      return t(
+        "文件尚未下载到 Mac。请返回收件夹，点文件名下载。",
+        "Not on the Mac yet. Return to intake and tap the file to download.",
+      );
     case "intakeChanged":
       return t(
         "收件夹或文件已变化。等同步完成后刷新。",
@@ -139,6 +150,26 @@ function problem(items: { size: number; name: string }[]) {
     );
   return "";
 }
+// File chunks, lists and previews share the host request limit with sync
+// and other devices. Allow short bursts, leaving at least half the per-second
+// allowance free. Remember only start times across panel closes.
+const materialStarts: number[] = [];
+async function acquireMaterialSlot(valid: () => boolean) {
+  const interval = 250;
+  while (valid()) {
+    const now = performance.now();
+    while (materialStarts.length && now - materialStarts[0] >= interval) materialStarts.shift();
+    if (materialStarts.length < 6) {
+      materialStarts.push(now);
+      return;
+    }
+    await new Promise<void>((resolve) =>
+      window.setTimeout(resolve, Math.ceil(interval - (now - materialStarts[0]))),
+    );
+  }
+  throw Error("stale");
+}
+
 export function materialPanel(o: Options) {
   const { pane, project, epoch } = o;
   const banner = el("div", "mat-status"),
@@ -152,6 +183,9 @@ export function materialPanel(o: Options) {
   pick.id = "materialPicker";
   pane.replaceChildren(content, banner, foot, pick);
   const selected = new Set<string>();
+  const cloudPick = new Set<string>();
+  let showFiled = false,
+    cloudTop = 0;
   let data: MaterialList = { revision: 0, items: [], cloud: false },
     step = "browse",
     serial = 0,
@@ -168,6 +202,7 @@ export function materialPanel(o: Options) {
     banner.classList.toggle("warning", warning);
   };
   const call = async (v: Operation<MaterialRequest>, turn = serial) => {
+    if (!o.demo) await acquireMaterialSlot(() => live(turn));
     if (!live(turn)) throw Error("stale");
     const res = await o.send({ op: "materials", project: project.id, epoch, ...v });
     if (!live(turn)) throw Error("stale");
@@ -237,7 +272,7 @@ export function materialPanel(o: Options) {
   function back() {
     if (guard()) return true;
     if (step === "browse" || step === "loading") return false;
-    if (step === "confirmCloud") {
+    if (step === "confirmCloud" || step === "previewCloud") {
       void incoming();
       return true;
     }
@@ -254,11 +289,15 @@ export function materialPanel(o: Options) {
     cleanup?.();
     pick.value = "";
     selected.clear();
+    cloudPick.clear();
     data.items = [];
     pane.removeAttribute("aria-busy");
     delete pane.dataset.step;
   }
   async function refresh(message = "", startWithCloud = false) {
+    cloudPick.clear();
+    showFiled = false;
+    cloudTop = 0;
     const turn = layout("loading");
     speak(t("正在读取材料…", "Loading materials…"));
     try {
@@ -692,22 +731,30 @@ export function materialPanel(o: Options) {
       return;
     }
     list.append(caption(t("正在核对收件夹…", "Checking folder…")));
-    const picked = new Set<string>();
+    const picked = cloudPick;
     try {
       const response = await call({ kind: "incoming" }, turn);
       if (!live(turn)) return;
-      const incoming: Incoming[] = response.items;
-      let showAll = false;
+      const entries: Incoming[] = response.items;
+      let changed = false;
+      for (const id of picked)
+        if (!entries.some((x) => x.id === id && (showFiled || !x.filed) && !x.needsDownload)) {
+          picked.delete(id);
+          changed = true;
+        }
+      if (changed)
+        speak(t("有文件已变化，已取消该项选择。", "Changed files were deselected. Please review."), true);
       const reveal = action("", "", () => {
-        showAll = !showAll;
+        showFiled = !showFiled;
         draw();
       });
       const next = action(
         t("下一步", "Next"),
         "right",
         () => {
-          const batch = incoming.filter((x) => picked.has(x.id));
+          const batch = entries.filter((x) => picked.has(x.id));
           if (!batch.length || problem(batch)) return;
+          cloudTop = list.scrollTop;
           edit(batch.map((x) => ({ id: x.id, name: x.name, size: x.size, via: "icloud", as: "auto" })));
         },
         "mat-primary",
@@ -716,8 +763,8 @@ export function materialPanel(o: Options) {
       function draw() {
         const top = list.scrollTop;
         list.replaceChildren();
-        const visible = incoming.filter((x) => showAll || !x.filed);
-        const filed = incoming.length - incoming.filter((x) => !x.filed).length;
+        const visible = entries.filter((x) => showFiled || !x.filed);
+        const filed = entries.length - entries.filter((x) => !x.filed).length;
         label.textContent =
           (o.demo ? t("iCloud 示例", "iCloud sample") : t("iCloud 收件", "iCloud intake")) +
           " · " +
@@ -739,16 +786,21 @@ export function materialPanel(o: Options) {
             t("iCloud 云盘 › 快捷指令 › ", "iCloud Drive › Shortcuts › ") + intakeFolder,
           ),
         );
-        if (!o.demo)
+        if (visible.length && o.canPreviewIntake)
           list.append(
             caption(
-              t("仅限非敏感副本。选好后还需确认归档。", "Non-sensitive copies only. Review before filing."),
+              t(
+                "点文件名预览。勾选后，点「下一步」确认。",
+                "Tap a name to preview. Select items, then tap Next.",
+              ),
             ),
           );
+        if (!o.demo)
+          list.append(caption(t("仅放可经 iCloud 同步的副本。", "Only use copies suitable for iCloud.")));
         if (response.skipped)
           list.append(
             caption(
-              t("已跳过未下载、超限或不支持的项目 · ", "Skipped unavailable, large or unsupported items · ") +
+              t("已跳过空文件、超限或不支持的项目 · ", "Skipped empty, large or unsupported items · ") +
                 response.skipped,
             ),
           );
@@ -757,46 +809,142 @@ export function materialPanel(o: Options) {
           const toggle = () => {
             if (picked.has(item.id)) picked.delete(item.id);
             else {
-              const why = problem([...incoming.filter((x) => picked.has(x.id)), item]);
+              const why = problem([...entries.filter((x) => picked.has(x.id)), item]);
               if (why) return speak(why, true);
               picked.add(item.id);
             }
             speak("");
             draw();
           };
-          const desc = action(item.name, "", toggle, "mat-open");
+          const open = () => {
+            if (!o.canPreviewIntake) return toggle();
+            cloudTop = list.scrollTop;
+            void previewIncoming(item, entries);
+          };
+          const desc = action(item.name, "", open, "mat-open");
+          if (o.canPreviewIntake) {
+            desc.setAttribute(
+              "aria-label",
+              (item.needsDownload ? t("下载并预览 ", "Download and preview ") : t("预览 ", "Preview ")) +
+                item.name,
+            );
+            desc.append(glyph("right"));
+          }
           desc.append(
             el(
               "small",
               "",
-              [units(item.size), stamp(item.modified), item.filed ? t("已收过", "Filed") : ""]
+              [
+                item.needsDownload ? t("下载到 Mac 后预览", "Download to Mac to preview") : "",
+                units(item.size),
+                item.needsDownload ? "" : stamp(item.modified),
+                item.filed ? t("已收过", "Filed") : "",
+              ]
                 .filter(Boolean)
                 .join(" · "),
             ),
           );
-          row.append(selectButton(item.name, picked.has(item.id), toggle), desc);
+          if (item.needsDownload && o.canPreviewIntake) {
+            const download = action("", "saveIcon", open, "cloud-download");
+            download.setAttribute("aria-label", t("下载到 Mac ", "Download to Mac ") + item.name);
+            row.classList.add("cloud-waiting");
+            row.append(download, desc);
+          } else row.append(selectButton(item.name, picked.has(item.id), toggle), desc);
           list.append(row);
         }
         list.scrollTop = top;
         reveal.hidden = !filed;
-        reveal.textContent = showAll ? t("只看待收", "Pending") : t("含已收", "Show filed");
+        reveal.textContent = showFiled ? t("只看待收", "Pending") : t("含已收", "Show filed");
         next.disabled = !picked.size;
         next.textContent = t("下一步", "Next") + (picked.size ? " · " + picked.size : "");
         if (picked.size) reveal.disabled = true;
         else reveal.disabled = false;
       }
       foot.append(
-        action(t("刷新", "Refresh"), "refreshIcon", () => incomingReload()),
+        action(t("刷新", "Refresh"), "refreshIcon", () => {
+          cloudTop = list.scrollTop;
+          void incoming();
+        }),
         reveal,
         next,
       );
       draw();
+      list.scrollTop = cloudTop;
     } catch (e) {
-      if (live(turn)) speak(errorMessage(e), true);
+      if (live(turn)) {
+        list.replaceChildren();
+        speak(errorMessage(e), true);
+        foot.append(action(t("刷新收件夹", "Refresh intake"), "refreshIcon", () => incoming()));
+      }
     }
   }
-  function incomingReload() {
-    void incoming();
+  async function previewIncoming(original: Incoming, all: Incoming[]) {
+    const turn = layout("previewCloud");
+    const header = el("div", "mat-file");
+    header.append(el("strong", "", original.name), el("small", "", units(original.size)));
+    const scroll = el("div", "mat-preview"),
+      pages = el("div", "mat-pages"),
+      body = el("div", "mat-body");
+    pages.hidden = true;
+    scroll.append(body);
+    content.append(header, pages, scroll);
+    function recover(note: string) {
+      if (!live(turn)) return;
+      body.replaceChildren(caption(note));
+      foot.replaceChildren(action(t("刷新收件夹", "Refresh intake"), "refreshIcon", () => incoming()));
+    }
+    let id = original.id;
+    if (original.needsDownload) {
+      body.textContent = t("正在从 iCloud 下载到 Mac…", "Downloading from iCloud to your Mac…");
+      try {
+        const v = await call({ kind: "prepareIncoming", id }, turn);
+        if (!live(turn)) return;
+        if (!v.ready || !v.id) {
+          recover(
+            t(
+              "Mac 已请求下载。文件就绪后，刷新收件夹即可预览。",
+              "Download requested. Refresh intake when the Mac has the file.",
+            ),
+          );
+          return;
+        }
+        id = v.id;
+      } catch (e) {
+        recover(errorMessage(e));
+        return;
+      }
+    }
+    const item = { ...original, id, needsDownload: undefined };
+    const toggle = action(
+      cloudPick.has(id) ? t("取消选取", "Deselect") : t("选取", "Select"),
+      "tick",
+      () => {
+        if (!live(turn)) return;
+        if (cloudPick.has(id)) cloudPick.delete(id);
+        else {
+          const hint = problem([...all.filter((x) => cloudPick.has(x.id)), item]);
+          if (hint) return speak(hint, true);
+          cloudPick.add(id);
+        }
+        void incoming();
+      },
+      "mat-primary",
+    );
+    toggle.id = "intakeSelect";
+    toggle.disabled = true;
+    foot.append(
+      el("span", "mat-count", original.filed ? t("已收过", "Filed") : t("尚未归档", "Not filed")),
+      toggle,
+    );
+    showDocument(
+      { key: id, name: item.name, folder: "", size: item.size, modified: item.modified },
+      turn,
+      body,
+      scroll,
+      pages,
+      toggle,
+      true,
+    );
   }
   function detail(x: Material, top: number) {
     const turn = layout("detail");
@@ -875,6 +1023,25 @@ export function materialPanel(o: Options) {
       "mat-primary",
     );
     foot.append(toggle);
+    showDocument(
+      { key: x.id, name: x.name, size: x.size, folder: "", modified: x.added },
+      turn,
+      body,
+      scroll,
+      pages,
+      toggle,
+      false,
+    );
+  }
+  function showDocument(
+    item: import("../src/transfer.ts").Delivery,
+    turn: number,
+    body: HTMLElement,
+    scroll: HTMLElement,
+    pages: HTMLElement,
+    toggle: HTMLButtonElement,
+    intake: boolean,
+  ) {
     const media = reader(
       body,
       () => live(turn),
@@ -888,28 +1055,28 @@ export function materialPanel(o: Options) {
       if (url) URL.revokeObjectURL(url);
     };
     const preview = async () => {
-      const item = { key: x.id, name: x.name, size: x.size, folder: "", modified: x.added };
       body.textContent = t("正在校验…", "Verifying…");
       const file = await verifiedFile(
         item,
         project.id,
         (q) => {
           if (q.op !== "download") throw Error("format");
-          return call({ kind: "read", id: x.id, offset: q.offset }, turn);
+          return call({ kind: intake ? "readIncoming" : "read", id: item.key, offset: q.offset }, turn);
         },
         () => live(turn),
         (n) => {
-          body.textContent = t("校验", "Checking") + " · " + Math.floor((n * 100) / x.size) + "%";
+          body.textContent = t("校验", "Checking") + " · " + Math.floor((n * 100) / item.size) + "%";
         },
       );
       if (!live(turn)) return;
       url = URL.createObjectURL(file);
       const download = el("a", "mat-save", t("保存文件", "Save file"));
       download.href = url;
-      download.download = x.name;
+      download.download = item.name;
       download.rel = "noopener noreferrer";
-      foot.prepend(download);
-      if (navigator.canShare?.({ files: [file] }))
+      if (intake) toggle.disabled = false;
+      foot.insertBefore(download, toggle);
+      if (!intake && navigator.canShare?.({ files: [file] }))
         foot.insertBefore(
           action(t("分享", "Share"), "", async () => {
             try {
@@ -934,6 +1101,8 @@ export function materialPanel(o: Options) {
     void preview().catch((e) => {
       if (live(turn)) {
         body.replaceChildren();
+        if (intake)
+          foot.replaceChildren(action(t("刷新收件夹", "Refresh intake"), "refreshIcon", () => incoming()));
         speak(errorMessage(e), true);
       }
     });

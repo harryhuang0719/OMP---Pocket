@@ -2,6 +2,17 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.2.1 · iCloud 收件与预览 / iCloud intake and preview
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/SHA256SUMS) · [收件步骤](MATERIALS.md) · [English guide](MATERIALS.en.md)
+
+- Mac 仅收到 iCloud 文件信息时，工作台也会计入待归档。已启用的收件夹在没有新文件时仍可进入。
+- 点文件名先预览。带下载图标的文件会在点开时请求 Mac 下载。勾选和确认归档分开，返回列表时保留有效的选择。
+- 连续归档和大文件分块传输会自动控制请求频率，减少反复同步引起的断连。主机的请求上限保持不变。
+- 网络或下载异常时可刷新重试。目录、文件版本或控制设备有变化时重新核对。已有项目副本与收件夹设置保留。更新主机后刷新原来的主屏幕图标。
+
+Pending counts now include iCloud files awaiting download. Tap a filename to request a Mac download if needed and preview it before filing. Refresh after an interruption. Filing remains an explicit step. Bulk transfers now pace requests and avoid unnecessary session refreshes. The host keeps the same request limit. Update the host and refresh your original Home Screen app.
+
 ## 2.2.0 · 项目材料库 / Project materials
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.0/OMP-Pocket-2.2.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.0/SHA256SUMS) · [中文指南](MATERIALS.md) · [English guide](MATERIALS.en.md)

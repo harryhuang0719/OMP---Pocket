@@ -72,8 +72,8 @@ for (const engine of [webkit, chromium]) {
       await issue("/new " + name);
       await p.getByRole("heading", { name, exact: true }).waitFor({ timeout: 33000 });
     };
-    const inspect = () =>
-      p.evaluate(async () => {
+    const inspect = (savedSince = 0) =>
+      p.evaluate(async (since) => {
         const request = indexedDB.open("omp-pocket-local");
         const db = await new Promise((ok, fail) => {
           request.onsuccess = () => ok(request.result);
@@ -92,6 +92,10 @@ for (const engine of [webkit, chromium]) {
               c.continue();
             };
           });
+          if (since) {
+            const key = "reading-position-v1:" + localStorage.getItem("pocket-last-place");
+            return list.some(([k, v]) => k === key && v.until >= since + 7 * 86400000);
+          }
           return {
             stars: list.filter(([k]) => k.includes("-bookmark-")).length,
             places: list.filter(([k]) => k.includes("-position-")).length,
@@ -102,7 +106,7 @@ for (const engine of [webkit, chromium]) {
         } finally {
           db.close();
         }
-      });
+      }, savedSince);
     const checkStore = async (stars, places) => {
       const limit = Date.now() + 4800;
       let state;
@@ -502,7 +506,13 @@ for (const engine of [webkit, chromium]) {
       await tap("loadEarlier");
       await row(n).waitFor();
     }
+    // A rendered row can precede the debounced, encrypted IndexedDB write.
+    // Require a new checkpoint for this room before simulating navigation.
+    const movedAt = await p.evaluate(() => Date.now());
     await pointAt(22);
+    const deadline = Date.now() + 4800;
+    while (!(await inspect(movedAt)) && Date.now() < deadline) await p.waitForTimeout(90);
+    assert(await inspect(movedAt), "current room scroll checkpoint committed");
     await p.goto("about:blank");
     await local("arrival-tools");
     await local("arrival-burst");

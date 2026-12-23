@@ -238,7 +238,7 @@ for await (const l of rl) {
     console.log("updated");
     continue;
   }
-  if (nativeNew && fixture && l === "intake-samples") {
+  if (nativeNew && fixture && (l === "intake-samples" || l === "intake-stub" || l === "intake-ready")) {
     const dir = join(
       fixture.home,
       "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/OMP-Pocket-Inbox",
@@ -250,6 +250,20 @@ for await (const l of rl) {
       JSON.stringify({ version: 1, dev: String(stat.dev), ino: String(stat.ino) }),
       { mode: 0o600 },
     );
+    if (l === "intake-stub") {
+      const file = join(dir, "季度更新.xlsx");
+      writeFileSync(file, "", { mode: 0o600 });
+      (await import("node:fs")).truncateSync(file, 38551);
+      console.log("stub");
+      continue;
+    }
+    if (l === "intake-ready") {
+      const samples = join(root, "generated");
+      artifacts(samples);
+      copyFileSync(join(samples, "Book.xlsx"), join(dir, "季度更新.xlsx"));
+      console.log("ready");
+      continue;
+    }
     writeFileSync(join(dir, "经营表.csv"), "年份,口径,备注\n2025,验收,待核实\n", { mode: 0o600 });
     writeFileSync(join(dir, "管理层纪要.txt"), "请确认下周会面时间。", { mode: 0o600 });
     console.log("fixture-intake");
