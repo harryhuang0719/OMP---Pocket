@@ -1,4 +1,5 @@
 // Local browser quit/reopen with a disposable profile. No Safari or Chrome user data is read.
+import { hostLabel } from "./host-label.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
@@ -64,7 +65,11 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
     await context.close();
     // Simulate a new browser process. Successful signed admission requires the same original key.
     p = await launch();
-    assert.equal(await p.locator("#retry").innerText(), "连接我的 Mac", name + " persistent device identity");
+    assert.equal(
+      await p.locator("#retry").innerText(),
+      `连接我的 ${hostLabel}`,
+      name + " persistent device identity",
+    );
     await p.locator("#retry").tap();
     await p.getByRole("heading", { name: "浏览器重开验证" }).waitFor();
     assert(await p.locator("#binding").isHidden());

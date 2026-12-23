@@ -20,7 +20,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { hosts, type Bridge, type Client, type Host } from "./collab.ts";
 import { clients } from "./desktop.ts";
-import { HOST } from "./platform.ts";
+import { HOST, hostLabel } from "./platform.ts";
 import {
   procStamp,
   exitedChild,
@@ -100,7 +100,7 @@ function readSaved(file: string): Saved | undefined {
     try {
       missing = !statSync(requested).isDirectory();
     } catch {}
-    const project = clean(basename(requested), 32) || "Mac";
+    const project = clean(basename(requested), 32) || hostLabel();
     const label = clean(meta.title) || clean(header.title);
     const stamp = new Date(st.mtimeMs);
     const fmt = (n: number) => String(n).padStart(2, "0");
@@ -503,7 +503,7 @@ export class MacCatalog {
         next.delete(key);
         continue;
       }
-      const project = saved?.project || clean(host?.cwd && basename(host.cwd), 32) || "Mac";
+      const project = saved?.project || clean(host?.cwd && basename(host.cwd), 32) || hostLabel();
       const alias = clean(host?.sessionName) || saved?.alias || project + " · " + key.slice(0, 6);
       const state = host
         ? host.access === "view"
@@ -795,7 +795,7 @@ export class MacCatalog {
         requireThat(!match.host && match.saved?.cwd === preset.root && confirmed === match.id, 409, "stale");
       const host = match.host ?? (await this.openStored(match.saved!, isCurrent, preset));
       requireThat(host.sessionId === match.id && !this.closed && isCurrent(), 409, "stale");
-      let alias = clean(match.row.alias, 31) || "Mac";
+      let alias = clean(match.row.alias, 31) || hostLabel();
       if ([...this.b.sessions.values()].some((s) => s.alias === alias))
         alias = alias.slice(0, 24) + " · " + match.row.key.slice(0, 8);
       const s = this.b.grant(this.cfg.client, host, host.access, alias, false, {

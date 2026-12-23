@@ -15,7 +15,7 @@ import { bindProject } from "./deliveries.ts";
 import { Fault, Session, NAME, requireThat, type Mode } from "./session.ts";
 import { HOST, type HostOS } from "./platform.ts";
 
-/** All interaction with the local registry happens on the Mac, after its owner selects a PID. */
+/** Read the registry on the host only. Never accept a PID or a link from the phone. */
 export type Client = { binary: string; cwd: string; env: Record<string, string | undefined> };
 export type Host = {
   pid: number;
@@ -88,16 +88,44 @@ function cli(client: Client, args: string[]) {
     throw new Fault(503, "registry");
   }
 }
-export function hosts(client: Client) {
-  const data = cli(client, ["list"]);
-  requireThat(data.version === 1 && Array.isArray(data.hosts), 502, "version");
+// Automatic discovery must leave the relay responsive while OMP is starting.
+// No raw subprocess output (which can contain a room link) goes into errors.
+async function shareCli(client: Client, args: string[], signal: AbortSignal) {
+  try {
+    const p = Bun.spawn([client.binary, "collab", ...args, "--json"], {
+      cwd: client.cwd,
+      env: client.env,
+      stdin: "ignore",
+      stderr: "ignore",
+      stdout: "pipe",
+      timeout: 5500,
+      signal,
+    });
+    const [code, body] = await Promise.all([p.exited, new Response(p.stdout).text()]);
+    if (code !== 0 || signal.aborted) throw new Error();
+    return JSON.parse(body);
+  } catch {
+    throw new Fault(503, args[0] === "link" ? "link" : "registry");
+  }
+}
+function listing(data: { version?: number; hosts?: Host[] }) {
+  requireThat(data?.version === 1 && Array.isArray(data.hosts), 502, "version");
   return (data.hosts as Host[]).filter(
     (h) =>
-      h.relayConnected &&
+      h?.relayConnected === true &&
+      Number.isSafeInteger(h.pid) &&
+      h.pid > 0 &&
+      typeof h.instanceId === "string" &&
       typeof h.sessionId === "string" &&
       /^[A-Za-z0-9_-]{6,100}$/.test(h.instanceId) &&
       Number.isSafeInteger(h.generation),
   );
+}
+export function hosts(client: Client) {
+  return listing(cli(client, ["list"]));
+}
+export async function sharedHosts(client: Client, signal: AbortSignal) {
+  return listing(await shareCli(client, ["list"], signal));
 }
 const same = (a: Host, b: Host) =>
   a.instanceId === b.instanceId &&
@@ -138,6 +166,11 @@ type Link = Bun.ServerWebSocket<SocketData>;
 
 export function makeBridge(onChange: () => void = () => {}, port = 0) {
   const sockets = new Map<string, Link>();
+  const listeners = new Set<() => void>();
+  const retrying = new WeakSet<Session>();
+  const socketChanged = () => {
+    for (const fn of listeners) fn();
+  };
   const sessions = new Map<string, Session>();
   const server = Bun.serve<SocketData>({
     hostname: "127.0.0.1",
@@ -164,6 +197,7 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
       open(ws) {
         if (sockets.has(ws.data.room)) return ws.close(4009, "duplicate");
         sockets.set(ws.data.room, ws);
+        socketChanged();
       },
       message(ws, msg) {
         const { session, key } = ws.data;
@@ -179,25 +213,54 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
         if (sockets.get(ws.data.room) !== ws) return;
         sockets.delete(ws.data.room);
         ws.data.session?.close();
+        socketChanged();
       },
     },
   });
   const relay = "ws://127.0.0.1:" + server.port;
-  function grant(
-    client: Client,
-    host: Host,
-    access: Mode,
-    alias: string,
-    lab = false,
-    selected?: { macKey: string; project: string; windowId?: string },
-  ) {
+  type Selected = { macKey: string; project: string; windowId?: string };
+  function checkGrant(host: Host, access: Mode, alias: string) {
     requireThat(/^[\p{L}\p{N} _·().-]{1,36}$/u.test(alias) && alias.trim() === alias, 400, "alias");
     requireThat(![...sessions.values()].some((s) => s.alias === alias), 409, "alias");
     requireThat(access === "view" || (access === "control" && host.access === "control"), 403, "view");
+  }
+  const linkArgs = (host: Host, access: Mode) => [
+    "link",
+    host.instanceId,
+    ...(access === "view" ? ["--view"] : []),
+  ];
+  function grant(client: Client, host: Host, access: Mode, alias: string, lab = false, selected?: Selected) {
+    checkGrant(host, access, alias);
     requireThat(same(host, selectHost(client, host.pid)), 409, "stale");
-    const link = cli(client, ["link", host.instanceId, ...(access === "view" ? ["--view"] : [])]);
+    return joinRoom(cli(client, linkArgs(host, access)), host, access, alias, lab, selected);
+  }
+  async function grantShared(
+    client: Client,
+    host: Host,
+    alias: string,
+    signal: AbortSignal,
+    owns: () => Promise<boolean>,
+  ) {
+    const access = host.access;
+    checkGrant(host, access, alias);
+    const matches = (await sharedHosts(client, signal)).filter((item) => item.pid === host.pid);
+    requireThat(matches.length === 1 && same(host, matches[0]) && access === matches[0].access, 409, "stale");
+    requireThat((await owns()) && !signal.aborted, 409, "stale");
+    const link = await shareCli(client, linkArgs(host, access), signal);
+    requireThat((await owns()) && !signal.aborted, 409, "stale");
+    checkGrant(host, access, alias);
+    return joinRoom(link, host, access, alias, false);
+  }
+  function joinRoom(
+    link: { version: number; access: Mode; instanceId: string; generation: number; url: string },
+    host: Host,
+    access: Mode,
+    alias: string,
+    lab: boolean,
+    selected?: Selected,
+  ) {
     requireThat(
-      link.version === 1 &&
+      link?.version === 1 &&
         link.access === access &&
         link.instanceId === host.instanceId &&
         link.generation === host.generation &&
@@ -239,7 +302,7 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
           ws.sendText(JSON.stringify({ t: "peer-left", peer }));
           // A catalog selection closes only the phone guest. The original
           // Mac window remains open; reconnecting requires another selection.
-          if (!selected) ws.close(4001, "local grant ended");
+          if (!selected && !retrying.has(session)) ws.close(4001, "local grant ended");
         }
       },
       lab,
@@ -277,6 +340,19 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
   return {
     relay,
     grant,
+    grantShared,
+    // Only a guest that never received its first welcome can be retried on the same socket.
+    // The next attempt must repeat owner, registry and relay validation and use a new peer ID.
+    retryWelcome(session: Session) {
+      if (!session.awaitingWelcome || sessions.get(session.id) !== session) return false;
+      retrying.add(session);
+      session.close();
+      return true;
+    },
+    watchHosts(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     sessions,
     change: onChange,
     pending: () => [...sockets.values()].filter((ws) => !ws.data.session).length,
@@ -289,6 +365,7 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
     },
     close() {
       clearInterval(timer);
+      listeners.clear();
       this.revoke();
       server.stop(true);
     },

@@ -13,6 +13,7 @@ import type { Desk } from "./desk.ts";
 import type { Devices } from "./devices.ts";
 import { updates, validMarks, validCatalogId, catalogPatch } from "./sync.ts";
 import { HOST } from "./access.ts";
+import { hostLabel } from "./platform.ts";
 import { issueChallenge } from "./enroll.ts";
 import { chmodSync, readdirSync } from "node:fs";
 import { makeBridge, type Bridge } from "./collab.ts";
@@ -59,7 +60,13 @@ async function assets(trial: boolean, terminal = false) {
   const build = await Bun.build({ entrypoints: [resolve(web, "app.ts")], target: "browser", minify: true });
   if (!build.success) throw new Error("浏览器端构建失败");
   let html = await Bun.file(resolve(web, "index.html")).text();
-  if (terminal) html = html.replace("<head>", '<head><meta name="omp-terminal" content="live">');
+  if (terminal)
+    html = html.replace(
+      "<head>",
+      '<head><meta name="omp-terminal" content="live"><meta name="pocket-platform" content="' +
+        hostLabel() +
+        '">',
+    );
   else if (trial) html = html.replace("<head>", '<head><meta name="omp-trial" content="isolated">');
   const css = (
     await Promise.all(["app", "station"].map((name) => Bun.file(resolve(web, name + ".css")).text()))
@@ -482,6 +489,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "projectCreate",
         "materials",
         "intakeCount",
+        "shareCheck",
         "project",
         "organize",
         "question",
@@ -638,7 +646,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 23,
+                version: 24,
+                platform: hostLabel(),
+                ...(d.id && d.id === writer ? { sharing: desk.sharing() } : {}),
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal
@@ -784,6 +794,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
           "stale",
         );
         value = desk.intakeSummary();
+      } else if (m?.op === "shareCheck" && desk && d.id && terminal) {
+        requireThat(
+          exact(m, ["op", "epoch"]) && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        value = desk.retryShare();
       } else if (m?.op === "materials" && desk && d.id && terminal) {
         const active = () =>
           current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted;

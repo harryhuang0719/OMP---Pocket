@@ -1,4 +1,5 @@
 // Isolated demo origin. Never contacts the deployed host or the Mac owner socket.
+import { hostLabel } from "./host-label.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -206,7 +207,7 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
     await visible(a, "shell");
     await a.close();
     const another = await pageOf(trusted);
-    await checkLabel(another, "连接我的 Mac");
+    await checkLabel(another, `连接我的 ${hostLabel}`);
     await act(another);
     await visible(another, "shell");
     assert(await control(another, "binding").isHidden());

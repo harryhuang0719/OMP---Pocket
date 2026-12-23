@@ -1,4 +1,5 @@
 // A disposable signed device, a private native OMP profile and synthetic outputs.
+import { hostLabel } from "./host-label.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
@@ -98,14 +99,17 @@ for (const engine of [webkit, chromium]) {
     assert.match(origin, /^http:\/\/127\.0\.0\.1:/);
     p = await pair();
     await tap("create");
-    await p.waitForFunction(() => document.getElementById("mode").innerText === "MAC");
+    await p.waitForFunction(
+      (host) => document.getElementById("mode").innerText === host,
+      hostLabel.toUpperCase(),
+    );
     step = "registered, service access denied";
     await status(false);
     await menu(false);
     await list(false);
     await type("/skill:private-search 不应投递");
     await p
-      .getByText(/未在 Mac 找到该技能/)
+      .getByText(new RegExp(`未在 ${hostLabel} 找到该技能`))
       .first()
       .waitFor();
     assert.equal((await counts()).turns, 0);
@@ -128,7 +132,7 @@ for (const engine of [webkit, chromium]) {
     await list(false);
     await type("/skill private-search 再次尝试");
     await p
-      .getByText(/未在 Mac 找到该技能/)
+      .getByText(new RegExp(`未在 ${hostLabel} 找到该技能`))
       .first()
       .waitFor();
     assert.equal((await counts()).turns, 1);

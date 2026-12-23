@@ -224,7 +224,9 @@ export function formatText(node: HTMLElement, text: string, pin?: (part: string,
   });
 }
 const names: Record<Role, string> = {
-  mac: "mac",
+  get mac() {
+    return msg("Mac").toLowerCase();
+  },
   phone: "you",
   assistant: "omp",
   command: "",

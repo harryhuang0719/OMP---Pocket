@@ -2,6 +2,16 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.2.2 · 接入分享 / Connect a share
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS) · [分享指南](SHARING.md) · [English guide](SHARING.en.md)
+
+- 手机和终端按主机显示 Mac、Linux 或 WSL2。命令 `/mac` 保留。只允许主动分享时，它显示本机命令和状态，不会开放历史。
+- `/attach` 可以复制完整的控制或只读命令。登记延迟或首次确认没有到达时，Pocket 会重新核实并尝试接入。修复了个别长标题截断后无法登记的问题。
+- 更新主机后刷新原图标。已有绑定、保存记录、收件目录和权限沿用原设置。
+
+The phone and CLI identify Mac, Linux or WSL2. Use `/attach` to copy the full control or read-only command. With discovery off, `/mac` opens the same guide. Delayed registration and a missing initial greeting trigger verified retries. Refresh your original phone icon after updating the host.
+
 ## 2.2.1 · iCloud 收件与预览 / iCloud intake and preview
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/SHA256SUMS) · [收件步骤](MATERIALS.md) · [English guide](MATERIALS.en.md)

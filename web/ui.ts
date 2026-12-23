@@ -1,3 +1,4 @@
+import { shareGuide } from "./share-guide.ts";
 import { station } from "./station.ts";
 import { pickup } from "./pickup.ts";
 import { scoped } from "./sites.ts";
@@ -85,6 +86,7 @@ export type Catalog = {
   desktop?: MacRecord[];
   archive?: Archive[];
   relay?: string;
+  sharing?: import("../src/desktop.ts").ShareStatus;
   selected?: string;
   version?: number;
   nativeNew?: boolean;
@@ -887,6 +889,7 @@ export function createUI(
     skillNames: async () => (await directory.read(selected)).skills,
     archive: () => catalog.archive || [],
     desktop: () => catalog.desktop,
+    relay: () => catalog.relay,
     rooms: () => rooms,
     history,
     draft,
@@ -921,7 +924,7 @@ export function createUI(
   function visibleRows() {
     const selectedRoom = current();
     const rows = older.rows(selectedRoom).filter((r) => !cleared.get(selected)?.has(r.id));
-    return selectedRoom?.lab && isEnglish() ? rows.map(testRoomLine) : rows;
+    return selectedRoom?.lab ? rows.map(testRoomLine) : rows;
   }
   function jumpRow(row: { id: string }) {
     reader.releaseFirst();
@@ -1152,11 +1155,20 @@ export function createUI(
       btn.disabled = false;
     }
   }
+  const sharing = shareGuide({
+    catalog: () => catalog,
+    rooms: () => rooms,
+    online: () => !offline,
+    check: (epoch) => request({ op: "shareCheck", epoch }),
+    select: choose,
+  });
+  function showShare() {
+    beforePanel();
+    sharing.show();
+    pin();
+  }
   function openMac() {
-    if (!catalog.desktop) {
-      void command("/attach", true);
-      return;
-    }
+    if (!catalog.desktop) return showShare();
     editorUI.dismiss();
     input.blur();
     listMode(true);
@@ -1196,7 +1208,7 @@ export function createUI(
       const rows = res.preview.map((e) => {
         const line = el("div", "historyLine");
         line.append(
-          el("b", e.role === "mac" ? "host" : "agent", e.role === "mac" ? "mac" : "omp"),
+          el("b", e.role === "mac" ? "host" : "agent", e.role === "mac" ? msg("Mac").toLowerCase() : "omp"),
           el("span", "", e.text),
         );
         return line;
@@ -1353,7 +1365,7 @@ export function createUI(
       ...connected.map((s) => ({
         key: s.info!.macKey!,
         alias: s.alias,
-        project: s.info?.project || "Mac",
+        project: s.info?.project || msg("Mac"),
         state: s.access === "view" ? ("view" as const) : ("live" as const),
         last: 0,
         windowId: s.info?.windowId,
@@ -1487,7 +1499,7 @@ export function createUI(
               : r.info?.windowId
                 ? msg("后台")
                 : roomKind(r) === "share"
-                  ? "Mac"
+                  ? msg("Mac")
                   : "";
         const label = el("b", "", displayTitle(book().marks[roomRef(r)], testRoomLabel(r)));
         const status = el("span", "room-detail");
@@ -1597,6 +1609,9 @@ export function createUI(
       usage.clear();
       usageRequest++;
     }
+    $("startMac").hidden = !catalog.desktop && !!catalog.relay;
+    $("startShare").hidden = !!catalog.desktop || !catalog.relay;
+    sharing.sync();
     folders.sync();
     messages.sync();
     $("entries").classList.toggle("no-reply", !!read || offline || !canStart);
@@ -1644,7 +1659,7 @@ export function createUI(
             ? native
               ? msg("隔离 · YOLO")
               : "YOLO"
-            : "MAC";
+            : msg("Mac").toUpperCase();
     $("mode").className = read
       ? "readonly"
       : s?.lab
@@ -1703,7 +1718,7 @@ export function createUI(
     $("receipt").hidden = !s?.lab || !proof;
     $("receipt").textContent = proof ? msg("文件已核验 · ") + proof : "";
     $("probe").textContent = proof ? msg("再次写入") : msg("测试 YOLO 写入");
-    $("model").textContent = s?.info?.model || (!s ? "" : s.lab ? "echo-test" : "Mac");
+    $("model").textContent = s?.info?.model || (!s ? "" : s.lab ? "echo-test" : msg("Mac"));
     $("effort").textContent = s?.info?.effort || "";
     if (s?.info?.window) {
       const n = s.info.tokens ?? 0;
@@ -2138,7 +2153,9 @@ export function createUI(
         message(
           catalog.nativeNew
             ? msg("此会话保持隔离。用 ＋ 或 /new 新建 Mac 会话，再发送技能任务。")
-            : msg("当前会话未加载 Mac 技能。请用 /mac 接入可写的原生 OMP 后重试。"),
+            : catalog.desktop
+              ? msg("当前会话未加载 Mac 技能。请用 /mac 接入可写的原生 OMP 后重试。")
+              : msg("仅主动分享") + " · /attach",
           true,
           raw,
         );
@@ -2178,7 +2195,9 @@ export function createUI(
           ? msg("演示模式不会访问本机技能。")
           : catalog.nativeNew
             ? msg("此会话保持隔离。用 ＋ 或 /new 新建 Mac 会话，或用 /mac 接续。")
-            : msg("当前会话未加载 Mac 技能和 MCP。用 /mac 接入原生 OMP 后再试。"),
+            : catalog.desktop
+              ? msg("当前会话未加载 Mac 技能和 MCP。用 /mac 接入原生 OMP 后再试。")
+              : msg("仅主动分享") + " · /attach",
         false,
         raw,
       );
@@ -2245,7 +2264,7 @@ export function createUI(
       }
       return;
     }
-    if (name === "mac" && !args) {
+    if (name === "mac" && (!args || !catalog.desktop)) {
       if (!preserve) enter();
       openMac();
       return;
@@ -2327,25 +2346,13 @@ export function createUI(
     }
     if (name === "attach") {
       if (!preserve) enter();
-      const relay = catalog.relay;
-      message(
-        relay
-          ? msg("在目标 Mac 终端的 OMP 内执行\n/collab ") +
-              relay +
-              msg("\n只读分享  /collab view ") +
-              relay +
-              msg("\n停止分享  /collab stop\n点击下方复制，再在 Mac 粘贴。")
-          : msg("在 Mac 的 OMP 中使用本机分享地址。离线或测试界面不会接管电脑。"),
-        false,
-        "/attach",
-      );
-      if (relay) {
-        const btn = el("button", "copyShare", msg("复制分享命令"));
-        btn.onclick = () => copy("/collab " + relay);
-        $("clientOut").append(btn);
-        pin();
-      }
-      return;
+      if (!catalog.relay)
+        return message(
+          msg("在 Mac 的 OMP 中使用本机分享地址。离线或测试界面不会接管电脑。"),
+          false,
+          "/attach",
+        );
+      return showShare();
     }
     if (name === "font" || name === "time" || name === "wrap") {
       if (name === "font") {

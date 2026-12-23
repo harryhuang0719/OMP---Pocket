@@ -1,5 +1,6 @@
 // Change languages in a running browser without replaying a command, replacing a
 // pairing, or editing content. Use only the offline sample and a local fixture.
+import { hostLabel } from "./host-label.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -154,7 +155,7 @@ async function pairing(engine, browser) {
     const code = await $("binding").innerText();
     assert.match(code.replaceAll(" ", ""), /^[A-F0-9]{8}$/);
     await switchTo("zh", "zh-CN", "gateLanguage");
-    assert.equal(await $("retry").innerText(), "已在 Mac 确认");
+    assert.equal(await $("retry").innerText(), `已在 ${hostLabel} 确认`);
     await switchTo("en", "en-US", "gateLanguage");
     assert.equal(await $("binding").innerText(), code);
     assert.equal(await local("bind " + code.replaceAll(" ", "")), "linked");
@@ -213,7 +214,7 @@ async function pairing(engine, browser) {
     await $("receipt").waitFor({ state: "visible" });
     assert.match(await $("receipt").innerText(), /[0-9A-F]{6}/);
     await $("entries")
-      .getByText(/Test file written on your Mac/)
+      .getByText(new RegExp(`Test file written on your ${hostLabel}`))
       .first()
       .waitFor();
     assert.doesNotMatch(await $("entries").innerText(), /\p{Script=Han}/u);
@@ -222,7 +223,7 @@ async function pairing(engine, browser) {
     await switchTo("zh", "zh-CN");
     await tap("closeInfo");
     assert.equal(await $("name").innerText(), "数据导入复核");
-    assert.match(await $("entries").innerText(), /Mac 已自动写入测试文件/);
+    assert.match(await $("entries").innerText(), new RegExp(`${hostLabel} 已自动写入测试文件`));
     assert.equal(
       (await $("receipt").innerText()).match(/[0-9A-F]{6}/)?.[0],
       receipt.match(/[0-9A-F]{6}/)?.[0],

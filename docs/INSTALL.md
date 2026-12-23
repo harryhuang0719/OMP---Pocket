@@ -27,7 +27,7 @@
 
 如果要用终端解压，可用 `ditto -x -k "/路径/源码包.zip" "/路径/空目录"`，避免中文文件名乱码。
 
-1. 下载本版的 [OMP-Pocket-2.2.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.2.1.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
+1. 下载本版的 [OMP-Pocket-2.2.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.2.2.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
 2. 找到包含 `README.md`、`package.json` 和 `omp-pocket` 的文件夹，把这个文件夹重命名为 `omp-pocket`。按 **⌘C** 复制这个文件夹，按 **⇧⌘H** 打开个人主目录，再按 **⌘V** 粘贴。已有同名文件夹时请先看[更新方法](RESTORE.md#更新与回退)，不要覆盖。
 3. 按 **⌘ 空格**，搜索「终端」并打开。下文的代码块在这里逐行粘贴，按回车执行。若报错，先解决这一行再继续。每次新开终端先回到项目目录。
 
@@ -296,7 +296,7 @@ cd ~/omp-pocket
 | 继续改上一条问题 | 点消息右侧「…」，选「重新编辑」或「引用到草稿」。点回复的「重新生成回复」会先写入草稿 |
 | 减少后台窗口 | 点 Mac →「Pocket 后台」检查空闲时间和内存。输入 `/close`，选「关闭后台」才会立即结束对应窗口 |
 | 手机直接开工 | 手机输入 `/new 项目名`，再发任务。`/context` 查用量，`/command` 看命令，回形针上传文件 |
-| 只分享一个电脑窗口 | 在 Mac 的 **OMP 对话框**输入 `/collab ws://127.0.0.1:17864`。只读用 `/collab view ws://127.0.0.1:17864`，结束用 `/collab stop` |
+| 只分享一个电脑窗口 | 在手机输入 `/attach`，选择控制或只读。把包含地址的命令粘贴到 Mac 的 OMP，停止用 `/collab stop`。[分享图解](SHARING.md) |
 | 手机查 Mac 历史 | 安装时选了 `y` 才有 `/mac`。点历史先预览，再点「继续会话」才启动后台窗口 |
 | 回电脑继续 | 原生后台用 `./omp-pocket mac` 查找窗口。隔离工作区用 `/handoff` 交接。[详细步骤](USAGE.md#交给-mac-继续) |
 | 关闭 Pocket 后台 | 点会话旁的 × 或输入 `/close`，确认「关闭后台」。聊天和文件保留。点 Mac →「[Pocket 后台](glass/managed-only.png)」可只列出仍在运行的托管窗口 |

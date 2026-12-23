@@ -32,13 +32,14 @@ const token = await new SignJWT({ type: "app", email: id.email })
 const lab = pilotRoom();
 const macBrowse = process.argv[2] === "desktop";
 const nativeNew = process.argv[2] === "native";
-const daily = process.argv[2] === "terminal" || macBrowse || nativeNew;
+const shareOnly = process.argv[2] === "share-only";
+const daily = process.argv[2] === "terminal" || macBrowse || nativeNew || shareOnly;
 const fakeHost = daily ? makeBridge() : undefined;
-const relayPort = macBrowse ? Number(new URL(fakeHost!.relay).port) : 0;
-if (macBrowse) fakeHost!.close();
+const relayPort = macBrowse || shareOnly ? Number(new URL(fakeHost!.relay).port) : 0;
+if (macBrowse || shareOnly) fakeHost!.close();
 const fixture = daily
   ? await launchFixture(
-      macBrowse ? "ws://127.0.0.1:" + relayPort : fakeHost!.relay,
+      macBrowse || shareOnly ? "ws://127.0.0.1:" + relayPort : fakeHost!.relay,
       "control",
       false,
       "yolo",
@@ -114,6 +115,7 @@ const internal = await createService({
               picker: { home: fixture.home, agent: fixture.agent },
               data: root + "/data",
               ...(macBrowse || nativeNew ? { discoverMac: true, mac: fixture } : {}),
+              ...(shareOnly ? { discoverMac: false, mac: fixture } : {}),
               nativeNew: () => nativeNew,
               fixture,
               model: "pocketlocal/echo-test",
@@ -133,6 +135,10 @@ const internal = await createService({
       : undefined,
   },
 });
+if (shareOnly && fixture) {
+  await until(() => fixture.saw("Echo Test"), "share fixture ready");
+  await pause(400);
+}
 if (macBrowse && fixture) {
   const outdir = fixture.home + "/tmp/Pocket-Out";
   mkdirSync(outdir, { recursive: true, mode: 0o700 });
@@ -214,7 +220,7 @@ async function end() {
   test.stop(true);
   await internal.desk?.shutdown();
   internal.close();
-  if (!macBrowse) fakeHost?.close();
+  if (!macBrowse && !shareOnly) fakeHost?.close();
   if (macBrowse || nativeNew) stopTmux(root + "/data/mac.tmux.sock");
   await fixture?.close();
   await lab.close();
@@ -567,7 +573,22 @@ for await (const l of rl) {
     console.log("ready-table");
     continue;
   }
-  if (nativeNew && l === "counts" && fixture) {
+  if (shareOnly && fixture && (l === "share-local" || l === "share-stop" || l === "share-view")) {
+    try {
+      if (l === "share-stop") {
+        await fixture.type("/collab stop");
+        await until(() => !internal.bridge.snapshot().length, "share stopped");
+      } else {
+        await fixture.type("/collab " + (l === "share-view" ? "view " : "") + internal.bridge.relay);
+        await until(() => internal.bridge.snapshot().length === 1, "share registered", 22000);
+      }
+      console.log("share-checked");
+    } catch {
+      console.log("share-failed-" + (internal.desk?.sharing()?.stage ?? "missing"));
+    }
+    continue;
+  }
+  if ((nativeNew || shareOnly) && l === "counts" && fixture) {
     console.log(
       JSON.stringify({
         turns: fixture.requests.length,

@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { freemem, totalmem, release } from "node:os";
+import { freemem, totalmem } from "node:os";
+import { hostLabel } from "./platform.ts";
 import { createHash } from "node:crypto";
 import type { Desk } from "./desk.ts";
 import { displayTitle, roomRef } from "./shared.ts";
@@ -57,8 +58,7 @@ export function peerHeaders(r: Response, origin: string) {
   return r;
 }
 
-export const platformName = () =>
-  process.platform === "darwin" ? "macOS" : /microsoft|wsl/i.test(release()) ? "WSL2" : "Linux";
+export const platformName = () => (process.platform === "darwin" ? "macOS" : hostLabel());
 
 export function board(
   desk: Desk,

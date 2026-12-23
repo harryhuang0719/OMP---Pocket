@@ -1,10 +1,18 @@
 // Host platform facts for the service environment. The darwin values are the
 // historical Mac values; every other host gets the Linux values.
+import { release } from "node:os";
 export type HostOS = "darwin" | "linux" | "other";
 export function hostOS(platform: string = process.platform): HostOS {
   return platform === "darwin" ? "darwin" : platform === "linux" ? "linux" : "other";
 }
 export const HOST: HostOS = hostOS();
+
+// A short display label only. Never expose a kernel string, machine name or distribution.
+export type HostLabel = "Mac" | "Linux" | "WSL2";
+export function hostLabel(os: HostOS = HOST, kernel = release()): HostLabel {
+  if (os === "darwin") return "Mac";
+  return os === "linux" && /microsoft|wsl/i.test(kernel) ? "WSL2" : "Linux";
+}
 export function serviceLang(os: HostOS = HOST): string {
   return os === "darwin" ? "en_US.UTF-8" : "C.UTF-8";
 }

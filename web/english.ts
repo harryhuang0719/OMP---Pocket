@@ -1,5 +1,9 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
+  Mac: "Mac",
+  仅主动分享: "Shared sessions only",
+  接入分享: "Connect a share",
+  查看本机分享命令: "View local sharing commands",
   收取与选用项目材料: "Collect and use project materials",
   "材料清单已更新。请移除附件，再从材料库选取。":
     "The collection changed. Remove these attachments and pick again.",

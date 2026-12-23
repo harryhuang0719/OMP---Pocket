@@ -21,6 +21,7 @@ export type Auxiliary =
   | import("../src/material-types.ts").MaterialRequest
   | import("../src/assignment.ts").TeamRequest
   | { op: "intakeCount"; epoch: number }
+  | { op: "shareCheck"; epoch: number }
   | { op: "board" }
   | { op: "work"; epoch: number }
   | { op: "recover"; kind: "restore" | "discard"; epoch: number; revision: string; room: string; id: string }
@@ -432,7 +433,7 @@ export function createCenter(o: {
           ? msg("只读")
           : r.info?.kind === "workspace"
             ? "YOLO"
-            : "Mac";
+            : msg("Mac");
       title.append(
         el("strong", "", nameOf(r)),
         el(

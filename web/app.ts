@@ -1,4 +1,4 @@
-import { gateText, msg } from "./locale.ts";
+import { gateText, msg, setHostName } from "./locale.ts";
 import type { Auxiliary } from "./center.ts";
 import type { Activity } from "../src/activity.ts";
 import {
@@ -27,6 +27,8 @@ import {
   AwaitingDevice,
 } from "../src/channel.ts";
 
+if (!activeSite)
+  setHostName(document.querySelector<HTMLMetaElement>('meta[name="pocket-platform"]')?.content);
 const destination = landing();
 let openAfterLogin: Landing | undefined = destination;
 const cold =
@@ -196,6 +198,7 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         // poll for every chunk can exhaust the host's shared request limit.
         "materials",
         "intakeCount",
+        "shareCheck",
         "preview",
         "discard",
         "resumeUpload",
@@ -268,8 +271,10 @@ async function poll() {
       version = result.version || 0;
       if (result.activity) activity = result.activity;
       cursor = result.activityCursor ?? -1;
+      setHostName(result.platform);
       ui.update(rows, result.lab, result.proof, {
         ...directory,
+        sharing: result.sharing,
         serverTime: result.serverTime,
         relay: result.relay,
         selected: result.selected,

@@ -35,3 +35,19 @@ test("each static Chinese control, accessible name and command has English copy"
   );
   expect(untranslated).toEqual([]);
 });
+
+import { msg, setHostName, uiLabel } from "../web/locale.ts";
+test("host labels update only Pocket controls, never arbitrary titles or command text", () => {
+  try {
+    setHostName("WSL2");
+    expect(msg("Mac 在线")).toBe("WSL2 在线");
+    expect(msg("已有文件夹请在 Mac 菜单栏选择「添加项目…」。")).toContain("./omp-pocket project add");
+    expect(uiLabel("Project Mac file.xls")).toBe("Project Mac file.xls");
+    setHostName("anything else");
+    expect(msg("Mac")).toBe("WSL2");
+    setHostName("Linux");
+    expect(msg("Mac")).toBe("Linux");
+  } finally {
+    setHostName("Mac");
+  }
+});

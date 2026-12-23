@@ -10,13 +10,13 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[v2.2.1 · iCloud intake and preview](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.1)** See pending files before the Mac downloads them. Tap a name to preview, then choose what to file.
+**[v2.2.2 · Connect a share](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.2)**  Want just one window? Type `/attach` on the phone and paste the full command into the original OMP session. History can stay off. [See the steps and connection states](docs/SHARING.en.md).
 
 **Collect before starting a session.** Type `/materials` on a host with native projects enabled. Keep files, excerpts and versions across sessions. Pick files directly on Mac, Ubuntu or WSL2, or opt into a dedicated iCloud intake folder on Mac. [Try project materials](docs/MATERIALS.en.md) · [Upgrade the host and refresh your app](docs/WORKSPACE.en.md#upgrade-and-roll-back)
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 **Open the question about A03 and A07.** Type “Keep those rows on a separate sheet” and tap **Later**. Go back to Home and open **Samples.csv**. The sheet sits alongside the conversation that produced it. The screenshots below use the included sample.
 
@@ -46,7 +46,7 @@ Once connected, type `/agents`. Ask one OMP session to delegate or assign separa
 
 ## Connect your own computer
 
-Download [OMP-Pocket-2.2.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
+Download [OMP-Pocket-2.2.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
 
 - **From outside your network** use your domain, email and Cloudflare account. Limit access before you connect the tunnel.
 - **On your LAN or existing VPN** you can skip the domain. You need a stable private address, a separate password and a trusted certificate. Read the [private connection guide](docs/WORKSPACE.en.md#lan-or-existing-vpn) first.
@@ -61,7 +61,7 @@ Verify and extract the ZIP. On a Mac, double-click `Install Pocket.command`. In 
 
 **Need a domain?** [Step 4](docs/INSTALL.en.md#4-choose-your-own-domain) explains how to register one or use a domain you already control.
 
-**Using WSL2?** Run OMP and Pocket as the same user inside one Ubuntu distribution. The **Mac** tab shows sessions on that host. Native Windows sessions stay separate.
+**Using WSL2?** Run OMP and Pocket as the same user inside one Ubuntu distribution. The phone now labels this host WSL2. Native Windows sessions stay separate.
 
 **Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
 
@@ -73,11 +73,11 @@ Verify and extract the ZIP. On a Mac, double-click `Install Pocket.command`. In 
 </details>
 
 <details>
-<summary>What changes on Linux, and why is the tab called Mac?</summary>
+<summary>Where do I find sessions on Linux and WSL2?</summary>
 
 Automated tests run in arm64 Ubuntu VMs. A separate WSL2 x64 and iPhone test on v1.9.0 covered pairing, `/lab` and a live conversation. After upgrading, check your own phone and test sleep and wake on your PC.
 
-- Run Pocket and OMP as the same Linux user in the same Ubuntu distribution. **Mac** and `/mac` refer to that host. Native Windows sessions stay separate.
+- Run Pocket and OMP as the same Linux user in the same Ubuntu distribution. The host label is Linux or WSL2. The `/mac` command works on both. Native Windows sessions stay separate.
 - The Linux workspace has five file tools and no shell. Native sessions need separate permission on the host. Pocket can't prevent sleep on Linux.
 - Keeping a Mac online too? Use a separate subdomain, tunnel and pairing for each computer.
 
@@ -154,7 +154,7 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 | `/relay` | Offer a draft or file review to another paired device for 15 minutes |
 | `/new` | Start a session. Use `/project` to choose a registered directory |
 | `/attach` | Get the command to run in an OMP window on your computer to share that session |
-| `/mac` | Preview history if the host allows it. Only **Resume session** starts a background window |
+| `/mac` | See the sharing guide by default. With discovery on, preview history and choose **Resume session** to start a background window |
 | `/unread all` | See open sessions with new messages and jump to the first one |
 | `/unread` | Jump to the first new message and keep your place |
 | `/bookmarks` | Find a note, reopen the original or quote it |

@@ -6,7 +6,7 @@ from datetime import datetime
 APP=Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP / 'scripts'))
 import selfhost
-from selfhost import ui
+from selfhost import ui, host_ui, host_label
 BASE=selfhost.ROOT
 SOCK=BASE/"control.sock"
 def url():
@@ -48,7 +48,7 @@ def authorize(code="",add=False,label=""):
     code=code.replace(" ","").replace("-","").strip().upper()
     if not re.fullmatch('[0-9A-F]{8}',code) or code!=state['pending']:
         print(ui("设备编号不一致，未绑定。", "Device code mismatch. Nothing paired."));sys.exit(2)
-    if add and "devices" not in state:raise ValueError(ui("请先更新 Mac 服务，保留原设备。", "Update the service on your Mac first to keep your paired devices."))
+    if add and "devices" not in state:raise ValueError(host_ui("请先更新 Mac 服务，保留原设备。", "Update the service on your Mac first to keep your paired devices."))
     if add and len(state["devices"])>=4:raise ValueError(ui("最多四台设备，请先从 devices 列表撤销不再使用的设备。", "Four devices already paired. Use devices and revoke an unused one first."))
     if label and not re.fullmatch(r'[\w .-]{1,32}',label):raise ValueError(ui("请使用 1 到 32 位简短设备名。", "Use a device name of 1–32 characters."))
     api("/approve",code=code,add=add,**({"label":label} if label else {}))
@@ -63,7 +63,9 @@ def show_skills(keyword):
     # The control socket is shared with older hosts. Localize only its own
     # field labels. Skill names, executable names and paths stay unchanged.
     text = safe(api("/skills", filter=keyword)["text"])
-    if selfhost.LANGUAGE == "en" and text.startswith("Mac · OMP 默认配置\n"):
+    heading = text.partition("\n")[0]
+    if selfhost.LANGUAGE == "en" and heading in {name + " · OMP 默认配置" for name in ("Mac", "Linux", "WSL2")}:
+        host = heading.partition(" · ")[0]
         rows = []
         for row in text.splitlines():
             if row.startswith("技能 "):
@@ -72,7 +74,7 @@ def show_skills(keyword):
                 row = "Usage  /skill " + row[len("用法  /skill "):-3] + " task"
             else:
                 row = {
-                    "Mac · OMP 默认配置": "Mac · OMP defaults",
+                    heading: host + " · OMP defaults",
                     "OMP 只列出了会话命令，未标明技能或 MCP 服务。":
                         "OMP listed session commands without identifying skills or MCP services.",
                     "未发现匹配。试试 /skills 查看全部技能。": "No matches. Use /skills to list all skills.",
@@ -88,20 +90,32 @@ def status(st):
     print(version()+"  ·  "+url())
     if 'connector' in st: print(ui("连接器    ", "Connector    ")+{'private':ui("内网 HTTPS","Private HTTPS"),'registered':ui('已注册', "Registered"),'starting':ui('连接中', "Connecting"),'stopped':ui('已退出', "Stopped")}[st['connector']])
     print(ui("设备信任  ", "Trust        ")+(ui("已绑定", "Paired") if st["enrolled"] else ui("未绑定", "Unpaired"))+ui("   当前连接  ", "   Connections  ")+(ui("已配对", "Paired") if st['paired'] else ui("等待手机", "Waiting")))
-    if "nativeNew" in st:print(ui("手机新建  ", "New sessions  ")+(ui("Mac 原生   单独隔离用 /isolated", "Native Mac   Use /isolated for a separate workspace") if st["nativeNew"] else ui("隔离工作区", "Isolated workspace")))
+    if "nativeNew" in st:print(host_ui("手机新建  ", "New sessions  ")+(host_ui("Mac 原生   单独隔离用 /isolated", "Native Mac   Use /isolated for a separate workspace") if st["nativeNew"] else host_ui("隔离工作区", "Isolated workspace")))
     if "keepAwake" in st:print(ui("长任务保活  ", "Keep awake   ")+(ui("生效中", "Active") if st.get("awake") else ui("待命", "Standby") if st["keepAwake"] else ui("关闭", "Off"))+ui("   手机 /health 可调整", "   Change with /health on your phone"))
     if st["pending"]:print(ui("有新设备申请。运行 ./omp-pocket pair 核对。", "New device request. Verify with ./omp-pocket pair."))
     if st.get("devices"):print(ui("已信任    ", "Trusted    ")+str(len(st["devices"]))+"/4    ./omp-pocket devices")
+    share = st.get('sharing')
+    if isinstance(share, dict):
+        state = share.get("stage")
+        if state in ("idle","checking","ready","welcoming","lsof","owner","registry","missing","changed","relay","link","timeout"):
+            print(ui("会话接入  仅主动分享", "Access  Shared sessions only") + " · " + state +
+                  ui("  已接入 ", "  connected ") + str(int(share['connected'])) +
+                  ui("  等待 ", "  pending ") + str(int(share['pending'])))
+            if state == "lsof":
+                print(ui("请运行 ./omp-pocket doctor 检查 lsof。", "Run ./omp-pocket doctor to check lsof."))
+            elif share["pending"]:
+                print(ui("正在自动重试。核对 OMP 与 Pocket 的系统用户和中继地址。", "Retrying. Check the OS account and relay address used by both apps."))
+            print(ui("手机 /attach 可查看分享状态。请保留下方完整地址。", "Use /attach on the phone for status. Keep the full address below."))
     print(ui("\n旧窗口手动接入     /collab ", "\nAttach existing window  /collab ")+st['relay'])
     print(ui("只读分享             /collab view ", "Share read-only         /collab view ")+st['relay'])
     print(ui("结束分享             /collab stop", "Stop sharing            /collab stop"))
     print(ui("\n  编号       来源      状态   会话", "\n  ID          Source     State  Session"))
     for x in st['live']:
-        mode={'workspace':'Pocket','lab':'LAB','share':'Mac'}.get(x['kind'],'Mac')
+        mode={'workspace':'Pocket','lab':'LAB','share':host_label()}.get(x['kind'],host_label())
         print("  "+str(x['short'])+"   "+mode.ljust(8)+"  "+(ui("忙  ", "Busy ") if x['busy'] else ui("就绪", "Ready"))+"   "+safe(x['alias']))
     for x in st['archive']:
         if not x['active']:print("  "+x['short']+ui("   Pocket    已存   ", "   Pocket    Saved  ")+safe(x['alias']))
-    if not st['live'] and not st['archive']:print(ui("  手机用 /new 新建，或 /attach 查看分享方式。", "  Use /new to start or /attach to share from Mac."))
+    if not st['live'] and not st['archive']:print(host_ui("  手机用 /new 新建，或 /attach 查看分享方式。", "  Use /new to start or /attach to share from Mac."))
 def print_row(r):
     ts=datetime.fromtimestamp(r['at']/1000).strftime('%H:%M')
     role={'phone':'you','mac':'mac','assistant':'omp','tool':'  ↳','command':'  ❯','output':'  ·','error':'  !'}.get(r['role'],'   ')
@@ -110,7 +124,7 @@ def terminal(selector):
     s=api(); x=resolve(s,selector)
     print("\n"+safe(x["alias"])+" · "+x["short"]+ui("    :q 退出观看，不结束会话", "    :q Leave this view and keep the session running"),flush=True)
     if x['kind']=="workspace":print(ui("直接输入文字可续聊。/session  /usage  /tools  /stop  /ls", "Type to continue. /session  /usage  /tools  /stop  /ls"))
-    else:print(ui("此窗口只查看输出，控制请使用原 Mac 终端或手机。", "View only. Control the session on your Mac or phone."))
+    else:print(host_ui("此窗口只查看输出，控制请使用原 Mac 终端或手机。", "View only. Control the session on your Mac or phone."))
     seen=set()
     while True:
         v=api('/view',id=x['id'])
@@ -134,7 +148,7 @@ def mac_panes(selector=''):
     mux=Path(selfhost.tool('tmux'))
     sock=Path.home()/'.local/share/omp-pocket/mac.tmux.sock'
     if not sock.exists():
-        print(ui("暂无由手机恢复的 Mac 窗口。", "No Mac windows resumed from your phone."))
+        print(host_ui("暂无由手机恢复的 Mac 窗口。", "No Mac windows resumed from your phone."))
         return 0
     meta=sock.lstat()
     if not stat.S_ISSOCK(meta.st_mode) or meta.st_uid!=os.getuid():raise ValueError(ui("本机连接状态异常", "Unexpected local connection status"))
@@ -142,17 +156,17 @@ def mac_panes(selector=''):
     found=subprocess.run([*base,'list-sessions','-F','#{session_name}'],capture_output=True,text=True,timeout=3)
     panes=[n for n in found.stdout.splitlines() if re.fullmatch(r'mac-[0-9a-f-]{36}',n)]
     if not panes:
-        print(ui('暂无由手机恢复的 Mac 窗口。', "No Mac windows resumed from your phone."))
+        print(host_ui('暂无由手机恢复的 Mac 窗口。', "No Mac windows resumed from your phone."))
         return 0
     if not selector:
         for n in panes:print('  ./omp-pocket mac '+n[4:17])
         print(ui('用上方命令进入原窗口，按 Ctrl+B 再按 D 退出查看。', "Use a command above to attach. Press Ctrl+B, then D to detach."))
         return 0
     selector=selector.replace('-','')
-    if not re.fullmatch('[0-9a-f]{8,32}',selector):raise ValueError(ui("请输入 Mac 会话编号", "Enter the Mac session ID"))
+    if not re.fullmatch('[0-9a-f]{8,32}',selector):raise ValueError(host_ui("请输入 Mac 会话编号", "Enter the Mac session ID"))
     exact=[n for n in panes if n[4:].replace('-','').startswith(selector)]
     if len(exact)!=1:raise ValueError(ui("编号找不到或不唯一。运行 ./omp-pocket mac 查看列表。", "No unique match. Run ./omp-pocket mac to list sessions."))
-    if not sys.stdin.isatty():raise ValueError(ui("请在 Mac 终端打开", "Open this in Terminal on your Mac"))
+    if not sys.stdin.isatty():raise ValueError(host_ui("请在 Mac 终端打开", "Open this in Terminal on your Mac"))
     return subprocess.call([*base,'attach-session','-t','='+exact[0]])
 def native_mode(action):
     selfhost.private(BASE,stat.S_ISDIR)
@@ -163,12 +177,12 @@ def native_mode(action):
         selfhost.private(marker)
         if marker.stat().st_size:raise ValueError(ui("原生模式配置异常", "Invalid native mode settings"))
     if action=='on':
-        if not available:raise ValueError(ui("请在 Mac 设置中先允许列出 Mac 会话。", "First enable Mac session discovery in setup."))
+        if not available:raise ValueError(host_ui("请在 Mac 设置中先允许列出 Mac 会话。", "First enable Mac session discovery in setup."))
         if not marker.exists():
             with marker.open('xb'):pass
     if action=='off' and marker.exists():marker.unlink()
     if available and marker.exists():
-        print(ui("手机 /new 和 ＋ 运行原生 OMP，可使用本机文件、工具和已登录服务。权限沿用 Mac。", "On your phone, /new and + start native OMP with Mac permissions, files, tools and signed-in services."))
+        print(host_ui("手机 /new 和 ＋ 运行原生 OMP，可使用本机文件、工具和已登录服务。权限沿用 Mac。", "On your phone, /new and + start native OMP with Mac permissions, files, tools and signed-in services."))
         print(ui("仅需隔离工作区时，请用 /isolated。", "Use /isolated for a separate workspace."))
     else:
         print(ui("手机 /new 和 ＋ 仅新建隔离工作区。", "On your phone, /new and + start isolated workspaces only."))
@@ -177,7 +191,7 @@ def native_mode(action):
 def project_menu(args):
     import argparse
     parser = argparse.ArgumentParser(prog="./omp-pocket project",
-        description=ui("在这台 Mac 管理手机可选的原生 OMP 工作目录。", "Manage native OMP folders available to your phone."))
+        description=host_ui("在这台 Mac 管理手机可选的原生 OMP 工作目录。", "Manage native OMP folders available to your phone."))
     actions = parser.add_subparsers(dest="action")
     view = actions.add_parser("list", help=ui("查看已登记目录", "List registered folders"))
     new = actions.add_parser("add", help=ui("登记项目，已有项目会更新设置", "Register or update a project"))
@@ -192,7 +206,7 @@ def project_menu(args):
     remove = actions.add_parser("remove", help=ui("移除新建入口，保留文件和会话", "Remove a shortcut and keep files and sessions"))
     remove.add_argument("name")
     for action in (view, new, remove):
-        action.add_argument("--json", action="store_true", help=ui("仅在本机输出清单，含完整路径", "Show full local paths on this Mac only"))
+        action.add_argument("--json", action="store_true", help=host_ui("仅在本机输出清单，含完整路径", "Show full local paths on this Mac only"))
     opts = parser.parse_args(args)
     op = opts.action or "list"
     change = {"action": op}
@@ -315,7 +329,7 @@ def main():
         if len(args)>1:
             if len(args)!=2 or not any(x["id"]==args[1] for x in api().get('devices',[])):raise ValueError(ui("请用 ./omp-pocket devices 核对设备 ID", "Run ./omp-pocket devices to check the device ID"))
             api('/forget',id=args[1]);print(ui("已撤销指定设备。", "Device revoked."));return
-        api('/forget');print(ui("已撤销全部设备信任和连接。Mac 上的任务继续运行。", "Device trust and connections revoked. Mac tasks continue."));return
+        api('/forget');print(host_ui("已撤销全部设备信任和连接。Mac 上的任务继续运行。", "Device trust and connections revoked. Mac tasks continue."));return
     if op=='share':print("/collab "+api()['relay']);return
     if op=='view' and len(args)==2:terminal(args[1]);return
     if op=='resume' and len(args)==2:
@@ -324,12 +338,12 @@ def main():
         while True:
             try:st=api()
             except OSError:
-                print(ui("Mac 服务未运行。", "Mac service offline."));v=input(ui("输入 start 启动，直接回车退出 › ", "Type start to launch or press Return to exit › ")).strip()
+                print(host_ui("Mac 服务未运行。", "Mac service offline."));v=input(host_ui("输入 start 启动，直接回车退出 › ", "Type start to launch or press Return to exit › ")).strip()
                 if v!='start':break
                 if manual("start"):break
                 continue
             status(st)
-            print(ui("\n  p 绑定手机    会话编号 查看或续聊    m Mac 窗口    d 项目目录    s 本机技能    r 撤销    q 退出菜单", "\n  p Pair    Session ID View or resume    m Mac windows    d Projects    s Mac skills    r Revoke    q Quit menu"))
+            print(host_ui("\n  p 绑定手机    会话编号 查看或续聊    m Mac 窗口    d 项目目录    s 本机技能    r 撤销    q 退出菜单", "\n  p Pair    Session ID View or resume    m Mac windows    d Projects    s Mac skills    r Revoke    q Quit menu"))
             v=input("  › ").strip()
             if v=='q':break
             try:
@@ -343,7 +357,7 @@ def main():
                     if folder:project_menu(["add",folder])
                 elif v=='m':
                     mac_panes()
-                    key=input(ui('输入 Mac 会话编号，回车返回 › ', "Mac session ID, or Return to go back › ")).strip()
+                    key=input(host_ui('输入 Mac 会话编号，回车返回 › ', "Mac session ID, or Return to go back › ")).strip()
                     if key:mac_panes(key)
                 elif v=='r' and input(ui('输入 revoke 撤销设备信任 › ', "Type revoke to remove device trust › ")).strip()=='revoke':api('/forget')
                 elif re.fullmatch(r'[a-f0-9]{8}(?:-[0-9a-f]{4})?',v):terminal(api('/command',id='',line='/resume '+v)['select'])

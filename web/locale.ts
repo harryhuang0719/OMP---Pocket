@@ -26,7 +26,40 @@ let choice = readChoice(),
   language = resolveLanguage(choice, browserLanguage());
 export const isEnglish = () => language === "en";
 export const uiLocale = () => (isEnglish() ? "en-US" : "zh-CN");
-export const msg = (source: Message): string => (isEnglish() ? english[source] : source);
+// Only substitute platform names in Pocket's dictionary. Never rewrite
+// arbitrary user names, commands, file paths or terminal output.
+let host: import("../src/platform.ts").HostLabel = "Mac";
+let refreshStatic: (() => void) | undefined;
+export const hostName = () => host;
+export function setHostName(value: unknown) {
+  if ((value === "Linux" || value === "WSL2" || value === "Mac") && value !== host) {
+    host = value;
+    refreshStatic?.();
+  }
+}
+function hostMessage(source: Message, text: string) {
+  if (host === "Mac") return text;
+  if (source.includes("Mac 菜单栏")) {
+    const cli = "./omp-pocket project add";
+    if (source.endsWith("执行以下命令。") || source.endsWith("运行以下命令。"))
+      return isEnglish()
+        ? "Register an existing folder from the Pocket directory with this command."
+        : "要登记已有文件夹，请在 Pocket 目录运行以下命令。";
+    if (source.startsWith("仅创建"))
+      return isEnglish()
+        ? "Creates an empty folder. Register existing folders with " + cli + "."
+        : "仅创建空目录。已有文件夹请在电脑用 " + cli + " 登记。";
+    return isEnglish()
+      ? "Register existing folders on " + host + " with " + cli + ", then refresh."
+      : "在 " + host + " 的 Pocket 目录用 " + cli + " 登记已有目录，再刷新。";
+  }
+  if (source === "Mac") return host;
+  if (isEnglish() && source === "连接我的 Mac") return "Connect to " + host;
+  if (isEnglish() && source === "连接你的 Mac") return "Connect to " + host;
+  if (isEnglish() && source === "连接 Mac") return "Connect to " + host;
+  return text.replace(/\byour Mac\b/g, "your " + host + " host").replace(/\bMac\b/g, host);
+}
+export const msg = (source: Message): string => hostMessage(source, isEnglish() ? english[source] : source);
 // Only use with Pocket's own static HTML, command metadata and fixed labels.
 export function uiLabel(source: string): string {
   return Object.hasOwn(english, source) ? msg(source as Message) : source;
@@ -108,6 +141,7 @@ function staticLabels(root: HTMLElement) {
 
 export function installLanguage() {
   const translate = staticLabels(document.body);
+  refreshStatic = translate;
   const controls = Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-language]"));
   function apply(mode: LanguageChoice, initial = false) {
     const previous = language;

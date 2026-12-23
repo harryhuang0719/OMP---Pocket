@@ -4,6 +4,8 @@
 
 **Try it offline.** Open `OMP-Pocket.html` from the extracted folder. Pick a question on Home, type a few words, then tap **Later**. Open the terminal icon and type `/home` to return. Refreshing resets the samples. The demo has no connection to a live computer.
 
+**One running window.** Type `/attach` on the phone and run the full command in the original OMP session. With discovery off, `/mac` also opens the [sharing guide](SHARING.en.md).
+
 **Already paired?** Keep your current icon and website data. Save open drafts, attachments and review notes first. Use the [upgrade instructions](#upgrade-and-roll-back) instead of running the installer again.
 
 ## First install
@@ -43,7 +45,7 @@ Use this option only for **fresh installs on a network you manage**. The phone m
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.2.1, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.2.2, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Project materials
 

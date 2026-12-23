@@ -230,7 +230,7 @@ export class Organizer {
       if (!prior) this.baseline.set(s, keys);
     }
     const rows = s.snapshot().rows;
-    if (!this.autoNamed.has(s) && /^(Mac [a-f0-9]{6}|Pocket [a-f0-9]{4})$/i.test(s.alias)) {
+    if (!this.autoNamed.has(s) && /^((?:Mac|WSL2|Linux) [a-f0-9]{6}|Pocket [a-f0-9]{4})$/i.test(s.alias)) {
       const prompt = rows.find((r) => r.role === "phone");
       if (prompt) {
         this.store.automatic(ref, identity, prompt.text);

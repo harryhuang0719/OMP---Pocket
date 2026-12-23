@@ -1,6 +1,7 @@
 import { accessSync, constants, statSync } from "node:fs";
-import { type Bridge, type Client, hosts } from "./collab.ts";
-import type { Session } from "./session.ts";
+import { type Bridge, type Client, type Host, sharedHosts } from "./collab.ts";
+import { Fault, type Session } from "./session.ts";
+import { hostLabel } from "./platform.ts";
 
 // macOS ships /usr/sbin/lsof; Debian and Ubuntu ship /usr/bin/lsof. PATH is never searched.
 export const LSOF_CANDIDATES = ["/usr/sbin/lsof", "/usr/bin/lsof"] as const;
@@ -27,6 +28,7 @@ export function lsofPeers(output: string, port: number, self: number = process.p
   }
   return ids;
 }
+const lsofArgs = (port: number) => ["-nP", "-a", "-iTCP@127.0.0.1:" + port, "-sTCP:ESTABLISHED", "-Fpcn"];
 let lsofMissing = false;
 // Tests only: forget that "lsof unavailable" was already logged in this process.
 export function resetLsofWarning() {
@@ -42,55 +44,219 @@ export function clients(port: number, find: () => string | undefined = lsofPath)
     lsofMissing = true;
     return new Set<number>();
   }
-  const r = Bun.spawnSync([lsof, "-nP", "-a", "-iTCP@127.0.0.1:" + port, "-sTCP:ESTABLISHED", "-Fpcn"], {
+  const r = Bun.spawnSync([lsof, ...lsofArgs(port)], {
     timeout: 2000,
     stderr: "ignore",
   });
   return lsofPeers(r.stdout.toString(), port);
 }
+export type ShareStage =
+  | "idle"
+  | "checking"
+  | "ready"
+  | "welcoming"
+  | "lsof"
+  | "owner"
+  | "registry"
+  | "missing"
+  | "changed"
+  | "relay"
+  | "link"
+  | "timeout";
+export type ShareStatus = { stage: ShareStage; connected: number; pending: number };
+
+// Registry names can be arbitrary and may include characters spanning two
+// UTF-16 code units. Trim by code point and reserve space for the PID.
+export function sharedAlias(h: Pick<Host, "pid" | "sessionName" | "cwd">, label = hostLabel()) {
+  const clean = (v: unknown) =>
+    typeof v === "string" ? v.replace(/[^\p{L}\p{N} _·().-]/gu, " ").trim() : "";
+  const name =
+    clean(h.sessionName) || clean(typeof h.cwd === "string" ? h.cwd.split("/").pop() : undefined) || "OMP";
+  const prefix = label + " · ",
+    suffix = " " + String(h.pid);
+  return (
+    prefix +
+    Array.from(name)
+      .slice(0, Math.min(21, 36 - prefix.length - suffix.length))
+      .join("")
+      .trim() +
+    suffix
+  );
+}
+
+async function peerPids(port: number, signal: AbortSignal) {
+  const lsof = lsofPath();
+  if (!lsof) throw new Fault(503, "lsof");
+  try {
+    const proc = Bun.spawn([lsof, ...lsofArgs(port)], {
+      stdin: "ignore",
+      stderr: "ignore",
+      stdout: "pipe",
+      timeout: 2000,
+      signal,
+    });
+    const [code, raw] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
+    if (code !== 0 || signal.aborted) throw new Error();
+    return lsofPeers(raw, port);
+  } catch {
+    throw new Fault(503, "lsof");
+  }
+}
+function reason(err: unknown): ShareStage {
+  const code = err instanceof Fault ? err.code : "registry";
+  if (code === "lsof" || code === "registry" || code === "link" || code === "relay") return code;
+  if (code === "version") return "registry";
+  return "changed";
+}
+
+// One observer per share-only host. A retry can only join an existing
+// local OMP host. It never launches a process for a conversation or sends
+// a user's prompt. A disconnected, stopped or valid read-only session is
+// never upgraded to a writable one.
 export function attachShared(bridge: Bridge, client: Client, ignore: (pid: number) => boolean = () => false) {
   const known = new Map<number, Session>();
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let stopped = false;
-  function scan() {
-    if (stopped) return;
-    for (const [pid, s] of known) if (s.ended) known.delete(pid);
-    if (!bridge.pending()) return;
-    const port = Number(new URL(bridge.relay).port);
-    const pids = clients(port);
-    if (![...pids].some((p) => !known.has(p) && !ignore(p))) return;
-    const listing = hosts(client);
-    for (const h of listing) {
-      if (!pids.has(h.pid) || known.has(h.pid) || ignore(h.pid) || !h.relayConnected) continue;
-      if (h.access !== "view" && h.access !== "control") continue;
-      try {
-        const meta = h as typeof h & { sessionName?: string; cwd?: string };
-        const clean = (v?: string) =>
-          (v ?? "")
-            .replace(/[^\p{L}\p{N} _·().-]/gu, " ")
-            .trim()
-            .slice(0, 21)
-            .trim();
-        const label = clean(meta.sessionName) || clean(meta.cwd?.split("/").pop()) || "OMP";
-        const s = bridge.grant(client, h, h.access, "Mac · " + label + " " + String(h.pid));
-        s.expires = Date.now() + 12 * 3600000;
-        known.set(h.pid, s);
-      } catch {
-        /* Never broaden the selection on a stale registry or a failed handshake. */
-      }
+  const port = Number(new URL(bridge.relay).port);
+  const controller = new AbortController(),
+    signal = controller.signal;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<void> | undefined;
+  let changed = false,
+    next = 0,
+    misses = 0;
+  let stage: ShareStage = "idle",
+    lastNote = "",
+    published = "";
+  const status = (): ShareStatus => {
+    let connected = 0,
+      joining = 0;
+    for (const [pid, s] of known) {
+      if (s.ended) known.delete(pid);
+      else if (s.live) connected++;
+      else joining++;
+    }
+    const unclaimed = bridge.pending();
+    return {
+      connected,
+      pending: unclaimed + joining,
+      stage: unclaimed
+        ? stage === "idle" || stage === "ready"
+          ? "checking"
+          : stage
+        : joining
+          ? "welcoming"
+          : connected
+            ? "ready"
+            : "idle",
+    };
+  };
+  function publish() {
+    if (signal.aborted) return;
+    const state = status();
+    const key = JSON.stringify(state);
+    if (key !== published) {
+      published = key;
+      bridge.change();
+    }
+    // Only bounded categories and counts. No aliases, registry records or keys.
+    if (!state.pending) {
+      misses = 0;
+      lastNote = "";
+    } else if (
+      (misses >= 2 || state.stage === "timeout") &&
+      state.stage !== lastNote &&
+      !["checking", "welcoming"].includes(state.stage)
+    ) {
+      lastNote = state.stage;
+      console.warn("[pocket-share]", state.stage, "pending", state.pending);
     }
   }
-  timer = setInterval(() => {
-    try {
-      scan();
-    } catch {}
-  }, 1600);
-  timer.unref();
+  function schedule(delay: number) {
+    if (signal.aborted) return;
+    clearTimeout(timer);
+    timer = setTimeout(scan, delay);
+    timer.unref();
+  }
+  async function inspect(): Promise<ShareStage> {
+    let expired = false;
+    for (const [pid, s] of known) {
+      if (s.ended) known.delete(pid);
+      else if (s.awaitingWelcome && Date.now() - s.started >= 10000 && bridge.retryWelcome(s)) {
+        known.delete(pid);
+        expired = true;
+      }
+    }
+    if (expired) return "timeout";
+    if (!bridge.pending()) return "idle";
+    const pids = await peerPids(port, signal);
+    if (![...pids].some((p) => !known.has(p) && !ignore(p))) return "owner";
+    const listing = await sharedHosts(client, signal);
+    let failure: ShareStage = "missing";
+    for (const h of listing) {
+      if (signal.aborted || !bridge.pending()) break;
+      const eligible = () => !signal.aborted && !known.has(h.pid) && !ignore(h.pid);
+      if (!pids.has(h.pid) || !eligible() || (h.access !== "view" && h.access !== "control")) continue;
+      try {
+        const owns = async () => eligible() && (await peerPids(port, signal)).has(h.pid) && eligible();
+        const s = await bridge.grantShared(client, h, sharedAlias(h), signal, owns);
+        if (signal.aborted) {
+          s.close();
+          break;
+        }
+        s.expires = Date.now() + 12 * 3600000;
+        known.set(h.pid, s);
+      } catch (e) {
+        failure = reason(e);
+      }
+    }
+    return bridge.pending() ? failure : "idle";
+  }
+  function scan(): Promise<void> {
+    if (signal.aborted) return Promise.resolve();
+    if (running) return running;
+    clearTimeout(timer);
+    if (Date.now() < next) {
+      schedule(next - Date.now());
+      return Promise.resolve();
+    }
+    next = Date.now() + 400;
+    changed = false;
+    running = inspect()
+      .catch(reason)
+      .then((result) => {
+        if (signal.aborted) return;
+        stage = result;
+        misses = result === "idle" ? 0 : misses + 1;
+        publish();
+      })
+      .finally(() => {
+        running = undefined;
+        if (signal.aborted) return;
+        const state = status();
+        if (changed) schedule(100);
+        else if (state.pending)
+          schedule(state.stage === "welcoming" ? 700 : Math.min(6000, 400 * 2 ** Math.min(4, misses - 1)));
+      });
+    return running;
+  }
+  const wake = () => {
+    changed = true;
+    if (!running) schedule(100);
+  };
+  const unwatch = bridge.watchHosts(wake);
+  if (bridge.pending()) wake();
   return {
     scan,
+    status,
+    refresh() {
+      if (signal.aborted) return;
+      // Coalesce rapid taps, including a tap while a scan is in flight.
+      if (!running && status().pending) schedule(0);
+    },
     stop() {
-      stopped = true;
-      clearInterval(timer);
+      unwatch();
+      clearTimeout(timer);
+      controller.abort();
+      known.clear();
     },
   };
 }

@@ -32,6 +32,7 @@ export function controlSocket(
           ...devices.state(),
           devices: devices.list().map((item) => ({ ...item, writing: app.writing(item.id) })),
           stats: getStats(),
+          sharing: desk.sharing(),
           ...(manager ? { connector: manager.status() } : {}),
           version,
           ...wakeState(desk.organizer.enabled, desk.organizer.power),

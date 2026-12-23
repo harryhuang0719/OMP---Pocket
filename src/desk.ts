@@ -16,6 +16,7 @@ import type { MaterialRequest, Selection } from "./material-types.ts";
 import { MacCatalog } from "./mac-catalog.ts";
 import { ProfileSummary, summarize } from "./skills.ts";
 import { attachShared } from "./desktop.ts";
+import { hostLabel } from "./platform.ts";
 
 type Item = { id: string; short: string; alias: string; last: number; journal?: true };
 type Special = {
@@ -255,6 +256,14 @@ export class Desk {
     const room = await this.desktop.restoreGuest(key, expected);
     this.lastSelected = room.id;
     return room;
+  }
+  sharing() {
+    return this.observer?.status();
+  }
+  retryShare() {
+    requireThat(this.observer && !this.stopping, 409, "host");
+    this.observer.refresh();
+    return this.observer.status();
   }
   async macList() {
     if (!this.desktop) return;
@@ -689,7 +698,12 @@ export class Desk {
       (name === "tools" && info.kind === "share" && !args && s.access === "control" && this.opts.mac)
     ) {
       if (info.kind !== "share" || s.lab || !this.opts.mac)
-        return { status: "ok", text: "此会话未加载 Mac 技能和 MCP。请用 /mac 接入原生 OMP 后再试。" };
+        return {
+          status: "ok",
+          text: this.desktop
+            ? "此会话未加载 " + hostLabel() + " 技能和 MCP。请用 /mac 接入原生 OMP 后再试。"
+            : "此会话未加载主机工具。请用 /attach 查看主动分享方式。",
+        };
       requireThat(s.access === "control", 403, "view");
       const directory = await this.inspectSkills(args);
       const text = summarize(directory, args, name === "tools");
@@ -813,7 +827,9 @@ export class Desk {
           case "session":
             output = [
               s.alias + " · " + info.short,
-              (info.kind === "lab" ? "隔离测试" : s.access === "view" ? "Mac 只读分享" : "Mac 主动分享") +
+              (info.kind === "lab"
+                ? "隔离测试"
+                : hostLabel() + (s.access === "view" ? " 只读分享" : " 主动分享")) +
                 " · " +
                 (v.working ? "运行中" : "空闲"),
               "model  " + (info.model || "未知"),
@@ -838,7 +854,10 @@ export class Desk {
           case "tools":
             output = s.lab
               ? "* write · 临时文件"
-              : "工具由原 Mac 会话管理。" + (info.executing ? " 正在运行 " + info.executing : "");
+              : "工具由原 " +
+                hostLabel() +
+                " 会话管理。" +
+                (info.executing ? " 正在运行 " + info.executing : "");
             break;
           default:
             throw new Fault(403, "host");

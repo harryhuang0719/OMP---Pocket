@@ -21,7 +21,7 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
-Download [OMP-Pocket-2.2.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.2.1.zip: OK`. If the check fails, download both files again from the same release.
+Download [OMP-Pocket-2.2.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.2.2.zip: OK`. If the check fails, download both files again from the same release.
 
 Double-click the ZIP in Finder. To preserve Chinese filenames from Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
 
@@ -174,7 +174,7 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Goal | How |
 | --- | --- |
 | Check or resume the service | `./omp-pocket status`, `./omp-pocket start`, then `./omp-pocket check` |
-| Share a running OMP window | Enter `/attach` in Pocket. Run the displayed `/collab` command in the OMP window on that Mac. Leave its local address private |
+| Share a running OMP window | Type `/attach` on your phone. Run the full command in the OMP window, including the address. [Choose control or read only](SHARING.en.md). |
 | Add an iPad | Request a code on the iPad. Run `./omp-pocket add iPad` and verify the code on the Mac. Only one device controls at a time |
 | Find sessions with new messages | Type `/unread all` or open **Sessions → Unread**. |
 | Read new messages in order | Tap the count or type `/unread`. Tap **Go back** to return to your previous line. |

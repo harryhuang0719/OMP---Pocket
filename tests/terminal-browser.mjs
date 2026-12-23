@@ -1,3 +1,4 @@
+import { hostLabel } from "./host-label.mjs";
 import { statSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -274,7 +275,7 @@ try {
   assert.equal(await $("input").inputValue(), "测试未发草稿");
   await $("input").fill("");
   await tap("openInfo");
-  assert((await $("viewInfo").innerText()).includes("2.2.1"));
+  assert((await $("viewInfo").innerText()).includes("2.2.2"));
   await Promise.all([page.waitForEvent("load"), tap("reloadPage")]);
   await page.getByRole("heading", { name: "移动端" }).waitFor();
   await seen("P013");
@@ -292,8 +293,8 @@ try {
   await fit("handoff");
   await tap("confirmHandoff");
   await $("handoffTitle")
-    .getByText("可以在 Mac 继续")
-    .or(page.getByRole("heading", { name: "可以在 Mac 继续" }))
+    .getByText(`可以在 ${hostLabel} 继续`)
+    .or(page.getByRole("heading", { name: `可以在 ${hostLabel} 继续` }))
     .first()
     .waitFor();
   await tap("confirmHandoff");

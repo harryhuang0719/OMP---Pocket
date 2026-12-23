@@ -121,7 +121,7 @@ export function createInbox(o: {
     if (r?.lab) return { name: msg("隔离测试"), key: "lab" };
     if (ref.startsWith("w:") || r?.info?.kind === "workspace")
       return { name: msg("隔离工作区"), key: "workspace" };
-    const label = r?.info?.project || o.catalog().desktop?.find((x) => x.key === k)?.project || "Mac";
+    const label = r?.info?.project || o.catalog().desktop?.find((x) => x.key === k)?.project || msg("Mac");
     const name = /^Mac-[a-f0-9]{8}$/i.test(label) ? msg("Pocket 原生") : label;
     return { name, key: "unregistered/" + name };
   }

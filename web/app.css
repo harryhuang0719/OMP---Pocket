@@ -11988,3 +11988,117 @@ body.shallow #materialsPane .mat-search input:focus {
 #materialsPane[data-step="previewCloud"] .mat-primary {
   flex-shrink: 0;
 }
+
+/* A share enters the selected host. Keep its commands separate from the
+   composer so a pasted relay can never run as a model request. */
+.share-guide {
+  width: min(100%, 580px);
+  min-width: 0;
+  margin: 8px 0 6px;
+  font: var(--label-size) / 1.5 var(--ui);
+  color: var(--text);
+  border-top: 1px solid var(--line);
+}
+.share-guide :is(.share-head, .share-state, .share-session, .share-command) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.share-head {
+  color: var(--strong);
+}
+.share-head > svg {
+  color: var(--accent);
+}
+.share-head strong {
+  flex: 1;
+  font-weight: 600;
+}
+.share-guide svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.share-state {
+  color: var(--muted);
+  justify-content: space-between;
+}
+.share-state.ready {
+  color: var(--accent);
+}
+.share-state.waiting {
+  color: var(--gold);
+}
+.share-state span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.share-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  white-space: nowrap;
+  font: inherit;
+}
+.share-guide p {
+  color: var(--muted);
+  margin: 6px 0 10px;
+  overflow-wrap: anywhere;
+}
+.share-guide .share-foot {
+  font-size: max(11px, 0.92em);
+  margin: 10px 0 0;
+}
+.share-guide button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.share-session,
+.share-command {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 12px;
+  font: inherit;
+}
+.share-session span,
+.share-command code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.share-session span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-session {
+  color: var(--strong);
+  background: var(--frost);
+}
+.share-command {
+  margin-top: 5px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.share-command code {
+  font: 500 max(11px, 0.94em) / 1.5 var(--term);
+}
+.share-command small,
+.share-session small {
+  font: 500 max(11px, 0.91em) / 1.3 var(--ui);
+  color: var(--muted);
+}
+.share-command svg,
+.share-session svg {
+  color: var(--accent);
+}
+.share-guide button:active {
+  background: var(--focus);
+}
+.share-guide button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -1,4 +1,5 @@
 import { type Client } from "./collab.ts";
+import { hostLabel } from "./platform.ts";
 import { knowledge } from "./knowledge.ts";
 import { Fault } from "./session.ts";
 import { skillName, type SkillDirectory as Summary } from "./commands.ts";
@@ -122,7 +123,7 @@ export function summarize(summary: Summary, filter: string, brief = false) {
   const cli = summary.commands.filter(matches);
   const mcp = summary.servers.filter(([s]) => matches(s)).map(([s, n]) => s + " ×" + n);
   const parts = [
-    "Mac · OMP 默认配置",
+    hostLabel() + " · OMP 默认配置",
     "技能 " + names.length + (brief ? " · /skills 查看" : names.length ? "  " + names.join("  ") : ""),
     ...(summary.sessionOnly ? ["OMP 只列出了会话命令，未标明技能或 MCP 服务。"] : []),
     ...(mcp.length ? ["MCP  " + mcp.join("  ")] : []),

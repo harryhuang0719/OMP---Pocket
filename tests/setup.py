@@ -212,7 +212,7 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
         self.assertIn("Request device code", self.run_cli("address"))
 
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 2.2.1", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 2.2.2", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", self.run_cli("setup", False))
@@ -316,7 +316,8 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
             self.assertIn("已注册", self.run_cli("status"))
             self.assertIn("隔离工作区", self.run_cli("status"))
             self.run_cli("native on")
-            self.assertIn("Mac 原生", self.run_cli("status"))
+            label = "Mac" if sys.platform == "darwin" else "WSL2" if any(x in os.uname().release.lower() for x in ("microsoft", "wsl")) else "Linux"
+            self.assertIn(label + " 原生", self.run_cli("status"))
             self.run_cli("native off")
             self.assertIn("隔离工作区", self.run_cli("status"))
         finally:

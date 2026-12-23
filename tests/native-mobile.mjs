@@ -1,5 +1,6 @@
 // New Mac windows use the same indexed tmux launcher as history. Everything here
 // belongs to a throwaway profile with a single local OMP model and no real login.
+import { hostLabel } from "./host-label.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
@@ -70,7 +71,10 @@ for (const engine of [webkit, chromium]) {
     assert((await $("newHint").innerText()).includes("MCP"));
     await capture("home");
     await tap("create");
-    await p.waitForFunction(() => document.querySelector("#mode").innerText === "MAC");
+    await p.waitForFunction(
+      (host) => document.querySelector("#mode").innerText === host,
+      hostLabel.toUpperCase(),
+    );
     assert.deepEqual(await counts(), { turns: 0, workspaces: 0, native: 1 });
     const first = await $("shortId").textContent();
     await type("/skills sample-check");
@@ -187,7 +191,10 @@ for (const engine of [webkit, chromium]) {
     assert.equal((await counts()).turns, 3);
     await type("/new 原生工作");
     await p.getByRole("heading", { name: "原生工作" }).waitFor();
-    await p.waitForFunction(() => document.querySelector("#mode").innerText === "MAC");
+    await p.waitForFunction(
+      (host) => document.querySelector("#mode").innerText === host,
+      hostLabel.toUpperCase(),
+    );
     assert.notEqual(await $("shortId").textContent(), first);
     assert.deepEqual(await counts(), { turns: 3, workspaces: 1, native: 2 });
     await type("/isolated 单独目录");

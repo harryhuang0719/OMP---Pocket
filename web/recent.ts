@@ -296,7 +296,7 @@ export function recent(o: {
         missing: "folder",
       }[d.state],
       sub: [
-        "Mac",
+        msg("Mac"),
         d.state === "live" || d.state === "saved" ? msg("原权限") : "",
         d.project,
         d.state === "saved" && d.last ? date(d.last) : "",

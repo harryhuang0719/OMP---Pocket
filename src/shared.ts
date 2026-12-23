@@ -82,7 +82,9 @@ export function roomRef(s?: { info?: RoomInfo }) {
 }
 export function displayTitle(mark: SessionMark | undefined, alias: string) {
   return (
-    mark?.title || (/^(?:Pocket [0-9a-f]{4}|Mac [0-9a-f]{6})(?: · .*)?$/i.test(alias) && mark?.auto) || alias
+    mark?.title ||
+    (/^(?:Pocket [0-9a-f]{4}|(?:Mac|WSL2|Linux) [0-9a-f]{6})(?: · .*)?$/i.test(alias) && mark?.auto) ||
+    alias
   );
 }
 export const blankLibrary = (): LibraryView => ({

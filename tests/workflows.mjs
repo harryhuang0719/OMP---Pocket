@@ -1,4 +1,5 @@
 // Two disposable signed devices, a private native OMP profile and synthetic outputs.
+import { hostLabel } from "./host-label.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
@@ -71,7 +72,10 @@ for (const engine of [webkit, chromium]) {
     assert.match(origin, /^http:\/\/127\.0\.0\.1:/);
     p = await pair();
     await tap("create");
-    await p.waitForFunction(() => document.querySelector("#mode").innerText === "MAC");
+    await p.waitForFunction(
+      (host) => document.querySelector("#mode").innerText === host,
+      hostLabel.toUpperCase(),
+    );
     const processes = async () => JSON.parse(await local("processes"));
     assert.deepEqual(await processes(), { panes: 1, alive: 1, seen: 1 });
     assert.equal(await local("selection"), "current");

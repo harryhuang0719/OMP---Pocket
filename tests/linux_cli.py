@@ -1535,7 +1535,7 @@ print(d.PASSED)
         os.chmod(journal, 0o664)
         (sessions / "-" / journal.name).symlink_to(journal)  # Pocket's own alias in a managed bucket: not counted
         loose = (
-            "  提醒  ~/.omp/agent/sessions 下有 2 个目录或文件组或他人可写，手机上看不到其中的会话，或新建时提示「Mac 会话目录暂不可用」。"
+            "  提醒  ~/.omp/agent/sessions 下有 2 个目录或文件组或他人可写，手机上可能看不到其中的会话，或无法新建会话。"
             "请执行 chmod -R go-w ~/.omp/agent/sessions"
         )
         umask_fix = "，并在 ~/.profile 里加一行 umask 022，以后新建的会话不会再这样。"
@@ -1880,7 +1880,7 @@ ENTRY_DOCS = {
     "docs/QA.md": "浏览器二进制由 Playwright 提供。",
 }
 ENTRY_LINES = {
-    "README.md": "**用 Ubuntu 或 WSL2**　在同一个 Ubuntu 里运行 OMP 和 Pocket。手机的「Mac」标签指这台主机。Windows 原生会话需要单独管理。",
+    "README.md": "**用 Ubuntu 或 WSL2**　在同一个 Ubuntu 里运行 OMP 和 Pocket。手机会显示 Linux 或 WSL2。Windows 原生会话需要单独管理。",
     "docs/RESTORE.md": "Ubuntu 或 WSL2 上的开机自启、更新、停用和备份，见 [Linux 与 WSL 说明](LINUX.md)。",
     "docs/USAGE.md": "Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。长任务期间请保持电脑唤醒。照片转换需要 ImageMagick。登记项目用 `./omp-pocket project add`。详见 [Linux 与 WSL 说明](LINUX.md#和-mac-版的差别)。",
     "docs/QA.md": "上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。",
@@ -1951,6 +1951,7 @@ LINUX_FACTS = {
         "ARSO",
         "#9231",
     ],
+    "只接入一个窗口": ["仅主动分享", "/attach", "/mac", "ws://127.0.0.1:", "重新检查", "./omp-pocket status", "SHARING.md"],
     "日常使用": [
         "这台电脑缺少图片转换工具，照片不能发给模型。请在电脑上运行 ./omp-pocket doctor 查看安装命令，或去掉照片后再发。",
         "图片无法读取，请改用 JPEG 或 PNG。",

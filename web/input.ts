@@ -29,6 +29,7 @@ export function editor(actions: {
   book: () => import("../src/shared.ts").LibraryView;
   archive: () => Archive[];
   desktop: () => MacRecord[] | undefined;
+  relay: () => string | undefined;
   rooms: () => Room[];
   history: () => string[];
   draft: () => void;
@@ -162,7 +163,7 @@ export function editor(actions: {
         return (
           !!s && s.access === "control" && !s.lab && !actions.book().shortcuts.some((v) => v.alias === c.name)
         );
-      if (c.name === "mac") return !!actions.desktop();
+      if (c.name === "mac") return !!actions.desktop() || (actions.scopes() && !!actions.relay());
       if (["skills", "skill"].includes(c.name)) return actions.scopes() && actions.canBrowse();
       if (c.group === "screen") return c.name !== "attach" || actions.scopes();
       if (c.name === "isolated") return actions.nativeNew();
@@ -209,7 +210,9 @@ export function editor(actions: {
             ? actions.nativeNew()
               ? msg("Mac 原生 · 本机技能与 MCP")
               : msg("隔离工作区 · YOLO")
-            : uiLabel(c.desc),
+            : c.name === "mac" && !actions.desktop()
+              ? msg("仅主动分享")
+              : uiLabel(c.desc),
         value: "/" + c.name + (arg ? " " : ""),
         kind: (arg ? "complete" : "run") as Candidate["kind"],
       };
@@ -271,7 +274,8 @@ export function editor(actions: {
       options.push({
         name: entry.alias,
         desc:
-          "Mac · " +
+          msg("Mac") +
+          " · " +
           {
             live: msg("在线"),
             view: msg("只读"),
@@ -379,7 +383,7 @@ export function editor(actions: {
         name(i.alias + " " + i.project + " " + i.key).includes(name(c.args)),
       );
       show(
-        "Mac",
+        msg("Mac"),
         rows.map((i) => ({
           name: i.alias,
           desc: i.project + " · " + i.key,
@@ -388,7 +392,7 @@ export function editor(actions: {
           long: true,
         })),
         false,
-        msg("未找到 Mac 会话。"),
+        actions.desktop() ? msg("未找到 Mac 会话。") : msg("仅主动分享") + " · /attach",
       );
       return;
     }

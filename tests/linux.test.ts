@@ -909,6 +909,7 @@ describe("task 9: keep-awake off on Linux (6.6)", () => {
             nativeNew: false,
             relay: "ws://127.0.0.1:17864",
             selected: "",
+            sharing: () => ({ stage: "idle", connected: 0, pending: 0 }),
             archive: () => [],
             proof: null,
           },
@@ -926,6 +927,7 @@ describe("task 9: keep-awake off on Linux (6.6)", () => {
         return (await res.json()) as Record<string, unknown>;
       };
       const off = await state(false, true);
+      expect(off.sharing).toEqual({ stage: "idle", connected: 0, pending: 0 });
       expect(["keepAwake" in off, "awake" in off, off.nativeNew, off.relay]).toEqual([
         false,
         false,
@@ -1923,4 +1925,20 @@ exit 1
       rmSync(home, { recursive: true, force: true });
     }
   });
+});
+
+import { hostLabel as platformLabel } from "../src/platform.ts";
+import { sharedAlias } from "../src/desktop.ts";
+
+test("use the host kernel for WSL labels, never the browser OS or a distribution name", () => {
+  expect(platformLabel("darwin", "x")).toBe("Mac");
+  expect(platformLabel("linux", "6.8.0-52-generic")).toBe("Linux");
+  expect(platformLabel("linux", "5.15.153.1-microsoft-standard-WSL2")).toBe("WSL2");
+  expect(platformLabel("linux", "6.6.87.1-Microsoft-standard")).toBe("WSL2");
+  const sessionName = "x".repeat(20) + "𠮷" + "more";
+  const alias = sharedAlias({ pid: 1234567, sessionName }, "WSL2");
+  expect(alias).toBe("WSL2 · " + "x".repeat(20) + "𠮷 1234567");
+  expect(/^[\p{L}\p{N} _·().-]{1,36}$/u.test(alias)).toBe(true);
+  expect(sharedAlias({ pid: 23, cwd: "/private/Project A" }, "Linux")).toBe("Linux · Project A 23");
+  expect(sharedAlias({ pid: 23, sessionName: "　💻  " }, "Mac")).toBe("Mac · OMP 23");
 });

@@ -1,3 +1,4 @@
+import { hostLabel } from "./host-label.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { dirname, resolve } from "node:path";
@@ -124,7 +125,7 @@ for (const [engine, impl] of Object.entries({ webkit, chromium })) {
     );
     await tap("openInfo");
     await tap("exitRoom");
-    assert((await $("leaveText").innerText()).includes("Mac 上的 OMP 继续运行"));
+    assert((await $("leaveText").innerText()).includes(`${hostLabel} 上的 OMP 继续运行`));
     await tap("confirmLeave");
     await p.waitForFunction(() => document.querySelector("#name").textContent === "OMP Pocket");
     assert(await $("shell").isVisible());

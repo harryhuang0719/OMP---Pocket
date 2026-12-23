@@ -532,7 +532,7 @@ def check_sessions(m: Machine) -> Iterator[str]:
             ui("  提醒  ~/.omp/agent/sessions 下有 ", "  Note  In ~/.omp/agent/sessions, ")
             + str(loose)
             + ui(
-                " 个目录或文件组或他人可写，手机上看不到其中的会话，或新建时提示「Mac 会话目录暂不可用」。",
+                " 个目录或文件组或他人可写，手机上可能看不到其中的会话，或无法新建会话。",
                 " entries allow group or public writes. Some sessions may be missing or unavailable on your phone. ",
             )
             + ui(

@@ -1,4 +1,4 @@
-import { isEnglish, uiLabel } from "./locale.ts";
+import { isEnglish, uiLabel, hostName } from "./locale.ts";
 
 // OMP Pocket 1.5 hosts share the same saved rows with every device. Translate
 // only known host receipts, scoped to their command. File contents, session
@@ -33,16 +33,26 @@ export function commandResult(line: string, result: string) {
       return result
         .replace(/^\* write · 临时文件$/, "* write · Temporary files")
         .replace(
-          /^工具由原 Mac 会话管理。( 正在运行 )?/,
-          (_, running) => "Tools are managed on your Mac." + (running ? " Running " : ""),
+          /^工具由原 (Mac|Linux|WSL2) 会话管理。( 正在运行 )?/,
+          (_, host, running) => "Tools are managed on " + host + "." + (running ? " Running " : ""),
         );
     case "status":
     case "session": {
       const rows = result.split("\n");
       if (rows[0]?.startsWith("id       ") && rows.at(-1) === "access   YOLO · 独立工作目录")
         rows[rows.length - 1] = "access   YOLO · Isolated workspace";
-      if (rows.length === 4 && /^(隔离测试|Mac 只读分享|Mac 主动分享) · (空闲|运行中)$/.test(rows[1])) {
-        rows[1] = rows[1].split(" · ").map(uiLabel).join(" · ");
+      if (
+        rows.length === 4 &&
+        /^(隔离测试|(?:Mac|Linux|WSL2) (?:只读|主动)分享) · (空闲|运行中)$/.test(rows[1])
+      ) {
+        rows[1] = rows[1]
+          .split(" · ")
+          .map((label) =>
+            label.endsWith("分享")
+              ? label.replace("只读分享", "read-only").replace("主动分享", "shared")
+              : uiLabel(label),
+          )
+          .join(" · ");
         if (rows[2] === "model  未知") rows[2] = "model  Unknown";
       }
       return rows.join("\n");
@@ -110,7 +120,8 @@ export function testRoomLabel(room: { alias: string; lab?: boolean }) {
   return room.lab && room.alias === "数据导入复核" && isEnglish() ? "Import review" : room.alias;
 }
 export function testRoomLine<T extends { role: string; text: string }>(row: T): T {
-  if (!isEnglish() || !Object.hasOwn(fixturePhrases, row.role)) return row;
-  const translated = fixturePhrases[row.role as keyof typeof fixturePhrases].get(row.text);
-  return translated ? { ...row, text: translated } : row;
+  if (!Object.hasOwn(fixturePhrases, row.role)) return row;
+  const phrase = fixturePhrases[row.role as keyof typeof fixturePhrases].get(row.text);
+  if (!phrase) return row;
+  return { ...row, text: (isEnglish() ? phrase : row.text).replace(/\bMac\b/g, hostName()) };
 }

@@ -10,13 +10,13 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[v2.2.1 · iCloud 收件与预览](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.1)**　Mac 还没下载的文件也会出现在「待归档」。点文件名先预览，选好再归档。
+**[v2.2.2 · 接入分享](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.2)**　只想接手电脑上那一个窗口？手机输入 `/attach`，把完整命令粘贴到原 OMP。无需开放其他会话。[查看图解与排查](docs/SHARING.md)
 
 **先收件，不开会话。** 输入 `/materials`，把几天收到的文件和聊天摘录归到同一项目。可选的 Mac 收件夹只接收你放进去的副本。工作台只显示数量，勾选后仍需确认。需要已启用原生项目的控制设备。[收件指南](docs/MATERIALS.md) · [更新主机并刷新原图标](docs/RESTORE.md#更新与回退)
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 **先点「A03、A07 缺少日期」**，写下「把这两条单独放一张表」，点「稍后」。回到工作台点「样本检查.csv」，一边看表，一边对照原话。下图来自离线演示，同一份样本就能试完。
 
@@ -46,7 +46,7 @@ A03 和 A07 的日期空着。让一个会话找漏项，另一个独立复核�
 
 ## 让手机接上你的电脑
 
-下载 [OMP-Pocket-2.2.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
+下载 [OMP-Pocket-2.2.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
 
 - **外出也能用**　使用自己的域名、邮箱和 Cloudflare 账号。先限制登录，再接通隧道。
 - **只在局域网或已有 VPN 使用**　可以不买域名。需要固定内网地址、独立密码和可信证书。请先读[内网配置](docs/WORKSPACE.md#局域网或已有-vpn)。
@@ -61,7 +61,7 @@ A03 和 A07 的日期空着。让一个会话找漏项，另一个独立复核�
 
 **第一次装 Mac 版**　从[安装指南](docs/INSTALL.md)开始。还没有域名？[第 4 步](docs/INSTALL.md#4-购买或复用自己的域名)会带你选购或复用域名。
 
-**用 Ubuntu 或 WSL2**　在同一个 Ubuntu 里运行 OMP 和 Pocket。手机的「Mac」标签指这台主机。Windows 原生会话需要单独管理。
+**用 Ubuntu 或 WSL2**　在同一个 Ubuntu 里运行 OMP 和 Pocket。手机会显示 Linux 或 WSL2。Windows 原生会话需要单独管理。
 
 **切换语言**　点会话标题或右侧的「…」，在「语言」里选 **自动、中文、English**。配对前也能切换。每台设备独立保存，草稿和对话留在原处。[查看设置](docs/INSTALL.md#切换语言)
 
@@ -73,11 +73,11 @@ A03 和 A07 的日期空着。让一个会话找漏项，另一个独立复核�
 </details>
 
 <details>
-<summary>用 Linux 时，为什么手机上还写着 Mac？</summary>
+<summary>Linux 和 WSL2 上的会话怎么找？</summary>
 
 Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL2 x64 和 iPhone 上完成配对、`/lab` 和真实会话收发测试。升级后请用自己的手机再试一次，尤其是合盖和唤醒。
 
-- OMP 和 Pocket 用同一个 Linux 用户，装在同一个 Ubuntu 发行版。手机上的 **Mac** 和 `/mac` 指这台主机，Windows 原生会话另行管理。
+- OMP 和 Pocket 用同一个 Linux 用户，装在同一个 Ubuntu 发行版。手机按主机显示 Linux 或 WSL2。`/mac` 保持兼容，Windows 原生会话另行管理。
 - Linux 隔离工作区支持五个文件工具，不提供 Bash。原生会话需要在电脑上另外授权。Linux 版无法阻止系统休眠。
 - 若同时保留一台 Mac，请分别使用独立子域名、隧道和配对信息。
 
@@ -154,7 +154,7 @@ Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL
 | `/relay` | 将草稿或审阅进度交给另一台已绑定设备，15 分钟内主动接收 |
 | `/new` | 直接新建会话。想指定已登记的工作目录，用 `/project` |
 | `/attach` | 在要分享的 OMP 窗口运行手机显示的命令，接入当前会话 |
-| `/mac` | 电脑允许查看历史后，点一条记录可以预览，点「继续会话」才启动后台 |
+| `/mac` | 默认显示分享指引。允许本机历史后可预览记录，点「继续会话」才启动后台 |
 | `/unread all` | 列出有新消息的在线会话，点开从第一条读起 |
 | `/unread` | 跳到第一条新消息，保留返回的位置 |
 | `/bookmarks` | 搜索收藏、跳到原文、引用消息 |

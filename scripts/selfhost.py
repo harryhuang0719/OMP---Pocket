@@ -66,6 +66,23 @@ def system_name(platform=None):
 
 SYSTEM = system_name()
 
+def host_label(system=None, kernel=None):
+    os_name = SYSTEM if system is None else system
+    if os_name == "darwin":
+        return "Mac"
+    release = os.uname().release if kernel is None else kernel
+    return "WSL2" if os_name == "linux" and re.search(r"microsoft|wsl", release, re.I) else "Linux"
+
+
+def host_ui(zh, en):
+    # Call only with fixed product labels. Never translate host data or paths.
+    value = ui(zh, en)
+    label = host_label()
+    if label == "Mac":
+        return value
+    return re.sub(r"\bMac\b", label, value.replace("your Mac", "your " + label + " host"))
+
+
 
 def service_path(system=None):
     if (system or SYSTEM) == "darwin":
@@ -161,7 +178,7 @@ def validate(data):
         raise ValueError(ui("请使用 Access 应用的 64 位 AUD，不是 Tunnel ID。", "Use the 64-character Access application AUD. The tunnel ID is different."))
     port = data.get("relayPort", 17864)
     if type(data["discoverMac"]) is not bool or type(port) is not int or not 1024 <= port <= 65535:
-        raise ValueError(ui("请检查 Mac 会话设置和本机端口。", "Check the Mac session setting and local port."))
+        raise ValueError(host_ui("请检查 Mac 会话设置和本机端口。", "Check the Mac session setting and local port."))
     return data
 
 
@@ -376,9 +393,9 @@ def setup(prefill=None):
         if (ROOT / "device.json").exists() and any(data[k] != old.get(k) for k in ("identity", "site")):
             raise ValueError(ui("切换站点或身份前，请先用旧配置启动并执行 ./omp-pocket revoke，再停服。", "Before changing site or identity, start the existing setup, run ./omp-pocket revoke, then stop the service."))
         print(ui("手机 /new 会在独立目录自动执行工具（YOLO）。", "On your phone, /new runs tools automatically in a separate folder (YOLO)."))
-        print(ui("允许列出 Mac 会话后，已绑定设备还能预览历史、按原生权限续聊。", "Listing Mac sessions also lets paired devices preview history and resume with native permissions."))
+        print(host_ui("允许列出 Mac 会话后，已绑定设备还能预览历史、按原生权限续聊。", "Listing Mac sessions also lets paired devices preview history and resume with native permissions."))
         choice = ask(
-            ui("允许列出 Mac 在线和历史会话？输入 y 允许，n 仅接主动分享", "List live and saved Mac sessions? y to allow, n for shared sessions only"),
+            host_ui("允许列出 Mac 在线和历史会话？输入 y 允许，n 仅接主动分享", "List live and saved Mac sessions? y to allow, n for shared sessions only"),
             "y" if old.get("discoverMac") else "n",
         )
         if choice.lower() not in ("y", "n"):

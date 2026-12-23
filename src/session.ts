@@ -375,6 +375,9 @@ export class Session {
     this.change();
   }
   private welcomed = false;
+  get awaitingWelcome() {
+    return !this.welcomed && !this.ended;
+  }
   private left = 0;
   private working = false;
   private waiting = new Map<number, Prompt | undefined>();

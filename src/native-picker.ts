@@ -17,6 +17,7 @@ import {
 import { join, relative, isAbsolute, basename } from "node:path";
 import { Fault, requireThat } from "./session.ts";
 import { privateFolder } from "./workspace.ts";
+import { hostLabel } from "./platform.ts";
 export type MacPicker = { home: string; agent: string };
 type Item = { short: string; id: string; alias: string; last: number };
 export type Journal = { path: string; directory: string; item: Item };
@@ -124,7 +125,7 @@ export function createProjectJournal(picker: MacPicker, cwd: string, title: stri
     short = id.slice(0, 8),
     last = Date.now(),
     timestamp = new Date(last).toISOString();
-  const alias = title || "Mac " + short.slice(0, 6);
+  const alias = title || hostLabel() + " " + short.slice(0, 6);
   const path = join(store, timestamp.replace(/[.:]/g, "-") + "_" + id + ".jsonl");
   writeFileSync(
     path,
@@ -158,7 +159,7 @@ export function createMacJournal(picker: MacPicker, work: string, name: string) 
   const journal = prepareJournal(
     store,
     directory,
-    { id, short, alias: name || "Mac " + short.slice(0, 6), last: Date.now() },
+    { id, short, alias: name || hostLabel() + " " + short.slice(0, 6), last: Date.now() },
     true,
   );
   requireThat(journal, 409, "picker");

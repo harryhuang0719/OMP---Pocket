@@ -909,6 +909,10 @@ export function station(o: Props) {
         );
         if (local.board?.host.discovery)
           content.append(link(t("主机会话", "Host sessions"), "pc", () => go("mac"), hostLabel(local)));
+        else if (local.board?.host.control && o.catalog().relay && !o.demo)
+          content.append(
+            link(t("接入分享", "Connect a share"), "pc", () => go("mac"), hostLabel(local) + " · /attach"),
+          );
       } else if (local.board?.host.control)
         content.append(
           link(t("查看当前会话文件", "Current session files"), "folder", () => go("get"), hostLabel(local)),

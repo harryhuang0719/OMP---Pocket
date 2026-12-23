@@ -2,9 +2,9 @@
 
 [English](LINUX.en.md) · [首次安装](INSTALL.md) · [Mac 运行与恢复](RESTORE.md) · [手机操作](USAGE.md) · [开发者复验](QA.md)
 
-**v2.2.1 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
+**v2.2.2 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
 
-校验并解压后，普通用户可用 `./omp-pocket install --terminal` 运行[安装向导](WORKSPACE.md)。已有 VPN 且手机能直达主机时，可选[内网入口](WORKSPACE.md#局域网或已有-vpn)。以下为公网手动流程，先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机的「Mac」和 `/mac` 都指运行 Pocket 的电脑。
+校验并解压后，普通用户可用 `./omp-pocket install --terminal` 运行[安装向导](WORKSPACE.md)。已有 VPN 且手机能直达主机时，可选[内网入口](WORKSPACE.md#局域网或已有-vpn)。以下为公网手动流程，先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机显示 Linux 或 WSL2，命令仍可用 `/mac`。
 
 Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL2 x64 和 iPhone 上完成配对、`/lab` 和真实会话收发测试。升级后请用自己的手机再试一次，尤其是合盖和唤醒。
 
@@ -47,12 +47,12 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
-从 [v2.2.1 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.1) 的 **Assets** 下载 [OMP-Pocket-2.2.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/OMP-Pocket-2.2.1.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.1/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
+从 [v2.2.2 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.2) 的 **Assets** 下载 [OMP-Pocket-2.2.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
 
 把文件放进 Linux 主目录。WSL 用户可以从 Windows 的下载目录复制，先把 `example` 换成自己的 Windows 用户名。普通 Ubuntu 用户跳过这一步。
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.2.1.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.2.2.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 在 Ubuntu 终端里安装解压工具，核对文件。看到 `OK` 和 `No errors detected` 才能继续。校验不通过时请重新下载。
@@ -61,14 +61,14 @@ cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.2.1.zip" "/mnt/c/Users/example/D
 sudo apt update
 sudo apt install unzip
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.2.1.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.2.2.zip
 ```
 
 **仅限首次安装**　以下命令只在目标目录不存在时解压。若没有列出四个文件名，请先检查目录。
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.2.1.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.2.2.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -207,6 +207,12 @@ Pocket 不改 Windows 的设置。`./omp-pocket autostart on` 在 WSL 上会打�
 - Windows 更新导致重启后能不能自动登录，取决于系统的 ARSO 策略，所以 Pocket 可能要等你登录后才起来。要在没人登录时也可用，只能用「不管用户是否登录都运行」的计划任务。这条路微软没有正式支持（WSL #9231 至今未关），只作进阶选项。
 - `./omp-pocket doctor` 在 Linux 里只能读到 WSL 的版本，读不到「Keep WSL running」开没开。设好后关掉所有 WSL 窗口，过 1 分钟用手机确认仍能连上。
 
+## 只接入一个窗口
+
+保留「仅主动分享」时，在手机输入 `/attach` 或 `/mac`。点「控制」或「只读」，将完整命令粘贴到同一 Linux 用户、同一发行版里的原 OMP。命令须保留 `ws://127.0.0.1:端口`。不要只输入 `/collab`。接入后会话出现在列表中，无需开放历史。未出现时点「重新检查」，或在电脑执行 `./omp-pocket status`。[查看每种状态](SHARING.md)
+
+仅在主机明确开启历史发现后，`/mac` 才显示在线与历史目录。
+
 ## 日常使用
 
 ### 接着读或关闭窗口
@@ -231,7 +237,7 @@ Linux 上没有长任务防休眠。/health 里「防止空闲睡眠」一行显
 
 ### 登记项目
 
-没有菜单栏程序。手机的项目弹窗让你去 Mac 菜单栏添加时，改在终端运行：
+要登记已有目录，请在 Ubuntu 的 Pocket 目录运行以下命令。
 
 ```sh
 cd ~/omp-pocket
@@ -240,7 +246,7 @@ cd ~/omp-pocket
 ./omp-pocket project remove 我的项目
 ```
 
-`./omp-pocket menu` 里按 `d` 也能登记。目录要属于你，组和其他人不可写。登记被拒并提示「组或他人可写时，可执行 chmod go-w <目录>。」时，执行 `chmod go-w <目录>`。手机新建会话提示「Mac 会话目录暂不可用」时，执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask。
+`./omp-pocket menu` 里按 `d` 也能登记。目录要属于你，组和其他人不可写。登记被拒并提示「组或他人可写时，可执行 chmod go-w <目录>。」时，执行 `chmod go-w <目录>`。手机新建会话提示「主机会话目录暂不可用」时，执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask。
 
 项目放在 Linux 文件系统里。`/mnt/c` 下的目录过不了检查，登记时会提示放到 Linux 文件系统。Windows 一侧经 `\\wsl$\<发行版名>\home\<用户>\` 访问这些文件。
 
@@ -250,13 +256,13 @@ cd ~/omp-pocket
 
 ### 工具目录无法打开
 
-在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.2.1 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
+在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.2.2 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
 
 ## 更新与回退
 
 1. 保留未发的草稿、附件和审批内容，等进行中的任务结束。按[数据位置与备份](#数据位置与备份)保存一份私密备份。继续使用原来的 Ubuntu 用户。
 2. 按[下载并校验](#下载并校验)核对新版。只做校验，先不要执行首次安装的解压命令。
-3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.2.1.zip -d ~/pocket-update-2.2.1`。给旧代码目录改名留作回退，再把 `~/pocket-update-2.2.1/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
+3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.2.2.zip -d ~/pocket-update-2.2.2`。给旧代码目录改名留作回退，再把 `~/pocket-update-2.2.2/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
 4. 用 Git 安装且跟踪 `main` 的用户可在工作区干净时执行 `git pull --ff-only`。之前使用测试分支的用户请改用上面的 ZIP 步骤。
 5. 在新目录依次执行以下命令。
 
@@ -315,7 +321,7 @@ bun install --frozen-lockfile --ignore-scripts
 - WSL 实机验收（Windows 工作站，真 iPhone，约半小时）：
   1. 从 zip 安装，依次运行 doctor、setup，再配对。
   2. 设置 autostart on 和 WSL 三步，重启 Windows 并登录后，手机能连上；关掉所有 WSL 窗口，过 1 分钟仍能连上。
-  3. 主流程：终端 /collab 后在手机上接入；/mac 列表与恢复会话；新建项目和会话，再关闭后台；JPEG 和真机拍的 HEIC 照片；隔离会话读写文件正常，并看到不能运行命令的提示；/lab、/get、通知；防休眠开关提示「此操作不可用。」。
+  3. 先用手机 /attach 复制完整的本机分享命令，在原 OMP 执行。仅在允许历史发现时验证 /mac 列表和恢复会话。新建项目和会话，再关闭后台；JPEG 和真机拍的 HEIC 照片；隔离会话读写文件正常，并看到不能运行命令的提示；/lab、/get、通知；防休眠开关提示「此操作不可用。」。
   4. 依次执行 `systemctl --user restart omp-pocket`、`./omp-pocket stop`、`./omp-pocket start`，原生会话都还在。
   5. Windows 睡眠、唤醒后，手机能恢复连接，WSL 的时钟没有落后。
   6. 在 `wsl --shutdown` 前后记录项目目录的 `stat -c '%d %i'`（有 Docker Desktop 的话，让它先起来）。
@@ -335,5 +341,5 @@ bun install --frozen-lockfile --ignore-scripts
 | 502 | 先用 `./omp-pocket status`、`./omp-pocket address` 核对服务和 UNIX 路径。只有确认系统级连接器是专为此次重复安装时，才考虑 `sudo cloudflared service uninstall`。保留其他隧道 |
 | 发照片提示缺少图片转换工具 | 按[安装依赖](#安装依赖)装 ImageMagick，不用重启服务 |
 | 每张照片都提示「图片无法读取」 | 运行 `./omp-pocket doctor`，看有没有「转不了图片」一行；有的话，按它说的修好或移走那个转换工具 |
-| 新建会话提示「Mac 会话目录暂不可用」 | 执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask |
+| 新建会话提示「主机会话目录暂不可用」 | 执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask |
 | 已启用私人检索，手机 `/health` 里没有它的入口 | 运行 `./omp-pocket doctor`；提示 mcp.json 组或他人可写时，执行 `chmod go-w ~/.omp/agent/mcp.json` |

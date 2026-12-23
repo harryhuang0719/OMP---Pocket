@@ -90,6 +90,10 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.2.2 接入分享
+
+`bun run share:test` 用临时 OMP 窗口验证进程筛选、登记延迟、首次确认丢失和自动重连。重试后只应有一个接入者，不得重复提交任务或重放接入前的文字。`bun run terminal:webkit` 与 `bun run terminal:chrome` 还会在配对的临时浏览器里验证 `/mac` 引导、只读与控制两种分享、控制按钮与窄屏布局。平台名称来自主机。模拟 WSL2 标签和 Ubuntu 虚拟机均不能代替 WSL2 真机验收。
+
 ## 2.2.1 收件夹验收
 
 `bun run check` 测试零分配块的非空文件、下载中的替换和撤销、分块校验与陈旧版本。`bun run materials:test` 在两种浏览器模拟下载成功。Mac 另在未登录 iCloud 的临时目录模拟未下载项、失败和恢复。打开两张工作表后返回，核对勾选不丢失、尚未归档、没有启动 OMP。同名文件连续保存后，导入一份 10 MiB 合成文件，检查没有返回 429、关闭面板或多出模型请求。实机云同步须另行验证，只用用户自选的非敏感样本。
