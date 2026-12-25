@@ -198,7 +198,7 @@ export function ownedWindow(
     token,
     attached: pane.attached,
     // OMP can touch its journal without a user turn. A changed mtime guards the
-    // final close check, but must not reset five minutes of observed inactivity.
+    // final close check, but must not reset the observed idle period.
     activity: pane.changed + "." + (room?.activityMark ?? "detached"),
     fileStamp: saved.last,
   };
@@ -206,7 +206,7 @@ export function ownedWindow(
 export function windowState(w: WindowEntry): WindowHint {
   const r = w.room,
     h = w.host;
-  if (w.attached || h.participants !== (r ? 2 : 1)) return "attached";
+  if (h.access !== "control" || w.attached || h.participants !== (r ? 2 : 1)) return "attached";
   if (h.inputRequired !== false || h.inputKind != null || r?.needsInput) return "waiting";
   if (h.busy !== false || (r && !r.releasable)) return "busy";
   return "idle";
@@ -224,7 +224,7 @@ export class IdleWindows {
     if (!mark || mark.activity !== w.activity || now < mark.seen || now - mark.seen > 45000) return 0;
     return Math.max(0, now - mark.at);
   }
-  eligible(entries: WindowEntry[], active: (w: WindowEntry) => boolean, now: number) {
+  eligible(entries: WindowEntry[], active: (w: WindowEntry) => boolean, now: number, grace = GRACE_MS) {
     const tokens = new Set(entries.map((e) => e.token));
     for (const token of this.since.keys()) if (!tokens.has(token)) this.forget(token);
     const ready: WindowEntry[] = [];
@@ -239,7 +239,7 @@ export class IdleWindows {
         this.since.set(w.token, { at: now, seen: now, activity: w.activity });
       } else {
         sample.seen = now;
-        if (now - sample.at >= GRACE_MS) ready.push(w);
+        if (now - sample.at >= grace) ready.push(w);
       }
     }
     return ready;

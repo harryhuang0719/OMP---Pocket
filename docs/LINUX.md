@@ -2,7 +2,7 @@
 
 [English](LINUX.en.md) · [首次安装](INSTALL.md) · [Mac 运行与恢复](RESTORE.md) · [手机操作](USAGE.md) · [开发者复验](QA.md)
 
-**v2.2.2 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
+**v2.3.0 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
 
 校验并解压后，普通用户可用 `./omp-pocket install --terminal` 运行[安装向导](WORKSPACE.md)。已有 VPN 且手机能直达主机时，可选[内网入口](WORKSPACE.md#局域网或已有-vpn)。以下为公网手动流程，先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机显示 Linux 或 WSL2，命令仍可用 `/mac`。
 
@@ -47,12 +47,12 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
-从 [v2.2.2 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.2) 的 **Assets** 下载 [OMP-Pocket-2.2.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
+从 [v2.3.0 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.3.0) 的 **Assets** 下载 [OMP-Pocket-2.3.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/OMP-Pocket-2.3.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
 
 把文件放进 Linux 主目录。WSL 用户可以从 Windows 的下载目录复制，先把 `example` 换成自己的 Windows 用户名。普通 Ubuntu 用户跳过这一步。
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.2.2.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.3.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 在 Ubuntu 终端里安装解压工具，核对文件。看到 `OK` 和 `No errors detected` 才能继续。校验不通过时请重新下载。
@@ -61,14 +61,14 @@ cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.2.2.zip" "/mnt/c/Users/example/D
 sudo apt update
 sudo apt install unzip
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.2.2.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.3.0.zip
 ```
 
 **仅限首次安装**　以下命令只在目标目录不存在时解压。若没有列出四个文件名，请先检查目录。
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.2.2.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.3.0.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -256,13 +256,13 @@ cd ~/omp-pocket
 
 ### 工具目录无法打开
 
-在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.2.2 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
+在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.3.0 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
 
 ## 更新与回退
 
 1. 保留未发的草稿、附件和审批内容，等进行中的任务结束。按[数据位置与备份](#数据位置与备份)保存一份私密备份。继续使用原来的 Ubuntu 用户。
 2. 按[下载并校验](#下载并校验)核对新版。只做校验，先不要执行首次安装的解压命令。
-3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.2.2.zip -d ~/pocket-update-2.2.2`。给旧代码目录改名留作回退，再把 `~/pocket-update-2.2.2/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
+3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.3.0.zip -d ~/pocket-update-2.3.0`。给旧代码目录改名留作回退，再把 `~/pocket-update-2.3.0/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
 4. 用 Git 安装且跟踪 `main` 的用户可在工作区干净时执行 `git pull --ff-only`。之前使用测试分支的用户请改用上面的 ZIP 步骤。
 5. 在新目录依次执行以下命令。
 

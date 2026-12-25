@@ -2,6 +2,17 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.3.0 · 任务回执与主机资源 / Task receipts and host resources
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/OMP-Pocket-2.3.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/SHA256SUMS) · [操作图解](STATUS.md) · [English guide](STATUS.en.md)
+
+- `/tasks` 点时钟，或输入 `/recover` 回看本设备的任务。区分主机收到、OMP 确认与运行结果，断线后不自动补发。`/progress` 显示本轮回执和工具调用。
+- `/health` 查看断线和最近恢复时间，核对主机与网页版本。脱敏报告只复制到剪贴板。
+- `/resources` 查看进程、内存和保留原因。原生发现开启时，可将空闲回收从默认 5 分钟改为 15、30 或 60 分钟，或确认释放空闲后台。手动终端、隔离工作区和仍有工作的窗口不参与批量清理。
+- 静态网页资源支持 gzip。更新主机后刷新原图标，沿用绑定、历史、材料目录和现有授权。
+
+Open the clock in `/tasks` or use `/recover` to check a mobile receipt before retrying. `/progress` adds delivery milestones. `/health` shows recent outages and version mismatches. `/resources` lists linked processes and lets you release verified idle windows when discovery is enabled. Static bundles support gzip. Update the host and reload the original icon to keep your pairing and current permissions.
+
 ## 2.2.2 · 接入分享 / Connect a share
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS) · [分享指南](SHARING.md) · [English guide](SHARING.en.md)

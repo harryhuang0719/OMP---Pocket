@@ -8,7 +8,9 @@ import { roomRef } from "./shared.ts";
 import { protectedInput } from "./knowledge.ts";
 import type { Checkpoint, WorkState, RecoveryPage } from "./work-items.ts";
 
-type Row = {
+import { taskHistory, pauseMarks, type HistoryFields } from "./task-history.ts";
+
+type Row = HistoryFields & {
   id: string;
   device: string;
   room: string;
@@ -37,6 +39,14 @@ const redact = (x: Row, state: WorkState): Row => ({ ...x, state, text: undefine
 export class Tasks {
   private disk: Locker<Row[]>;
   private dispatching?: string;
+  private inflight = new Map<string, { device: string; room: string; at: number }>();
+  // Lifetime is exactly one authenticated request. The timestamp stays
+  // linked to the original device, room and transaction across async uploads.
+  submission(device: string, room: string, id: string, at: number) {
+    if (this.inflight.has(id) || !Number.isSafeInteger(at)) return;
+    this.inflight.set(id, { device, room, at });
+    return () => this.inflight.delete(id);
+  }
   private rows: Row[] = [];
   private revision: string = randomUUID();
   private blocked = false;
@@ -103,7 +113,9 @@ export class Tasks {
   }
   private row(s: Session, stamp: string, id: string, state: WorkState, text?: string): Row {
     requireThat(!!stamp && this.trusted(stamp) && attachable(s), 409, "stale");
+    const origin = this.inflight.get(id);
     return {
+      submittedAt: origin?.room === s.id && origin.device === stamp ? origin.at : undefined,
       id,
       device: stamp,
       room: s.id,
@@ -147,6 +159,8 @@ export class Tasks {
             ...this.row(s, stamp, q.id, "held", q.text),
             order,
             created: before?.created ?? q.at,
+            ...(before ? { submittedAt: before.submittedAt } : {}),
+            queuedAt: before ? (before.queuedAt ?? before.created) : this.now(),
           };
           if (i >= 0) changed[i] = row;
           else changed.push(row);
@@ -181,13 +195,18 @@ export class Tasks {
         const q = this.row(s, stamp, p.id, "sending", keepText ? p.text : undefined);
         if (previous) {
           q.created = previous.created;
+          q.submittedAt = previous.submittedAt;
+          if (queued) q.queuedAt = previous.queuedAt ?? previous.at;
           q.assignment = previous.assignment;
         }
         q.sentAt = q.at;
         // Steering belongs to the turn already in progress. A new follow-up
         // may be dispatched while the previous turn's completion settles.
         const task = s.taskState;
-        if (task.working && task.start) q.start = task.start;
+        if (task.working && task.start) {
+          q.start = task.start;
+          q.steering = true;
+        }
         const next = this.rows.slice();
         if (i >= 0) next[i] = q;
         else next.push(q);
@@ -196,9 +215,12 @@ export class Tasks {
       reply: (id, seen) => {
         const row = this.rows.find((x) => x.id === id && x.room === s.id);
         if (!row || !["sending", "uncertain"].includes(row.state)) return;
+        const at = this.now();
         this.saveOutcome(
           this.rows.map((x) =>
-            x === row ? { ...x, state: seen ? "observed" : "uncertain", at: this.now() } : x,
+            x === row
+              ? { ...x, state: seen ? "observed" : "uncertain", at, acknowledgedAt: seen ? at : undefined }
+              : x,
           ),
         );
       },
@@ -220,6 +242,7 @@ export class Tasks {
       if (q.state === "sending")
         return {
           ...q,
+          ...pauseMarks(q, e),
           state: done ? "uncertain" : "sending",
           at: this.now(),
           start: e.start,
@@ -228,6 +251,7 @@ export class Tasks {
       const state: WorkState = done ? (e.kind as WorkState) : e.kind === "waiting" ? "waiting" : "running";
       return {
         ...(state === "finished" ? redact(q, state) : q),
+        ...pauseMarks(q, e),
         state,
         at: this.now(),
         start: e.start,
@@ -337,7 +361,7 @@ export class Tasks {
         role: a.role,
         index: a.index,
         at: x.at,
-        steps: x.steps,
+        steps: x.state === "sending" || x.state === "uncertain" ? 0 : x.steps,
         ticket: x.ticket,
         replyId: match?.id === x.room ? x.replyId : undefined,
         state,
@@ -359,6 +383,22 @@ export class Tasks {
     if (q.state === "sending" || q.state === "uncertain") return "unknown";
     return "observed";
   }
+  // Only this device's primary prompt for this exact live turn can add
+  // receipt times to /progress. Its steering messages keep separate records.
+  history(device: string, s: Session, start: number) {
+    if (this.blocked || !start || !this.trusted(device) || !attachable(s)) return;
+    const row = this.rows.find(
+      (x) =>
+        x.device === device &&
+        x.room === s.id &&
+        x.scope === s.workScope &&
+        x.start === start &&
+        x.at > this.now() - life &&
+        !x.steering &&
+        !["uncertain", "sending", "dismissed"].includes(x.state),
+    );
+    return row && taskHistory(row);
+  }
   list(device: string, sessions: Iterable<Session>): RecoveryPage {
     const visible = [...sessions].filter(attachable);
     if (this.blocked || !this.trusted(device))
@@ -366,19 +406,22 @@ export class Tasks {
     const items: Checkpoint[] = [];
     for (const x of this.rows) {
       if (x.device !== device || x.at <= this.now() - life || x.state === "dismissed") continue;
-      const match = visible.find((s) => s.workScope === x.scope);
+      const match =
+        visible.find((s) => s.id === x.room && s.workScope === x.scope) ??
+        visible.find((s) => s.workScope === x.scope);
       const attached = !!match && match.id === x.room && (x.state !== "held" || match.holds(x.id));
       const state = live(x) && !attached ? "uncertain" : x.state;
       items.push({
         id: x.id,
         state,
-        steps: x.steps,
+        steps: x.state === "sending" || x.state === "uncertain" ? 0 : x.steps,
         label: x.label,
         at: x.at,
         created: x.created,
         room: match?.id,
         ref: x.ref,
         attached,
+        history: taskHistory(x),
         order: x.order,
         group: x.state === "held" ? x.room : undefined,
         ticket: x.ticket,
@@ -388,9 +431,24 @@ export class Tasks {
     return { revision: this.revision, unavailable: false, items: items.reverse() };
   }
   recoverable(device: string, sessions: Iterable<Session>) {
-    return this.list(device, sessions).items.filter(
-      (x) => (!x.attached && x.state === "held") || x.state === "uncertain" || x.state === "unsent",
-    ).length;
+    if (this.blocked || !this.trusted(device)) return 0;
+    // This count goes to every board refresh. No need to project up to
+    // 256 private histories, or scan unrelated rooms for every row.
+    const visible = new Map<string, Session>([...sessions].filter(attachable).map((s) => [s.id, s]));
+    const cutoff = this.now() - life;
+    let count = 0;
+    for (const x of this.rows) {
+      if (x.device !== device || x.at <= cutoff || terminal(x)) continue;
+      const s = visible.get(x.room);
+      if (
+        x.state === "uncertain" ||
+        x.state === "unsent" ||
+        (x.state === "held" && (s?.workScope !== x.scope || !s.holds(x.id))) ||
+        (live(x) && s?.workScope !== x.scope)
+      )
+        count++;
+    }
+    return count;
   }
   discard(device: string, revision: string, id: string, sessions: Iterable<Session>) {
     const x = this.rows.find((x) => x.id === id && x.device === device);

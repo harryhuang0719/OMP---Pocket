@@ -101,6 +101,7 @@ async function post(
     signal,
   });
   if (response.status === 401) throw new Ended("expired");
+  if (response.status === 429) throw new Error("rate");
   if (!response.ok) throw new Error("network");
   const data = await unbox(input, await response.text());
   if (data.reply !== id) throw new Error("wrong reply");

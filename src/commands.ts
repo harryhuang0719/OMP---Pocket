@@ -24,6 +24,7 @@ export const legacyShortcut = (name: string) =>
     "agents",
     "team",
     "materials",
+    "resources",
   ].includes(name);
 export const definitions = [
   D("command", "打开完整命令表", "screen", "", ["commands", "help", "?"]),
@@ -40,6 +41,7 @@ export const definitions = [
   D("tasks", "跨项目待办、成果与任务历史", "screen"),
   D("review", "汇总当前会话的文件批注", "screen"),
   D("accept", "逐条验收改稿", "screen"),
+  D("resources", "查看进程、内存和空闲回收", "screen"),
   D("health", "连接、工具状态和长任务保活", "screen"),
   D("search", "查找已授权的会话正文", "screen", "[关键词]"),
   D("shortcut", "管理技能快捷命令", "screen"),

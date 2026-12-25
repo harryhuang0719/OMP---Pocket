@@ -41,7 +41,7 @@ export class Locker<T> {
   private readonly context: Buffer;
   constructor(
     private dir: string,
-    name: "tasks" | "handoffs",
+    name: "tasks" | "handoffs" | "idle-policy",
     private limit = 4 * 1024 * 1024,
   ) {
     this.dest = join(dir, name + "-v2.sealed");

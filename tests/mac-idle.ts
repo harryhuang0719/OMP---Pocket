@@ -147,12 +147,28 @@ try {
     );
     console.log("SKIP Mac Collab native image：没有图片转换工具（ImageMagick）");
   }
+  d.presence("", []);
+  const plan = d.resources(new Set());
+  const preview = plan.targets.find((t) => t.token === pane)!;
+  assert(preview, "eligible managed window");
+  assert.equal(plan.page.minutes, 5);
+  assert.equal(
+    d.resources(new Set([second.id])).targets.some((t) => t.token === pane),
+    false,
+  );
+  assert.deepEqual(
+    await d.releaseIdle([{ ...preview, activity: "expired-preview" }], new Set(), () => true),
+    { closed: 0, kept: 1, unknown: 0 },
+  );
   d.presence(second.id, []);
+  assert.deepEqual(await d.releaseIdle([preview], new Set(), () => true), { closed: 0, kept: 1, unknown: 0 });
   await assert.rejects(
     (d as any).desktop.park(item.key, pane, () => true, true),
     /kept/,
   );
   d.presence("", [second.id]);
+  assert.deepEqual(await d.releaseIdle([preview], new Set(), () => true), { closed: 0, kept: 1, unknown: 0 });
+  assert(second.live, "stale, viewed and draft-held windows survive bulk release");
   await assert.rejects(
     (d as any).desktop.park(item.key, pane, () => true, true),
     /kept/,

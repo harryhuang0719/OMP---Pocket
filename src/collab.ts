@@ -11,6 +11,7 @@ import {
   type GuestFrame,
   type HostFrame,
 } from "@oh-my-pi/pi-wire";
+import { trackProcess } from "./resources.ts";
 import { bindProject } from "./deliveries.ts";
 import { Fault, Session, NAME, requireThat, type Mode } from "./session.ts";
 import { HOST, type HostOS } from "./platform.ts";
@@ -308,6 +309,7 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
       lab,
       selected,
     );
+    trackProcess(session, host.pid, host.startedAt);
     bindProject(session, host.cwd);
     ws.data.key = key;
     ws.data.session = session;

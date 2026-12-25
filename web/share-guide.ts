@@ -4,7 +4,7 @@ import type { ShareStatus } from "../src/desktop.ts";
 import type { Catalog, Room } from "./ui.ts";
 
 const t = (zh: string, en: string) => (isEnglish() ? en : zh);
-function stageHint(state: ShareStatus) {
+export function stageHint(state: ShareStatus) {
   switch (state.stage) {
     case "idle":
       return t("等待本机分享", "Waiting for a local share");

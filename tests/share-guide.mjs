@@ -108,6 +108,14 @@ try {
   assert((await $("rooms").innerText()).includes(host + " · "));
   assert.equal(await $("rooms").locator(".room").count(), 1);
   assert(await $("sourceSwitch").isHidden());
+  await command("/resources");
+  await $("resourceBody").locator(".process-line").waitFor();
+  assert.equal(await $("resourceBody").locator(".process-line").count(), 1);
+  assert.match(await $("resourceBody").innerText(), en ? /Shared terminals/ : /电脑分享/);
+  assert.match(await $("resourceBody").innerText(), en ? /In view/ : /正在查看/);
+  assert.doesNotMatch(await $("resourceBody").innerText(), /Draft or transfer|草稿或传输中/);
+  assert.equal(await $("resourceBody").locator("#releaseIdle,.idle-options").count(), 0);
+  await tap("centerClose");
   await command("/attach");
   await guide.locator(".share-session").waitFor();
   await shot("connected");

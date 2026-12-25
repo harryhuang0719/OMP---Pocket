@@ -60,6 +60,9 @@ export function moveFavorite(names: string[], first: string, second: string) {
 export type Match = { ref: string; preview: string; role: "user" | "assistant"; at: number };
 export type ReadResult = { title: string; answer?: string; files: Delivery[]; missing?: boolean };
 export type Diagnostics = {
+  linked?: number;
+  pending?: number;
+  uptime?: number;
   sessionOnly?: true;
   searchTitle?: string;
   version: string;

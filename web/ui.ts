@@ -1,3 +1,4 @@
+import { version as webVersion } from "../package.json";
 import { shareGuide } from "./share-guide.ts";
 import { station } from "./station.ts";
 import { pickup } from "./pickup.ts";
@@ -82,6 +83,7 @@ export type Send =
   | { op: "park"; key: string; token: string; room?: string }
   | { op: "command"; room: string; tx: string; line: string; confirm?: string; native?: true };
 export type Catalog = {
+  hostVersion?: string;
   serverTime?: number;
   desktop?: MacRecord[];
   archive?: Archive[];
@@ -342,7 +344,21 @@ export function createUI(
       return false;
     }
   }
+  let notifiedVersion = "";
+  function heldRooms() {
+    return rooms
+      .filter(
+        (r) =>
+          !!drafts.get(r.id)?.trim() ||
+          files.has(r.id) ||
+          submitted.has(r.id) ||
+          (r.id !== releasingId && (refs.holds(r.id) || inquiry.hasDraft(r) || vault.reserved(r))),
+      )
+      .map((r) => r.id);
+  }
   const center = createCenter({
+    keep: () => Array.from(new Set([...heldRooms(), ...(selected ? [selected] : [])])),
+    records: () => workbench.show("work"),
     answer: () => void inquiry.show(),
     hasDraft: (r) => inquiry.hasDraft(r),
     online: () => !offline,
@@ -1949,6 +1965,14 @@ export function createUI(
     offline = false;
     const previousSearch = catalog.library?.search?.skill;
     catalog = demo ? { ...meta, library: sandboxLibrary } : meta;
+    if (meta.hostVersion && meta.hostVersion !== webVersion && meta.hostVersion !== notifiedVersion) {
+      notifiedVersion = meta.hostVersion;
+      toast(
+        isEnglish()
+          ? "Host version changed. Save your draft and reload."
+          : "主机版本已变化，请保存草稿后刷新。",
+      );
+    }
     if (previousSearch !== catalog.library?.search?.skill) directory.clear();
     if (previousSearch && previousSearch !== catalog.library?.search?.skill) {
       closeSkills();
@@ -2237,7 +2261,14 @@ export function createUI(
       refs.review.open();
       return;
     }
-    if (name === "tasks" || name === "get" || name === "notify" || name === "health") {
+    if (
+      name === "tasks" ||
+      name === "get" ||
+      name === "notify" ||
+      name === "health" ||
+      name === "resources"
+    ) {
+      if (name === "resources" && args) return toast(errors.args);
       if (!preserve) enter();
       center.open(name);
       return;
@@ -3130,6 +3161,7 @@ export function createUI(
       layout.keep();
     },
     lost() {
+      if (offline) return;
       reader.remember();
       offline = true;
       if (!$("shell").hidden) render();
@@ -3216,15 +3248,7 @@ export function createUI(
         $(id).replaceChildren();
     },
     presence() {
-      const held = rooms
-        .filter(
-          (r) =>
-            !!drafts.get(r.id)?.trim() ||
-            files.has(r.id) ||
-            submitted.has(r.id) ||
-            (r.id !== releasingId && refs.holds(r.id)),
-        )
-        .map((r) => r.id);
+      const held = heldRooms();
       return { focus: document.hidden ? "" : selected, hold: held.slice(0, 12) };
     },
     persist() {

@@ -10,13 +10,15 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[v2.2.2 · 接入分享](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.2.2)**　只想接手电脑上那一个窗口？手机输入 `/attach`，把完整命令粘贴到原 OMP。无需开放其他会话。[查看图解与排查](docs/SHARING.md)
+**[v2.3.0 · 任务回执与主机资源](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.3.0)**　刚点发送就进了电梯？先用 `/recover` 看 OMP 有没有收到。`/health` 查连接，`/resources` 释放空闲窗口。[三张图看懂](docs/STATUS.md)
+
+只想接手电脑上那一个窗口？手机输入 `/attach`，把完整命令粘贴到原 OMP。无需开放其他会话。[查看图解与排查](docs/SHARING.md)
 
 **先收件，不开会话。** 输入 `/materials`，把几天收到的文件和聊天摘录归到同一项目。可选的 Mac 收件夹只接收你放进去的副本。工作台只显示数量，勾选后仍需确认。需要已启用原生项目的控制设备。[收件指南](docs/MATERIALS.md) · [更新主机并刷新原图标](docs/RESTORE.md#更新与回退)
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/OMP-Pocket-2.3.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 **先点「A03、A07 缺少日期」**，写下「把这两条单独放一张表」，点「稍后」。回到工作台点「样本检查.csv」，一边看表，一边对照原话。下图来自离线演示，同一份样本就能试完。
 
@@ -46,7 +48,7 @@ A03 和 A07 的日期空着。让一个会话找漏项，另一个独立复核�
 
 ## 让手机接上你的电脑
 
-下载 [OMP-Pocket-2.2.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/OMP-Pocket-2.2.2.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.2.2/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
+下载 [OMP-Pocket-2.3.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/OMP-Pocket-2.3.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
 
 - **外出也能用**　使用自己的域名、邮箱和 Cloudflare 账号。先限制登录，再接通隧道。
 - **只在局域网或已有 VPN 使用**　可以不买域名。需要固定内网地址、独立密码和可信证书。请先读[内网配置](docs/WORKSPACE.md#局域网或已有-vpn)。
@@ -150,6 +152,8 @@ Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL
 | `/agents` | 分配任务、查看子任务，选取回复生成草稿 |
 | `/home` | 看谁在等你回答，查看成果和运行进度 |
 | `/hosts` | 核对当前电脑，切到另一台独立配对的主机 |
+| `/health` | 核对网页、主机和 OMP 版本，查看断线和恢复时间，复制脱敏报告 |
+| `/resources` | 查看内存占用、修改空闲回收时间、确认释放后台窗口 |
 | `/recover` | 核对最近 7 天的指令。恢复后队列先暂停，发没发过拿不准时只取回草稿 |
 | `/relay` | 将草稿或审阅进度交给另一台已绑定设备，15 分钟内主动接收 |
 | `/new` | 直接新建会话。想指定已登记的工作目录，用 `/project` |

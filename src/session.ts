@@ -288,6 +288,11 @@ export class Session {
   get needsInput() {
     return this.waiting.size > 0;
   }
+  get resourceState(): "waiting" | "queued" | "busy" | undefined {
+    if (this.needsInput) return "waiting";
+    if (this.queue.items.length || this.queuedOnHost) return "queued";
+    if (!this.releasable) return "busy";
+  }
   get releasable() {
     return (
       this.live &&

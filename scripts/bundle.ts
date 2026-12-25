@@ -1,10 +1,9 @@
 import { resolve } from "node:path";
+import { clientStyles } from "../src/web-assets.ts";
 import { browserLicense } from "../src/browser-license.ts";
 const root = resolve(import.meta.dir, "..");
 const html = await Bun.file(resolve(root, "web/index.html")).text();
-const css = (
-  await Promise.all(["app", "station"].map((name) => Bun.file(resolve(root, "web/" + name + ".css")).text()))
-).join("\n");
+const css = await clientStyles();
 const js = await Bun.build({
   entrypoints: [resolve(root, "web/demo.ts")],
   target: "browser",

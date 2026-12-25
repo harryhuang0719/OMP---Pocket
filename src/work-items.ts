@@ -87,6 +87,7 @@ export type WorkState =
   | "finished"
   | "dismissed";
 export type Checkpoint = {
+  history?: import("./task-history.ts").TaskHistory;
   id: string;
   state: WorkState;
   at: number;

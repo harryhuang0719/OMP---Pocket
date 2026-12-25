@@ -13,6 +13,7 @@ import type { ImageContent } from "@oh-my-pi/pi-wire";
 import { Projects } from "./projects.ts";
 import { Materials } from "./materials.ts";
 import type { MaterialRequest, Selection } from "./material-types.ts";
+import { scanResources, type Candidate as ParkTarget } from "./resources.ts";
 import { MacCatalog } from "./mac-catalog.ts";
 import { ProfileSummary, summarize } from "./skills.ts";
 import { attachShared } from "./desktop.ts";
@@ -58,12 +59,23 @@ export class Desk {
     requireThat(this.opts.mac && !this.stopping, 503, "profileUnavailable");
     const allow = this.canInspect();
     const power = this.organizer.power;
-    return this.check.run(this.opts.mac, probe && allow, () => (allow ? this.profile() : Promise.reject()), {
-      mode: this.nativeNew,
-      awake: power.active,
-      keepAwake: this.organizer.enabled,
-      error: power.failed ? "power" : undefined,
-    });
+    const diagnosis = await this.check.run(
+      this.opts.mac,
+      probe && allow,
+      () => (allow ? this.profile() : Promise.reject()),
+      {
+        mode: this.nativeNew,
+        awake: power.active,
+        keepAwake: this.organizer.enabled,
+        error: power.failed ? "power" : undefined,
+      },
+    );
+    return {
+      ...diagnosis,
+      linked: [...this.bridge.sessions.values()].filter((s) => s.live && !s.ended && !s.lab).length,
+      pending: this.bridge.pending(),
+      uptime: Math.floor(process.uptime()),
+    };
   }
   private readonly skillSummary = new ProfileSummary();
   private shelf: Item[] = [];
@@ -315,6 +327,24 @@ export class Desk {
   }
   async macSkills(filter: string) {
     return summarize(await this.inspectSkills(filter), filter);
+  }
+  resources(keep: ReadonlySet<string>) {
+    requireThat(!this.stopping, 410, "closed");
+    return scanResources(
+      this.bridge.sessions.values(),
+      this.desktop?.samples() ?? [],
+      this.desktop?.minutes,
+      keep,
+    );
+  }
+  releaseIdle(targets: ParkTarget[], keep: ReadonlySet<string>, current: () => boolean) {
+    requireThat(this.desktop && !this.stopping && current(), 409, "stale");
+    return this.desktop.release(targets, keep, () => !this.stopping && current());
+  }
+  setIdleMinutes(value: unknown) {
+    requireThat(this.desktop && !this.stopping, 409, "host");
+    this.desktop.setMinutes(value);
+    return { minutes: this.desktop.minutes };
   }
   usage() {
     return this.desktop?.usage() ?? [];

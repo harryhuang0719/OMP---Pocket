@@ -275,7 +275,7 @@ try {
   assert.equal(await $("input").inputValue(), "测试未发草稿");
   await $("input").fill("");
   await tap("openInfo");
-  assert((await $("viewInfo").innerText()).includes("2.2.2"));
+  assert((await $("viewInfo").innerText()).includes("2.3.0"));
   await Promise.all([page.waitForEvent("load"), tap("reloadPage")]);
   await page.getByRole("heading", { name: "移动端" }).waitFor();
   await seen("P013");

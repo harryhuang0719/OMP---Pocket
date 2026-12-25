@@ -1,3 +1,4 @@
+import { historyList } from "./task-history.ts";
 import { cooperation } from "./team.ts";
 import { version } from "../package.json";
 import { activeSite, jumpSite, peers, siteName, type Landing } from "./sites.ts";
@@ -218,6 +219,7 @@ type Props = {
       | "get"
       | "sessions"
       | "health"
+      | "resources"
       | "notify"
       | "queue"
       | "pickup"
@@ -596,11 +598,13 @@ export function station(o: Props) {
     const now = t("更新于 ", "Updated ") + recent(local.seen || Date.now());
     const syncLabel = o.demo
       ? t("离线演示", "Offline demo")
-      : hosts.size > 1
-        ? hostLabel(local) + " · " + ready + "/" + hosts.size + t(" 在线", " online")
-        : local.status === "online"
-          ? now
-          : busyLabel(local);
+      : tab === "work" && page
+        ? hostLabel(local) + " · " + now
+        : hosts.size > 1
+          ? hostLabel(local) + " · " + ready + "/" + hosts.size + t(" 在线", " online")
+          : local.status === "online"
+            ? now
+            : busyLabel(local);
     status.textContent = status.title = syncLabel;
     phoneBrand.setAttribute("aria-label", title("hosts") + " · " + hostLabel(local));
     root.dataset.tab = tab;
@@ -964,6 +968,12 @@ export function station(o: Props) {
       );
     content.append(
       link(t("连接与权限", "Connection & permissions"), "wifi", () => go("health")),
+      link(
+        t("主机资源", "Host resources"),
+        "pc",
+        () => go("resources"),
+        t("进程、内存与空闲回收", "Processes, memory and idle release"),
+      ),
       link(t("任务通知", "Notifications"), "notifyIcon", () => go("notify")),
     );
     groupTitle(content, t("使用偏好", "Preferences"));
@@ -1233,6 +1243,13 @@ export function station(o: Props) {
         content,
         hostLabel(local) + " · " + phaseLabel(q.state) + " · " + when(q.created) + " · #" + q.id.slice(0, 8),
       );
+      if (q.history?.events.length)
+        content.append(
+          historyList(
+            q.history,
+            q.ticket ? o.catalog().library?.completed.find((v) => v.id === q.ticket) : undefined,
+          ),
+        );
       if (q.state === "uncertain")
         note(
           content,
@@ -1489,7 +1506,10 @@ export function station(o: Props) {
         .catch(() => {
           if (gen === shown) page = undefined;
         });
-    await Promise.all([fetchOne(local), ...others().map(fetchOne), work]);
+    // Receipts belong only to this paired device and host. Opening or
+    // refreshing Recovery must not poll unrelated hosts.
+    if (tab === "work") await Promise.all([fetchOne(local), work]);
+    else await Promise.all([fetchOne(local), ...others().map(fetchOne), work]);
     if (gen !== shown || !active) return;
     lastUpdate = Date.now();
     busy = false;
@@ -1505,6 +1525,7 @@ export function station(o: Props) {
     }
     void refresh();
   }
+  let reconnectWork = false;
   function sync() {
     const c = selected(),
       now = c?.id + "." + c?.epoch + "." + c?.control;
@@ -1529,9 +1550,17 @@ export function station(o: Props) {
     if (o.offline()) {
       local.board = undefined;
       local.status = "offline";
+      reconnectWork = tab === "work";
       page = undefined;
       paint();
       return;
+    }
+    if (reconnectWork) {
+      reconnectWork = false;
+      if (tab === "work" && !busy) {
+        void refresh(true);
+        return;
+      }
     }
     if (tab === "team" && team.rejoin()) {
       local.status = "online";

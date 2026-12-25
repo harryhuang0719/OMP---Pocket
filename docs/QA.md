@@ -90,6 +90,13 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.3.0 回执、连接与主机资源
+
+- `bun run check` 覆盖中断计数、报告字段、记录边界、过期的窗口快照、休眠计时、读取失败时暂停回收以及静态资源压缩协商。
+- `bun run native:mobile` 在 WebKit 和 Chromium 运行本地模拟模型。核对提问保护、断网重连、回执与原始进程数。切换浅色和深色、320 像素窄屏与展开横屏。截图只用临时数据。
+- `bun run terminal:test` 和 `bun run share:test` 检查隔离进程可见范围与主动分享。`bun run terminal:webkit` 与 `bun run terminal:chrome` 检查仅分享时不出现回收控件。
+- `REAL_IDLE=1 bun run mac:idle` 按真实时间等待默认回收周期。在等待期间核对原桌面窗口存活，退出后核对历史、进程和写入锁。不要用日常会话测试释放操作。
+
 ## 2.2.2 接入分享
 
 `bun run share:test` 用临时 OMP 窗口验证进程筛选、登记延迟、首次确认丢失和自动重连。重试后只应有一个接入者，不得重复提交任务或重放接入前的文字。`bun run terminal:webkit` 与 `bun run terminal:chrome` 还会在配对的临时浏览器里验证 `/mac` 引导、只读与控制两种分享、控制按钮与窄屏布局。平台名称来自主机。模拟 WSL2 标签和 Ubuntu 虚拟机均不能代替 WSL2 真机验收。

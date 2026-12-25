@@ -205,6 +205,29 @@ try {
   // The service admits 48 requests a second. Where OMP starts in under a second (the Linux VMs),
   // the requests above and the polls below would otherwise share one window.
   await pause(1050);
+  const probeResources = { op: "resources", epoch: firstIndex.client.epoch, keep: [] };
+  const memory = await call(k, probeResources);
+  assert.equal(memory.rows.length, 1);
+  assert.equal(memory.rows[0].kind, "workspace");
+  assert.equal(memory.rows[0].room, selected);
+  assert(!memory.rows[0].eligible && memory.rows[0].memoryMB > 0);
+  assert(
+    !("minutes" in memory) &&
+      !JSON.stringify(memory).includes(root) &&
+      !JSON.stringify(memory).includes("pid"),
+  );
+  await assert.rejects(call(k, { ...probeResources, epoch: -1 }), /stale/);
+  await assert.rejects(call(k, { ...probeResources, keep: [2] }), /format/);
+  await assert.rejects(call(k, { ...probeResources, key: selected }), /format/);
+  await assert.rejects(
+    call(k, { op: "releaseIdle", epoch: firstIndex.client.epoch, check: memory.check, keep: [] }),
+    /stale/,
+  );
+  await assert.rejects(
+    call(k, { op: "idlePolicy", epoch: firstIndex.client.epoch, check: memory.check, minutes: 15 }),
+    /stale/,
+  );
+  pass("isolated RSS with no process handle or cleanup authority, exact controller epoch and shape");
   await send(selected, "记住代号 ABC83");
   await until(async () => {
     const r = (await sync()).rooms[0];

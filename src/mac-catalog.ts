@@ -17,6 +17,13 @@ import {
   renameSync,
   unlinkSync,
 } from "node:fs";
+import {
+  IdlePolicy,
+  matchesCandidate,
+  releaseChecked,
+  type Candidate as ParkTarget,
+  type WindowSample,
+} from "./resources.ts";
 import { randomUUID } from "node:crypto";
 import { hosts, type Bridge, type Client, type Host } from "./collab.ts";
 import { clients } from "./desktop.ts";
@@ -173,10 +180,25 @@ export class MacCatalog {
     private cfg: Config,
   ) {
     privateFolder(cfg.data);
+    this.policy = new IdlePolicy(cfg.data);
     this.mux = join(cfg.data, "mac.tmux.sock");
     this.overlay = join(cfg.data, "mac-collab.yml");
   }
   private idle = new IdleWindows();
+  private readonly policy: IdlePolicy;
+  get minutes() {
+    return this.policy.minutes;
+  }
+  setMinutes(value: unknown) {
+    requireThat(!this.closed && !this.ending, 409, "starting");
+    if (value !== this.minutes) {
+      this.policy.set(value);
+      this.idle.reset();
+    }
+  }
+  release(targets: ParkTarget[], keep: ReadonlySet<string>, current: () => boolean) {
+    return releaseChecked(targets, keep, current, (t) => this.park(t.key, t.token, current, true, t));
+  }
   private inspecting = false;
   private ending = false;
   private lastSample = 0;
@@ -258,7 +280,7 @@ export class MacCatalog {
         this.idle.forget(s.info.windowId);
     }
   }
-  usage(): WindowUsage[] {
+  samples(): WindowSample[] {
     return this.windows().map((w) => {
       const status = windowState(w);
       const state =
@@ -270,12 +292,19 @@ export class MacCatalog {
               : "protected"
             : "idle";
       return {
-        token: w.token,
-        state,
+        entry: w,
+        reason: state === "busy" && w.room?.resourceState === "queued" ? "queued" : state,
         idleMs: state === "idle" ? this.idle.elapsed(w, time()) : 0,
-        memoryMB: resourceUsage(w),
       };
     });
+  }
+  usage(): WindowUsage[] {
+    return this.samples().map(({ entry, reason, idleMs }) => ({
+      token: entry.token,
+      state: reason === "queued" || reason === "unverified" ? "busy" : reason,
+      idleMs,
+      memoryMB: resourceUsage(entry),
+    }));
   }
   resetPresence() {
     this.protectedRooms.clear();
@@ -293,11 +322,12 @@ export class MacCatalog {
     );
   }
   background(at = time()) {
-    if (this.closed || this.inspecting || this.ending || at - this.lastSample < 15000) return;
+    if (this.closed || this.inspecting || this.ending || !this.minutes || at - this.lastSample < 15000)
+      return;
     this.lastSample = at;
     this.inspecting = true;
     try {
-      const list = this.idle.eligible(this.windows(), (w) => this.protected(w), at);
+      const list = this.idle.eligible(this.windows(), (w) => this.protected(w), at, this.minutes * 60000);
       if (!this.opening && list.length) {
         const target = list[0];
         this.idle.forget(target.token);
@@ -309,7 +339,7 @@ export class MacCatalog {
       this.inspecting = false;
     }
   }
-  async park(key: string, token: string, current: () => boolean, automatic = false) {
+  async park(key: string, token: string, current: () => boolean, automatic = false, target?: ParkTarget) {
     requireThat(!this.closed && !this.opening && !this.ending && current(), 409, "starting");
     requireThat(/^[a-f0-9]{8}-[a-f0-9]{4}$/.test(key) && /^[a-f0-9]{32}$/.test(token), 400, "format");
     const check = () => {
@@ -328,6 +358,7 @@ export class MacCatalog {
         "kept",
       );
       requireThat(!automatic || !this.protected(found), 409, "kept");
+      if (target) requireThat(matchesCandidate(target, found), 409, "stale");
       requireThat(!this.closed && current(), 410, "closed");
       return found;
     };

@@ -124,13 +124,19 @@ async function make(id: string, name: string) {
   let offline = false;
   async function serve(req: Request, route: string) {
     if (offline) return new Response(null, { status: 503 });
-    const pass = new Headers({ host: site.host });
+    const pass = new Headers({
+      host: site.host,
+      "accept-encoding": req.headers.get("accept-encoding") ?? "identity",
+    });
     if (!req.headers.has("x-test-anonymous")) pass.set("cf-access-jwt-assertion", token);
     for (const key of ["origin", "sec-fetch-mode", "sec-fetch-site", "content-type"])
       if (req.headers.has(key)) pass.set(key, req.headers.get(key)!);
     const count = sent.length;
     const body = req.method === "POST" ? await req.text() : undefined;
     const reply = await fetch("http://localhost" + route, {
+      // This relay forwards the original encoding headers. Keep the wire
+      // bytes intact so a gzip response is decoded only once by its caller.
+      decompress: false,
       unix: socket,
       headers: pass,
       method: req.method,

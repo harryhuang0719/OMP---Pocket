@@ -1,3 +1,4 @@
+import { trackProcess } from "./resources.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import { homedir } from "node:os";
@@ -95,6 +96,7 @@ export class RPC {
       },
     );
     this.child = spawn(binary, args, { cwd: directory, env: fixture?.env ?? env, stdio: "pipe" });
+    trackProcess(this.session, this.child.pid, Date.now());
     this.child.stderr.resume();
     this.child.stdin.on("error", () => this.dead());
     this.child.on("error", () => this.dead());

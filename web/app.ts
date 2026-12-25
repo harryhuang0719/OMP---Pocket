@@ -1,3 +1,4 @@
+import { linkStats } from "./connection-log.ts";
 import { gateText, msg, setHostName } from "./locale.ts";
 import type { Auxiliary } from "./center.ts";
 import type { Activity } from "../src/activity.ts";
@@ -78,6 +79,8 @@ document.addEventListener("visibilitychange", announcePresence);
 async function end(manual: boolean) {
   if (stopped) return;
   stopped = true;
+  wakeRetry?.();
+  linkStats.reset();
   active?.abort();
   const device = keys;
   keys = null;
@@ -106,7 +109,9 @@ async function end(manual: boolean) {
     };
   }
 }
+let wakeRetry: (() => void) | undefined;
 function restart() {
+  wakeRetry?.();
   since = 0;
   active?.abort();
 }
@@ -145,23 +150,25 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
   if (!keys || stopped) throw new Error("closed");
   try {
     const timeout = AbortSignal.timeout(
-      q.op === "send" && q.files
-        ? 45000
-        : q.op === "health"
-          ? 55000
-          : q.op === "search"
-            ? 45000
-            : q.op === "result"
-              ? 35000
-              : q.op === "upload" || q.op === "download"
+      q.op === "releaseIdle"
+        ? 60000
+        : q.op === "send" && q.files
+          ? 45000
+          : q.op === "health"
+            ? 55000
+            : q.op === "search"
+              ? 45000
+              : q.op === "result"
                 ? 35000
-                : q.op === "project"
-                  ? 45000
-                  : q.op === "command"
-                    ? q.line.startsWith("/compact")
-                      ? 185000
-                      : 40000
-                    : 15000,
+                : q.op === "upload" || q.op === "download"
+                  ? 35000
+                  : q.op === "project"
+                    ? 45000
+                    : q.op === "command"
+                      ? q.line.startsWith("/compact")
+                        ? 185000
+                        : 40000
+                      : 15000,
     );
     const result = await call(keys, q, signal ? AbortSignal.any([timeout, signal]) : timeout);
     if (q.op !== "receipt" && result.status === "unknown") throw new Error("unknown");
@@ -179,6 +186,7 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         if (["observed", "sending", "queued"].includes(receipt.status)) return receipt;
       } catch {}
     }
+    if (q.op === "send" && !(e instanceof Refused)) linkStats.fault("delivery");
     if (e instanceof Ended) {
       // Only poll may renew the channel. An ambiguous action is never replayed.
       restart();
@@ -206,6 +214,8 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         "download",
         "receipt",
         "health",
+        "resources",
+        "idlePolicy",
         "result",
         "ping",
         "inbox",
@@ -272,6 +282,7 @@ async function poll() {
       if (result.activity) activity = result.activity;
       cursor = result.activityCursor ?? -1;
       setHostName(result.platform);
+      linkStats.connected();
       ui.update(rows, result.lab, result.proof, {
         ...directory,
         sharing: result.sharing,
@@ -279,6 +290,7 @@ async function poll() {
         relay: result.relay,
         selected: result.selected,
         version: result.version,
+        hostVersion: result.hostVersion,
         nativeNew: result.nativeNew === true,
         client: result.client,
         activity,
@@ -295,7 +307,9 @@ async function poll() {
       wait = 250;
     } catch (e) {
       if (stopped) return;
+      if (c.signal.aborted && c.signal.reason !== "timeout") continue;
       if (e instanceof Ended) {
+        linkStats.lost("expired");
         if (await reconnect(activeKeys)) {
           cached = undefined;
           version = 0;
@@ -305,16 +319,35 @@ async function poll() {
         await end(false);
         return;
       }
-      if (c.signal.aborted && c.signal.reason !== "timeout") continue;
       cached = undefined;
       if (e instanceof Error && e.message === "resync") {
+        linkStats.fault("sync");
         since = 0;
         rows = [];
         continue;
       }
+      linkStats.lost(
+        !navigator.onLine
+          ? "offline"
+          : c.signal.reason === "timeout"
+            ? "timeout"
+            : e instanceof Error && e.message === "rate"
+              ? "rate"
+              : "network",
+      );
       ui.lost();
       if ($("shell").hidden) gateText($("gateText"), () => msg("暂时连不上 Mac，正在重试…"));
-      await new Promise((r) => setTimeout(r, wait));
+      // Wake immediately on foreground / network return instead of waiting
+      // through the previous backoff. Back off more while the app is hidden.
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(wake, document.hidden ? 15000 : wait);
+        function wake() {
+          clearTimeout(timer);
+          if (wakeRetry === wake) wakeRetry = undefined;
+          resolve();
+        }
+        wakeRetry = wake;
+      });
       wait = Math.min(4500, wait * 2);
     } finally {
       clearTimeout(t);
@@ -565,6 +598,7 @@ window.addEventListener("pagehide", () => {
 });
 window.addEventListener("online", restart);
 window.addEventListener("offline", () => {
+  if (keys && !stopped) linkStats.lost("offline");
   ui.lost();
   restart();
 });

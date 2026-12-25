@@ -45,7 +45,7 @@ Use this option only for **fresh installs on a network you manage**. The phone m
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.2.2, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.3.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Project materials
 
@@ -99,7 +99,7 @@ To disconnect, run `./omp-pocket hosts deny https://main.example.com` on the des
 
 ## Recover or hand off work
 
-`/recover` lists up to seven days of records tied to the original device and session. The host retains at most 256 records. Finished tasks drop their command text from this log. OMP keeps its own conversation history. Queued, failed or uncertain text can remain encrypted on the host. Keep passwords and secrets out of prompts.
+Open [Task receipts and host resources](STATUS.en.md) for connection checks and idle windows. `/recover` lists up to seven days of records tied to the original device and session. The host retains at most 256 records. Finished tasks drop their command text from this log. OMP keeps its own conversation history. Queued, failed or uncertain text can remain encrypted on the host. Keep passwords and secrets out of prompts.
 
 - **Two devices reconnecting together**. The first device back may have control. If the original device shows **Viewing**, use **Take control** there and return to `/recover`. Another device cannot recover your private queue, even with control of the host.
 - **Held queue**. Reopen the original session and choose **Restore as paused**. Check the order in `/queue` and explicitly resume.

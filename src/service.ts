@@ -1,3 +1,6 @@
+import { validMinutes, type Scan } from "./resources.ts";
+import { clientStyles, precompress, acceptsGzip } from "./web-assets.ts";
+import { version as hostVersion } from "../package.json";
 import { validLocation } from "./reading.ts";
 import { validQueueEdit } from "./turns.ts";
 import { browserLicense } from "./browser-license.ts";
@@ -32,6 +35,8 @@ type Device = {
   last?: number;
   visible?: boolean;
   presenceStamp?: number;
+  resourcePlan?: { epoch: number; expires: number; scan: Scan };
+  resourceReads?: number[];
   preview?: { key: string; id: string; token: string; expires: number };
   fromPhone: CryptoKey;
   fromMac: CryptoKey;
@@ -68,9 +73,7 @@ async function assets(trial: boolean, terminal = false) {
         '">',
     );
   else if (trial) html = html.replace("<head>", '<head><meta name="omp-trial" content="isolated">');
-  const css = (
-    await Promise.all(["app", "station"].map((name) => Bun.file(resolve(web, name + ".css")).text()))
-  ).join("\n");
+  const css = await clientStyles();
   const license = await browserLicense();
   const mapped = new Map<string, [string | Uint8Array<ArrayBuffer>, string]>([
     ["/", [html, "text/html"]],
@@ -137,7 +140,7 @@ async function assets(trial: boolean, terminal = false) {
     mapped.set("/notify.js", [await Bun.file(resolve(web, "notify.js")).text(), "text/javascript"]);
   mapped.set("/apple-touch-icon.png", mapped.get("/omp/favicon-180x180.png")!);
   mapped.set("/favicon.ico", mapped.get("/omp/favicon.svg")!);
-  return mapped;
+  return { mapped, packed: precompress(mapped) };
 }
 export interface Trial {
   socket: string;
@@ -462,6 +465,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     let value: unknown,
       error: string | undefined,
       bye = false;
+    let endSubmission: (() => void) | undefined;
     const mutates =
       !!d.id &&
       [
@@ -475,6 +479,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "download",
         "preview",
         "windows",
+        "resources",
+        "releaseIdle",
+        "idlePolicy",
         "inbox",
         "earlier",
         "locate",
@@ -518,6 +525,16 @@ export async function createService(options: { lab?: boolean; now?: () => number
       ) {
         room.journal = tasks.bind(room, () => stamp(writer));
       }
+      if (
+        tasks &&
+        d.id &&
+        d.id === writer &&
+        room?.journal &&
+        (m?.op === "send" || m?.op === "command") &&
+        typeof m.tx === "string" &&
+        m.tx.length === 36
+      )
+        endSubmission = tasks.submission(stamp(d.id), room.id, m.tx, at);
       if (m?.op === "board" && tasks && desk && d.id && terminal && exact(m, ["op"])) {
         const config = hosts(terminal.devices.folder),
           control = writer === d.id;
@@ -646,7 +663,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 24,
+                version: 25,
+                hostVersion,
                 platform: hostLabel(),
                 ...(d.id && d.id === writer ? { sharing: desk.sharing() } : {}),
                 serverTime: now(),
@@ -737,7 +755,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
         );
         const session = bridge.sessions.get(m.room);
         requireThat(session?.live, 410, "closed");
-        value = desk.organizer.runView(session);
+        const log = desk.organizer.runView(session);
+        value = { ...log, history: tasks?.history(stamp(d.id), session, log.start) };
       } else if (m?.op === "locate" && desk && d.id) {
         requireThat(validLocation(m), 400, "format");
         requireThat(
@@ -780,6 +799,65 @@ export async function createService(options: { lab?: boolean; now?: () => number
           "stale",
         );
         value = desk.editQueue(m.room, m.revision, m.edit);
+      } else if (
+        (m?.op === "resources" || m?.op === "releaseIdle" || m?.op === "idlePolicy") &&
+        desk &&
+        d.id &&
+        terminal
+      ) {
+        const allowed = () =>
+          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted;
+        requireThat(allowed(), 409, "stale");
+        const setting = m.op === "idlePolicy",
+          read = m.op === "resources";
+        const keys = setting
+          ? ["op", "epoch", "minutes", "check"]
+          : read
+            ? ["op", "epoch", "keep"]
+            : ["op", "epoch", "keep", "check"];
+        requireThat(
+          exact(m, keys) &&
+            (setting
+              ? validMinutes(m.minutes)
+              : Array.isArray(m.keep) &&
+                m.keep.length <= 128 &&
+                m.keep.every((v: unknown) => typeof v === "string" && v.length <= 48)),
+          400,
+          "format",
+        );
+        if (read) {
+          const accessed = (d.resourceReads ?? []).filter((t) => t > now() - 3000);
+          requireThat(accessed.length < 4, 429, "rate");
+          d.resourceReads = [...accessed, now()];
+          d.resourcePlan = undefined;
+          const scan = desk.resources(new Set<string>(m.keep));
+          d.resourcePlan = { epoch: controlVersion, expires: now() + 60000, scan };
+          value = scan.page;
+        } else {
+          const plan = d.resourcePlan;
+          requireThat(
+            plan &&
+              plan.epoch === controlVersion &&
+              plan.expires > now() &&
+              plan.scan.page.check === m.check &&
+              plan.scan.page.minutes,
+            409,
+            "stale",
+          );
+          // Consume before the first asynchronous close. A lost response or
+          // double tap cannot re-run a batch, even on the same channel.
+          d.resourcePlan = undefined;
+          if (setting) value = desk.setIdleMinutes(m.minutes);
+          else {
+            requireThat(plan.scan.targets.length > 0, 409, "stale");
+            value = await desk.releaseIdle(
+              plan.scan.targets,
+              new Set<string>(m.keep),
+              () => allowed() && plan.expires > now(),
+            );
+          }
+        }
+        requireThat(allowed(), 409, "stale");
       } else if (m?.op === "windows" && desk && d.id) {
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
         value = { windows: desk.usage() };
@@ -876,7 +954,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
         exact(m, ["op", "probe"]) &&
         typeof m.probe === "boolean"
       ) {
+        const expected = controlVersion;
         value = await desk.diagnostics(m.probe);
+        requireThat(
+          current(d) && d.id === writer && controlVersion === expected && !req.signal.aborted,
+          409,
+          "stale",
+        );
       } else if (m?.op === "files" && desk && exact(m, ["op", "room"])) {
         const r = bridge.sessions.get(m.room);
         requireThat(r, 410, "closed");
@@ -1030,6 +1114,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     } catch (e) {
       error = e instanceof Fault ? e.code : "rejected";
     } finally {
+      endSubmission?.();
       if (mutates) writes--;
     }
     if (!current(d)) return blank(401);
@@ -1061,7 +1146,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         req.headers.has("cf-connecting-ip")
       )
         return blank(403);
-      const f = files.get(url.pathname);
+      const f = files.mapped.get(url.pathname);
       if (req.method === "GET" && f) {
         if (url.pathname === "/" && terminal && typeof f[0] === "string") {
           const { peers } = hosts(terminal.devices.folder);
@@ -1086,7 +1171,16 @@ export async function createService(options: { lab?: boolean; now?: () => number
             return output;
           }
         }
-        return response(f[0], 200, f[1] + (f[1].startsWith("image/") ? "" : "; charset=utf-8"));
+        const compressed = files.packed.get(url.pathname);
+        const useGzip = compressed && acceptsGzip(req.headers.get("accept-encoding"));
+        const result = response(
+          useGzip ? compressed : f[0],
+          200,
+          f[1] + (f[1].startsWith("image/") ? "" : "; charset=utf-8"),
+        );
+        if (compressed) result.headers.set("vary", "Accept-Encoding");
+        if (useGzip) result.headers.set("content-encoding", "gzip");
+        return result;
       }
       // A separate opt-in surface for paired consoles. The ordinary endpoints,
       // Access policy, origin checks and device signatures remain mandatory.

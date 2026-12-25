@@ -1,13 +1,13 @@
-import { version as webVersion } from "../package.json";
+import { diagnostics } from "./diagnostics.ts";
 import { testRoomLabel } from "./system-copy.ts";
-import { localizedLabels, quantity, msg, uiLocale, uiLabel } from "./locale.ts";
+import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
 import { createInbox } from "./inbox.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
 import type { Room, Catalog } from "./ui.ts";
 import { alerts } from "./alerts.ts";
 import { downloads } from "./downloads.ts";
-import { roomRef, displayTitle, type Ticket, type Diagnostics, type Organize } from "../src/shared.ts";
+import { roomRef, displayTitle, type Ticket, type Organize } from "../src/shared.ts";
 
 export type Peer = {
   id: string;
@@ -18,6 +18,7 @@ export type Peer = {
   push?: { mode: "off" | "all" | "important"; key: string; failed: boolean };
 };
 export type Auxiliary =
+  | import("../src/resource-types.ts").ResourceRequest
   | import("../src/material-types.ts").MaterialRequest
   | import("../src/assignment.ts").TeamRequest
   | { op: "intakeCount"; epoch: number }
@@ -97,6 +98,8 @@ export function createCenter(o: {
   demoStart: () => void;
   openProject: (id: string) => void;
   showQueue: () => void;
+  keep: () => string[];
+  records: () => void;
   online: () => boolean;
 }) {
   const panel = $<HTMLDialogElement>("center"),
@@ -244,97 +247,14 @@ export function createCenter(o: {
       box.append(row);
     }
   }
-  let round = 0;
-  function showKeep() {
-    const b = $<HTMLButtonElement>("keepAwake");
-    const lib = o.catalog().library;
-    b.setAttribute("aria-checked", String(!!lib?.keepAwake));
-    b.textContent = lib?.keepAwake ? msg("开") : msg("关");
-    b.disabled = !allowed() || !lib || o.demo;
-  }
-  async function health(probe = false) {
-    const id = ++round,
-      lines = $("statusLines"),
-      button = $<HTMLButtonElement>("probeSearch");
-    button.hidden = true;
-    button.textContent = "";
-    const live = () => panel.open && tab === "health" && id === round && allowed();
-    showKeep();
-    if (!allowed()) {
-      lines.textContent = msg("请先在这台设备上接手控制。");
-      return;
-    }
-    if (o.demo) {
-      lines.textContent = msg("离线演示不连接 Mac。");
-      return;
-    }
-    lines.textContent = probe ? msg("正在测试只读检索…") : msg("正在检查 Mac 与 OMP…");
-    try {
-      const begin = performance.now();
-      await o.send({ op: "ping" });
-      const latency = Math.round(performance.now() - begin);
-      if (!live()) return;
-      const d: Diagnostics = await o.send({ op: "health", probe });
-      if (!live()) return;
-      lines.replaceChildren();
-      const metric = (k: string, v: string, bad = false) => {
-        const row = el("div", "health-line");
-        row.append(el("span", "", k), el("b", bad ? "warning" : "", v));
-        lines.append(row);
-      };
-      metric("Pocket · Web", webVersion);
-      metric("Pocket · Host", d.version + msg(" · 已连接"));
-      metric(msg("设备往返"), latency + " ms");
-      metric(msg("原生 OMP"), d.omp || msg("未响应"), !d.omp);
-      metric(msg("默认新建"), d.mode ? msg("Mac 原生") : msg("隔离工作区"));
-      metric(msg("连接设备"), String(peer()?.connected ?? 1));
-      metric(
-        msg("防止空闲睡眠"),
-        d.error === "power"
-          ? msg("未能启用")
-          : d.awake
-            ? msg("生效中")
-            : d.keepAwake
-              ? msg("待命")
-              : msg("关闭"),
-        !!d.error,
-      );
-      if (d.skills !== undefined) {
-        metric(msg("技能"), String(d.skills));
-        if (d.sessionOnly) metric(msg("工具清单"), msg("仅会话命令，来源未标明"));
-        if (d.commands.length) metric(msg("命令行"), d.commands.join(" · "));
-        for (const [name, count] of d.services) metric(name, quantity(count, " 个工具"));
-      } else metric(msg("工具清单"), msg("不可用"));
-      button.hidden = !d.searchTitle;
-      button.textContent = d.searchTitle ? msg("测试 ") + d.searchTitle + msg(" 语义检索") : "";
-      if (probe && d.searchTitle) {
-        const desc =
-          d.probe === "ready"
-            ? msg("语义命中")
-            : d.probe === "keyword"
-              ? msg("关键词降级")
-              : d.probe === "unavailable"
-                ? msg("连接失败")
-                : msg("待核对");
-        metric(d.searchTitle, desc, d.probe !== "ready");
-        if (d.reason) lines.append(el("p", "file-note", uiLabel(d.reason)));
-        if (d.probe === "keyword")
-          lines.append(
-            el("p", "file-note", msg("当前可查关键词，近义表达可能漏掉。可尝试项目原名或记录编号。")),
-          );
-      }
-    } catch {
-      if (live()) lines.textContent = msg("检查失败。请确认连接后重试。");
-    }
-  }
-  $("keepAwake").onclick = async () => {
-    if (await o.manage({ kind: "keepAwake", value: !o.catalog().library?.keepAwake })) {
-      showKeep();
-      void health();
-    }
-  };
-  $("probeSearch").onclick = () => void health(true);
+  const health = diagnostics({ ...o, nameOf, allowed, visible: () => panel.open && tab === "health" });
   $("healthInfo").onclick = () => open("health");
+  $("mobileHistory").onclick = () => {
+    if (!allowed()) return;
+    panel.close();
+    o.dismiss();
+    o.records();
+  };
   function draw() {
     const activity = o.catalog().activity ?? [],
       list = o.rooms(),
@@ -483,7 +403,8 @@ export function createCenter(o: {
     tick();
     content.scrollTop = held;
   }
-  function select(next: Panel) {
+  function select(next: Panel, detail = false) {
+    if (tab === "health" && next !== "health") health.clear();
     if (tab === "get") files.clear();
     if (tab === "tasks" && next !== "tasks") inbox.leave();
     tab = next;
@@ -497,7 +418,7 @@ export function createCenter(o: {
     $("centerRefresh").hidden =
       !(next === "health" || (next === "get" && o.current())) || !allowed() || o.demo;
     $("centerRefresh").setAttribute("aria-label", next === "health" ? msg("重新检查") : msg("刷新文件"));
-    if (tab === "health") void health();
+    if (tab === "health") health.open(detail);
     if (tab === "tasks") {
       inbox.enter();
       signature = "";
@@ -509,26 +430,20 @@ export function createCenter(o: {
     }
     if (tab === "notify") notification.paint();
   }
-  function open(which: Panel = "tasks") {
+  function open(which: Panel | "resources" = "tasks") {
     o.dismiss();
     if (!panel.open) {
       panel.showModal();
       window.clearInterval(clock);
       clock = window.setInterval(tick, 1000);
     }
-    select(which);
+    select(which === "resources" ? "health" : which, which === "resources");
   }
   function sync() {
     const supported = !!peer() || o.demo;
     $("healthInfo").hidden = !supported;
-    if (panel.open && tab === "health") {
-      showKeep();
-      if (!allowed()) {
-        $("statusLines").textContent = msg("请先在这台设备上接手控制。");
-        $("probeSearch").hidden = true;
-        $("probeSearch").textContent = "";
-      }
-    }
+    $("mobileHistory").hidden = o.demo || !allowed() || (o.catalog().version ?? 0) < 20;
+    health.sync();
     for (const id of ["dockTasks", "taskSide", "taskInfo", "taskRecent"]) $(id).hidden = !supported;
     $("getInfo").hidden = !peer() || !allowed() || o.current()?.access !== "control" || !!o.current()?.lab;
     $("observing").hidden = allowed();
@@ -589,12 +504,13 @@ export function createCenter(o: {
     $(name).onclick = () => open();
   $("getInfo").onclick = () => open("get");
   $("centerClose").onclick = () => panel.close();
-  $("centerRefresh").onclick = () => (tab === "health" ? void health() : void files.list());
+  $("centerRefresh").onclick = () => (tab === "health" ? health.refresh() : void files.list());
   for (const b of Array.from(panel.querySelectorAll<HTMLButtonElement>("[data-panel]")))
     b.onclick = () => select(b.dataset.panel as Panel);
   panel.onclose = () => {
     if (panel.open) return;
     inbox.leave();
+    health.clear();
     window.clearInterval(clock);
     files.clear();
     note("");
@@ -629,7 +545,7 @@ export function createCenter(o: {
       $("recentFiles").replaceChildren();
       $("pastJobs").replaceChildren();
       $("statusLines").replaceChildren();
-      round++;
+      health.clear();
       files.clear();
       mark(false);
     },

@@ -616,12 +616,27 @@
       <button type="button" data-inbox-mode="attention" aria-pressed="true" id="openJobs">待处理</button>
       <button type="button" data-inbox-mode="projects" aria-pressed="false" id="projectJobs">按项目</button>
       <button type="button" data-inbox-mode="all" aria-pressed="false" id="allJobs">全部</button>
+      <button type="button" id="mobileHistory" title="手机任务记录" aria-label="手机任务记录" hidden><svg aria-hidden="true"><use href="#clock"/></svg></button>
     </div><p id="sinceSummary" hidden></p><div id="jobList"></div><div id="jobEvents"><div id="pastJobs"></div><div id="activityEvents"></div></div></section>
     <section id="healthView" hidden>
-      <div id="statusLines" aria-live="polite"></div>
+      <div id="healthOverview">
+        <div id="connectionStatus" role="status"></div>
+        <div id="healthNav" hidden>
+          <button type="button" id="viewResources"><svg aria-hidden="true"><use href="#pc"/></svg>主机资源<svg aria-hidden="true"><use href="#right"/></svg></button>
+          <button type="button" id="copyDiagnostics" aria-describedby="reportHint"><svg aria-hidden="true"><use href="#copy"/></svg>复制脱敏报告</button>
+        </div>
+        <div id="statusLines" aria-live="polite"></div>
       <button type="button" class="status-action" id="probeSearch" hidden></button>
       <div class="status-toggle"><span>长任务保持唤醒<small>执行满 1 分钟生效，等待审批或结束时释放，最长 4 小时。屏幕仍可休眠。</small></span><button type="button" id="keepAwake" role="switch" aria-checked="false" aria-label="长任务保持唤醒"></button></div>
       <p class="file-note">工具数量取自 Mac 默认配置，登录与可用性取决于当前项目。已获授权的可选服务才会显示测试入口。</p>
+      <p id="reportHint" class="file-note">报告只含版本、计数与连接状态。仅复制到本机。</p>
+      </div>
+      <div id="resourcesView" hidden>
+        <button type="button" id="backHealth">连接状态</button>
+        <h2 id="resourceTitle">主机资源</h2>
+        <p id="resourceStatus" role="status"></p>
+        <div id="resourceBody" aria-labelledby="resourceTitle"></div>
+      </div>
     </section>
     <section id="getView" hidden><p id="getLocation"></p><div id="getContent"></div><div id="recentFiles"></div></section>
     <section id="notifyView" hidden>
@@ -640,7 +655,7 @@
   <div class="rcHead"><h2 id="historyName">历史预览</h2><button class="square" id="dismissHistory" aria-label="关闭预览"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
   <p id="historyProject"></p>
   <div id="historyLines" tabindex="0"></div>
-  <p id="historyFoot">预览不启动窗口。继续后沿用 Mac 权限，离开后空闲 5 分钟自动收起。</p>
+  <p id="historyFoot">预览不启动窗口。继续后沿用原权限。空闲回收时间可在 /resources 调整。</p>
   <button id="continueHistory" class="primary" type="button">继续会话</button>
 </dialog>
 <dialog id="leaveRoom" aria-labelledby="leaveTitle" aria-describedby="leaveText">

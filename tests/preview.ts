@@ -1,7 +1,7 @@
 import { fixturePolicy } from "./search-policy.ts";
 import { join } from "node:path";
 // Browser test fixture ONLY. Fresh private Unix origin and synthetic identity, no cloud calls.
-import { copyFileSync, mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, readFileSync, mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createService } from "../src/service.ts";
@@ -9,7 +9,8 @@ import { authorize, HOST, ISSUER } from "../src/access.ts";
 import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
 import { makeBridge } from "../src/collab.ts";
-import { privatePanes } from "../src/mac-windows.ts";
+import { privatePanes, procStamp } from "../src/mac-windows.ts";
+import { checkLease } from "../src/native-picker.ts";
 import { launchFixture, until, pause } from "../scripts/fixture.ts";
 import { pilotRoom } from "../scripts/pilot.ts";
 import { createInterface } from "node:readline";
@@ -183,6 +184,9 @@ const test = Bun.serve({
       origin: "https://" + HOST,
       "content-type": req.headers.get("content-type") || "",
       "Cf-Access-Jwt-Assertion": token,
+      ...(process.argv[3] === "reliability"
+        ? { "accept-encoding": req.headers.get("accept-encoding") ?? "" }
+        : {}),
     };
     return new Promise<Response>((resolve) => {
       const upstream = request(
@@ -194,6 +198,8 @@ const test = Bun.serve({
             const h: Record<string, string> = {};
             for (const name of [
               "content-type",
+              "content-encoding",
+              "vary",
               "content-security-policy",
               "cache-control",
               "x-content-type-options",
@@ -233,6 +239,9 @@ rl.on("close", end);
 process.on("SIGTERM", end);
 process.on("SIGINT", end);
 const seenPanes = new Set<number>();
+// Keep raw PID probes unchanged. Also track the specific child of each pane
+// for the multi-window test: a Linux parent may reap it at a later point.
+const seenChildren = new Map<number, { id: string; start?: string }>();
 for await (const l of rl) {
   if (privateTest && fixture && ["test-grant", "test-revoke"].includes(l)) {
     writeFileSync(
@@ -470,7 +479,15 @@ for await (const l of rl) {
     // Count OS processes separately from visible guests. A detached guest
     // disappearing from bridge.snapshot() must never make this test pass.
     const panes = privatePanes(root + "/data/mac.tmux.sock", fixture);
-    for (const v of panes.values()) seenPanes.add(v.pid);
+    for (const [id, v] of panes) {
+      seenPanes.add(v.pid);
+      if (!seenChildren.has(v.pid) && process.argv[3] === "reliability") {
+        const original = process.platform === "linux" ? procStamp(v.pid) : undefined;
+        if (process.platform === "linux" && (!original || original.state === "Z"))
+          throw Error("Expected a running child");
+        seenChildren.set(v.pid, { id, start: original?.start });
+      }
+    }
     let alive = 0;
     for (const pid of seenPanes)
       try {
@@ -480,6 +497,57 @@ for await (const l of rl) {
         if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
       }
     console.log(JSON.stringify({ panes: panes.size, alive, seen: seenPanes.size }));
+    continue;
+  }
+  if (nativeNew && fixture && l === "release-proof") {
+    const panes = privatePanes(root + "/data/mac.tmux.sock", fixture);
+    let active = 0,
+      gone = 0,
+      awaitingReap = 0,
+      unlocked = 0;
+    for (const [pid, child] of seenChildren) {
+      // Require the original PID to be gone or the same child to be
+      // defunct with no resident pages. A missing pane alone is insufficient.
+      const pane = panes.get(child.id);
+      if (pane?.pid === pid) {
+        process.kill(pid, 0);
+        if (process.platform === "linux") {
+          const live = procStamp(pid);
+          if (!child.start || live?.start !== child.start || live.state === "Z")
+            throw Error("Expected original running child");
+        }
+        active++;
+        continue;
+      }
+      if (pane) throw Error("Pane was replaced");
+      try {
+        process.kill(pid, 0);
+        const stat = process.platform === "linux" ? procStamp(pid) : undefined;
+        // If the parent reaped it between probes, demand ESRCH.
+        if (!stat) process.kill(pid, 0);
+        if (!child.start || stat?.start !== child.start || stat.state !== "Z")
+          throw Error("Original process is still alive");
+        const status = readFileSync("/proc/" + pid + "/status", "utf8");
+        if (!/^State:\s+Z\b/m.test(status) || /^VmRSS:\s+[1-9]/m.test(status))
+          throw Error("Process retained resident pages");
+        awaitingReap++;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "ESRCH") {
+          if (code !== "ENOENT") throw error;
+          try {
+            process.kill(pid, 0);
+            throw Error("Process still present");
+          } catch (retry) {
+            if ((retry as NodeJS.ErrnoException).code !== "ESRCH") throw retry;
+          }
+        }
+        gone++;
+      }
+      await checkLease(child.id, fixture);
+      unlocked++;
+    }
+    console.log(JSON.stringify({ panes: panes.size, active, gone, awaitingReap, unlocked }));
     continue;
   }
   if (l.trim() === "stop") await end();

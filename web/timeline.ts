@@ -1,3 +1,4 @@
+import { milestoneLabel } from "./task-history.ts";
 import { agentRows } from "./team.ts";
 import type { CallReceipt, RunView } from "../src/run-log.ts";
 import type { Room, Catalog } from "./ui.ts";
@@ -170,10 +171,16 @@ export function timeline(o: {
     duration.id = "traceElapsed";
     summary.replaceChildren(count, duration);
     const data: { at: number; line: HTMLElement }[] = [];
+    const recorded = new Set<string>();
+    for (const e of log.history?.events ?? []) {
+      if (!["submitted", "queued", "received", "echo", "waiting", "resumed"].includes(e.kind)) continue;
+      recorded.add(e.kind + "." + e.at);
+      data.push({ at: e.at, line: step(e.at, milestoneLabel(e.kind), e.kind) });
+    }
     if (start) data.push({ at: start, line: step(start, msg("已开始"), "started") });
     if (log.skipped) data.push({ at: start, line: step(start, msg("仅显示最近 80 次工具调用"), "partial") });
     for (const e of events.slice().reverse()) {
-      if (e.kind === "waiting" || e.kind === "resumed")
+      if ((e.kind === "waiting" || e.kind === "resumed") && !recorded.has(e.kind + "." + e.at))
         data.push({ at: e.at, line: step(e.at, labels[e.kind], e.kind) });
     }
     for (const c of log.calls) data.push({ at: c.at, line: call(c) });

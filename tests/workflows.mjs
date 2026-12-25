@@ -255,10 +255,16 @@ for (const engine of [webkit, chromium]) {
       });
       assert.equal(await $("keepAwake").getAttribute("aria-checked"), "false");
     }
-    await tap("centerClose");
+    await tap("viewResources");
+    await $("resourceBody").locator(".process-line").first().waitFor();
     await temp.locator("#takeHere").tap();
     await temp.locator("#claimControl").tap();
     await temp.locator("#observing").waitFor({ state: "hidden" });
+    await $("observing").waitFor();
+    await $("resourcesView").waitFor({ state: "hidden" });
+    assert.equal(await $("resourceBody").textContent(), "");
+    assert(await $("copyDiagnostics").isHidden());
+    await tap("centerClose");
     p = temp;
     await tap("centerClose");
     assert.equal(await $("input").inputValue(), "草稿保留");

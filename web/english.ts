@@ -440,8 +440,15 @@ export const english = {
   关闭这台设备的系统通知: "Turn off system alerts on this device",
   发送测试通知: "Send test notification",
   历史预览: "History preview",
-  "预览不启动窗口。继续后沿用 Mac 权限，离开后空闲 5 分钟自动收起。":
-    "Preview leaves the session closed. Resuming uses Mac permissions. Idle windows close 5 minutes after you leave.",
+  "预览不启动窗口。继续后沿用原权限。空闲回收时间可在 /resources 调整。":
+    "Preview leaves the session closed. Resuming keeps the original permissions. Set idle time in /resources.",
+  主机资源: "Host resources",
+  手机任务记录: "Mobile task history",
+  连接状态: "Connection",
+  复制脱敏报告: "Copy safe report",
+  "报告只含版本、计数与连接状态。仅复制到本机。":
+    "Only versions, counts and connection status go to your clipboard.",
+  "查看进程、内存和空闲回收": "Inspect processes, memory and idle release",
   "仅断开手机，保留后台": "Disconnect and keep running",
   确认退出: "Confirm exit",
   关闭交接: "Close handoff",
