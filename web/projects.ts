@@ -3,6 +3,8 @@ import type { MaterialDraft } from "../src/material-types.ts";
 import { materialPanel } from "./materials.ts";
 import { validProjectName } from "../src/commands.ts";
 import { $, el, glyph, toast } from "./render.ts";
+import { hubVersion } from "../src/project-hub.ts";
+import type { HubPanel } from "./hub.ts";
 import type { ProjectCard } from "../src/projects.ts";
 import type { MacRecord } from "../src/commands.ts";
 import type { Catalog, Room } from "./ui.ts";
@@ -16,6 +18,9 @@ export function projects(o: {
   prepare: () => void;
   send: (m: Auxiliary) => Promise<any>;
   pick: (v: MacRecord) => void;
+  hub: (id?: string) => void;
+  leaveHub: () => void;
+  refreshHub: () => void;
   choose: (room: string) => void;
   current: () => Room | undefined;
   hasFiles: (id: string) => boolean;
@@ -40,6 +45,9 @@ export function projects(o: {
     busy = false,
     composing = false;
   let known: ProjectCard[] = [];
+  let entry: HubPanel | undefined;
+  const directory = $("hubDirectory");
+  const hasHub = () => o.demo || (o.catalog().version ?? 0) >= hubVersion;
   const pane = $("materialsPane"),
     library = $<HTMLButtonElement>("projectMaterials");
   const canCollect = () => o.demo || (o.catalog().version ?? 0) >= 22;
@@ -58,6 +66,7 @@ export function projects(o: {
     if (!canCollect() || !allowed() || busy || !p.available) return;
     clearShelf();
     selected = p;
+    directory.hidden = true;
     error.textContent = "";
     details.hidden = list.hidden = place.hidden = add.hidden = reload.hidden = $("projectFoot").hidden = true;
     pane.hidden = back.hidden = false;
@@ -73,7 +82,10 @@ export function projects(o: {
       fromIntake,
       canPreviewIntake: o.demo || (o.catalog().version ?? 0) >= 23,
       valid: () => t === rev && dialog.open && allowed() && canCollect(),
-      finish: close,
+      finish: () => {
+        o.leaveHub();
+        close();
+      },
     });
   }
   function canCreate() {
@@ -84,6 +96,8 @@ export function projects(o: {
   }
   function reset() {
     rev++;
+    directory.hidden = true;
+    entry = undefined;
     clearShelf();
     selected = undefined;
     busy = false;
@@ -110,6 +124,7 @@ export function projects(o: {
   }
   function sync() {
     const can = o.available();
+    $("hubInfo").hidden = !can || !hasHub();
     for (const id of ["projectHome", "projectSide", "projectInfo"]) $(id).hidden = !can;
     if (dialog.open && (!allowed() || (shelf && !canCollect()))) close();
   }
@@ -125,6 +140,7 @@ export function projects(o: {
     return entry;
   }
   function detail(p: ProjectCard, created = false) {
+    directory.hidden = true;
     clearShelf();
     library.hidden = !canCollect();
     library.className = "preview-entry";
@@ -169,6 +185,7 @@ export function projects(o: {
         recent.append(
           row(r.alias, r.working ? msg("运行中") : msg("已在线，直接接入"), "pc", () => {
             close();
+            o.leaveHub();
             o.choose(r.id);
           }),
         );
@@ -180,6 +197,7 @@ export function projects(o: {
             "clock",
             () => {
               close();
+              o.leaveHub();
               o.pick(record);
             },
           ),
@@ -190,7 +208,7 @@ export function projects(o: {
     details.scrollTop = 0;
     back.focus({ preventScroll: true });
   }
-  async function open(pickId?: string, materials = false, suggest = true, intake = false) {
+  async function open(pickId?: string, materials = false, suggest = true, intake = false, source?: HubPanel) {
     if (materials && !canCollect())
       return toast(isEnglish() ? "Update Pocket on your host." : "请先更新电脑端 Pocket。");
     if (!o.available()) return toast(msg("需要连接可控制的 Mac，并启用原生新建。"));
@@ -199,6 +217,7 @@ export function projects(o: {
       dialog.showModal();
     }
     reset();
+    entry = source;
     direct = materials;
     fromIntake = intake;
     if (intake) heading.textContent = isEnglish() ? "iCloud · Choose project" : "iCloud · 选择项目";
@@ -219,12 +238,23 @@ export function projects(o: {
       if (pickId) {
         const p = data.find((x) => x.id === pickId && x.available);
         if (p) {
-          detail(p);
+          if (materials) collect(p);
+          else detail(p);
+          return;
+        }
+        if (source) {
+          error.textContent = msg("目录已移动或被移除。请回 Mac 核对项目目录。");
+          back.hidden = false;
           return;
         }
       }
       reload.disabled = false;
       add.hidden = !canCreate();
+      if (source === "create" && canCreate()) {
+        add.click();
+        return;
+      }
+      directory.hidden = !!source || direct || !hasHub() || !data.length;
       error.textContent = "";
       if (!data.length) {
         list.append(
@@ -291,6 +321,7 @@ export function projects(o: {
   }
   add.onclick = () => {
     if (busy || !allowed() || !canCreate()) return;
+    directory.hidden = true;
     list.hidden = reload.hidden = add.hidden = true;
     place.hidden = back.hidden = $("projectFoot").hidden = false;
     heading.textContent = msg("新建空项目");
@@ -336,6 +367,11 @@ export function projects(o: {
       const created = (projects as ProjectCard[]).find((p) => p.id === id && p.available && p.name === label);
       if (!created) throw Error("uncertain");
       known = projects;
+      if (entry === "create") {
+        close();
+        o.hub(created.id);
+        return;
+      }
       if (direct) {
         busy = false;
         collect(created);
@@ -373,7 +409,10 @@ export function projects(o: {
     error.textContent = msg("正在 Mac 项目中启动…");
     try {
       await o.launch(selected, title, epoch);
-      if (t === rev) close();
+      if (t === rev) {
+        o.leaveHub();
+        close();
+      }
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
       if (t === rev)
@@ -398,6 +437,10 @@ export function projects(o: {
       if (shelf.back()) return;
       if (!direct && selected) return detail(selected);
     }
+    if (entry) {
+      close();
+      return;
+    }
     void open(undefined, direct, false, fromIntake);
   }
   back.onclick = goBack;
@@ -411,7 +454,10 @@ export function projects(o: {
     }
   };
   dialog.onclose = () => {
-    if (!dialog.open) reset();
+    if (!dialog.open) {
+      reset();
+      o.refreshHub();
+    }
   };
   dialog.onkeydown = (e) => {
     e.stopPropagation();
@@ -425,5 +471,14 @@ export function projects(o: {
     $<HTMLDialogElement>("info").close();
     void open();
   };
-  return { open, sync, close };
+  directory.onclick = () => {
+    close();
+    o.hub();
+  };
+  return {
+    open,
+    sync,
+    close,
+    fromHub: (mode: HubPanel, id?: string) => open(id, mode === "materials", false, false, mode),
+  };
 }

@@ -1,6 +1,9 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
   Mac: "Mac",
+  "按项目继续工作，查看待办、会话与成果": "Continue work by project, with tasks, sessions and results",
+  项目工作台: "Project hub",
+  "[项目名]": "[project name]",
   仅主动分享: "Shared sessions only",
   接入分享: "Connect a share",
   查看本机分享命令: "View local sharing commands",

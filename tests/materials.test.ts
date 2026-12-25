@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   mkdtempSync,
+  existsSync,
   renameSync,
   realpathSync,
   rmSync,
@@ -76,6 +77,35 @@ function create(home: string) {
   });
   return { home, cloud, data, root, projects, a, b, call, list, db, storage, piece, upload, save };
 }
+test("project totals are read-only and version-aware without initializing new storage or exposing names", () =>
+  fixture(async ({ projects, db, data, root, a, b, call, save, upload }) => {
+    const folder = join(data, "materials-v1"),
+      file = join(folder, "shelf.sqlite");
+    expect(existsSync(folder)).toBe(false);
+    const fresh = { items: 0, versions: 0, updated: 0 };
+    expect(db.totals(projects.load()).get(a)).toEqual(fresh);
+    expect(existsSync(folder)).toBe(false);
+    await call(save(0, await upload("A")));
+    await call(save(1, await upload("B"), "version"));
+    await call(save(2, await upload("C"), "separate"));
+    const change = statSync(file).mtimeMs;
+    const index = db.totals(projects.load());
+    expect(index.get(a)).toEqual({ items: 2, versions: 3, updated: expect.any(Number) });
+    expect(index.get(b)).toEqual(fresh);
+    expect([...db.totals([projects.lookup(a)]).keys()]).toEqual([a]);
+    expect(statSync(file).mtimeMs).toBe(change);
+    const promoted = projects.local({ action: "add", root, name: "Orchid 2", model: "tiny" })[0];
+    expect(promoted.id).not.toBe(a);
+    expect(db.totals(projects.load()).get(promoted.id)).toEqual(index.get(a));
+    projects.local({ action: "remove", name: promoted.name });
+    const replacement = projects.local({ action: "add", root })[0];
+    expect(db.totals(projects.load()).get(replacement.id)).toEqual(fresh);
+    symlinkSync(file, file + "-wal");
+    expect(() => db.totals(projects.load())).toThrow("materialStore");
+    unlinkSync(file + "-wal");
+    chmodSync(file, 0o644);
+    expect(() => db.totals(projects.load())).toThrow("materialStore");
+  }));
 test("shelf survives host restart and verified project changes, never a folder replacement or a new registration", () =>
   fixture(async ({ root, home, projects, a, call, list, storage, upload, save }) => {
     const id = await upload("one");

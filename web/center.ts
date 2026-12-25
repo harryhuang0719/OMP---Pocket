@@ -18,6 +18,7 @@ export type Peer = {
   push?: { mode: "off" | "all" | "important"; key: string; failed: boolean };
 };
 export type Auxiliary =
+  | import("../src/project-hub.ts").HubRequest
   | import("../src/resource-types.ts").ResourceRequest
   | import("../src/material-types.ts").MaterialRequest
   | import("../src/assignment.ts").TeamRequest

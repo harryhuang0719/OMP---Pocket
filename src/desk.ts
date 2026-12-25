@@ -14,6 +14,7 @@ import { Projects } from "./projects.ts";
 import { Materials } from "./materials.ts";
 import type { MaterialRequest, Selection } from "./material-types.ts";
 import { scanResources, type Candidate as ParkTarget } from "./resources.ts";
+import type { HubIndex, MaterialTotals } from "./project-hub.ts";
 import { MacCatalog } from "./mac-catalog.ts";
 import { ProfileSummary, summarize } from "./skills.ts";
 import { attachShared } from "./desktop.ts";
@@ -366,6 +367,44 @@ export class Desk {
       this.createdProjects.delete(this.createdProjects.keys().next().value!);
     this.bridge.change();
     return { id: p.id };
+  }
+  projectHeadings(id: string) {
+    requireThat(this.desktop && this.nativeNew && !this.stopping, 409, "newMode");
+    const project = this.projects.lookup(id);
+    const desktop = this.desktop;
+    // Only headings for this registered root. Do not load other project
+    // folders, archived documents, or any question answers.
+    const keys = new Set(desktop.projectKeys(new Set([project.root])).get(project.root));
+    const hints = this.organizer.inbox(
+      (s) => !!s.info?.macKey && keys.has(s.info.macKey) && desktop.matchesRoot(s.id, project.root),
+    );
+    requireThat(this.projects.current(project), 409, "projectChanged");
+    return hints;
+  }
+  async projectHub(): Promise<HubIndex> {
+    requireThat(this.desktop && this.nativeNew && !this.stopping, 409, "newMode");
+    // Share any in-flight rescan with sync after a close or a launch.
+    await this.desktop.list();
+    requireThat(this.nativeNew && !this.stopping, 409, "newMode");
+    const projects = this.projects.load();
+    const available = projects.filter((p) => this.projects.available(p));
+    const membership = this.desktop.projectKeys(new Set(available.map((p) => p.root)));
+    let totals: Map<string, MaterialTotals> | undefined;
+    try {
+      totals = this.materials.totals(available);
+    } catch {
+      /* Keep the session index usable if the shelf is unavailable. */
+    }
+    const valid = new Set(available.map((p) => p.id));
+    return {
+      projects: projects.map(({ id, name, root }) => ({
+        id,
+        name,
+        available: valid.has(id),
+        keys: valid.has(id) ? (membership.get(root) ?? []) : [],
+        materials: valid.has(id) ? totals?.get(id) : undefined,
+      })),
+    };
   }
   projectCards() {
     if (!this.nativeNew || !this.desktop) return [];

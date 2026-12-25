@@ -2,6 +2,17 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.4.0 · 项目工作台 / Project hub
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/OMP-Pocket-2.4.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/SHA256SUMS) · [操作图解](HUB.md) · [Walkthrough](HUB.en.md)
+
+- 从工作台或 `/hub` 进入当前主机的项目。按项目名、会话标题或编号找回工作。首页最多固定 3 个项目。窄屏逐层查看，宽屏可同时看目录和详情。
+- 把问题、审批、暂停队列和未读结果放在前面。点开材料查看版本，点会话预览历史。关闭 Pocket 后台后，工作台等主机更新记录再列出历史。浏览和固定都不会启动 OMP。
+- 批注草稿在目录刷新时仍可编辑。核对期间点击不会触发发送，原文件改变后仍需复核。
+- 更新不会开启会话发现、原生新建或 iCloud 收件。仅主动分享的主机继续用 `/attach`。在原图标刷新后，`/health` 中 Web 和 Host 都应显示 `2.4.0`。
+
+Open `/hub` to return to a registered project on the current host. Pin up to three projects to Home. Search by project, session or ID. Preview a saved session, inspect materials and check results before deciding whether to start OMP. A background file check no longer takes you out of an editable review draft. Existing control and sharing settings stay in place. [Update instructions](INSTALL.en.md#update-or-stop)
+
 ## 2.3.0 · 任务回执与主机资源 / Task receipts and host resources
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/OMP-Pocket-2.3.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.3.0/SHA256SUMS) · [操作图解](STATUS.md) · [English guide](STATUS.en.md)

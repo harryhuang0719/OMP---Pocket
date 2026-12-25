@@ -740,6 +740,11 @@ export function createUI(
     catalog: () => catalog,
     prepare: beforePanel,
     pick: openMacRecord,
+    hub: (id) => workbench.hub({ id }),
+    leaveHub: () => {
+      if (workbench.inHub()) workbench.hide();
+    },
+    refreshHub: () => workbench.refreshHub(),
     choose,
     send: request,
     available: () =>
@@ -1255,6 +1260,7 @@ export function createUI(
       token = pendingToken;
     proceed.disabled = true;
     peek.close();
+    if (workbench.inHub()) workbench.hide();
     void command("/mac " + key, true, token);
   };
   let parking: { key: string; token: string; alias: string } | undefined;
@@ -2227,6 +2233,10 @@ export function createUI(
       );
       return;
     }
+    if (name === "hub") {
+      if (!preserve) enter();
+      return workbench.hub({ text: args, current: !args });
+    }
     if (name === "materials") {
       if (!preserve) enter();
       return void folders.open(undefined, true);
@@ -3046,7 +3056,10 @@ export function createUI(
     readReview: () => refs.review.sharedCopy(),
     saveReview: (value) => refs.review.receiveCopy(value),
   });
+  $("hubInfo").onclick = () => workbench.hub({ current: true });
   const workbench = station({
+    openProject: (mode, id) => void folders.fromHub(mode, id),
+    pickRecord: openMacRecord,
     rooms: () => rooms,
     catalog: () => catalog,
     current,

@@ -100,12 +100,12 @@ export class Organizer {
   // Only an explicit controller request may ask for current question
   // headings and names of matching files. No title or filename is copied
   // into the task ledger, the notification payload or the sync cursor.
-  inbox(): InboxHints {
+  inbox(include?: (s: Session) => boolean): InboxHints {
     const questions: InboxHints["questions"] = [],
       filenames: Record<string, string> = {};
     const tickets = this.store.view(this.identity).completed;
     for (const s of this.o.bridge.sessions.values()) {
-      if (!s.live || s.lab || s.access !== "control") continue;
+      if (!s.live || s.lab || s.access !== "control" || (include && !include(s))) continue;
       const q = s.snapshot().question;
       if (q && !q.sent) {
         try {

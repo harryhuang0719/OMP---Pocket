@@ -124,6 +124,10 @@ export function reviews(o: {
     paint();
     actions();
   });
+  // An unrelated file can change the output catalog while the user is
+  // still editing a draft. Do not replace Send with an actionable stale
+  // warning until the background check has actually reported a change.
+  const refreshing = new WeakSet<Book>();
   const stamp = (id: string) => o.catalog().library?.outputs?.[id]?.stamp ?? "";
   function identity(r?: Room) {
     const c = o.catalog(),
@@ -421,11 +425,18 @@ export function reviews(o: {
       label = msg("核对再改");
       hint = msg("请先核对上轮回执。");
     }
+    const reading = mode === "draft" && refreshing.has(b) && !b.attempt && !b.pending;
+    if (reading) {
+      label = msg("核对中…");
+      hint = msg("正在核对文件…");
+      disabled = true;
+      main.setAttribute("aria-busy", "true");
+    } else main.removeAttribute("aria-busy");
     if (confirm === "change") label = msg("确认重排草稿");
     main.textContent = b.pending ? msg("发送中…") : busy ? msg("核对中…") : label;
     main.disabled = disabled;
     note.textContent = warning || hint;
-    note.classList.toggle("warning", !!warning || !!stale || !!uncertain);
+    note.classList.toggle("warning", !!warning || (!reading && !!stale) || !!uncertain);
     field.readOnly = busy;
     $("reviewCopy").toggleAttribute("disabled", !!stale || !draft.value.trim() || busy);
   }
@@ -499,6 +510,7 @@ export function reviews(o: {
       entries = await o.list(b.room, AbortSignal.timeout(8500));
     } catch {}
     if (!valid(b) || b.read !== turn) return false;
+    refreshing.delete(b);
     b.files = entries;
     b.stamp = last;
     if (entries && !b.attempt) {
@@ -779,7 +791,12 @@ export function reviews(o: {
     const ok = await check(b);
     if (!same(b, g)) return;
     busy = false;
-    if (!ok || countBad(b)) return list(b);
+    if (!ok) {
+      warning = msg("暂时无法核对，请重试。");
+      actions();
+      return;
+    }
+    if (countBad(b)) return list(b);
     try {
       await dispatch(b, text);
     } catch (e) {
@@ -893,6 +910,7 @@ export function reviews(o: {
     ) {
       b.stamp = stamp(b.room);
       if (!verify.changed(b)) {
+        refreshing.add(b);
         b.files = undefined;
         void check(b);
       }

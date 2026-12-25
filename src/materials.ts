@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
+import type { MaterialTotals } from "./project-hub.ts";
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, writeFileSync } from "node:fs";
+import { lstatSync, writeFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { privateFolder } from "./workspace.ts";
 import { type Project, type Projects } from "./projects.ts";
@@ -127,10 +128,7 @@ export class Materials {
   ) {
     this.cloud = intake ?? new CloudIntake(root, home);
   }
-  private withDb<T>(work: (db: Database) => T) {
-    const dir = privateFolder(join(privateFolder(this.root), "materials-v1")),
-      file = join(dir, "shelf.sqlite");
-    if (!lstatSync(file, { throwIfNoEntry: false })) writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+  private checkFiles(file: string) {
     for (const suffix of ["", "-journal", "-wal", "-shm"]) {
       const st = lstatSync(file + suffix, { throwIfNoEntry: false });
       if (st)
@@ -140,6 +138,60 @@ export class Materials {
           "materialStore",
         );
     }
+  }
+  // Summarize all available shelves in one read. Never initialize a store
+  // or inspect filenames, notes, payloads or cloud placeholders for Home.
+  totals(projects: Project[]): Map<string, MaterialTotals> {
+    const result = new Map<string, MaterialTotals>();
+    for (const p of projects) result.set(p.id, { items: 0, versions: 0, updated: 0 });
+    const dir = join(this.root, "materials-v1"),
+      file = join(dir, "shelf.sqlite");
+    if (!projects.length) return result;
+    const folder = lstatSync(dir, { throwIfNoEntry: false });
+    if (!folder) return result;
+    requireThat(
+      folder.isDirectory() &&
+        folder.uid === process.getuid?.() &&
+        !(folder.mode & 0o077) &&
+        realpathSync(dir) === dir,
+      409,
+      "materialStore",
+    );
+    if (!lstatSync(file, { throwIfNoEntry: false })) return result;
+    this.checkFiles(file);
+    const db = new Database(file, { readonly: true });
+    try {
+      db.exec("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;");
+      const keys = projects.map(scope);
+      const look = new Map(projects.map((p) => [scope(p), p.id]));
+      const rows = db
+        .query(
+          "SELECT scope, COUNT(DISTINCT series) AS items, COUNT(*) AS versions, MAX(added) AS updated FROM items WHERE scope IN (" +
+            keys.map(() => "?").join(",") +
+            ") GROUP BY scope",
+        )
+        .all(...keys) as (MaterialTotals & { scope: string })[];
+      for (const row of rows) {
+        const id = look.get(row.scope);
+        if (
+          id &&
+          [row.items, row.versions, row.updated].every((x) => Number.isSafeInteger(x) && x >= 0) &&
+          row.items <= row.versions &&
+          row.versions <= maxItems &&
+          row.updated <= 8_640_000_000_000_000
+        )
+          result.set(id, { items: row.items, versions: row.versions, updated: row.updated });
+      }
+      return result;
+    } finally {
+      db.close();
+    }
+  }
+  private withDb<T>(work: (db: Database) => T) {
+    const dir = privateFolder(join(privateFolder(this.root), "materials-v1")),
+      file = join(dir, "shelf.sqlite");
+    if (!lstatSync(file, { throwIfNoEntry: false })) writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+    this.checkFiles(file);
     const db = new Database(file, { readwrite: true });
     try {
       db.exec("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;");

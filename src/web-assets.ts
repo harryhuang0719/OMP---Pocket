@@ -10,6 +10,7 @@ const layers = [
   "reading",
   "collections",
   "station",
+  "hub",
   "reliability",
 ];
 export async function clientStyles() {

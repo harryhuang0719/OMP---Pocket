@@ -1,4 +1,4 @@
-# Getting started with Pocket 2.2
+# Getting started with Pocket 2.4
 
 [简体中文](WORKSPACE.md) · [README](../README.en.md) · [Mac](INSTALL.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Upgrades](#upgrade-and-roll-back)
 
@@ -45,7 +45,11 @@ Use this option only for **fresh installs on a network you manage**. The phone m
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.3.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.4.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+
+## Return to a project
+
+On a host with native projects enabled, open [Project hub](HUB.en.md) from Home or send `/hub`. Search by project or session and pin up to three projects to Home. Preview a saved session before you decide to start it. For a single shared session, keep using `/attach`.
 
 ## Project materials
 

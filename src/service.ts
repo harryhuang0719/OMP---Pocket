@@ -1,6 +1,7 @@
 import { validMinutes, type Scan } from "./resources.ts";
 import { clientStyles, precompress, acceptsGzip } from "./web-assets.ts";
 import { version as hostVersion } from "../package.json";
+import { hubVersion } from "./project-hub.ts";
 import { validLocation } from "./reading.ts";
 import { validQueueEdit } from "./turns.ts";
 import { browserLicense } from "./browser-license.ts";
@@ -493,6 +494,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "team",
         "dispatchTeam",
         "projects",
+        "projectHub",
+        "projectHeadings",
         "projectCreate",
         "materials",
         "intakeCount",
@@ -663,7 +666,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: 25,
+                version: hubVersion,
                 hostVersion,
                 platform: hostLabel(),
                 ...(d.id && d.id === writer ? { sharing: desk.sharing() } : {}),
@@ -885,6 +888,27 @@ export async function createService(options: { lab?: boolean; now?: () => number
         requireThat(active(), 409, "stale");
         value = await desk.materialsRequest(m, stamp(d.id), active);
         requireThat(active(), 409, "stale");
+      } else if (m?.op === "projectHeadings" && desk && d.id && terminal) {
+        requireThat(exact(m, ["op", "epoch", "project"]) && typeof m.project === "string", 400, "format");
+        requireThat(
+          current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        value = desk.projectHeadings(m.project);
+      } else if (m?.op === "projectHub" && desk && d.id && terminal) {
+        requireThat(exact(m, ["op", "epoch"]), 400, "format");
+        requireThat(
+          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
+        value = await desk.projectHub();
+        requireThat(
+          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          409,
+          "stale",
+        );
       } else if (m?.op === "projects" && desk && d.id) {
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
         requireThat(desk.nativeNew, 409, "newMode");

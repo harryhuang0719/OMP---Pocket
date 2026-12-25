@@ -163,6 +163,8 @@ export function editor(actions: {
         return (
           !!s && s.access === "control" && !s.lab && !actions.book().shortcuts.some((v) => v.alias === c.name)
         );
+      if (c.name === "hub")
+        return actions.scopes() && !actions.book().shortcuts.some((s) => s.alias === "hub");
       if (c.name === "mac") return !!actions.desktop() || (actions.scopes() && !!actions.relay());
       if (["skills", "skill"].includes(c.name)) return actions.scopes() && actions.canBrowse();
       if (c.group === "screen") return c.name !== "attach" || actions.scopes();

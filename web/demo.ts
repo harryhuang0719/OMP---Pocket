@@ -149,6 +149,7 @@ onLanguageChange(() => {
   desktops.forEach((d, i) => (d.alias = next.desktops[i].alias));
   localClient.writer = msg("本地演示");
   samples.set("sample", msg("移动端示例"));
+  if (samples.has("import")) samples.set("import", msg("样本导入"));
 });
 const archives = new Map<string, Room["rows"]>();
 const ui = createUI(send, () => location.reload(), true, undefined, localRequest);
@@ -296,7 +297,11 @@ function advance(s: Room) {
   setQueue(s, { revision: s.queue.revision + 1, items });
   if (item) simulate(s, { op: "send", room: s.id, tx: item.id, action: "followUp", text: item.text });
 }
-const samples = new Map<string, string>([["sample", msg("移动端示例")]]);
+const samples = new Map<string, string>([
+  ["pocket", "OMP Pocket"],
+  ["import", msg("样本导入")],
+  ["sample", msg("移动端示例")],
+]);
 const followUps = new Map<string, number>();
 // The built-in inbox sample is opt-in. It lives only in this document.
 const sheetId = crypto.randomUUID(),
@@ -483,7 +488,7 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
       files: [],
     };
   }
-  if (q.op === "inbox")
+  if (q.op === "inbox" || q.op === "projectHeadings")
     return {
       questions: rooms.flatMap((r) =>
         r.question && questions.has(r.id) ? [{ room: r.id, key: r.question.id, ...questions.get(r.id) }] : [],
@@ -528,21 +533,42 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
     samples.set(id, q.name);
     return { id };
   }
-  if (q.op === "projects") {
+  if (q.op === "projects" || q.op === "projectHub") {
+    const projects = [...samples].reverse().map(([id, name]) => {
+      const keys = rooms.filter((r) => r.info?.macKey && r.info.project === name).map((r) => r.info!.macKey!);
+      if (id === "sample") keys.push("25da40ad");
+      return {
+        id,
+        name,
+        model: "",
+        thinking: "",
+        skills: id === "sample" ? ["impeccable"] : [],
+        keys,
+        available: true,
+      };
+    });
+    if (q.op === "projects") return { projects };
     return {
-      projects: [...samples].reverse().map(([id, name]) => {
-        const keys = rooms.filter((r) => r.info?.project === name).map((r) => r.info!.macKey);
-        if (id === "sample") keys.push("25da40ad");
-        return {
-          id,
-          name,
-          model: "",
-          thinking: "",
-          skills: id === "sample" ? ["impeccable"] : [],
-          keys,
-          available: true,
-        };
-      }),
+      projects: await Promise.all(
+        projects.map(async (p) => {
+          const summary = (await materialDemo({
+            op: "materials",
+            kind: "list",
+            epoch: q.epoch,
+            project: p.id,
+          })) as import("../src/material-types.ts").MaterialList;
+          const sample = p.id === "import" ? a : p.id === "pocket" ? b : undefined;
+          return {
+            ...p,
+            sampleRefs: startedInbox && sample ? [roomRef(sample)] : [],
+            materials: {
+              items: new Set(summary.items.map((x) => x.series)).size,
+              versions: summary.items.length,
+              updated: Math.max(0, ...summary.items.map((x) => x.added)),
+            },
+          };
+        }),
+      ),
     };
   }
   if (q.op === "project" && samples.has(q.id)) {

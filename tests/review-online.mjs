@@ -185,6 +185,30 @@ for (const engine of [webkit, chromium]) {
     assert((await $("reviewMessage").inputValue()).includes("更新完毕"));
     assert(!(await $("reviewMessage").inputValue()).includes("已核对"));
     await $("reviewMessage").fill((await $("reviewMessage").inputValue()) + "\n本轮只返回摘要。");
+    // A background scan must not turn the send target into "Review"
+    // when an unrelated file appears. Exercise the exact transient frame.
+    await p.evaluate(() => {
+      const b = document.querySelector("#reviewPrimary");
+      const observer = new MutationObserver(() => {
+        if (b.getAttribute("aria-busy") !== "true") return;
+        observer.disconnect();
+        const state = [b.disabled, b.innerText, document.querySelector("#reviewMessage").readOnly];
+        b.click();
+        window.scanState = state;
+      });
+      observer.observe(b, { attributes: true, attributeFilter: ["aria-busy"] });
+    });
+    assert.equal(await local("rescan"), "fixture-rescan");
+    await p.waitForFunction(() => !!window.scanState);
+    assert.deepEqual(await p.evaluate(() => window.scanState), [true, "核对中…", false]);
+    await p.locator("#reviewPrimary:enabled").waitFor();
+    assert(await $("reviewMessage").isVisible());
+    assert((await $("reviewMessage").inputValue()).endsWith("本轮只返回摘要。"));
+    assert.equal((await counts()).turns, 0);
+    console.log(
+      name,
+      "PASS unrelated file rescan keeps the editable review draft and never sends a pending tap",
+    );
     await p.evaluate(() => {
       const b = document.querySelector("#reviewPrimary");
       b.click();

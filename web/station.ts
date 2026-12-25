@@ -1,3 +1,4 @@
+import { projectHub, type HubPanel, type HubTarget } from "./hub.ts";
 import { historyList } from "./task-history.ts";
 import { cooperation } from "./team.ts";
 import { version } from "../package.json";
@@ -11,7 +12,7 @@ import type { Auxiliary } from "./center.ts";
 import { el, glyph, toast, $ } from "./render.ts";
 import { isEnglish, onLanguageChange, uiLocale } from "./locale.ts";
 
-type Tab = "team" | "home" | "sessions" | "files" | "settings" | "hosts" | "work" | "new";
+type Tab = "hub" | "team" | "home" | "sessions" | "files" | "settings" | "hosts" | "work" | "new";
 type Phase = "all" | "actions" | "live" | "past";
 type Machine = {
   site: string;
@@ -31,6 +32,7 @@ const amount = (n: number, zh: string, en: string) =>
   isEnglish() ? n + " " + en + (n === 1 ? "" : "s") : n + " " + zh;
 function title(tab: Tab) {
   return {
+    hub: t("项目工作台", "Project hub"),
     home: t("工作台", "Home"),
     team: t("协作", "Team"),
     sessions: t("会话", "Sessions"),
@@ -139,7 +141,9 @@ function localBoard(rooms: Room[], catalog: Catalog, demo: boolean): HostBoard {
                 ? "paused"
                 : r.working
                   ? "working"
-                  : "ready",
+                  : r.queue?.items.length
+                    ? "queued"
+                    : "ready",
         at: r.progress?.start ?? r.rows.at(-1)?.at ?? 0,
         steps: r.progress?.steps ?? 0,
         files: catalog.library?.outputs?.[r.id]?.total ?? 0,
@@ -208,6 +212,8 @@ type Props = {
   select: (id: string) => void;
   canWrite: (id: string) => boolean;
   saved: (id: string) => void;
+  openProject: (mode: HubPanel, id?: string) => void;
+  pickRecord: (r: import("../src/commands.ts").MacRecord) => void;
   result: (id: string) => void;
   open: (
     action:
@@ -366,6 +372,37 @@ export function station(o: Props) {
     focus: () => heading.focus({ preventScroll: true }),
     label: phaseLabel,
   });
+  const hub = projectHub({
+    ...o,
+    jobs: () => localBoard(o.rooms(), o.catalog(), o.demo).items,
+    visible: () => active && tab === "hub",
+    home: () => active && tab === "home" && (origin === undefined || origin === local.site),
+    open: (target) => show("hub", target),
+    refresh: () => void refresh(true),
+    panel: (mode, id) => {
+      if (hub.available() && active && tab === "hub") o.openProject(mode, id);
+    },
+    pick: (entry) => {
+      if (!active || tab !== "hub" || !hub.available()) return;
+      const latest = o.catalog().desktop?.find((x) => x.key === entry.key);
+      if (!latest || latest.state !== entry.state || latest.last !== entry.last) {
+        void refresh(true);
+        toast(t("会话已变化，请重新选择。", "The session changed. Choose it again."));
+        return;
+      }
+      if (entry.state !== "saved") hide();
+      o.pickRecord(latest);
+    },
+    row: (item) => row({ host: local, item }),
+    fallback: () => go("projects"),
+    claim: () => go("tasks"),
+    share: () => go("mac"),
+  });
+  function hubLink() {
+    const b = link(title("hub"), "folder", () => show("hub"), hostLabel(local));
+    b.classList.add("hub-entry");
+    return b;
+  }
   function labels() {
     const icons = ["homeIcon", "shellIcon", "agentsIcon", "documents", "sliders"];
     for (const [i, k] of order.entries()) {
@@ -437,7 +474,7 @@ export function station(o: Props) {
     origin = undefined;
     signature = "";
   }
-  function show(which: Tab = "home") {
+  function show(which: Tab = "home", target?: HubTarget) {
     if ($("shell").hidden) return;
     o.before();
     if (!active) {
@@ -456,9 +493,11 @@ export function station(o: Props) {
     clearTimeout(delayed);
     refreshBtn.removeAttribute("aria-busy");
     if (tab === "team" && which !== "team") team.sleep();
+    if (tab === "hub") hub.leave();
     if (which !== "new") createdTitle = "";
     reset();
     tab = which;
+    if (tab === "hub") hub.enter(target);
     main.scrollTop = 0;
     ++shown;
     busy = false;
@@ -471,6 +510,7 @@ export function station(o: Props) {
   function hide() {
     if (!active) return;
     if (tab === "team") team.sleep();
+    hub.leave();
     active = false;
     shown++;
     busy = false;
@@ -490,6 +530,7 @@ export function station(o: Props) {
   }
   function wipe() {
     hide();
+    hub.clear();
     team.reset();
     for (const m of hosts.values()) {
       m.board = undefined;
@@ -555,7 +596,11 @@ export function station(o: Props) {
       el(
         "small",
         "",
-        manage ? [badge(h), data?.platform, busyLabel(h)].filter(Boolean).join(" · ") : busyLabel(h),
+        manage
+          ? [badge(h), data?.platform, busyLabel(h)].filter(Boolean).join(" · ")
+          : h === local && tab === "hub" && hub.available()
+            ? amount(o.rooms().filter((s) => !s.lab).length, "个会话", "session")
+            : busyLabel(h),
       ),
     );
     b.append(name, glyph(h === local ? "tick" : "right"));
@@ -605,7 +650,7 @@ export function station(o: Props) {
           : local.status === "online"
             ? now
             : busyLabel(local);
-    status.textContent = status.title = syncLabel;
+    status.textContent = status.title = tab === "hub" ? hub.title() : syncLabel;
     phoneBrand.setAttribute("aria-label", title("hosts") + " · " + hostLabel(local));
     root.dataset.tab = tab;
     phoneBrand.querySelector("span")!.textContent = hostLabel(local);
@@ -616,11 +661,13 @@ export function station(o: Props) {
     for (const [k, b] of buttons)
       b.setAttribute(
         "aria-current",
-        k === tab || (k === "settings" && tab === "hosts") || (k === "home" && ["work", "new"].includes(tab))
+        k === tab ||
+          (k === "settings" && tab === "hosts") ||
+          (k === "home" && ["work", "new", "hub"].includes(tab))
           ? "page"
           : "false",
       );
-    addBtn.hidden = tab === "new";
+    addBtn.hidden = tab === "new" || tab === "hub";
     refreshBtn.hidden = ["new", "settings"].includes(tab);
     hostSwitch.hidden = hosts.size === 1 || !["home", "sessions", "files"].includes(tab);
     hostSwitch.replaceChildren();
@@ -734,6 +781,11 @@ export function station(o: Props) {
   }
   function draw() {
     if (!active) return;
+    if (tab === "hub") {
+      aside.replaceChildren();
+      hub.show(content);
+      return;
+    }
     if (tab === "team") {
       team.paint();
       return;
@@ -760,6 +812,7 @@ export function station(o: Props) {
       link(t("主机任务", "Host tasks"), "list", () => go("tasks")),
       link(t("连接状态", "Connection"), "wifi", () => go("health")),
     );
+    if (hub.available() && tab !== "home" && tab !== "sessions") aside.append(hubLink());
     if (local.board?.host.native)
       aside.append(link(t("项目目录", "Projects"), "folder", () => go("projects")));
     if (local.board?.host.native && (o.demo || ((o.catalog().version ?? 0) >= 22 && selected()?.control)))
@@ -787,6 +840,7 @@ export function station(o: Props) {
         b.setAttribute("aria-pressed", String(k === phase));
         tabs.append(b);
       }
+      if (phase === "all" && available.includes(local)) hub.pinned(content);
       if (phase === "all" || phase === "actions") {
         for (const h of available) {
           if (h.board?.recoverable) content.append(navRecovery(h, h.board.recoverable));
@@ -906,7 +960,8 @@ export function station(o: Props) {
           (!search || [i.title, i.project, hostLabel(h), i.ref].join(" ").toLowerCase().includes(search)),
       );
       if (tab === "sessions") {
-        if (local.board?.host.native)
+        if (hub.available() && available.includes(local)) content.append(hubLink());
+        else if (local.board?.host.native && available.includes(local))
           content.append(link(t("项目目录", "Projects"), "folder", () => go("projects"), hostLabel(local)));
         content.append(
           link(t("最近与已存会话", "Recent & saved"), "clock", () => go("sessions"), hostLabel(local)),
@@ -955,6 +1010,7 @@ export function station(o: Props) {
   }
 
   function settings() {
+    if (hub.available()) content.append(hubLink());
     groupTitle(content, t("设备", "Devices"));
     content.append(link(title("hosts"), "pc", () => show("hosts"), hostLabel(local)));
     if (!o.demo && selected()?.control)
@@ -1429,6 +1485,21 @@ export function station(o: Props) {
     busy = true;
     clearTimeout(timer);
     refreshBtn.setAttribute("aria-busy", "true");
+    if (tab === "hub") {
+      try {
+        await hub.load(force);
+      } finally {
+        if (active && gen === shown) {
+          busy = false;
+          lastUpdate = Date.now();
+          refreshBtn.removeAttribute("aria-busy");
+          paint();
+          timer = window.setTimeout(tick, 12000);
+        }
+      }
+      return;
+    }
+    const pinned = tab === "home" ? hub.load(force) : undefined;
     const fetchOne = async (h: Machine) => {
       let result: HostBoard | undefined;
       try {
@@ -1509,7 +1580,7 @@ export function station(o: Props) {
     // Receipts belong only to this paired device and host. Opening or
     // refreshing Recovery must not poll unrelated hosts.
     if (tab === "work") await Promise.all([fetchOne(local), work]);
-    else await Promise.all([fetchOne(local), ...others().map(fetchOne), work]);
+    else await Promise.all([fetchOne(local), ...others().map(fetchOne), work, pinned]);
     if (gen !== shown || !active) return;
     lastUpdate = Date.now();
     busy = false;
@@ -1534,6 +1605,11 @@ export function station(o: Props) {
     if (!identity.hidden) identity.textContent = h;
     pickup.hidden =
       o.demo || !c?.control || !o.current() || o.current()?.lab || o.current()?.access !== "control";
+    const hubChanged = hub.reconcile();
+    if (hubChanged && active && epoch === now && (tab === "hub" || tab === "home")) {
+      paint();
+      if (!o.offline()) void refresh(true);
+    }
     if (epoch !== now) {
       epoch = now;
       intake = undefined;
@@ -1572,6 +1648,7 @@ export function station(o: Props) {
         .rooms()
         .map((s) => [s.id, s.working, s.waiting, s.queue?.revision, s.progress?.steps, s.agentTick, s.alias]),
       o.catalog().library?.completed.map((c) => [c.id, c.unread]),
+      tab === "hub" ? o.catalog().catalogId : undefined,
     ]);
     if (key !== signature) {
       signature = key;
@@ -1608,11 +1685,25 @@ export function station(o: Props) {
       if (!active || document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && !e.isComposing) {
         e.preventDefault();
+        if (tab === "hub" && hub.back()) return;
         if (tab !== "team" || !team.back()) hide();
       }
+      if (tab === "hub") hub.searchKey(e);
       if (!e.isComposing) e.stopPropagation();
     },
     true,
   );
-  return { show, hide, sync, land, wipe, visible: () => active };
+  return {
+    show,
+    hide,
+    sync,
+    land,
+    wipe,
+    visible: () => active,
+    hub: (target?: HubTarget) => show("hub", target),
+    refreshHub: () => {
+      if (active && tab === "hub") void refresh(true);
+    },
+    inHub: () => active && tab === "hub",
+  };
 }

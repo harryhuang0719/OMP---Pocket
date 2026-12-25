@@ -224,6 +224,8 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         "runLog",
         "question",
         "projects",
+        "projectHub",
+        "projectHeadings",
         "windows",
         "search",
       ].includes(q.op)

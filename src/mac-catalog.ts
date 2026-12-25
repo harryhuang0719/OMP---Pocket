@@ -210,6 +210,34 @@ export class MacCatalog {
   matchesRoot(room: string, root: string) {
     return [...this.connected].some(([id, s]) => s.live && s.id === room && this.hostRoots.get(id) === root);
   }
+  // Build all project memberships in a single pass over the same
+  // authorized registry as the session picker. Refuse ambiguous keys
+  // or disagreements between the active host and saved journal.
+  projectKeys(roots: ReadonlySet<string>) {
+    const byKey = new Map<string, string | null>();
+    const claim = (key: string, root: string | undefined) => {
+      if (!root || !roots.has(root) || byKey.has(key)) byKey.set(key, null);
+      else byKey.set(key, root);
+    };
+    // hostRoots uses the durable host session ID, not the ephemeral
+    // Pocket room ID exposed to the controller.
+    for (const [id, s] of this.connected) {
+      if (s.live && !s.ended && s.info?.macKey) claim(s.info.macKey, this.hostRoots.get(id));
+    }
+    for (const { row, saved, host, id } of this.index.values()) {
+      if (this.connected.get(id)?.live) continue;
+      const conflict = host?.cwd && saved?.cwd && host.cwd !== saved.cwd;
+      claim(row.key, conflict ? undefined : (host?.cwd ?? saved?.cwd));
+    }
+    const result = new Map<string, string[]>();
+    for (const [key, root] of byKey) {
+      if (root === null) continue;
+      const keys = result.get(root) ?? [];
+      keys.push(key);
+      result.set(root, keys);
+    }
+    return result;
+  }
   keysFor(root: string) {
     const linked = [...this.connected].flatMap(([id, s]) =>
       s.live && s.info?.macKey && this.hostRoots.get(id) === root ? [s.info.macKey] : [],

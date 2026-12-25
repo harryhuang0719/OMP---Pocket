@@ -68,6 +68,13 @@ try {
   await $("startShare").waitFor();
   assert((await $("startMac").isHidden()) && (await $("sourceSwitch").isHidden()));
   assert((await $("hostState").textContent()).includes(host));
+  assert(await $("hubInfo").isHidden());
+  await command("/hub");
+  await $("projectHub").waitFor();
+  assert.equal(await p.locator("#projectHub .hub-project").count(), 0);
+  assert.match(await $("projectHub").innerText(), /Native projects are off|未启用原生项目/);
+  await p.keyboard.press("Escape");
+  await $("station").waitFor({ state: "hidden" });
   await command("/mac");
   const guide = $("shareGuide");
   await guide.waitFor();

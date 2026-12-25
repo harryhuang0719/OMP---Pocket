@@ -39,7 +39,7 @@ export async function materialDemo(q: MaterialRequest) {
   if (!collections.has(q.project)) {
     const items: Example[] = [];
     collections.set(q.project, { revision: 0, items });
-    if (q.project === "sample") {
+    if (q.project === "sample" || q.project === "import") {
       const text = isEnglish() ? "Please cross-check the two missing dates." : "请先核对两项缺失的日期。";
       const name = isEnglish() ? "Meeting note.txt" : "会议摘录.txt";
       const content = bytes(text);

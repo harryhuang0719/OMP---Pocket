@@ -12,6 +12,7 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
       [393, 852, "zh-CN", "light"],
       [466, 678, "en-US", "light"],
       [669, 951, "zh-CN", "dark"],
+      [756, 1158, "en-US", "light"],
       [951, 669, "zh-CN", "dark"],
       [1194, 834, "en-US", "light"],
       [1440, 900, "zh-CN", "light"],
@@ -89,6 +90,84 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
           );
         }
         await shot("home");
+        await ui.locator(".hub-entry:visible").first().tap();
+        if (width === 393) {
+          // Keep a focused project filter above the keyboard across both
+          // directions of the fold. A hidden pane must not cover the list.
+          const finder = ui.locator(".hub-search input");
+          const result = ui.locator('[data-hub-project="pocket"]');
+          const folded = async () => {
+            await p.setViewportSize({ width: 382, height: 245 });
+            await p.waitForTimeout(220);
+            assert((await finder.isVisible()) && (await result.isVisible()));
+            assert(await ui.locator(".hub-detail").isHidden(), "project detail covers the folded list");
+            assert.equal(await finder.inputValue(), "OMP");
+            assert(
+              await finder.evaluate((field) => {
+                const b = field.getBoundingClientRect(),
+                  host = document.querySelector(".mc-header").getBoundingClientRect();
+                return (
+                  b.top >= host.bottom - 1 &&
+                  document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === field
+                );
+              }),
+              "search field below header and reachable",
+            );
+            await result.tap();
+            await ui.locator(".hub-detail").waitFor();
+            assert(await finder.isHidden());
+            assert.equal(await ui.locator("#hubTitle").textContent(), "OMP Pocket");
+          };
+          await finder.fill("OMP");
+          await folded();
+          await p.setViewportSize({ width: 951, height: 323 });
+          await finder.waitFor();
+          await finder.focus();
+          await folded();
+          await p.setViewportSize({ width, height });
+          await ui.locator(".hub-back").tap();
+          await finder.fill("");
+          console.log(name, "PASS keyboard-height search and both folds keep a single reachable pane");
+        }
+        await ui.locator('[data-hub-project="import"]').tap();
+        const hub = ui.locator("#projectHub");
+        await hub.getByText(/A03/).first().waitFor();
+        await check();
+        assert.equal(await hub.locator(".hub-tab").count(), 3);
+        assert.equal(await hub.locator(".hub-launch").innerText(), en ? "New session" : "新建会话");
+        assert.equal(await hub.locator(".hub-browser").isVisible(), (await hub.boundingBox()).width >= 555);
+        // Native search fields clip placeholders without changing scrollWidth.
+        // Measure the glyphs inside the actual split pane, including on iPad mini.
+        const searchField = hub.locator(".hub-search input");
+        if (await searchField.isVisible()) {
+          const metrics = await searchField.evaluate((input) => {
+            const style = getComputedStyle(input),
+              hint = getComputedStyle(input, "::placeholder");
+            const ctx = document.createElement("canvas").getContext("2d");
+            ctx.font = [hint.fontWeight, hint.fontSize, hint.fontFamily].join(" ");
+            return {
+              text: Math.ceil(ctx.measureText(input.placeholder).width),
+              space: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            };
+          });
+          assert(metrics.text <= metrics.space, JSON.stringify({ width, ...metrics }));
+          assert.equal(
+            await searchField.getAttribute("aria-label"),
+            en ? "Find a project or session" : "查找项目或会话",
+          );
+        }
+        await shot("project-hub");
+        await hub.locator(".hub-pin").tap();
+        await hub.locator('[data-lane="results"]').tap();
+        await hub.locator('[data-state="finished"]').waitFor();
+        await check();
+        await nav("home").tap();
+        await ui.locator(".hub-shortcut").tap();
+        await hub.getByText(/A03/).first().waitFor();
+        assert.equal(await hub.locator(".hub-pin").getAttribute("aria-pressed"), "true");
+        await hub.locator(".hub-pin").tap();
+        await nav("home").tap();
+        console.log(name, width, "PASS project hub split breakpoint, question, receipt and Home pin");
         await ui.locator('[data-mode="actions"]').tap();
         assert.equal(await ui.locator(".mc-row").count(), 4);
         await nav("sessions").tap();

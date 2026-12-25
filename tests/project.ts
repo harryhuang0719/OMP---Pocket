@@ -42,6 +42,15 @@ try {
   const [project] = store.local(add);
   assert.equal(store.local(add)[0].id, project.id);
   assert.equal(lstatSync(root).mode, before);
+  assert.deepEqual((await d.projectHub()).projects, [
+    {
+      id: project.id,
+      name: project.name,
+      available: true,
+      keys: [],
+      materials: { items: 0, versions: 0, updated: 0 },
+    },
+  ]);
   assert(!JSON.stringify(d.projectCards()).includes(f.home));
   const linked = join(f.home, "project-link");
   symlinkSync(root, linked);
@@ -53,6 +62,8 @@ try {
   await assert.rejects(launch(root), /format/);
   enabled = false;
   await assert.rejects(launch(project.id), /newMode/);
+  await assert.rejects(d.projectHub(), /newMode/);
+  assert.throws(() => d.projectHeadings(project.id), /newMode/);
   enabled = true;
   const tx = crypto.randomUUID();
   const req = await launch(project.id, tx);
@@ -65,6 +76,9 @@ try {
   assert(!record.file.includes("Workspaces"));
   assert.equal(JSON.parse(readFileSync(record.file, "utf8").split("\n")[0]).cwd, root);
   assert(d.projectCards()[0].keys.includes(r.info.macKey!));
+  const hub = await d.projectHub();
+  assert(!JSON.stringify(hub).includes(f.home));
+  assert.deepEqual(hub.projects[0].keys, [r.info.macKey]);
   assert.equal(privatePanes(mux, f).size, 1);
   const stats = d.usage();
   assert.equal(stats.length, 1);
@@ -85,6 +99,11 @@ try {
     const id = r.snapshot().question!.id,
       q = r.readQuestion(id);
     assert(!JSON.stringify(r.snapshot().question).includes(q.title));
+    assert(!JSON.stringify(await d.projectHub()).includes(q.title));
+    assert.equal(
+      d.projectHeadings(project.id).questions.find((item) => item.room === r.id && item.key === id)?.title,
+      q.title.trim().replace(/\s+/g, " "),
+    );
     const value = q.kind === "select" ? q.choices.findIndex((o) => o.label === choice) : choice;
     assert.throws(() => r.reply(id, q.kind === "select" ? 99 : ""), /answer/);
     assert.equal(r.reply(id, value).status, "submitted");
@@ -133,12 +152,17 @@ try {
   const resumed = await d.preview(record.id.slice(0, 13), () => true);
   assert.equal(resumed.sessionId, record.id);
   assert(d.projectCards()[0].keys.includes(record.id.slice(0, 13)));
+  assert.deepEqual((await d.projectHub()).projects[0].keys, [record.id.slice(0, 13)]);
+  assert.equal(privatePanes(mux, f).size, 0);
   console.log("PASS project deliverables, release and preview after closing");
   renameSync(root, root + "-old");
   mkdirSync(root, { mode: 0o700 });
 
   await assert.rejects(launch(project.id), /projectChanged/);
   assert.equal(d.projectCards()[0].available, false);
+  const stale = (await d.projectHub()).projects[0];
+  assert(!stale.available && !stale.materials && !stale.keys.length);
+  assert.throws(() => d.projectHeadings(project.id), /projectChanged/);
   store.local({ action: "remove", name: project.name });
   assert.equal(d.projectCards().length, 0);
   await assert.rejects(launch(project.id), /projectChanged/);

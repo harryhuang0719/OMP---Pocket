@@ -90,6 +90,13 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.4.0 项目工作台
+
+- `bun run check` 检查同名目录、冲突编号、临时房间与主机编号、隐藏项目、版本计数和旧会话匹配。`bun run project:test` 启动临时 OMP 和两个已配对的测试浏览器，验证创建、材料、固定、在原会话回答、回到草稿、历史预览、撤回登记和控制权转移。
+- `bun run station:test` 用 WebKit 和 Chromium 验证窄屏逐层进入、宽屏分栏、固定与返回。`bun run terminal:webkit` 和 `bun run terminal:chrome` 验证仅分享主机不显示登记目录。
+- `bun run review:test` 检查编辑草稿时更新无关文件。核对期间按钮不可发送，结束后保留原稿。替换原件仍需确认，重复点击不会重复提交。
+- 真机可按[图文指南](HUB.md)再走一遍。确认使用无敏感信息的测试项目。不要把真实材料、问题正文或浏览器存储内容附到公开反馈中。
+
 ## 2.3.0 回执、连接与主机资源
 
 - `bun run check` 覆盖中断计数、报告字段、记录边界、过期的窗口快照、休眠计时、读取失败时暂停回收以及静态资源压缩协商。

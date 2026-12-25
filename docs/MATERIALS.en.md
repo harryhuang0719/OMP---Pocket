@@ -2,6 +2,8 @@
 
 [简体中文](MATERIALS.md) · [Workspace guide](WORKSPACE.en.md) · [Installation](INSTALL.en.md)
 
+**Project hub** · On a host with session discovery and native creation enabled, use the controlling device to open [`/hub`](HUB.en.md). Select a project to see its materials, sessions and results. Share-only hosts keep using `/attach`.
+
 **File things now. Start work when you are ready.** Collect a report on Monday and add a chat excerpt on Tuesday. Return to the same project on the same host when you have a question. Saving and previewing materials start no OMP sessions and make no model calls.
 
 ## Try it offline
@@ -39,7 +41,7 @@ In Files, go to **iCloud Drive → Shortcuts → OMP-Pocket-Inbox**. Use Favorit
 2. Tap a **filename** to preview it. The download icon requests that item on the Mac before previewing. Use the sheet picker for a workbook. Listing files alone does not request downloads.
 3. From the preview, tap **Select**. You can also use the circles next to files already downloaded. Choose **Next**, review the project and files, then **Save to project**. Use **Show filed** for previous imports. Previewing or saving a copy to the phone does not file it or start OMP.
 
-**Missing file?** Check control status and update the host and web app to 2.3.0. If a download is pending, use **Refresh intake** a little later. Check the dedicated folder in Finder on the Mac. Download the item in Finder if needed. If a copy changed, select it again. Use local files on your device for materials that should stay out of iCloud.
+**Missing file?** Check control status and update the host and web app to 2.4.0. If a download is pending, use **Refresh intake** a little later. Check the dedicated folder in Finder on the Mac. Download the item in Finder if needed. If a copy changed, select it again. Use local files on your device for materials that should stay out of iCloud.
 
 - Only files in the top level qualify. Empty files, links, unsupported formats, hidden items, folders and oversize files are skipped. Other controllers with native project access can list, preview and file eligible copies. Keep unrelated content out.
 - To create a manual Apple Shortcut, enable **Show in Share Sheet** for files, images and PDFs. Add a confirmation alert. Use **Save File** with **Shortcut Input** as its source and choose the dedicated folder. Leave overwrite disabled. See [running shortcuts from other apps](https://support.apple.com/guide/shortcuts/apd163eb9f95/ios).

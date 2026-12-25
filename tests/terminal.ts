@@ -205,6 +205,16 @@ try {
   // The service admits 48 requests a second. Where OMP starts in under a second (the Linux VMs),
   // the requests above and the polls below would otherwise share one window.
   await pause(1050);
+  const projectProbe = { op: "projectHub", epoch: firstIndex.client.epoch };
+  for (const probe of [
+    projectProbe,
+    { op: "projectHeadings", epoch: projectProbe.epoch, project: "a".repeat(32) },
+  ]) {
+    await assert.rejects(call(k, probe), /newMode/);
+    await assert.rejects(call(k, { ...probe, root: "extra" }), /format/);
+    await assert.rejects(call(k, { ...probe, epoch: -1 }), /stale/);
+  }
+  pass("project metadata is disabled on isolated hosts and checks the exact controller epoch");
   const probeResources = { op: "resources", epoch: firstIndex.client.epoch, keep: [] };
   const memory = await call(k, probeResources);
   assert.equal(memory.rows.length, 1);
