@@ -1,0 +1,231 @@
+/* A navigation strip belongs to the pane the reader can touch. */
+.work-path {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  background: color-mix(in srgb, var(--lens-body) 60%, var(--base));
+}
+#shell:not(.overlay) .path-preview,
+#shell.overlay .path-session,
+#workspace:has(#menu:not([hidden])) .path-session,
+body.keyboard .path-session,
+body:has(#questionDialog[open]) .path-session {
+  display: none;
+}
+.work-path button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  padding: 0 7px;
+  background: transparent;
+  border-radius: 13px;
+  color: var(--muted);
+  font: 530 13px/1.32 var(--ui);
+  user-select: none;
+  touch-action: manipulation;
+}
+.work-path button svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.work-path .path-return {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  color: var(--text);
+  padding-left: 3px;
+  text-align: left;
+  gap: 8px;
+}
+.work-path .path-return svg {
+  color: var(--accent);
+}
+.work-path .path-next {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+  gap: 5px;
+}
+.work-path .path-next svg {
+  width: 14px;
+  height: 14px;
+}
+.path-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.path-name,
+.path-caption {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.path-caption {
+  font: 450 11px/1.3 var(--ui);
+  color: var(--dim);
+}
+.work-path .path-count {
+  min-width: 19px;
+  padding: 0 4px;
+  border-radius: 13px;
+  background: var(--accent-bg);
+  color: var(--on-accent);
+  font: 600 11px/19px var(--term);
+  font-variant-numeric: tabular-nums;
+}
+.path-next[aria-busy="true"] :is(svg, .path-count) {
+  display: none;
+}
+.work-path button:disabled {
+  opacity: 0.54;
+}
+.work-path button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .work-path button:enabled:hover {
+    background: var(--lens-muted);
+  }
+}
+.work-path button:enabled:active {
+  background: var(--light);
+}
+/* Use the question's existing heading row, leaving its fields and the
+   explicit submit button in place when the keyboard is open. */
+#questionDialog .rcHead:has(.path-question:not([hidden])) {
+  gap: 2px;
+}
+#questionDialog .rcHead:has(.path-question:not([hidden])) :is(#questionHeading, #questionType) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#questionDialog .path-question {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#questionDialog .path-question .path-return {
+  padding-inline: 0 4px;
+}
+#questionDialog .path-name {
+  font-weight: 620;
+  font-size: 14px;
+}
+#questionDialog .rcHead:has(.path-question:not([hidden])) #questionClose {
+  min-height: 44px;
+  padding-inline: 8px;
+  min-width: 44px;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 360px) {
+  .work-path {
+    padding-inline: 4px 1px;
+  }
+  .work-path .path-return {
+    gap: 5px;
+  }
+  .work-path .path-next {
+    padding-inline: 5px;
+  }
+  #questionDialog .path-next svg {
+    display: none;
+  }
+}
+/* A folded keyboard may leave about 140px of tap-safe space. Share a
+   row between the field and its explicit submit action; do not shrink
+   the controls or depend on another keystroke to reveal the caret. */
+body.compact-answer #questionDialog[open]:has(#questionText:not([hidden])) {
+  display: grid;
+  grid-template: "header header" 44px "editor submit" minmax(0, 1fr) "note note" auto / minmax(0, 1fr) 80px;
+  height: min(200px, calc(var(--sheet-space) - 10px));
+  min-height: 0;
+  gap: 0 7px;
+  padding: 0 9px 4px;
+  border-radius: 17px;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) .rcHead {
+  grid-area: header;
+  padding: 0;
+  min-height: 44px;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) .sheet-commit {
+  display: contents;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) #questionScroll {
+  grid-area: editor;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) #questionTitle {
+  flex: none;
+  max-height: 36px;
+  overflow: auto;
+  margin: 0 2px 3px;
+  font: 600 13px/18px var(--ui);
+  scrollbar-width: thin;
+}
+body.micro.compact-answer #questionDialog:has(#questionText:not([hidden])) #questionTitle {
+  max-height: 18px;
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: ellipsis;
+  scrollbar-width: none;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) #questionChoices:empty {
+  display: none;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) #questionText {
+  flex: 1 1 0;
+  height: auto;
+  width: calc(100% - 87px);
+  min-height: 44px;
+  max-height: none;
+  line-height: 20px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  resize: none;
+  scroll-padding-block: 2px;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) #questionNote {
+  grid-area: note;
+  font: 450 11px/1.28 var(--ui);
+  padding: 3px 2px 0;
+  max-height: 32px;
+  overflow: auto;
+}
+body.compact-answer #questionDialog:has(#questionText:not([hidden])) #questionSend {
+  grid-area: submit;
+  z-index: 1;
+  align-self: end;
+  min-width: 0;
+  padding-inline: 6px;
+  font: 590 13px/1.15 var(--ui);
+  min-height: 44px;
+  white-space: normal;
+}

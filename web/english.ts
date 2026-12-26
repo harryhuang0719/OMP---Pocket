@@ -3,6 +3,8 @@ export const english = {
   Mac: "Mac",
   "按项目继续工作，查看待办、会话与成果": "Continue work by project, with tasks, sessions and results",
   项目工作台: "Project hub",
+  返回刚才的列表和位置: "Return to the previous list and position",
+  查看这轮的下一项待办: "View the next pending item in this list",
   "[项目名]": "[project name]",
   仅主动分享: "Shared sessions only",
   接入分享: "Connect a share",

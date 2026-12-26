@@ -7,7 +7,8 @@ import type { Auxiliary } from "./center.ts";
 import { returnDigest } from "./away.ts";
 
 const emptyHints = (): InboxHints => ({ questions: [], projects: [], filenames: {} });
-type Section = "attention" | "projects" | "all";
+export type InboxMode = "attention" | "projects" | "all";
+type Section = InboxMode;
 type Block = { key: string; name: string; open?: string; buttons: HTMLElement[] };
 export function inboxCount(rooms: Room[], tasks: Ticket[]) {
   return (
@@ -50,6 +51,8 @@ export function createInbox(o: {
   openQueue: (id: string) => void;
   openProject: (id: string) => void;
   show: (t: Ticket, fast?: boolean) => void;
+  followInbox: (row: HTMLElement, mode: InboxMode, open: () => void) => void;
+  inboxLayout: () => void;
   manage: (c: Organize) => Promise<boolean>;
   send: (q: Auxiliary, signal?: AbortSignal) => Promise<any>;
 }) {
@@ -146,7 +149,7 @@ export function createInbox(o: {
     label.append(el("strong", "", title), el("small", "", desc));
     btn.append(mark, label, el("span", "inboxAction", action), glyph("right", "inboxChevron"));
     btn.onclick = () => {
-      if (permitted()) run();
+      if (permitted()) o.followInbox(btn, mode, run);
     };
     return btn;
   }
@@ -301,6 +304,14 @@ export function createInbox(o: {
           entry = { ...p, buttons: [] };
           groups.set(p.key, entry);
         }
+        // Group labels can collide. Only the registered id may authorize
+        // a second item from here. The label is just for display.
+        if (p.open) {
+          const link = button.matches(".inboxLine")
+            ? button
+            : button.querySelector<HTMLElement>(".inboxLine");
+          if (link) link.dataset.inboxProject = p.open;
+        }
         entry.buttons.push(button);
       };
       for (const r of [...rooms].sort((a, b) => Number(b.waiting) - Number(a.waiting)))
@@ -391,6 +402,7 @@ export function createInbox(o: {
         )
         ?.focus({ preventScroll: true });
     sheet.scrollTop = top;
+    o.inboxLayout();
   }
   function reset() {
     clean();
@@ -458,8 +470,8 @@ export function createInbox(o: {
     present,
     reset,
     draw,
-    enter() {
-      mode = "attention";
+    enter(initial: InboxMode = "attention") {
+      mode = initial;
       digest.hideBar();
       last = "";
     },

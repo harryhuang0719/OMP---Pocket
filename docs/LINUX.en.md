@@ -4,7 +4,7 @@
 
 **Project hub** · On a host with session discovery and native creation enabled, use the controlling device to open [`/hub`](HUB.en.md). Select a project to see its materials, sessions and results. Share-only hosts keep using `/attach`.
 
-**v2.4.0 stable** uses the same ZIP for Mac, Ubuntu and WSL2. The phone identifies this host as Linux or WSL2. The command remains `/mac`. Keep OMP and Pocket in the same Ubuntu distribution.
+**v2.5.0 stable** uses the same ZIP for Mac, Ubuntu and WSL2. The phone identifies this host as Linux or WSL2. The command remains `/mac`. Keep OMP and Pocket in the same Ubuntu distribution.
 
 For a five-minute tour, open `OMP-Pocket.html` on your computer. The sample files and conversations work offline. After verifying and extracting the ZIP, run `./omp-pocket install --terminal` for the [installer](WORKSPACE.en.md). A reachable host on a [LAN or VPN](WORKSPACE.en.md#lan-or-existing-vpn) can use a private address. The manual public setup below requires your own OMP provider account, domain, email and Cloudflare account. The repository contains no deployment credentials.
 
@@ -33,12 +33,12 @@ Group-writable sessions may be hidden. Use `umask 022` for a session created fro
 
 ## 2. Download and verify the release
 
-Download [OMP-Pocket-2.4.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/OMP-Pocket-2.4.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/SHA256SUMS) from the **Assets** section of the [v2.4.0 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.4.0). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
+Download [OMP-Pocket-2.5.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS) from the **Assets** section of the [v2.5.0 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.0). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
 
 Place both files in your Linux home folder. In WSL, replace `example` with your Windows username and copy the two files from Downloads. Skip this step on standalone Ubuntu.
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.4.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.5.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 In Ubuntu, install the tools and check the download. Continue only if the output shows `OK` and `No errors detected`. If either check fails, download both files again.
@@ -47,14 +47,14 @@ In Ubuntu, install the tools and check the download. Continue only if the output
 sudo apt update
 sudo apt install python3 tmux lsof unzip curl openssl qrencode
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.4.0.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.5.0.zip
 ```
 
 **First install only.** This extracts the archive only when the destination is free. Check that all four filenames appear.
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.4.0.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.5.0.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -126,7 +126,7 @@ To release an idle window started by Pocket, tap the title and choose **Close se
 
 Keep the PC powered and awake when you need it. Pocket does not prevent sleep on Linux. If a session or model is missing, check that OMP and Pocket use the same Linux user, login and distribution. Inspect permissions with `./omp-pocket doctor` before changing them.
 
-**Tool directory check after an upgrade.** Run `./omp-pocket skills` as the same Ubuntu user that runs Pocket. Version 2.4.0 can show known local executables even when OMP reports only session commands. A name alone does not establish service ownership or access. [Troubleshoot the directory](WORKSPACE.en.md#when-the-tool-directory-looks-empty).
+**Tool directory check after an upgrade.** Run `./omp-pocket skills` as the same Ubuntu user that runs Pocket. Version 2.5.0 can show known local executables even when OMP reports only session commands. A name alone does not establish service ownership or access. [Troubleshoot the directory](WORKSPACE.en.md#when-the-tool-directory-looks-empty).
 
 ## 6. Optional startup and recovery
 
@@ -142,7 +142,7 @@ For acceptance, try pairing, creating and closing a test session, resuming a sav
 ### Update and roll back
 
 1. Save drafts and attachments. Finish pending approvals and active jobs. Back up the old code and keep `~/.config/omp-pocket`, `~/.local/share/omp-pocket`, `~/Workspaces/OMP-Pocket`, OMP settings and project folders private on this host.
-2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-2.4.0.zip -d ~/pocket-update-2.4.0`. Run `./omp-pocket stop` in the old project. Rename the old code folder and put the new `omp-pocket` folder in its place. Keep your existing settings.
+2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-2.5.0.zip -d ~/pocket-update-2.5.0`. Run `./omp-pocket stop` in the old project. Rename the old code folder and put the new `omp-pocket` folder in its place. Keep your existing settings.
 3. In `~/omp-pocket` run `chmod +x ./omp-pocket`, `bun install --frozen-lockfile --ignore-scripts` and `./omp-pocket doctor`. If you use autostart, register the new path with `./omp-pocket autostart on` and run `systemctl --user restart omp-pocket`. Otherwise run `./omp-pocket start`.
 4. Check `./omp-pocket --version` and `./omp-pocket check`. Reopen the same home screen icon. Tap the session title and refresh. Your browser keeps its original pairing. Try `/lab` before resuming a real task.
 5. To roll back, stop Pocket and restore the previous Linux-compatible code and its matching dependencies. Register autostart again if needed. Keep the backup until you've checked your original sessions.

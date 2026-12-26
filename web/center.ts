@@ -1,7 +1,7 @@
 import { diagnostics } from "./diagnostics.ts";
 import { testRoomLabel } from "./system-copy.ts";
 import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
-import { createInbox } from "./inbox.ts";
+import { createInbox, type InboxMode } from "./inbox.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
 import type { Room, Catalog } from "./ui.ts";
@@ -89,6 +89,8 @@ export function createCenter(o: {
   catalog: () => Catalog;
   choose: (id: string) => void;
   answer: () => void;
+  followInbox: (row: HTMLElement, mode: InboxMode, open: () => void) => void;
+  inboxLayout: () => void;
   dismiss: () => void;
   send: (q: Auxiliary, signal?: AbortSignal) => Promise<any>;
   preview: (item: import("../src/transfer.ts").Delivery, ready?: File) => void;
@@ -244,7 +246,7 @@ export function createCenter(o: {
         ),
         glyph("right"),
       );
-      row.onclick = () => showResult(t);
+      row.onclick = () => (filesOnly ? showResult(t) : o.followInbox(row, "all", () => showResult(t)));
       box.append(row);
     }
   }
@@ -372,7 +374,7 @@ export function createCenter(o: {
       else if (job) time.textContent = elapsed(job.at - job.start);
       else time.hidden = true;
       b.append(el("i", "jobDot"), title, time, glyph("right"));
-      b.onclick = () => visit(r.id);
+      b.onclick = () => o.followInbox(b, "all", () => visit(r.id));
       taskList.append(b);
       if (prev === r.id) b.focus({ preventScroll: true });
     }
@@ -404,7 +406,7 @@ export function createCenter(o: {
     tick();
     content.scrollTop = held;
   }
-  function select(next: Panel, detail = false) {
+  function select(next: Panel, detail = false, initial?: InboxMode) {
     if (tab === "health" && next !== "health") health.clear();
     if (tab === "get") files.clear();
     if (tab === "tasks" && next !== "tasks") inbox.leave();
@@ -421,7 +423,7 @@ export function createCenter(o: {
     $("centerRefresh").setAttribute("aria-label", next === "health" ? msg("重新检查") : msg("刷新文件"));
     if (tab === "health") health.open(detail);
     if (tab === "tasks") {
-      inbox.enter();
+      inbox.enter(initial);
       signature = "";
       draw();
     }
@@ -431,14 +433,14 @@ export function createCenter(o: {
     }
     if (tab === "notify") notification.paint();
   }
-  function open(which: Panel | "resources" = "tasks") {
+  function open(which: Panel | "resources" = "tasks", initial?: InboxMode) {
     o.dismiss();
     if (!panel.open) {
       panel.showModal();
       window.clearInterval(clock);
       clock = window.setInterval(tick, 1000);
     }
-    select(which === "resources" ? "health" : which, which === "resources");
+    select(which === "resources" ? "health" : which, which === "resources", initial);
   }
   function sync() {
     const supported = !!peer() || o.demo;

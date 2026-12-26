@@ -11,6 +11,7 @@ const layers = [
   "collections",
   "station",
   "hub",
+  "work-path",
   "reliability",
 ];
 export async function clientStyles() {

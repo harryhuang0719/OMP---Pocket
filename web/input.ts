@@ -19,6 +19,8 @@ export function editor(actions: {
   attached: () => boolean;
   resize: () => void;
   scopes: () => boolean;
+  canReturn: () => boolean;
+  canAdvance: () => boolean;
   canQuote: () => boolean;
   canListUnread: () => boolean;
   nativeNew: () => boolean;
@@ -162,6 +164,11 @@ export function editor(actions: {
       if (c.name === "review" || c.name === "accept")
         return (
           !!s && s.access === "control" && !s.lab && !actions.book().shortcuts.some((v) => v.alias === c.name)
+        );
+      if (c.name === "back" || c.name === "next")
+        return (
+          (c.name === "back" ? actions.canReturn() : actions.canAdvance()) &&
+          !actions.book().shortcuts.some((s) => s.alias === c.name)
         );
       if (c.name === "hub")
         return actions.scopes() && !actions.book().shortcuts.some((s) => s.alias === "hub");

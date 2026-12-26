@@ -16,6 +16,8 @@ The demo uses local samples and resets on reload. The rest of this guide describ
 
 ## On your phone
 
+From version 2.5.0, **Next** stays in the current project and view. The back arrow restores the search, expanded list and reading position. [Work through your list](CONTINUE.en.md)
+
 | To | Do this |
 | --- | --- |
 | Open the current project | Send `/hub` or tap the session title and choose **Project hub**. If the session has no registered project, choose one. |

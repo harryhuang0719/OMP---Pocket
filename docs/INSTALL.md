@@ -27,7 +27,7 @@
 
 如果要用终端解压，可用 `ditto -x -k "/路径/源码包.zip" "/路径/空目录"`，避免中文文件名乱码。
 
-1. 下载本版的 [OMP-Pocket-2.4.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/OMP-Pocket-2.4.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.4.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
+1. 下载本版的 [OMP-Pocket-2.5.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.5.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
 2. 找到包含 `README.md`、`package.json` 和 `omp-pocket` 的文件夹，把这个文件夹重命名为 `omp-pocket`。按 **⌘C** 复制这个文件夹，按 **⇧⌘H** 打开个人主目录，再按 **⌘V** 粘贴。已有同名文件夹时请先看[更新方法](RESTORE.md#更新与回退)，不要覆盖。
 3. 按 **⌘ 空格**，搜索「终端」并打开。下文的代码块在这里逐行粘贴，按回车执行。若报错，先解决这一行再继续。每次新开终端先回到项目目录。
 
@@ -215,6 +215,8 @@ cd ~/omp-pocket
 Mac 菜单栏程序有独立的「语言」子菜单。终端提示跟随终端环境。单次可用 `OMP_POCKET_LANG=en ./omp-pocket setup` 或 `OMP_POCKET_LANG=zh ./omp-pocket setup` 指定语言。用 `export OMP_POCKET_LANG=zh` 可让当前终端标签页一直使用中文，`unset OMP_POCKET_LANG` 恢复跟随。
 
 ## 从项目新建
+
+从工作台点开问题或成果，点「下一项」继续看，点左箭头回到刚才的位置。[试用 `/next` 和 `/back`](CONTINUE.md)
 
 已有项目想接着做？启用原生新建并取得控制权后，点工作台 → [项目工作台](HUB.md) 或输入 `/hub`。这里可以预览历史、核对待办、查看材料和成果。仅分享一条会话时用 `/attach` 即可。
 

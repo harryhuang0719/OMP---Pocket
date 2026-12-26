@@ -21,7 +21,7 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
-Download [OMP-Pocket-2.4.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/OMP-Pocket-2.4.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.4.0.zip: OK`. If the check fails, download both files again from the same release.
+Download [OMP-Pocket-2.5.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.5.0.zip: OK`. If the check fails, download both files again from the same release.
 
 Double-click the ZIP in Finder. To preserve Chinese filenames from Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
 
@@ -184,6 +184,7 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Jump within a conversation | Tap the session title → **Conversation outline**, or enter `/outline words`. Tap a question or a reply. **Go back** restores your reading position. `/find` also searches tool output. |
 | Browse native history | If you chose `y` in step 6, type `/mac`. Preview first. Tap **Resume session** to resume a saved record |
 | Use Mac tools by default | With history enabled, run `./omp-pocket native on` on the Mac. `/new` now uses native OMP and its local file and tool permissions. Use `/skills` in a writable native session. Run `./omp-pocket native off` to restore the default for future sessions |
+| Move through tasks | Open a question or result from Home. Use **Next** to move through the current list, or use the back arrow to keep your place. [Try `/next` and `/back`](CONTINUE.en.md). |
 | Continue a project | With native creation enabled and control of the host, open `/hub` to review tasks, preview sessions and file materials. [Project hub](HUB.en.md) |
 | Choose a workspace | `/isolated` requests a separate workspace. With native creation enabled, `/project` can create an empty project. Register existing folders on the Mac using `./omp-pocket project add "$HOME/omp-pocket" --name "OMP Pocket"` with your own path and name |
 | Retrieve files | Ask OMP to save the result in the current project's `Pocket-Out` folder. Use `/preview` to read it and `/get` for originals |

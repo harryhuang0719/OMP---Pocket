@@ -40,11 +40,12 @@ function row(
   role: "assistant" | "phone" | "mac" | "command" | "output" | "tool",
   text: string,
   offset: number,
+  baseTime = Date.now(),
 ) {
   return {
     role,
     text,
-    at: Date.now() + offset,
+    at: baseTime + offset,
     id: crypto.randomUUID(),
     receipt: role === "phone" ? "demo" : undefined,
   };
@@ -333,8 +334,14 @@ document.addEventListener("demo-inbox", (event) => {
     });
     r.question = { id: crypto.randomUUID(), sent: false };
     r.working = r.waiting = true;
+    // Keep this tour in guide order regardless of how long the second sample takes to create.
     r.rows = [
-      row("mac", s === a ? msg("处理缺失的样本日期，先等我确认。") : msg("安排下一轮移动端复测。"), -25000),
+      row(
+        "mac",
+        s === a ? msg("处理缺失的样本日期，先等我确认。") : msg("安排下一轮移动端复测。"),
+        s === a ? -25000 : -26000,
+        now,
+      ),
     ];
     questions.set(r.id, { title, kind });
     rooms.push(r);
@@ -346,7 +353,7 @@ document.addEventListener("demo-inbox", (event) => {
         ref: key,
         kind: "finished",
         start: now - 102000,
-        at: now - 59000,
+        at: now - (s === a ? 59000 : 60000),
         steps: 3,
         unread: true,
         count: s === a ? 1 : 0,

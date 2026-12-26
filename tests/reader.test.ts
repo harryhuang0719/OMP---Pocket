@@ -585,3 +585,29 @@ test("a new field on the open display can return to a stale cover height", () =>
   k.reset();
   expect(k.measure(466, 678, 212)).toBeUndefined();
 });
+
+test("Duo Safari with a tab strip sometimes reports part of the keyboard as visible after unfolding", () => {
+  const k = new HingeKeyboard();
+  // Positions observed during one uninterrupted edit with two Safari tabs.
+  // The surface that is actually touchable ends before the accessory bar.
+  expect(k.measure(382, 580, 271)).toBeUndefined();
+  expect(k.measure(951, 537, -132)).toBe(187);
+  expect(k.measure(382, 580, 144)).toBe(271);
+  expect(k.measure(951, 537, 381)).toBe(187);
+  expect(k.measure(951, 537, 434)).toBe(187);
+  expect(k.measure(951, 537, 207)).toBeUndefined();
+  expect(k.measure(951, 537, 381)).toBe(207);
+  expect(k.measure(951, 537, 537)).toBeUndefined();
+  k.reset();
+  expect(k.measure(951, 537, 381)).toBeUndefined();
+  expect(k.measure(382, 580, 580)).toBeUndefined();
+  expect(k.measure(951, 537, 381)).toBeUndefined();
+  k.reset();
+  expect(k.measure(466, 678, 345)).toBeUndefined();
+  expect(k.measure(951, 669, 513)).toBeUndefined();
+  expect(k.measure(951, 537, 381)).toBeUndefined();
+  k.reset();
+  k.measure(382, 580, 271);
+  expect(k.measure(951, 585, 429)).toBeUndefined();
+  expect(k.measure(1024, 768, 612)).toBeUndefined();
+});

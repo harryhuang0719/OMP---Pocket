@@ -2,6 +2,17 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.5.0 · 连续处理 / Work through your list
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS) · [操作图解](CONTINUE.md) · [Walkthrough](CONTINUE.en.md)
+
+- 从工作台、项目或任务中心打开一条待办，点「下一项」或输入 `/next`，依次查看当时列出的其他待办。按原来的顺序走一轮，不跨主机。项目内不跨登记目录。已解决的问题和已读结果会跳过，新到的事项留到回列表再处理。
+- 点左箭头或输入 `/back`，恢复原视图、搜索、筛选和展开的列表。旧条目移出筛选后，尽量回到邻近记录。历史仍需先预览，再确认继续。
+- 切换时本页暂存对应问题的文字和单选草稿。输入法组字时不会跳转，等待核对期间继续编辑会取消跳转。导航不会提交回答、批准操作或恢复队列。多选题保留 OMP 的逐项同步规则。
+- 改进 Duo 带键盘开合时的输入框和提交键布局。断线、刷新页面或交接控制权后请从列表重新进入。更新前先保存未发内容，更新后用 `/health` 核对 Web 和 Host。
+
+Open a pending item, then use **Next** or `/next` within this host and project. Return with the back arrow or `/back`. Text and single-choice drafts stay with the original question on this page. Navigation never submits an answer or grants approval. The editor keeps its controls within the available space while folding. [Installation and updates](INSTALL.en.md#update-or-stop)
+
 ## 2.4.0 · 项目工作台 / Project hub
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/OMP-Pocket-2.4.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/SHA256SUMS) · [操作图解](HUB.md) · [Walkthrough](HUB.en.md)

@@ -1,4 +1,4 @@
-# Getting started with Pocket 2.4
+# Getting started with Pocket 2.5
 
 [简体中文](WORKSPACE.md) · [README](../README.en.md) · [Mac](INSTALL.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Upgrades](#upgrade-and-roll-back)
 
@@ -36,6 +36,8 @@ Use this option only for **fresh installs on a network you manage**. The phone m
 
 ## Home and the terminal
 
+Open a question or result from Home. Use **Next** to move through the current list, or use the back arrow to keep your place. [Try `/next` and `/back`](CONTINUE.en.md).
+
 - **Smart start** opens Home on a fresh launch after pairing. Briefly switching apps keeps a live page in place. If the system discards the page or your login expires you may need to reconnect. A notification takes you to its original task. Turn off **Settings → Smart start** to start in the terminal.
 - **To do** puts questions and results for review first. The host at the top is your destination. A list filter changes what you see. Check the terminal’s host name before sending. Approvals stay on the original computer.
 - **Sessions and Files** let you find a conversation by title, project or ID. Saved rows lead to the original record. Browsing history does not start another process. A single accessible file opens directly. On a wide iPad, keep the session list, terminal and preview side by side. Swap pane order or adjust the divider by dragging or using arrow keys. Narrow screens stack the panels.
@@ -45,7 +47,7 @@ Use this option only for **fresh installs on a network you manage**. The phone m
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.4.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.5.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

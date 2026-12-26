@@ -1,3 +1,4 @@
+import { workPath, type ListPlace, type ReturnPlace } from "./work-path.ts";
 import { projectHub, type HubPanel, type HubTarget } from "./hub.ts";
 import { historyList } from "./task-history.ts";
 import { cooperation } from "./team.ts";
@@ -206,9 +207,14 @@ type Props = {
   current: () => Room | undefined;
   demo: boolean;
   offline: () => boolean;
-  ask: (q: Auxiliary) => Promise<any>;
+  ask: (q: Auxiliary, signal?: AbortSignal) => Promise<any>;
   before: () => void;
   back: () => void;
+  deferForNavigation: (id?: string) => boolean;
+  canNavigate: () => boolean;
+  dismissPreview: () => void;
+  changedLayout: () => void;
+  reopenInbox: (mode: import("./inbox.ts").InboxMode) => void;
   select: (id: string) => void;
   canWrite: (id: string) => boolean;
   saved: (id: string) => void;
@@ -372,10 +378,12 @@ export function station(o: Props) {
     focus: () => heading.focus({ preventScroll: true }),
     label: phaseLabel,
   });
+  const expanded = new Set<string>();
   const hub = projectHub({
     ...o,
     jobs: () => localBoard(o.rooms(), o.catalog(), o.demo).items,
     visible: () => active && tab === "hub",
+    didLayout: () => path.align(),
     home: () => active && tab === "home" && (origin === undefined || origin === local.site),
     open: (target) => show("hub", target),
     refresh: () => void refresh(true),
@@ -390,13 +398,65 @@ export function station(o: Props) {
         toast(t("会话已变化，请重新选择。", "The session changed. Choose it again."));
         return;
       }
-      if (entry.state !== "saved") hide();
+      if (entry.state === "held" || entry.state === "unverified") hide();
       o.pickRecord(latest);
     },
     row: (item) => row({ host: local, item }),
     fallback: () => go("projects"),
     claim: () => go("tasks"),
     share: () => go("mac"),
+  });
+  function listPlace(): ListPlace | undefined {
+    if (!active || (tab !== "home" && tab !== "sessions" && tab !== "files" && tab !== "hub")) return;
+    const project = tab === "hub" ? hub.place() : undefined;
+    if (tab === "hub" && !project) return;
+    return { tab, origin, phase, query: find.value, expanded: [...expanded], project };
+  }
+  function listLabel(place: ReturnPlace) {
+    if (place.tab === "inbox")
+      return place.mode === "projects"
+        ? t("按项目", "By project")
+        : place.mode === "all"
+          ? t("全部任务", "All tasks")
+          : t("待办", "Inbox");
+    if (place.project) {
+      const lane = place.project.lane;
+      return (
+        place.project.name +
+        (lane === "summary"
+          ? ""
+          : " · " + (lane === "results" ? t("成果", "Results") : t("会话", "Sessions")))
+      );
+    }
+    if (place.tab !== "home" || place.phase === "all") return title(place.tab);
+    return { actions: t("待处理", "To do"), live: t("进行中", "Running"), past: t("已完成", "Done") }[
+      place.phase
+    ];
+  }
+  const path = workPath({
+    ...o,
+    main,
+    root,
+    origin: listPlace,
+    label: listLabel,
+    projectAllowed: hub.available,
+    items: () => localBoard(o.rooms(), o.catalog(), o.demo).items,
+    prepare: (prompt) => {
+      if (document.querySelector("dialog[open]:not(#questionDialog)") || !o.deferForNavigation(prompt))
+        return false;
+      o.before();
+      o.dismissPreview();
+      return true;
+    },
+    layout: o.changedLayout,
+    step: (item) => visit({ item, host: local }),
+    resume: (place) => {
+      if (place.tab === "inbox") {
+        o.reopenInbox(place.mode);
+        path.restore(place);
+        path.align();
+      } else show(place.tab, undefined, place);
+    },
   });
   function hubLink() {
     const b = link(title("hub"), "folder", () => show("hub"), hostLabel(local));
@@ -466,6 +526,7 @@ export function station(o: Props) {
   let intake: IntakeStatus | undefined;
   let checkedIntake = 0;
   function reset() {
+    expanded.clear();
     intake = undefined;
     search = "";
     find.value = "";
@@ -474,8 +535,9 @@ export function station(o: Props) {
     origin = undefined;
     signature = "";
   }
-  function show(which: Tab = "home", target?: HubTarget) {
+  function show(which: Tab = "home", target?: HubTarget, place?: ReturnPlace & ListPlace) {
     if ($("shell").hidden) return;
+    path.cancel();
     o.before();
     if (!active) {
       source = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -497,7 +559,15 @@ export function station(o: Props) {
     if (which !== "new") createdTitle = "";
     reset();
     tab = which;
-    if (tab === "hub") hub.enter(target);
+    if (place) {
+      phase = place.phase;
+      origin = place.origin;
+      find.value = place.query;
+      search = place.query.trim().toLowerCase();
+      for (const key of place.expanded) expanded.add(key);
+      path.restore(place);
+    }
+    if (tab === "hub") hub.enter(target, place?.project);
     main.scrollTop = 0;
     ++shown;
     busy = false;
@@ -509,6 +579,7 @@ export function station(o: Props) {
   }
   function hide() {
     if (!active) return;
+    path.stopRestore();
     if (tab === "team") team.sleep();
     hub.leave();
     active = false;
@@ -529,6 +600,7 @@ export function station(o: Props) {
     source = null;
   }
   function wipe() {
+    path.cancel();
     hide();
     hub.clear();
     team.reset();
@@ -566,6 +638,7 @@ export function station(o: Props) {
     }
   }
   function land(dest: Landing) {
+    path.cancel();
     if (dest.type === "new" || dest.type === "home" || dest.type === "work" || dest.type === "files")
       return show(dest.type);
     if (dest.type === "handoff") {
@@ -686,6 +759,7 @@ export function station(o: Props) {
     tabs.hidden = tab !== "home";
     find.hidden = tab !== "sessions" && tab !== "files";
     draw();
+    path.align();
   }
   const all = () =>
     [...hosts.values()]
@@ -752,20 +826,24 @@ export function station(o: Props) {
     right.append(el("b", "", review ? t("待查看", "Review") : state(i)), el("time", "", when(i.at)));
     button.append(sign, block, right, glyph("right"));
     if (i.unread) sign.append(el("i", "mc-dot"));
-    button.onclick = () => visit(e);
+    if (h === local) {
+      path.register(button, i);
+      button.onclick = () => path.start(button, i, () => visit(e));
+    } else button.onclick = () => visit(e);
     return button;
   }
-  function rows(part: HTMLElement, text: string, entries: Entry[], count = 100) {
+  function rows(part: HTMLElement, section: string, text: string, entries: Entry[], count = 100) {
     if (!entries.length) return;
     groupTitle(part, text, entries.length);
+    if (expanded.has(section)) count = entries.length;
     for (const e of entries.slice(0, count)) part.append(row(e));
     if (entries.length > count)
       part.append(
         action(
           t("查看全部", "Show all"),
           () => {
-            part.replaceChildren();
-            rows(part, text, entries, entries.length);
+            expanded.add(section);
+            draw();
           },
           "mc-more",
         ),
@@ -865,7 +943,7 @@ export function station(o: Props) {
               ),
             );
         }
-        rows(content, t("等你处理", "Needs you"), todo);
+        rows(content, "actions", t("等你处理", "Needs you"), todo);
         if (inbox && (pendingFiles || inbox.enabled || inbox.failed)) {
           const hint = inbox.failed
             ? t("暂时无法读取，点此检查", "Unavailable · Check intake")
@@ -895,7 +973,7 @@ export function station(o: Props) {
           note(content, t("暂时没有待处理的事项。", "You're caught up."));
       }
       if (phase === "all" || phase === "live") {
-        rows(content, t("正在执行", "In progress"), live);
+        rows(content, "live", t("正在执行", "In progress"), live);
         if (!live.length && phase === "live")
           note(content, t("当前没有运行中的任务。", "No tasks are running."));
       }
@@ -904,17 +982,18 @@ export function station(o: Props) {
           ({ host, item: i }) =>
             i.state === "ready" && !todo.some((x) => x.host === host && x.item.room === i.id),
         );
-        if (ready.length) rows(content, t("继续会话", "Pick up a session"), ready, 4);
+        if (ready.length) rows(content, "ready", t("继续会话", "Pick up a session"), ready, 4);
         const recent = items.filter(
           (e) =>
             e.item.state === "saved" && !todo.some((x) => x.host === e.host && x.item.ref === e.item.ref),
         );
-        if (!ready.length && !live.length) rows(content, t("最近使用", "Recently used"), recent, 4);
+        if (!ready.length && !live.length) rows(content, "recent", t("最近使用", "Recently used"), recent, 4);
       }
       if (phase === "all" || phase === "past") {
         const list = phase === "past" ? done : done.filter((e) => !attention(e.item));
         rows(
           content,
+          "past",
           phase === "past" ? t("最近 7 天", "Last 7 days") : t("最近完成", "Recently finished"),
           list,
           phase === "past" ? 96 : 5,
@@ -978,12 +1057,14 @@ export function station(o: Props) {
         );
       rows(
         content,
+        tab,
         tab === "sessions" ? t("在线会话", "Live sessions") : t("最近成果", "Recent files"),
         list.filter((e) => e.item.state !== "saved"),
       );
       if (tab === "sessions")
         rows(
           content,
+          "saved",
           t("最近使用", "Recently used"),
           list.filter((e) => e.item.state === "saved"),
         );
@@ -1598,6 +1679,7 @@ export function station(o: Props) {
   }
   let reconnectWork = false;
   function sync() {
+    path.sync();
     const c = selected(),
       now = c?.id + "." + c?.epoch + "." + c?.control;
     const h = siteName(activeSite) || (activeSite ? new URL(activeSite).hostname : location.hostname);
@@ -1606,6 +1688,11 @@ export function station(o: Props) {
     pickup.hidden =
       o.demo || !c?.control || !o.current() || o.current()?.lab || o.current()?.access !== "control";
     const hubChanged = hub.reconcile();
+    if ((epoch !== now || o.offline()) && epoch !== undefined) {
+      path.stopRestore();
+      search = find.value = "";
+      expanded.clear();
+    }
     if (hubChanged && active && epoch === now && (tab === "hub" || tab === "home")) {
       paint();
       if (!o.offline()) void refresh(true);
@@ -1700,6 +1787,19 @@ export function station(o: Props) {
     land,
     wipe,
     visible: () => active,
+    launchFromHub: (key: string, project?: string) => {
+      if (!active || tab !== "hub") return;
+      const receive = path.launch(key, project);
+      hide();
+      return receive;
+    },
+    followInbox: path.openInbox,
+    inboxLayout: path.align,
+    returnToList: path.back,
+    nextItem: path.next,
+    clearPath: path.cancel,
+    canReturn: path.available,
+    canAdvance: path.canAdvance,
     hub: (target?: HubTarget) => show("hub", target),
     refreshHub: () => {
       if (active && tab === "hub") void refresh(true);

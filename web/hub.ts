@@ -21,6 +21,14 @@ import {
 export type HubPanel = "launch" | "materials" | "create";
 export type HubTarget = { id?: string; text?: string; current?: boolean };
 type Lane = "summary" | "sessions" | "results";
+export type HubPlace = {
+  id: string;
+  name: string;
+  query: string;
+  lane: Lane;
+  limit: number;
+  listTop: number;
+};
 type Context = {
   demo: boolean;
   offline: () => boolean;
@@ -30,6 +38,7 @@ type Context = {
   ask: (q: Auxiliary) => Promise<any>;
   jobs: () => DashboardItem[];
   visible: () => boolean;
+  didLayout: () => void;
   home: () => boolean;
   open: (target?: HubTarget) => void;
   refresh: () => void;
@@ -239,6 +248,7 @@ export function projectHub(o: Context) {
     groups = [];
     selected = filter = search.value = prior = detailStamp = "";
     desired = undefined;
+    restoredTop = undefined;
     loaded = failed = composing = browsing = false;
     lane = "summary";
     limit = 30;
@@ -258,7 +268,8 @@ export function projectHub(o: Context) {
     }
     return true;
   }
-  function enter(target: HubTarget = {}) {
+  let restoredTop: number | undefined;
+  function enter(target: HubTarget = {}, place?: HubPlace) {
     reconcile();
     browsing = false;
     desired = target;
@@ -268,7 +279,16 @@ export function projectHub(o: Context) {
     lane = "summary";
     limit = 30;
     prior = detailStamp = "";
-    projects.scrollTop = body.scrollTop = 0;
+    projects.scrollTop = body.scrollTop = detail.scrollTop = 0;
+    restoredTop = place?.listTop;
+    if (place) {
+      prior = place.id;
+      desired = { id: place.id };
+      lane = place.lane;
+      limit = place.limit;
+      search.value = place.query;
+      filter = normalize(search.value);
+    }
     data = undefined;
     groups = [];
     failed = false;
@@ -498,6 +518,7 @@ export function projectHub(o: Context) {
     const b = button("mc-row hub-saved", () => o.pick(record));
     b.disabled = record.state === "missing";
     b.dataset.hubRecord = record.key;
+    b.dataset.pathRow = "saved:" + record.key;
     const sign = el("span", "mc-sign"),
       label = el("span", "mc-label"),
       right = el("span", "mc-when");
@@ -729,6 +750,11 @@ export function projectHub(o: Context) {
     if (viewKey === next) return;
     viewKey = next;
     drawList(shown?.source.id);
+    if (restoredTop !== undefined) {
+      projects.scrollTop = restoredTop;
+      restoredTop = undefined;
+    }
+    o.didLayout();
     detail.hidden = !shown;
     if (shown) {
       if (prior !== shown.source.id) {
@@ -785,6 +811,18 @@ export function projectHub(o: Context) {
   }
   return {
     enter,
+    place: (): HubPlace | undefined => {
+      const source = groups.find((g) => g.source.id === prior)?.source;
+      if (!source?.available || !allowed() || scope !== state() || !o.visible()) return;
+      return {
+        id: source.id,
+        name: source.name,
+        query: search.value,
+        lane,
+        limit,
+        listTop: projects.scrollTop,
+      };
+    },
     show,
     back,
     searchKey,

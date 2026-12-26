@@ -1,5 +1,6 @@
 // Project hub through signed disposable devices and a real OMP with the local echo fixture.
 import { spawn } from "node:child_process";
+import { runRound } from "./work-round.mjs";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
@@ -80,6 +81,11 @@ for (const engine of [webkit, chromium]) {
       const values = await counts();
       assert.deepEqual([values.native, values.turns], [native, turns]);
     };
+    if (process.argv.includes("--round")) {
+      await runRound({ p, name, pair, issue, local, counts, shot });
+      assert.deepEqual(errors, []);
+      continue;
+    }
     await tap("projectHome");
     await $("projectList").getByText("还没有项目").waitFor();
     await tap("projectClose");
@@ -185,6 +191,48 @@ for (const engine of [webkit, chromium]) {
       name,
       "PASS answer in place, drafts, two-pane search, receipts and no launch on saved preview",
     );
+    const lastKey = await hub.locator(".hub-saved").first().getAttribute("data-hub-record");
+    assert(lastKey);
+    await p.setViewportSize({ width: 393, height: 728 });
+    assert.equal(await local("project-history"), "fixture-project-history");
+    await refresh();
+    const showMore = hub.getByText("查看更多", { exact: true });
+    await showMore.tap();
+    const oldRow = hub.locator('[data-hub-record="' + lastKey + '"]');
+    await oldRow.scrollIntoViewIfNeeded();
+    const location = await hub.locator(".hub-body").evaluate((el) => el.scrollTop);
+    assert(location > 450);
+    await oldRow.tap();
+    await $("continueHistory").waitFor();
+    await expectNoLaunch(0, 2);
+    await tap("continueHistory");
+    await p.locator(".path-session [data-return]").waitFor({ timeout: 45000 });
+    await expectNoLaunch(1, 2);
+    await p.locator(".path-session [data-return]").tap();
+    await p.waitForFunction(
+      () =>
+        document.querySelectorAll("#projectHub .hub-saved").length === 38 &&
+        document.querySelector("#projectHub .hub-body")?.scrollTop > 440,
+    );
+    await hub.locator('[data-lane="sessions"][aria-pressed=true]').waitFor();
+    await p.waitForTimeout(310);
+    const returned = await hub.locator(".hub-body").evaluate((el) => el.scrollTop);
+    assert(Math.abs(returned - location) < 140, JSON.stringify({ location, returned }));
+    await shot("long-return");
+    console.log(
+      name,
+      "PASS expanded history stays near its original row after explicit resume",
+      Math.round(location),
+      Math.round(returned),
+    );
+    await hub.locator("[data-state=ready]").first().tap();
+    await tap("openInfo");
+    await tap("exitRoom");
+    await tap("confirmLeave");
+    await p.waitForFunction(() => document.querySelector("#name").textContent === "OMP Pocket");
+    await p.setViewportSize({ width: 951, height: 669 });
+    await issue("/hub 数据导入");
+    await title("数据导入");
     await local("project-remove");
     await refresh();
     await find("数据导入").waitFor({ state: "detached" });

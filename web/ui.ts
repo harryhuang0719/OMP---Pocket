@@ -360,6 +360,8 @@ export function createUI(
     keep: () => Array.from(new Set([...heldRooms(), ...(selected ? [selected] : [])])),
     records: () => workbench.show("work"),
     answer: () => void inquiry.show(),
+    followInbox: (row, mode, open) => workbench.followInbox(row, mode, open),
+    inboxLayout: () => workbench.inboxLayout(),
     hasDraft: (r) => inquiry.hasDraft(r),
     online: () => !offline,
     showQueue: () => queueUI.open(),
@@ -761,6 +763,7 @@ export function createUI(
         const result = await request({ op: "project", id: project.id, title, tx, epoch });
         if (!result?.select || !center.allowed() || (!demo && epoch !== catalog.client?.epoch))
           throw Error("uncertain");
+        workbench.launchFromHub("", project.id)?.(result.select);
         if (rooms.some((r) => r.id === result.select)) choose(result.select);
         else focused = result.select;
         return result.select as string;
@@ -900,6 +903,8 @@ export function createUI(
     send: () => void deliver(immediate ? "steer" : "followUp"),
     resize,
     scopes: () => canStart,
+    canReturn: () => workbench.canReturn(),
+    canAdvance: () => workbench.canAdvance(),
     canListUnread: () => !offline && center.allowed() && !book().shortcuts.some((t) => t.alias === "unread"),
     canQuote: quoteAccess.allowed,
     nativeNew: () => !!catalog.nativeNew,
@@ -1260,8 +1265,8 @@ export function createUI(
       token = pendingToken;
     proceed.disabled = true;
     peek.close();
-    if (workbench.inHub()) workbench.hide();
-    void command("/mac " + key, true, token);
+    const visit = workbench.launchFromHub(key);
+    void command("/mac " + key, true, token, visit);
   };
   let parking: { key: string; token: string; alias: string } | undefined;
   function exitAction(room?: Room, record?: MacRecord) {
@@ -1284,6 +1289,7 @@ export function createUI(
   function openMacRecord(entry: MacRecord) {
     const live = rooms.find((r) => r.info?.macKey === entry.key);
     if (live) {
+      workbench.launchFromHub(entry.key)?.(live.id);
       choose(live.id);
       return;
     }
@@ -1300,7 +1306,7 @@ export function createUI(
       return;
     }
     if (item.state === "saved") return void previewHistory(item);
-    void command("/mac " + item.key, true);
+    void command("/mac " + item.key, true, "", workbench.launchFromHub(item.key));
   }
   const switcher = recent({
     context: () => ({
@@ -2137,7 +2143,7 @@ export function createUI(
       if (!$("shell").hidden) render();
     }
   }
-  async function command(raw: string, preserve = false, confirmed = "") {
+  async function command(raw: string, preserve = false, confirmed = "", opened?: (room: string) => void) {
     let c = parseLine(expandPrivate(raw, canBrowse() ? book().search : undefined));
     // Keep pre-existing skill shortcuts usable. The session menu still opens each panel.
     if (c && (!c.spec || legacyShortcut(c.name)) && canBrowse()) {
@@ -2163,6 +2169,23 @@ export function createUI(
       room = selected;
     if (["close", "handoff", "clear", "disconnect"].includes(name) && files.has(selected))
       return toast(msg("请先发送或移除草稿附件。"));
+    if (name === "back" || name === "next") {
+      if (args) {
+        toast(isEnglish() ? "This navigation command takes no arguments." : "导航命令不需要参数。");
+        return;
+      }
+      if (!preserve) enter();
+      if (!workbench.canReturn())
+        return toast(
+          isEnglish() ? "Open an item from Home or Project hub first." : "请先从工作台或项目打开一条记录。",
+        );
+      if (name === "back") return workbench.returnToList();
+      if (!workbench.canAdvance())
+        return toast(
+          isEnglish() ? "No more items in this visit. Use /back." : "这轮没有下一项了。用 /back 返回。",
+        );
+      return workbench.nextItem();
+    }
     if (["home", "hosts", "recover", "relay", "agents", "team"].includes(name) && !args) {
       if (!preserve) enter();
       if (name === "relay") return void relay.open();
@@ -2535,6 +2558,7 @@ export function createUI(
           rooms = rooms.filter((r) => r.id !== room);
           toast(msg("已退出当前会话"));
         }
+        opened?.(result.select);
         focused = result.select;
         if (!focused || rooms.some((r) => r.id === focused)) {
           const target = focused;
@@ -3059,6 +3083,16 @@ export function createUI(
   $("hubInfo").onclick = () => workbench.hub({ current: true });
   const workbench = station({
     openProject: (mode, id) => void folders.fromHub(mode, id),
+    deferForNavigation: inquiry.deferForNavigation,
+    canNavigate: inquiry.canNavigate,
+    dismissPreview: () => refs.hide(),
+    reopenInbox: (mode) => center.open("tasks", mode),
+    changedLayout: () => {
+      if (!$("shell").hidden) {
+        layout.measure();
+        layout.keep();
+      }
+    },
     pickRecord: openMacRecord,
     rooms: () => rooms,
     catalog: () => catalog,
@@ -3180,6 +3214,7 @@ export function createUI(
       if (!$("shell").hidden) render();
     },
     taskLink(id: string) {
+      workbench.clearPath();
       workbench.hide();
       void refs.review.link(id).then((opened) => {
         if (!opened) center.link(id);

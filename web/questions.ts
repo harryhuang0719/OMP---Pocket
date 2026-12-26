@@ -155,6 +155,18 @@ export function questions(o: {
       !document.querySelector("dialog[open],input:focus,textarea:focus:not(#input)")
     );
   }
+  // During a fold, Safari may keep the caret in the DOM but clip the
+  // editor behind the fixed footer until the next keystroke. Only move
+  // this sheet's scroller, and only while the editor has focus.
+  const answerSize = new ResizeObserver(() => {
+    if (!dialog.open || field.hidden || field !== document.activeElement) return;
+    const view = scroller.getBoundingClientRect(),
+      box = field.getBoundingClientRect();
+    if (!view.height || !box.height) return;
+    if (box.bottom > view.bottom + 1) scroller.scrollTop += box.bottom - view.bottom;
+    else if (box.top < view.top - 1) scroller.scrollTop += box.top - view.top;
+  });
+  for (const node of [scroller, title, field]) answerSize.observe(node);
   function schedule() {
     if (nextFrame || dialog.open || document.hidden || !o.current()?.question) return;
     nextFrame = requestAnimationFrame(() => {
@@ -224,7 +236,11 @@ export function questions(o: {
     field.hidden = q.kind !== "editor";
     if (q.kind === "editor") {
       type.textContent = msg("文字");
-      note.textContent = msg("仅用于当前问题，请勿填写密码或密钥。");
+      note.textContent = document.querySelector(".path-question:not([hidden])")
+        ? isEnglish()
+          ? "Draft stays here. Never enter secrets."
+          : "本页暂存回答，请勿填写密码或密钥。"
+        : msg("仅用于当前问题，请勿填写密码或密钥。");
       field.value = draft?.text ?? "";
       submit.textContent = msg("提交回答");
     } else {
@@ -235,7 +251,11 @@ export function questions(o: {
         : msg("单选");
       note.textContent = q.multiple
         ? msg("点选项即可更新，勾选以 Mac 回执为准。")
-        : msg("选好后确认，或点「稍后」继续工作。");
+        : document.querySelector(".path-question:not([hidden])")
+          ? isEnglish()
+            ? "Switching keeps this choice. Submit to send it."
+            : "切换会保留选择，提交后才发送。"
+          : msg("选好后确认，或点「稍后」继续工作。");
       submit.textContent = advance >= 0 ? msg("下一步") : msg("提交选择");
       for (const [i, { label, detail }] of q.choices.entries()) {
         if (i === advance) continue;
@@ -405,5 +425,16 @@ export function questions(o: {
   closer.onclick = later;
   button.onclick = () => void show();
   submit.onclick = () => void respond();
-  return { sync, show, close, hasDraft };
+  // Navigation is never an implicit submission. Match the live form again
+  // after reading the next target and leave the existing per-form draft here.
+  function canNavigate() {
+    return !editorIME && !composing && (!dialog.open || phase === "ready");
+  }
+  function deferForNavigation(expected?: string) {
+    if (!dialog.open) return expected === undefined;
+    if (!expected || ticket()?.key !== expected || key !== expected || !canNavigate()) return false;
+    later();
+    return true;
+  }
+  return { sync, show, close, hasDraft, deferForNavigation, canNavigate };
 }

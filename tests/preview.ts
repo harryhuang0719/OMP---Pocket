@@ -464,6 +464,30 @@ for await (const l of rl) {
     console.log("fixture-" + l);
     continue;
   }
+  if (nativeNew && fixture && l === "project-history") {
+    // Header-only local journal fixtures make a real saved row move below
+    // the first page. Only the original OMP session will ever be resumed.
+    const bucket = join(fixture.agent, "sessions", "synthetic-history");
+    mkdirSync(bucket, { recursive: true, mode: 0o700 });
+    const cwd = join(fixture.home, "Projects", "Sample");
+    for (let i = 0; i < 38; i++) {
+      const id = crypto.randomUUID();
+      writeFileSync(
+        join(bucket, "list_" + id + ".jsonl"),
+        JSON.stringify({
+          id,
+          type: "session",
+          cwd,
+          title: "归档样本 " + String(i + 1).padStart(2, "0"),
+        }) + "\n",
+        { mode: 0o600, flag: "wx" },
+      );
+    }
+    await internal.desk!.command("", crypto.randomUUID(), "/mac");
+    internal.bridge.change();
+    console.log("fixture-project-history");
+    continue;
+  }
   if (nativeNew && fixture && l === "project-questions") {
     const target = internal.bridge.sessions.get(internal.desk!.selected);
     if (!target?.live || !target.info?.windowId) throw Error("missing test session");

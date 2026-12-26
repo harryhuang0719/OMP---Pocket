@@ -872,7 +872,9 @@ export function viewport(opts: {
     // tap-safe bounds too, especially while searching with a keyboard.
     const panelTop = padT + band + (floating && available >= 220 ? 46 : 0);
     body.style.setProperty("--sheet-top", inset + panelTop + "px");
-    body.style.setProperty("--sheet-space", Math.max(1, Math.min(h, layout) - panelTop - padB) + "px");
+    const sheetSpace = Math.max(1, Math.min(h, layout) - panelTop - padB);
+    body.style.setProperty("--sheet-space", sheetSpace + "px");
+    body.classList.toggle("compact-answer", sheetSpace < 236);
     body.style.setProperty("--sheet-l", left + "px");
     body.style.setProperty("--sheet-r", right + "px");
     $("fitQuick").hidden = !(miss && guard && attempted && !keyboard && usable >= 735 && !trial);
@@ -1030,7 +1032,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 2.4.0";
+      " · 2.5.0";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +

@@ -10,23 +10,21 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[v2.4.0 · Project hub](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.4.0)**  What needed your answer while you were away? Open `/hub` to check one project’s questions, sessions, materials and results. Pin up to three projects to Home. [Try the offline walkthrough](docs/HUB.en.md)
+**[v2.5.0 · Work through your list](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.0)**  Two questions and a spreadsheet. Tap **Next** to keep moving, then go back to the first question. The answer you started is still there. [Try `/next` and `/back`](docs/CONTINUE.en.md).
 
-Lost signal after tapping Send? Check `/recover` before sending again. Open `/health` to check the connection or `/resources` to release idle Pocket windows. [See the three screens](docs/STATUS.en.md).
-
-Want just one window? Type `/attach` on the phone and paste the full command into the original OMP session. History can stay off. [See the steps and connection states](docs/SHARING.en.md).
-
-**Collect before starting a session.** Type `/materials` on a host with native projects enabled. Keep files, excerpts and versions across sessions. Pick files directly on Mac, Ubuntu or WSL2, or opt into a dedicated iCloud intake folder on Mac. [Try project materials](docs/MATERIALS.en.md) · [Upgrade the host and refresh your app](docs/WORKSPACE.en.md#upgrade-and-roll-back)
+- **One window** · Use [`/attach`](docs/SHARING.en.md) to connect to a session you share without enabling history.
+- **One project** · [`/hub`](docs/HUB.en.md) brings your tasks and results together. Use [`/materials`](docs/MATERIALS.en.md) to collect files and notes before you start.
+- **Lost signal** · Check [`/recover`](docs/STATUS.en.md) before resending. Use `/health` for connection status and `/resources` to check idle windows.
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/OMP-Pocket-2.4.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
-**Open the question about A03 and A07.** Type “Keep those rows on a separate sheet” and tap **Later**. Go back to Home and open **Samples.csv**. The sheet sits alongside the conversation that produced it. The screenshots below use the included sample.
+**Open To do and choose the A03 and A07 question.** Type “Keep both rows for now.” Tap **Next**, choose iPad and tap **Next** again. Inspect **Samples.csv**, then use the back arrow to return to your list. Reopen the first question to find your draft. Nothing is sent until you submit.
 
 <p align="center">
   <a href="docs/showcase/home-en.webp"><img width="248" src="docs/showcase/home-en.webp" alt="Home shows two questions and two results to review"></a>
-  <a href="docs/showcase/decide-en.webp"><img width="248" src="docs/showcase/decide-en.webp" alt="Reply to the missing dates question"></a>
+  <a href="docs/showcase/decide-en.webp"><img width="248" src="docs/showcase/decide-en.webp" alt="Pick a device or advance without submitting the choice"></a>
   <a href="docs/showcase/sheet-en.webp"><img width="248" src="docs/showcase/sheet-en.webp" alt="Read the sample spreadsheet beside the original exchange"></a>
 </p>
 
@@ -50,7 +48,7 @@ Once connected, type `/agents`. Ask one OMP session to delegate or assign separa
 
 ## Connect your own computer
 
-Download [OMP-Pocket-2.4.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/OMP-Pocket-2.4.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.4.0/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
+Download [OMP-Pocket-2.5.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
 
 - **From outside your network** use your domain, email and Cloudflare account. Limit access before you connect the tunnel.
 - **On your LAN or existing VPN** you can skip the domain. You need a stable private address, a separate password and a trusted certificate. Read the [private connection guide](docs/WORKSPACE.en.md#lan-or-existing-vpn) first.
@@ -156,6 +154,7 @@ Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` 
 | `/hosts` | Check the destination and switch between separately paired computers |
 | `/health` | Check the connection, host version and OMP. Copy a report with no conversation content |
 | `/resources` | Check memory, set the idle period and release idle Pocket windows |
+| `/next` · `/back` | Continue through pending items on this host, then return to the same list and filter. [Walkthrough](docs/CONTINUE.en.md) |
 | `/hub` | Open a registered project. Requires native creation and control of the host. [Project hub](docs/HUB.en.md) |
 | `/recover` | Check up to seven days of receipts. Restored queues stay paused. Uncertain messages can be recovered as drafts |
 | `/relay` | Offer a draft or file review to another paired device for 15 minutes |

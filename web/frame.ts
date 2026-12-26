@@ -469,6 +469,12 @@ export class HingeKeyboard {
       // installed application (951 - 883). Browser chrome is already
       // accounted for in the dynamic viewport height.
       const barOnly = Math.abs(hidden - 68) <= 3;
+      // During a cover-to-inner transition Safari with a tab strip can
+      // return a positive but impossible keyboard edge (381 or 434 in
+      // a 537px layout). Only repair this observed browser geometry, after
+      // a docked cover sample in the same edit, until real keys report.
+      const partialKeyboard =
+        w === 951 && Math.abs(full - 537) <= 3 && this.clearances.has(382) && hidden >= 96 && hidden <= 220;
       // In a Home Screen app, unfolding during a full keyboard edit can
       // produce a zero landscape viewport, then only 175–176px when turned
       // upright. The real keyboard still begins below 500px. Only correct
@@ -476,7 +482,10 @@ export class HingeKeyboard {
       // this same edit. Never inherit the estimate on a cold focus.
       const shortPortrait =
         w === 669 && full === 951 && this.clearances.has(466) && view > 0 && view < full * 0.28;
-      if (((view <= 0 && view >= -195) || barOnly || shortPortrait) && display === "inner") {
+      if (
+        ((view <= 0 && view >= -195) || barOnly || partialKeyboard || shortPortrait) &&
+        display === "inner"
+      ) {
         // Prefer this width's measured occlusion. In a single Safari tab,
         // its docked keyboard takes about 26 px more than on the cover.
         // Carry any extra candidate-row height with a small safety margin.
