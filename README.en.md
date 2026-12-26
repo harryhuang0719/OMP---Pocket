@@ -1,190 +1,220 @@
 # OMP Pocket
 
-[简体中文](README.md) · **English** · [Mac setup](docs/INSTALL.en.md) · [Ubuntu / WSL2](docs/LINUX.en.md) · [Commands](docs/INSTALL.en.md#everyday-commands) · [Changes](docs/RELEASE.md)
+[中文](README.md) · [Demo](#try-it-in-a-minute) · [Setup](#what-you-need) · [Update](#update-or-roll-back) · [Commands](#command-reference)
 
-You're halfway to the elevator when OMP asks, “Want me to add a regression test?”
+You're in the elevator when OMP asks, “Two rows have no dates. Drop them?”
 
-**Pull out your phone. “Yes. Check the cursor position, too.”**
+**You open the sheet on your phone. “Keep both. Flag them for review.”**
 
-OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). Your computer runs the task. Answer a question on your iPhone, review the changes side by side on your iPad, then pick up the same session at your desk.
+OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh/). Tasks run on your Mac, Ubuntu or WSL2 host. Answer from your iPhone, check a file beside the conversation on iPad and pick up the same session at your desk.
 
-![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
+**[v2.5.1 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.1)
 
-**[v2.5.1 · Consistent text size](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.1)**  Set `/font 14` in a session and open `/home`. Tasks, project lists and messages now use the same size. Switch back to `/font 12` for the default. [Try `/next` and `/back`](docs/CONTINUE.en.md)
+![A dark terminal on an iPhone and a spreadsheet revision on an iPad in OMP Pocket](docs/showcase/cover-en.webp)
 
-- **One window** · Use [`/attach`](docs/SHARING.en.md) to connect to a session you share without enabling history.
-- **One project** · [`/hub`](docs/HUB.en.md) brings your tasks and results together. Use [`/materials`](docs/MATERIALS.en.md) to collect files and notes before you start.
-- **Lost signal** · Check [`/recover`](docs/STATUS.en.md) before resending. Use `/health` for connection status and `/resources` to check idle windows.
+**New in v2.5.1.** Type `/font 14` in a session, then `/home`. Home, projects and messages all use 14 px. On Duo, the submit button stays above the keyboard when you unfold with multiple Safari tabs open. [Try Next and Back](docs/CONTINUE.en.md)
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Verify and extract the ZIP](#install-on-your-computer) on your computer, then double-click **`OMP-Pocket.html`**. The demo works offline with sample files and scripted replies. Reload to start over. You can skip OMP setup, model sign-in and domain registration for the demo.
 
-**Open To do and choose the A03 and A07 question.** Type “Keep both rows for now.” Tap **Next**, choose iPad and tap **Next** again. Inspect **Samples.csv**, then use the back arrow to return to your list. Reopen the first question to find your draft. Nothing is sent until you submit.
-
-<p align="center">
-  <a href="docs/showcase/home-en.webp"><img width="248" src="docs/showcase/home-en.webp" alt="Home shows two questions and two results to review"></a>
-  <a href="docs/showcase/decide-en.webp"><img width="248" src="docs/showcase/decide-en.webp" alt="Pick a device or advance without submitting the choice"></a>
-  <a href="docs/showcase/sheet-en.webp"><img width="248" src="docs/showcase/sheet-en.webp" alt="Read the sample spreadsheet beside the original exchange"></a>
-</p>
-
-Once paired, a cold start shows decisions across your connected computers. A brief trip to another app keeps your session in place. Tap the terminal icon to type a command. Already using Pocket? [Upgrade in place](docs/WORKSPACE.en.md#upgrade-and-roll-back).
-
-Try [finding a missing date](#catch-the-missing-date) or [asking about a line of code](#follow-a-line-of-code).
-
-## One spreadsheet, two checks
-
-A03 and A07 have no dates. Ask one session to find the missing values and a second to check the source. Read both answers before deciding what to do.
-
-Open **Team → New assignment** in the offline demo. Enter “Check the dates for A03 and A07.” Choose another idle session for the second role. Tap **Review plan**, read each prompt, then tap **Try dispatch**. The example uses fixed replies and works offline.
+1. Open **To do** and pick the question about missing dates for A03 and A07. Type “Keep both rows for now.” Leave it unsent.
+2. Tap **Next**. Pick iPad in the second question. Tap **Next** again to inspect `Samples.csv`.
+3. Tap the back arrow to return to **To do**. Reopen the first question. Your text is still there. Review it, then tap **Submit answer**.
 
 <p align="center">
-  <a href="docs/showcase/team-en.webp"><img width="248" src="docs/showcase/team-en.webp" alt="Native agents and available sessions"></a>
-  <a href="docs/showcase/dispatch-en.webp"><img width="248" src="docs/showcase/dispatch-en.webp" alt="Review the exact prompt for each destination"></a>
-  <a href="docs/showcase/replies-en.webp"><img width="248" src="docs/showcase/replies-en.webp" alt="Choose which replies to quote and preview the draft"></a>
+  <a href="docs/showcase/home-en.webp"><img width="31%" src="docs/showcase/home-en.webp" alt="Home lists two questions and two results to review"></a>
+  <a href="docs/showcase/flow-en.webp"><img width="31%" src="docs/showcase/flow-en.webp" alt="Your first draft stays in the answer field while Next is available above it"></a>
+  <a href="docs/showcase/sheet-en.webp"><img width="31%" src="docs/showcase/sheet-en.webp" alt="Check the missing dates against the original spreadsheet"></a>
 </p>
 
-Once connected, type `/agents`. Ask one OMP session to delegate or assign separate tasks to 2–4 sessions on the same host. Pick the replies to quote. You can edit the draft before sending it. [How Team handles permissions and disconnects](docs/WORKSPACE.en.md#team)
+Next stays within the list you started on that host. It never submits an answer, grants approval or resumes a paused queue. Text and single-choice drafts stay on this page. Multi-select changes sync with OMP as you select them. Save unfinished answers before reloading, switching devices or handing over control.
 
-## Connect your own computer
+## Do I need to start a session on my computer first?
 
-Download [OMP-Pocket-2.5.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
+**You can start one from your phone.** Keep your computer awake, online and running the Pocket service. Tap the terminal icon at the top right of Home to enter the commands below.
 
-- **From outside your network** use your domain, email and Cloudflare account. Limit access before you connect the tunnel.
-- **On your LAN or existing VPN** you can skip the domain. You need a stable private address, a separate password and a trusted certificate. Read the [private connection guide](docs/WORKSPACE.en.md#lan-or-existing-vpn) first.
-
-Verify and extract the ZIP. On a Mac, double-click `Install Pocket.command`. In a terminal, run `./omp-pocket install --terminal`. The installer asks before adding missing tools. You handle your own domain, model login and pairing. [Installer and multi-host guide](docs/WORKSPACE.en.md)
-
-| Where OMP runs | What to prepare | Start here |
-| --- | --- | --- |
-| Apple silicon Mac | Sign in to OMP in Terminal | [Set up a Mac](docs/INSTALL.en.md) |
-| Ubuntu 22.04, 24.04 or 26.04 | A regular user's home directory | [Install and verify on Ubuntu](docs/LINUX.en.md) |
-| WSL2 on Windows | Ubuntu with systemd | [Check WSL2 settings](docs/LINUX.en.md#before-starting-in-wsl) |
-
-**Need a domain?** [Step 4](docs/INSTALL.en.md#4-choose-your-own-domain) explains how to register one or use a domain you already control.
-
-**Using WSL2?** Run OMP and Pocket as the same user inside one Ubuntu distribution. The phone now labels this host WSL2. Native Windows sessions stay separate.
-
-**Language** Tap the session title or the three dots. Choose **Auto**, **中文** or **English**. You can also choose before pairing. Each browser remembers its own choice. [See settings](docs/INSTALL.en.md#language)
-
-<details>
-<summary>See the same session in Chinese and English</summary>
-
-![The interface switches languages while the session ID, working directory and draft stay put.](docs/showcase/language-en.webp)
-
-</details>
-
-<details>
-<summary>Where do I find sessions on Linux and WSL2?</summary>
-
-Automated tests run in arm64 Ubuntu VMs. A separate WSL2 x64 and iPhone test on v1.9.0 covered pairing, `/lab` and a live conversation. After upgrading, check your own phone and test sleep and wake on your PC.
-
-- Run Pocket and OMP as the same Linux user in the same Ubuntu distribution. The host label is Linux or WSL2. The `/mac` command works on both. Native Windows sessions stay separate.
-- The Linux workspace has five file tools and no shell. Native sessions need separate permission on the host. Pocket can't prevent sleep on Linux.
-- Keeping a Mac online too? Use a separate subdomain, tunnel and pairing for each computer.
-
-![The Ubuntu session list, file tools and optional systemd user service.](docs/showcase/ubuntu-en.webp)
-
-</details>
-
-**Pair once.** Get a reply from OMP on your computer. If you choose Cloudflare, limit Access to your own email before you connect the tunnel. In Safari, sign in and choose **Share → Add to Home Screen**. Turn on **Open as Web App**. Launch the new icon, request a device code and verify it on your computer with `./omp-pocket pair`. Already paired? Keep using the original icon.
-
-## Pick up where you left off
-
-**Five new messages. Where do you start?** Open **Sessions → Unread** or type `/unread all`. Three messages in one session, two in another. Tap **Reconnection** to read from its first new question. Tool output stays out of the count.
-
-<p align="center">
-  <a href="docs/showcase/sessions-en.webp"><img width="286" src="docs/showcase/sessions-en.webp" alt="Two sessions with three and two unread messages"></a>
-  <a href="docs/showcase/session-first-en.webp"><img width="286" src="docs/showcase/session-first-en.webp" alt="The first new question after reconnecting"></a>
-</p>
-
-**Try it offline.** Open `OMP-Pocket.html`, tap the terminal icon, type `/unread all` and tap **Try multiple sessions**. Open a session, then tap its divider to dismiss that count. The other session is still on the list.
-
-In a single session, use `/unread`. **Go back** restores your previous line. **Latest** jumps to the end. Your drafts stay with each session. [Reading preferences](docs/INSTALL.en.md#unread-sessions) · [Find a bookmark with `/bookmarks`](docs/showcase/books-en.webp) · [Check `/progress`](docs/showcase/work-en.webp)
-
-## Bring several replies into one draft
-
-Open **Import review** in the offline demo. Enter `/quote`, pick the last reply, then the first question. Tap **Selected 2** to see which comes first.
-
-<p align="center">
-  <a href="docs/showcase/pick-en.webp"><img width="286" src="docs/showcase/pick-en.webp" alt="Three messages selected across two turns"></a>
-  <a href="docs/showcase/cite-en.webp"><img width="286" src="docs/showcase/cite-en.webp" alt="Preview in conversation order, with speakers and times"></a>
-</p>
-
-Already writing? Tap the three dots beside a message and choose **Select messages**. Your draft stays at the top. Filter older turns with `/quote date`. Copy keeps the full text. **Quote in draft** adds the selection so you can finish your question before you send it.
-
-## Find that exchange
-
-Open **Import review** in the demo and enter `/outline date`. Tap a question or a reply to jump to the original message. You can also tap the session title and choose **Conversation outline** while keeping your draft. Try `A03` to find the exact row.
-
-<p align="center">
-  <a href="docs/showcase/outline-en.webp"><img width="292" src="docs/showcase/outline-en.webp" alt="Two matches for date in the conversation outline"></a>
-  <a href="docs/showcase/result-en.webp"><img width="292" src="docs/showcase/result-en.webp" alt="Selecting A03 jumps to the corresponding table row"></a>
-</p>
-
-In a long conversation, **Go back** returns to your previous reading position. **Latest** follows incoming messages. When connected, load earlier messages in the outline to reach older turns.
-
-## Catch the missing date
-
-Open **Import review** in the offline demo. Two of eight records have missing dates. Try fixing A03.
-
-1. Enter `/review`. Tap **Choose file** and open `Samples.csv`.
-2. Select **B4**, then **D4**. Choose **Comment**. Write “Check A03's collection date and update its status.” Tap **Save note**.
-3. Choose **Draft request**, read the request and select **Simulate send**. Open **Ready for review** or enter `/accept`.
-
-<p align="center">
-  <a href="docs/showcase/table-en.webp"><img width="392" src="docs/showcase/table-en.webp" alt="Split view with the conversation and A03's empty date field"></a>
-  <a href="docs/showcase/review-en.webp"><img width="392" src="docs/showcase/review-en.webp" alt="B4 now reads 12/02, C4 still reads 12/04, and D4 has an updated status"></a>
-</p>
-
-**Check C4, too.** B4 should now read `12/02` and D4 should show the updated status. C4 should still read `12/04`. Approve each item with **Approve** or send it back with **Revise**. Only unresolved comments go into the next request. Reload to reset the demo.
-
-## Follow a line of code
-
-Switch to **Mobile layout** in the demo. Enter `/changes`, open `draft.test.ts` and choose **Quote lines**. Set both fields to 3 and tap **Add to draft**. Add your question. **Go to source** jumps back to the original message.
-
-![Quote a line in the draft.test.ts patch and ask OMP whether the cursor survives a session switch.](docs/showcase/code-en.webp)
-
-## Once you're connected
-
-| Command | On your phone |
+| What you want to do | Where to start |
 | --- | --- |
-| `/agents` | Assign work, follow agents and collect selected replies in a draft |
-| `/home` | Review questions, results and active work |
-| `/hosts` | Check the destination and switch between separately paired computers |
-| `/health` | Check the connection, host version and OMP. Copy a report with no conversation content |
-| `/resources` | Check memory, set the idle period and release idle Pocket windows |
-| `/next` · `/back` | Continue through pending items on this host, then return to the same list and filter. [Walkthrough](docs/CONTINUE.en.md) |
-| `/hub` | Open a registered project. Requires native creation and control of the host. [Project hub](docs/HUB.en.md) |
-| `/recover` | Check up to seven days of receipts. Restored queues stay paused. Uncertain messages can be recovered as drafts |
-| `/relay` | Offer a draft or file review to another paired device for 15 minutes |
-| `/new` | Start a session. Use `/project` to choose a registered directory |
-| `/attach` | Get the command to run in an OMP window on your computer to share that session |
-| `/mac` | See the sharing guide by default. With discovery on, preview history and choose **Resume session** to start a background window |
-| `/unread all` | See open sessions with new messages and jump to the first one |
-| `/unread` | Jump to the first new message and keep your place |
-| `/bookmarks` | Find a note, reopen the original or quote it |
-| `/progress` | Check the latest run and its files |
-| `/quote` | Select messages, preview them and append them in conversation order |
-| `/outline` | Jump between questions and replies. Use `/find` to include tool output |
-| `/tasks` | See questions, progress and results. Enable alerts with `/notify`. System approvals and sign-ins stay on the computer |
-| `/queue` | Reorder pending messages. Use `/steer` to add instructions to a running task |
-| `/preview` | Read files alongside the conversation. Narrow screens stack the panes. Use `/get` to retrieve originals |
-| `/resume` | Find a session. An iPad can follow along or take control. Use `/handoff` to pass a workspace to your computer |
-| `/close` | End an idle Pocket-owned window. Files, history and terminals you opened yourself stay intact |
+| Check your connection | Enter `/lab` and send a message. The reply is scripted and uses no model credits. |
+| Start real work | Enter `/new Import check`. On a fresh install, tools run automatically (YOLO) in a separate workspace. This uses your model account and may incur charges. |
+| Join a running session | Enter [`/attach`](docs/SHARING.en.md) on the phone. Paste the **entire command into the original OMP session** on the computer. Keep the address and port. Choose **Read only** to see new output, or **Control** to send messages. |
+| Get back to a session | Use `/resume`. If the host allows history discovery, `/mac` previews saved sessions. Only **Resume session** starts a background window. |
+| Work in a registered project | Enter [`/hub`](docs/HUB.en.md). The host must allow session discovery and native creation. To share just one window you can keep both off. |
 
-## Your computer, your access rules
+**When you finish**, use `/close` to close an idle window that Pocket started. Your files and history remain. A terminal you opened on the computer stays open. To end a share, type `/collab stop` in that OMP session.
 
-**Keep the host online and awake with Pocket running.** You supply the host, model account and access policy. Skills, MCP servers and private knowledge bases require their own setup and permissions. Downloading Pocket gives you no access to someone else’s sessions or credentials.
+## What you need
 
-- `/lab` checks the connection with scripted replies. On a fresh install, `/new` runs tools automatically (YOLO) in a separate workspace. It uses your model account and can incur charges.
-- Native mode requires a separate opt-in on the host. A paired device in control can use that OMP session's file and tool permissions. Pair only devices you trust.
-- [Get a domain and set up the Mac](docs/INSTALL.en.md) · [Everyday commands](docs/INSTALL.en.md#everyday-commands) · [Security and revocation](SECURITY.md)
+### Choose how to connect
 
-## Tell me where you got stuck
+| Where you use Pocket | What to prepare |
+| --- | --- |
+| Away from home, including cellular data | A domain you control, a Cloudflare account and an email address. [Register a domain or reuse a subdomain](docs/INSTALL.en.md#4-choose-your-own-domain). Restrict Access to your email before connecting the tunnel. |
+| On your LAN or an existing VPN | A fresh install can use [private HTTPS](docs/WORKSPACE.en.md#lan-or-existing-vpn) without a domain. Your phone needs a route to a stable private address, a separate password and a certificate you verify and trust. |
 
-A concrete story helps. “I reviewed three lines on the train and lost my place at my desk” is a great starting point. Use demo data for reports. Please [report security issues privately](SECURITY.md).
+Your computer hosts Pocket. You don't need to rent a server. Domain registration and model calls can cost money. You supply your own address, model account and access to any tools or services.
 
-[Quick guide](Open%20Pocket.html) · [Contributing](CONTRIBUTING.md) · [Tests · 中文](docs/QA.md) · **Harry Huang** · [harryhhx@gmail.com](mailto:harryhhx@gmail.com)
+### Install on your computer
 
-[MIT licensed](LICENSE). Commercial use, modification and redistribution are welcome. Keep the copyright and permission notice. OMP Pocket is an independent project. Thanks to [Oh My Pi](https://github.com/can1357/oh-my-pi) and the [projects behind our components and icon](THIRD_PARTY_NOTICES.md).
+Put `OMP-Pocket-2.5.1.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
+
+**Apple silicon Mac**
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+Use the [Mac guide](docs/INSTALL.en.md) to prepare Homebrew and Python 3.10 or newer. Move the extracted `omp-pocket` folder into your home directory and double-click `Install Pocket.command`.
+
+**Ubuntu or WSL2**
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+The [Ubuntu and WSL2 guide](docs/LINUX.en.md) covers Ubuntu 22.04, 24.04 and 26.04. As a regular user, extract into your Linux home folder, enter `omp-pocket` and run `./omp-pocket install --terminal`.
+
+On WSL2, run OMP and Pocket as the same user in one Ubuntu distribution with systemd. Keep it running. Native Windows sessions stay separate. The Linux workspace has five file tools, no Bash and no macOS system sandbox.
+
+### Start OMP and Pocket
+
+1. The [setup wizard](docs/WORKSPACE.en.md#first-install) lists missing tools. Choose `cloud` for your domain or `private` for a local network. Confirm the installation and sign in to your model provider.
+2. Run `omp` in a second terminal and ask it to reply “OK”. Once it answers, return to the wizard to finish setup and start Pocket.
+3. Run `./omp-pocket address` from the install folder for the URL to open on your phone.
+
+## Connect your phone
+
+### Add Pocket to your Home Screen
+
+Sign in to your site in Safari on iPhone or iPad. **Wait until Pocket appears**, then choose **Share → Add to Home Screen** and turn on **Open as Web App**. Already paired? Keep the original icon. [Installation steps](docs/INSTALL.en.md#8-install-the-web-app-and-pair-once)
+
+### Pair once
+
+Launch the new icon and request a device code. Run `./omp-pocket pair` in the Pocket folder on your computer and check the eight-character code before confirming. Check versions with `/health` and try `/lab` on the phone. Keep device codes, login codes and tokens private.
+
+Use `./omp-pocket add iPad` for a second device. One device controls a host at a time.
+
+### Test a notification
+
+Enter `/notify` from the Home Screen app. Choose critical alerts or include progress updates, allow notifications and tap **Send test notification**. You can always check `/tasks`. Tap the session title to [switch languages](docs/INSTALL.en.md#language) or change text size with **A− / A+**. Choose 11–18 px or tap the number to reset to 12 px.
+
+### Use your computer’s tools
+
+Check the host with `./omp-pocket native status`. A native session can use the system account’s files, tools and signed-in services. Enable native access only for a device you trust. Enter `/skills` on your phone to see the [tool directory](docs/WORKSPACE.en.md#when-the-tool-directory-looks-empty). Each service needs its own authorization. Use `/isolated` for a separate workspace.
+
+## Update or roll back
+
+Save unsent work and back up your configuration and data. Finish tasks, approvals and uploads, disconnect live sessions and clear pending pairing requests. Keep the original account, address and Home Screen icon.
+
+- **Dedicated ZIP install, version 2.x.** Run `./omp-pocket update --check` in the current install folder. If a newer version is available, run `./omp-pocket update` and review the version before confirming. `./omp-pocket update --rollback` restores the previous unmodified program folder. Back up your data separately.
+- **Older versions, Git checkouts or managed installs.** Follow your original deployment process. See [Mac updates](docs/INSTALL.en.md#update-or-stop) or [Ubuntu and WSL2 updates](docs/LINUX.en.md#update-and-roll-back). Check any login items and the optional Mac menu bar app.
+
+Run `./omp-pocket check` on the host. Open the original icon, tap the session title and refresh at the bottom of the details. Use `/health` to confirm that both Web and Host show `2.5.1`.
+
+## Keep the work with the project
+
+A spreadsheet arrives on Monday. On Tuesday someone sends the missing context in a chat. Save both to the project and start a session when you're ready.
+
+1. On a host with native projects enabled, enter `/hub`. Register an existing folder on the computer or create an empty project on the phone. Pin up to three projects to Home.
+2. Open [`/materials`](docs/MATERIALS.en.md). Choose the spreadsheet from Files and paste the selected chat text as an excerpt. On Mac, you can also use the [iCloud inbox](docs/MATERIALS.en.md#from-wechat-or-files) for copies you're allowed to sync.
+3. Filing and previewing files won't start OMP. Pick a version, add it to a draft and check the destination before sending. Use `/preview` to see the conversation and file side by side on an iPad or unfolded Duo.
+
+![The Sample import project with one question, an unread spreadsheet, a recent session and a link to materials](docs/showcase/hub-en.webp)
+
+## Four more things to try offline
+
+Reload the demo for a fresh example. The terminal icon at the top of Home takes you to the command prompt.
+
+<details>
+<summary><strong>Check a revision</strong> · Did fixing B4 change C4?</summary>
+
+In **Import review**, enter `/review`. Tap **Choose file** and open `Samples.csv`. Tap B4, then D4. Add a note asking OMP to fill in the collection date for A03 and update the status. Choose **Save note → Draft request → Simulate send**.
+
+Enter `/accept`. B4 should read `12/02` and D4 should say **Fixed**. C4 should still read `12/04`. Decide which changes to accept and which need another pass.
+
+<p align="center">
+  <a href="docs/showcase/table-en.webp"><img width="48%" src="docs/showcase/table-en.webp" alt="The original sheet is missing the collection date for A03"></a>
+  <a href="docs/showcase/review-en.webp"><img width="48%" src="docs/showcase/review-en.webp" alt="The revision changes B4 and D4 while keeping C4 intact"></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>Review code</strong> · The draft survived. Did the cursor?</summary>
+
+Open **Mobile layout**, enter `/changes` and choose `draft.test.ts`. Tap **Quote lines**, use `3` for both the start and end, and add it to the draft. Ask “When I switch sessions and come back, is the cursor in the same place?” Jump to the original message for context.
+
+![A quoted line from draft.test.ts checks the cursor position](docs/showcase/code-en.webp)
+
+</details>
+
+<details>
+<summary><strong>Split a task</strong> · Give two sessions the same spreadsheet</summary>
+
+Open **Team → New assignment**. Ask one session to find missing values and another to check them against the source. Tap **Review plan**, check each prompt, then tap **Try dispatch**. Choose which replies to include and review the draft. For real work, [`/agents`](docs/WORKSPACE.en.md#team) lets a lead session coordinate or lets you assign work to 2–4 sessions on one host.
+
+<p align="center">
+  <a href="docs/showcase/team-en.webp"><img width="31%" src="docs/showcase/team-en.webp" alt="Choose available sessions"></a>
+  <a href="docs/showcase/dispatch-en.webp"><img width="31%" src="docs/showcase/dispatch-en.webp" alt="Check each instruction before dispatch"></a>
+  <a href="docs/showcase/replies-en.webp"><img width="31%" src="docs/showcase/replies-en.webp" alt="Collect selected replies in a draft"></a>
+</p>
+
+</details>
+
+<details>
+<summary><strong>Catch up and quote</strong> · Five unread messages across two sessions</summary>
+
+Enter `/unread all`, tap **Try multiple sessions** and open **Reconnection**. Read from the divider, then tap it to clear that count. The other session stays on the unread list.
+
+<p align="center">
+  <a href="docs/showcase/sessions-en.webp"><img width="38%" src="docs/showcase/sessions-en.webp" alt="Three unread messages in one session and two in another"></a>
+  <a href="docs/showcase/session-first-en.webp"><img width="38%" src="docs/showcase/session-first-en.webp" alt="The divider marks the first new message after reconnecting"></a>
+</p>
+
+In **Import review**, enter `/quote`. Select the last reply, then the first question, then preview your selection. Pocket puts the messages in conversation order. Choose **Quote in draft** to keep writing.
+
+<p align="center">
+  <a href="docs/showcase/pick-en.webp"><img width="38%" src="docs/showcase/pick-en.webp" alt="Select messages across several turns"></a>
+  <a href="docs/showcase/cite-en.webp"><img width="38%" src="docs/showcase/cite-en.webp" alt="Check their original order before adding them to your draft"></a>
+</p>
+
+</details>
+
+## Command reference
+
+| To do this | In the Pocket terminal |
+| --- | --- |
+| Go Home or switch computers | `/home` · `/hosts` |
+| Visit the next item or return to the list | `/next` · `/back` (restores the filter and reading position) |
+| Jump to a question, search tool output or find a bookmark | `/outline` · `/find` · `/bookmarks` |
+| Check progress or reorder pending messages | `/progress` · `/queue` |
+| Inspect changes or download a file | `/changes` · `/get` |
+| Continue a phone workspace on the Mac | `/handoff`. Confirm and follow the instructions in OMP on the Mac. |
+| Move a draft to another paired device | `/relay`. Accept it within 15 minutes. Attachments stay behind. |
+| Check receipts, connectivity or memory | `/recover` · `/health` · `/resources` |
+
+**Lost signal right after tapping Send?** Reconnect from the original icon. Use [`/recover`](docs/STATUS.en.md) to check mobile requests from the past seven days. If the outcome is uncertain, check the session and its files before resending. A recovered queue stays paused for review.
+
+<details>
+<summary>Check a receipt, diagnose a disconnect and release idle windows</summary>
+
+<p align="center">
+  <a href="docs/showcase/receipt-en.webp"><img width="31%" src="docs/showcase/receipt-en.webp" alt="A receipt shows when the task finished"></a>
+  <a href="docs/showcase/status-en.webp"><img width="31%" src="docs/showcase/status-en.webp" alt="Connection details include Web and Host versions"></a>
+  <a href="docs/showcase/resources-en.webp"><img width="31%" src="docs/showcase/resources-en.webp" alt="Memory estimates and idle windows eligible for release"></a>
+</p>
+
+`/health` can copy a redacted report. `/resources` shows processes Pocket can verify. If discovery is enabled you can release idle windows together. Running work, pending questions and approvals keep their windows open.
+
+</details>
+
+[Changelog](docs/RELEASE.md) · [Everyday commands](docs/INSTALL.en.md#everyday-commands) · [User guide in Chinese](docs/USAGE.md) · [Multiple computers](docs/WORKSPACE.en.md#connect-a-second-computer) · [Troubleshooting](docs/INSTALL.en.md#troubleshooting)
+
+## Help improve Pocket
+
+“I tapped Send on the train and lost signal. Did I need to send it again?” A report like that helps us reproduce the problem. Include your device, steps, expected behavior and what you saw. Use demo data and [report security issues privately](SECURITY.md).
+
+[Contributing](CONTRIBUTING.md) · [Development and tests in Chinese](docs/QA.md) · **Harry Huang** · [harryhhx@gmail.com](mailto:harryhhx@gmail.com)
+
+[MIT license](LICENSE) · You can use, modify and redistribute Pocket, including commercially. Keep the copyright and license notice. OMP Pocket is an independent project. Thanks to [Oh My Pi](https://github.com/can1357/oh-my-pi) and [the projects behind our components and icon](THIRD_PARTY_NOTICES.md).
