@@ -82,7 +82,11 @@ for (const engine of [webkit, chromium]) {
               visualViewport.dispatchEvent(new Event("resize"));
               dispatchEvent(new Event("resize"));
             }, available);
-            await p.waitForTimeout(150);
+            // The viewport is applied in a frame. Wait for that layout and
+            // its ResizeObserver pass before taking hit-test coordinates.
+            await p.evaluate(
+              () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+            );
             const ok = await p.evaluate(() => {
               const nodes = ["questionText", "questionSend", "questionClose"];
               const view = document.getElementById("questionScroll").getBoundingClientRect();
@@ -107,7 +111,9 @@ for (const engine of [webkit, chromium]) {
             visualViewport.dispatchEvent(new Event("resize"));
             dispatchEvent(new Event("resize"));
           });
-          await p.waitForTimeout(200);
+          await p.evaluate(
+            () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+          );
           assert.equal(await field.inputValue(), "A03 only, keep this draft");
           console.log(
             engine.name(),

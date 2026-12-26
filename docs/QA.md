@@ -90,6 +90,13 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.5.1 统一字号
+
+- `bun run station:test` 会运行 `tests/home-size.mjs`。在离线演示里，分别用 WebKit 和 Chromium 比较工作台、会话正文、项目与任务中心的实际字号，覆盖 11–18px 的每一档。检查大字号问题标题、文件说明、栏目下划线和触控范围。
+- 在会话中用 A+ 调大，回到 `/home`，刷新后再进入。输入 `/font 16`，再用标题菜单中的数字恢复 12px。确认页面间字号同步，搜索框聚焦时不会缩小输入文字。
+- 在手机上用 18px 查看需要回复的长问题，在有键盘的情况下展开、折回。核对状态能换行，动作按钮可点，草稿不变。最后恢复原字号。
+- Safari 同时保留两个标签，从 Duo 外屏进入问答、调出键盘再展开，特别检查第一次展开。核对题目、输入框、提交按钮位于系统键盘上方。折回再展开，单次提交只产生一次回答。`tests/reader.test.ts` 和 `tests/home-size.mjs` 覆盖浏览器工具栏变化时的尺寸序列、真实键盘读数恢复和冷启动保护。
+
 ## 2.5.0 连续处理
 
 - `bun run station:test` 在 WebKit 和 Chromium 走完两种语言的首页、项目和任务中心。检查后退位置、文字与单选草稿、全屏成果和切换设备尺寸。软键盘缩放时，要检查输入框和按钮实际落在可触区域。

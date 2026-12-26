@@ -49,7 +49,7 @@
   position: relative;
   flex: 1;
   min-height: 42px;
-  font: 530 13px var(--ui);
+  font: 530 var(--control-size) var(--ui);
   color: var(--dim);
 }
 #center #inboxModes button[aria-pressed="true"] {
@@ -68,7 +68,7 @@
 }
 #center #sinceSummary {
   padding: 10px 9px;
-  font: 530 13px/1.4 var(--ui);
+  font: 530 var(--fs) / 1.4 var(--ui);
   color: var(--accent);
   background: var(--lens-muted);
   border-radius: 11px;
@@ -86,7 +86,7 @@
   color: var(--accent);
   min-height: 44px;
   gap: 9px;
-  font: 550 13px/1.3 var(--ui);
+  font: 550 var(--control-size) / 1.3 var(--ui);
   padding-inline: 10px;
   border-radius: 13px;
 }
@@ -145,17 +145,17 @@ body.tiny #returnDigest {
   display: flex;
   align-items: center;
   gap: 7px;
-  font: 590 13px/1.36 var(--ui);
+  font: 590 var(--fs) / 1.36 var(--ui);
   color: var(--muted);
   letter-spacing: 0;
 }
 #center #tasksView .inboxHead small {
-  font: 12px/1.3 var(--term);
+  font: var(--detail-size) / 1.3 var(--term);
   margin: 0;
   color: var(--dim);
 }
 #center #tasksView .inboxHead button {
-  font: 620 14px/1.4 var(--ui);
+  font: 620 var(--control-size) / 1.4 var(--ui);
   color: var(--strong);
   justify-content: flex-start;
   min-width: 0;
@@ -210,12 +210,12 @@ body.tiny #returnDigest {
   color: var(--red);
 }
 #center .inboxLine .inboxAction {
-  font: 550 12px/1.2 var(--ui);
+  font: 550 var(--detail-size) / 1.2 var(--ui);
   color: var(--key);
   white-space: nowrap;
 }
 #center .inboxLine .jobLabel strong {
-  font: 590 14px/1.35 var(--ui);
+  font: 590 var(--fs) / 1.35 var(--ui);
   color: var(--strong);
   white-space: normal;
   overflow-wrap: anywhere;
@@ -224,7 +224,7 @@ body.tiny #returnDigest {
   -webkit-box-orient: vertical;
 }
 #center .inboxLine .jobLabel small {
-  font: 12px/1.4 var(--ui);
+  font: var(--detail-size) / 1.4 var(--ui);
   margin-top: 4px;
   text-overflow: ellipsis;
   display: block;
@@ -282,7 +282,7 @@ body.tiny #returnDigest {
   flex-direction: column;
   gap: 7px;
   text-align: center;
-  font: 13px var(--ui);
+  font: var(--fs) var(--ui);
   color: var(--muted);
 }
 #center .inboxDone svg {
@@ -291,7 +291,7 @@ body.tiny #returnDigest {
   color: var(--accent);
 }
 #center .inboxDone strong {
-  font: 610 15px var(--ui);
+  font: 610 var(--fs) var(--ui);
   color: var(--strong);
 }
 #center #jobEvents:has(#pastJobs:empty):has(#activityEvents:empty) {
@@ -378,12 +378,6 @@ body.tiny #taskQuick,
   #center #jobEvents .inboxLine {
     padding-inline: 3px;
     gap: 6px;
-  }
-  #center #tasksView .inboxLine .jobLabel strong {
-    font-size: 13.5px;
-  }
-  #center #tasksView .inboxLine .jobLabel small {
-    font-size: 11.5px;
   }
   #center #tasksView .inboxLine .inboxChevron {
     visibility: hidden;

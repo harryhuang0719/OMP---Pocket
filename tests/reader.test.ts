@@ -611,3 +611,35 @@ test("Duo Safari with a tab strip sometimes reports part of the keyboard as visi
   expect(k.measure(951, 585, 429)).toBeUndefined();
   expect(k.measure(1024, 768, 612)).toBeUndefined();
 });
+
+test("Safari can report only the top toolbar during the first Duo unfold", () => {
+  const k = new HingeKeyboard();
+  // Safari on the folded cover, then an intermediate content box, followed
+  // by the full-width inner display. The keyboard remains docked.
+  expect(k.measure(382, 580, 271)).toBeUndefined();
+  expect(k.measure(867, 513, 271)).toBeUndefined();
+  expect(k.measure(951, 513, 494, 596)).toBe(246);
+  expect(k.measure(951, 513, 494, 596)).toBe(246);
+  expect(k.measure(951, 513, 493, 596)).toBe(246);
+  expect(k.measure(951, 513, 183)).toBeUndefined();
+  expect(k.measure(951, 513, 494, 596)).toBe(183);
+  expect(k.measure(951, 513, 513, 596)).toBeUndefined();
+
+  k.reset();
+  // Do not infer a keyboard on first focus or after a change of field.
+  expect(k.measure(951, 513, 494, 596)).toBeUndefined();
+  k.measure(382, 580, 580);
+  expect(k.measure(951, 513, 494, 596)).toBeUndefined();
+  k.reset();
+  k.measure(382, 580, 271);
+  expect(k.measure(951, 513, 494, 513)).toBeUndefined();
+  expect(k.measure(951, 513, 494)).toBeUndefined();
+  expect(k.measure(951, 585, 566, 668)).toBeUndefined();
+  expect(k.measure(951, 669, 650, 669)).toBeUndefined();
+  expect(k.measure(1024, 513, 494, 596)).toBeUndefined();
+  // A 356px transition can replace the old cover clearance. With two
+  // tabs, that short clearance would put Submit under the accessory bar.
+  k.reset();
+  k.measure(382, 580, 356);
+  expect(k.measure(951, 537, 469, 620)).toBe(187);
+});

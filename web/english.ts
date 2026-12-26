@@ -1612,7 +1612,7 @@ export const english = {
   "分栏预览文件、回复和代码": "Preview files, replies and code",
   显示当前视窗和布局: "Show viewport and layout",
   复制最近一次回复: "Copy latest reply",
-  调整终端字号: "Adjust terminal text size",
+  调整工作台和会话字号: "Adjust Home and session text size",
   切换代码自动换行: "Toggle code wrapping",
   显示或隐藏时间: "Toggle timestamps",
   "清屏，不动模型上下文": "Clear screen and keep context",

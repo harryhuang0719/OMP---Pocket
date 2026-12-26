@@ -10,7 +10,7 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ![A code session and a spreadsheet revision in OMP Pocket. Leave your desk. Keep the session.](docs/showcase/cover-en.webp)
 
-**[v2.5.0 · Work through your list](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.0)**  Two questions and a spreadsheet. Tap **Next** to keep moving, then go back to the first question. The answer you started is still there. [Try `/next` and `/back`](docs/CONTINUE.en.md).
+**[v2.5.1 · Consistent text size](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.1)**  Set `/font 14` in a session and open `/home`. Tasks, project lists and messages now use the same size. Switch back to `/font 12` for the default. [Try `/next` and `/back`](docs/CONTINUE.en.md)
 
 - **One window** · Use [`/attach`](docs/SHARING.en.md) to connect to a session you share without enabling history.
 - **One project** · [`/hub`](docs/HUB.en.md) brings your tasks and results together. Use [`/materials`](docs/MATERIALS.en.md) to collect files and notes before you start.
@@ -18,7 +18,7 @@ OMP Pocket is a self-hosted companion for [Oh My Pi (OMP)](https://omp.sh/). You
 
 ## Try it in a minute
 
-[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
+[Download the demo ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip), unzip it on your computer and open `OMP-Pocket.html`. The sample files and scripted replies run locally. **No installation, login or domain required.** GitHub shows the HTML source if you open the file there.
 
 **Open To do and choose the A03 and A07 question.** Type “Keep both rows for now.” Tap **Next**, choose iPad and tap **Next** again. Inspect **Samples.csv**, then use the back arrow to return to your list. Reopen the first question to find your draft. Nothing is sent until you submit.
 
@@ -48,7 +48,7 @@ Once connected, type `/agents`. Ask one OMP session to delegate or assign separa
 
 ## Connect your own computer
 
-Download [OMP-Pocket-2.5.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
+Download [OMP-Pocket-2.5.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/SHA256SUMS) from the same release. Real work uses your own OMP installation and model account. Choose how to reach your computer.
 
 - **From outside your network** use your domain, email and Cloudflare account. Limit access before you connect the tunnel.
 - **On your LAN or existing VPN** you can skip the domain. You need a stable private address, a separate password and a trusted certificate. Read the [private connection guide](docs/WORKSPACE.en.md#lan-or-existing-vpn) first.

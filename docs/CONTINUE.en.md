@@ -16,6 +16,10 @@ Open `OMP-Pocket.html` from the extracted ZIP. The examples run offline. Reload 
 
 **Next never submits an answer, grants approval or resumes a paused queue.** Text and single-choice drafts stay in this page for the same question and controller. Multi-select changes sync individually with OMP. Check the state it confirms.
 
+### Set text size once
+
+In a session, enter `/font 14` and then `/home`. Home, session lists, Project hub and the task center use your message text size. Choose 11–18 px. Tap the session title and use **A−** or **A+**, or tap the number to reset to 12 px. The setting stays in this browser or Home Screen app. On a narrow display the status moves below a long question when it needs the space.
+
 ## Where Next takes you
 
 | Starting point | Scope |

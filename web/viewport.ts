@@ -462,6 +462,7 @@ export function viewport(opts: {
     ) {
       current.view = current.layout;
     }
+    const largeH = Math.round(legacy.getBoundingClientRect().height);
     if (
       panel &&
       field?.matches("textarea,input:not([type=file])") &&
@@ -470,7 +471,7 @@ export function viewport(opts: {
     ) {
       if (field !== lastField) hinge.reset();
       const span = Math.round(parseFloat(getComputedStyle(probe).height));
-      const edge = hinge.measure(current.w, span, current.view);
+      const edge = hinge.measure(current.w, span, current.view, installed() ? undefined : largeH);
       if (edge !== undefined) {
         current.view = edge;
         current.layout = span;
@@ -527,8 +528,7 @@ export function viewport(opts: {
     const size = { ...reported };
     const cs = getComputedStyle(probe),
       px = (x: string) => parseFloat(x) || 0;
-    const cssH = Math.round(px(cs.height)),
-      largeH = Math.round(legacy.getBoundingClientRect().height);
+    const cssH = Math.round(px(cs.height));
     const raw = {
       top: px(cs.paddingTop),
       right: px(cs.paddingRight),
@@ -1032,7 +1032,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 2.5.0";
+      " · 2.5.1";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +

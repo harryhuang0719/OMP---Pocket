@@ -2,6 +2,17 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.5.1 · 统一字号 / Consistent text size
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/SHA256SUMS) · [使用图解](CONTINUE.md) · [Walkthrough](CONTINUE.en.md)
+
+- `/home`、会话与成果列表、项目工作台、任务中心的主要文字沿用会话正文字号。首页标题与会话标题对齐。原来保存的字号继续生效。
+- 点会话标题，用 A− 或 A+ 调整，点数字恢复默认 12px。也可以输入 `/font 14`，范围是 11–18px。字号保存在当前设备的浏览器或主屏幕应用里。
+- 窄屏或大字号下，问题状态可以另起一行，文件说明可以换行。触控按钮保留原有点击范围。更新主机后请保存未发内容、刷新原图标并用 `/health` 检查两端版本。
+- 修复 Duo 在 Safari 多标签下带键盘首次展开时，系统工具栏可能遮挡提交键的问题。
+
+Home, sessions, results, Project hub and the task center now use your conversation text size. Enter `/font 14` or tap the session title and adjust **A−** or **A+**. Tap the size to reset to 12 px. Long labels wrap on narrow screens. On Duo, the first unfold with the keyboard open in a multi-tab Safari window keeps the answer field and submit button above the keyboard. Keep your existing app icon and refresh after saving drafts.
+
 ## 2.5.0 · 连续处理 / Work through your list
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS) · [操作图解](CONTINUE.md) · [Walkthrough](CONTINUE.en.md)

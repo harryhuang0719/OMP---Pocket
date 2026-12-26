@@ -10,7 +10,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ![OMP Pocket 的深色代码会话与浅色改稿验收界面。电脑留在桌上，会话装进口袋。](docs/showcase/cover-zh.webp)
 
-**[v2.5.0 · 连续处理](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.0)**　两道问题，一张表。第一题写到一半，点「下一项」先看别的。原路返回，草稿还在。[试试 `/next` 和 `/back`](docs/CONTINUE.md)
+**[v2.5.1 · 统一字号](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.5.1)**　在会话输入 `/font 14`，再打开 `/home`。待办、项目列表和消息正文都是 14px。输入 `/font 12` 恢复默认。[试试 `/next` 和 `/back`](docs/CONTINUE.md)
 
 - **只接一个窗口**　用 [`/attach`](docs/SHARING.md) 接入主动分享的会话，可以保持历史关闭。
 - **跟进一个项目**　用 [`/hub`](docs/HUB.md) 查待办和成果。文件与摘录可以先放进 [`/materials`](docs/MATERIALS.md)，收齐再处理。
@@ -18,7 +18,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。电�
 
 ## 第一次用，先试一分钟
 
-[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
+[下载带演示的 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip)，在电脑上解压，双击 `OMP-Pocket.html`。回复和样本文件都在本地。**不用安装 OMP、登录账号或买域名。** 在 GitHub 里直接点 HTML 只会看到源码。
 
 **点「待处理」，打开 A03、A07 的日期问题。** 写下「先保留两行」，点「下一项」。选 iPad，再点「下一项」查看「样本检查.csv」。用左箭头回到列表，重新打开日期问题，刚才写的字还在。点提交才会发送。
 
@@ -48,7 +48,7 @@ A03 和 A07 的日期空着。让一个会话找漏项，另一个独立复核�
 
 ## 让手机接上你的电脑
 
-下载 [OMP-Pocket-2.5.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/OMP-Pocket-2.5.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.0/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
+下载 [OMP-Pocket-2.5.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/SHA256SUMS)，从同一发布页取这两个文件。实际运行需要自己的 OMP 和模型账号。选择适合你的连接方式。
 
 - **外出也能用**　使用自己的域名、邮箱和 Cloudflare 账号。先限制登录，再接通隧道。
 - **只在局域网或已有 VPN 使用**　可以不买域名。需要固定内网地址、独立密码和可信证书。请先读[内网配置](docs/WORKSPACE.md#局域网或已有-vpn)。

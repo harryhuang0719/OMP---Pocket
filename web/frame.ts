@@ -448,7 +448,7 @@ export class HingeKeyboard {
     this.previous = undefined;
   }
 
-  measure(w: number, full: number, view: number) {
+  measure(w: number, full: number, view: number, browserHeight?: number) {
     const display =
       ((w === 382 || w === 466) && full >= 510 && full <= 678) ||
       ((w === 594 || w === 678) && full >= 320 && full <= 466)
@@ -469,6 +469,16 @@ export class HingeKeyboard {
       // installed application (951 - 883). Browser chrome is already
       // accounted for in the dynamic viewport height.
       const barOnly = Math.abs(hidden - 68) <= 3;
+      // On the first unfold with Safari's tab strip, the 513px viewport
+      // can report 493–494px as visible even with the keyboard docked.
+      // Its top offset changes again as the page reflows. Match the stable
+      // large/dynamic viewport pair instead, within this same edit only.
+      const toolbarInset =
+        w === 951 &&
+        browserHeight !== undefined &&
+        this.clearances.has(382) &&
+        Math.abs(browserHeight - full - 83) <= 3 &&
+        ((Math.abs(full - 513) <= 3 && Math.abs(hidden - 19) <= 3) || (Math.abs(full - 537) <= 3 && barOnly));
       // During a cover-to-inner transition Safari with a tab strip can
       // return a positive but impossible keyboard edge (381 or 434 in
       // a 537px layout). Only repair this observed browser geometry, after
@@ -483,15 +493,20 @@ export class HingeKeyboard {
       const shortPortrait =
         w === 669 && full === 951 && this.clearances.has(466) && view > 0 && view < full * 0.28;
       if (
-        ((view <= 0 && view >= -195) || barOnly || partialKeyboard || shortPortrait) &&
+        ((view <= 0 && view >= -195) || barOnly || partialKeyboard || toolbarInset || shortPortrait) &&
         display === "inner"
       ) {
         // Prefer this width's measured occlusion. In a single Safari tab,
         // its docked keyboard takes about 26 px more than on the cover.
         // Carry any extra candidate-row height with a small safety margin.
         const cover = this.clearances.get(382);
-        const estimate = w < full ? 426 : barOnly && cover !== undefined ? Math.max(300, cover + 31) : 350;
-        return Math.max(124, full - (known ?? estimate));
+        const estimate =
+          w < full ? 426 : barOnly && !toolbarInset && cover !== undefined ? Math.max(300, cover + 31) : 350;
+        // Safari has already collapsed its tab bar in the 19px-offset
+        // frame. Subtract the docked keys from the large viewport once.
+        // Once WebKit reports a real clearance it belongs to the dynamic one.
+        const span = toolbarInset && !barOnly && known === undefined ? browserHeight : full;
+        return Math.max(124, span - (known ?? estimate));
       }
       // Changing fields on the inner panel intentionally discards the
       // old cover sample. If both inner orientations measured real keys

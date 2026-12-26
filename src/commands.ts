@@ -89,7 +89,7 @@ export const definitions = [
   D("unpin", "关闭预览", "screen"),
   D("viewport", "显示当前视窗和布局", "screen"),
   D("copy", "复制最近一次回复", "screen"),
-  D("font", "调整终端字号", "screen", "[11–18]"),
+  D("font", "调整工作台和会话字号", "screen", "[11–18]"),
   D("wrap", "切换代码自动换行", "screen"),
   D("time", "显示或隐藏时间", "screen"),
   D("cls", "清屏，不动模型上下文", "screen"),

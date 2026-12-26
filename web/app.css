@@ -54,6 +54,11 @@
   --fs: 12px;
   --label-size: 13px;
   --title-size: 14px;
+  /* Home and the session share one reading size. Secondary controls remain
+     compact while the selected text size ranges from 11 to 18 px. */
+  --page-title-size: max(var(--title-size), var(--fs));
+  --detail-size: clamp(11px, calc(var(--fs) - 1px), 15px);
+  --control-size: clamp(12px, var(--fs), 14px);
   --caption: 11px;
   --target: 44px;
   --cell: 42px;
@@ -3473,7 +3478,7 @@ body.installed:not(.keyboard) #shell.status-side #actionRail #toolsNav {
 }
 #sessionHeader #name,
 #shell.status-top #sessionHeader #name {
-  font-size: var(--title-size);
+  font-size: var(--page-title-size);
 }
 body.type-mode #shell #sessionHeader #name {
   font-size: 12px;
@@ -3552,7 +3557,7 @@ body.type-mode #shell.status-top #sessionHeader #name {
 }
 @container workspace (max-width:360px) {
   #sessionHeader #name {
-    font-size: 13px;
+    font-size: max(13px, var(--fs));
   }
 }
 
