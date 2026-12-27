@@ -304,7 +304,7 @@ def doctor():
             print("  ×", err if isinstance(err, ValueError) else ui("无法检查 ", "Cannot check ") + name)
             ok = False
     if not all(
-        (APP / "node_modules" / name / "package.json").is_file() for name in ("jose", "@oh-my-pi/pi-wire", "web-push", "pdfjs-dist", "fflate", "temml")
+        (APP / "node_modules" / name / "package.json").is_file() for name in ("jose", "@oh-my-pi/pi-wire", "web-push", "pdfjs-dist", "fflate", "temml", "mermaid")
     ):
         print(ui("  × 请在项目目录执行 bun install --frozen-lockfile --ignore-scripts", "  × Run bun install --frozen-lockfile --ignore-scripts in the project folder"))
         ok = False

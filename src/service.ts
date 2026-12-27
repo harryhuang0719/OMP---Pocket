@@ -1,5 +1,5 @@
 import { validMinutes, type Scan } from "./resources.ts";
-import { clientStyles, precompress, acceptsGzip } from "./web-assets.ts";
+import { clientStyles, precompress, acceptsGzip, mermaidWorker } from "./web-assets.ts";
 import { version as hostVersion } from "../package.json";
 import { hubVersion } from "./project-hub.ts";
 import { validLocation } from "./reading.ts";
@@ -80,6 +80,7 @@ async function assets(trial: boolean, terminal = false) {
     ["/", [html, "text/html"]],
     ["/app.css", [css, "text/css"]],
     ["/app.js", [license + (await build.outputs[0].text()), "text/javascript"]],
+    ["/mermaid.js", [await mermaidWorker(), "text/javascript"]],
     [
       "/manifest.webmanifest",
       [
@@ -1202,6 +1203,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
           200,
           f[1] + (f[1].startsWith("image/") ? "" : "; charset=utf-8"),
         );
+        if (url.pathname === "/mermaid.js")
+          result.headers.set("content-security-policy", "default-src 'none'; connect-src 'none'");
         if (compressed) result.headers.set("vary", "Accept-Encoding");
         if (useGzip) result.headers.set("content-encoding", "gzip");
         return result;

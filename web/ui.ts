@@ -60,7 +60,7 @@ import {
   type MacRecord,
   type CmdReply,
 } from "../src/commands.ts";
-import { $, el, line, toast, copy, glyph } from "./render.ts";
+import { $, el, line, streamReply, toast, copy, glyph } from "./render.ts";
 import { editor } from "./input.ts";
 export { $ };
 export type Room = ReturnType<Session["snapshot"]>;
@@ -547,6 +547,9 @@ export function createUI(
   }
   const followThreshold = 38;
   let lastFeedTop = 0;
+  feed.addEventListener("diagram-ready", () => {
+    if (pinned && feed.scrollTop >= lastFeedTop - 1) pin();
+  });
   function syncFeedPosition() {
     if (layout.changing()) return;
     lastFeedTop = feed.scrollTop;
@@ -1834,14 +1837,7 @@ export function createUI(
     $("outlineFromFind").hidden = !s;
     const stream = s?.stream || "";
     if (lastStream !== stream) {
-      if (!stream) $("stream").replaceChildren();
-      else if (!lastStream)
-        $("stream").append(line({ role: "assistant", id: "", at: Date.now(), text: stream }, "", true));
-      else {
-        const r = $("stream").firstElementChild as HTMLElement;
-        r.querySelector(".text")!.textContent = stream;
-        r.dataset.full = stream;
-      }
+      streamReply($("stream"), stream, changed && !stream ? $("entries").lastElementChild : null);
       lastStream = stream;
     }
     $("stream").hidden = !stream;

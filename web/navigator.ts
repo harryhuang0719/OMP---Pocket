@@ -84,7 +84,16 @@ export function conversationNavigation(o: {
   function mark(line: HTMLElement, term: string, scroll: boolean) {
     marked++;
     CSS.highlights?.delete(highlightName);
-    const range = textRange(line, term);
+    let range = textRange(line, term);
+    if (scroll && !range) {
+      const source = Array.from(line.querySelectorAll<HTMLElement>("[data-diagram] pre[hidden]")).find(
+        (pre) => pre.textContent?.toLowerCase().includes(term.toLowerCase()),
+      );
+      if (source) {
+        source.closest(".codebox")?.querySelector<HTMLButtonElement>(".diagram-source")?.click();
+        range = textRange(line, term);
+      }
+    }
     if (range && CSS.highlights && typeof Highlight !== "undefined")
       CSS.highlights.set(highlightName, new Highlight(range));
     if (!scroll || feed.scrollHeight <= feed.clientHeight + 1) return;

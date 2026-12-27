@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { clientStyles } from "../src/web-assets.ts";
+import { clientStyles, mermaidWorker } from "../src/web-assets.ts";
 import { browserLicense } from "../src/browser-license.ts";
 const root = resolve(import.meta.dir, "..");
 const html = await Bun.file(resolve(root, "web/index.html")).text();
@@ -15,6 +15,7 @@ if (!js.success) throw new Error("demo build");
 // template. Escape it inline so editors can trim line ends without changing it.
 const bundled = (await js.outputs[0].text()).replaceAll("\x60: \n\x60", JSON.stringify(": \n"));
 const script = (await browserLicense()) + bundled;
+const worker = (await mermaidWorker()).replaceAll(/<\/script/gi, "<\\/script");
 let embed = html.replace('<link rel="manifest" href="/manifest.webmanifest">', "");
 for (const file of ["favicon.svg", "favicon-180x180.png"]) {
   const data = Buffer.from(await Bun.file(resolve(root, "web/omp", file)).arrayBuffer()).toString("base64");
@@ -27,12 +28,17 @@ const result = embed
   .replace(
     '<link rel="stylesheet" href="/app.css">',
     () =>
-      "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'\"><style>" +
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'\"><style>" +
       css +
       "</style>",
   )
   .replace(
     '<script type="module" src="/app.js"></script>',
-    () => "<script>" + script.replaceAll("</script", "<\\/script") + "</script>",
+    () =>
+      '<script id="mermaidWorker" type="text/js-worker">' +
+      worker +
+      "</script><script>" +
+      script.replaceAll("</script", "<\\/script") +
+      "</script>",
   );
 await Bun.write(resolve(root, "OMP-Pocket.html"), result);

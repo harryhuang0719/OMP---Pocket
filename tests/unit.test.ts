@@ -113,6 +113,37 @@ test("only intended text and assistant content are projected", () => {
   expect(JSON.stringify(snap)).not.toMatch(/SECRET|sensitive|hidden-title/);
   expect(snap.rows.map((r) => r.text)).toEqual(["visible"]);
 });
+test("long assistant diagrams survive streaming, final delivery and restored history within the row budget", () => {
+  const { room } = start();
+  const drawing =
+    '```svg\n<svg viewBox="0 0 100 100"><desc>' + "内容".repeat(5000) + '</desc><circle r="5"/></svg>\n```';
+  room.receive({
+    t: "event",
+    event: {
+      type: "message_update",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: drawing }],
+        model: "test",
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { total: 0 } },
+        stopReason: "stop",
+        timestamp: Date.now(),
+      },
+    },
+  });
+  expect(room.snapshot().stream).toBe(drawing);
+  room.fromAgent("assistant", drawing, uuid());
+  room.append("assistant", drawing);
+  expect(room.snapshot().rows.map((r) => r.text)).toEqual([drawing, drawing]);
+  expect(room.snapshot().stream).toBe("");
+  room.append("assistant", "```mermaid\n" + "a".repeat(35000));
+  room.append("assistant", "x".repeat(6001));
+  room.append("tool", drawing);
+  const [, , long, plain, receipt] = room.snapshot().rows;
+  expect(long.text.indexOf("\n…")).toBe(32000);
+  expect(plain.text.indexOf("\n…")).toBe(6000);
+  expect(receipt.text.indexOf("\n…")).toBe(6000);
+});
 test("idempotence and distinct states for sent, observed and mismatched input", () => {
   const { room, sent } = start(),
     tx = uuid();
@@ -670,6 +701,28 @@ test("folding is reversible, respects turns, and keeps every error and unknown s
   expect(groups.filter((b) => b.summary)).toHaveLength(2);
   expect(groups.flatMap((g) => g.rows)).toEqual(entries);
   expect(toolBatches(entries, false)).toHaveLength(entries.length);
+});
+test("diagram boundaries agree with the code index without extracting quoted or unfinished examples", () => {
+  const svg = '<svg viewBox="0 0 10 10"><circle r="3"/></svg>';
+  const code = "```svg\n" + svg + "\n```";
+  const message = [
+    "````text",
+    code,
+    "````",
+    "  ~~~MMD flow",
+    "graph LR",
+    "A --> B",
+    "  ~~~",
+    svg,
+    "```svg",
+    svg,
+  ].join("\r\n");
+  const parts = snippets([{ role: "assistant", id: "a", at: 0, text: message }]);
+  expect(parts.map(({ lang, text }) => [lang, text])).toEqual([
+    ["text", code],
+    ["mmd", "graph LR\nA --> B"],
+    ["svg", svg],
+  ]);
 });
 test("viewer projects only rendered assistant snippets and explicitly read workspace text", () => {
   const lines: Row[] = [

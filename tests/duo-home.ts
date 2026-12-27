@@ -1,7 +1,7 @@
 // Give a simulator the Home Screen metadata stripped from the one-file demo.
 // No local OMP, pairing, filesystem API, external connection, or stored telemetry.
 import { resolve } from "node:path";
-import { clientStyles } from "../src/web-assets.ts";
+import { clientStyles, mermaidWorker } from "../src/web-assets.ts";
 import { browserLicense } from "../src/browser-license.ts";
 const web = resolve(import.meta.dir, "../web");
 const code = await Bun.build({ entrypoints: [resolve(web, "demo.ts")], target: "browser", minify: true });
@@ -14,6 +14,7 @@ const files = new Map<string, [string, string | Blob]>([
   ["/", ["text/html; charset=utf-8", index]],
   ["/app.js", ["text/javascript", (await browserLicense()) + (await code.outputs[0].text())]],
   ["/app.css", ["text/css", await clientStyles()]],
+  ["/mermaid.js", ["text/javascript", await mermaidWorker()]],
   [
     "/manifest.webmanifest",
     [

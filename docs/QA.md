@@ -90,6 +90,11 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.6.0 会话图表
+
+- `bun run diagrams:test` 在 WebKit 和 Chromium 中通过临时主机接收合成消息。检查半段图表、闭合后继续输出、前文修订、转入历史时的显示状态，以及长 SVG 和 Mermaid 时序图。验证查找、引用行入口、放大、分栏和出错后继续绘图。
+- 打开本版 `OMP-Pocket.html`，进入终端发送「图表示例」或 `Diagram example`。断网核对图形、明暗主题和窄屏；切走再回来，图表仍在原消息中。测试只用示例数据，不提交真实对话。
+
 ## 2.5.1 统一字号
 
 - `bun run station:test` 会运行 `tests/home-size.mjs`。在离线演示里，分别用 WebKit 和 Chromium 比较工作台、会话正文、项目与任务中心的实际字号，覆盖 11–18px 的每一档。检查大字号问题标题、文件说明、栏目下划线和触控范围。

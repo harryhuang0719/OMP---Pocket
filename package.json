@@ -2,7 +2,7 @@
   "name": "omp-pocket",
   "private": true,
   "license": "MIT",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "type": "module",
   "scripts": {
     "start": "bun src/start.ts",
@@ -17,6 +17,7 @@
     "project:test": "bun --no-env-file tests/project.ts && node tests/project-hub.mjs && node tests/project-hub.mjs --round",
     "workspace:pages": "bun --no-env-file tests/workspace-pages.ts",
     "reading:test": "node tests/reading-browser.mjs",
+    "diagrams:test": "node tests/station.mjs --diagrams",
     "reading:live": "node tests/reading-online.mjs",
     "quotes:test": "node tests/quotes.mjs",
     "outline:test": "node tests/outline.mjs",
@@ -81,6 +82,7 @@
     "@oh-my-pi/pi-wire": "19.6.0",
     "fflate": "0.8.4",
     "jose": "6.3.1",
+    "mermaid": "13.0.0",
     "pdfjs-dist": "6.5.438",
     "temml": "0.14.1",
     "web-push": "4.0.0"

@@ -2,6 +2,17 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.6.0 · 会话图表 / Inline diagrams
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.0/OMP-Pocket-2.6.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.0/SHA256SUMS) · [手机效果](showcase/diagrams-zh.webp) · [Phone preview](showcase/diagrams-en.webp)
+
+- OMP 回复中的 SVG 和 Mermaid 代码块一结束就显示图形。生成途中收起未完成的绘图代码；切换会话再回来，仍能在原文中看图。
+- 点图放大，滑动看细节，再点一次缩小。点「源码」查看或复制原文。分栏预览、全屏和 `/changes` 也能看图。
+- 图表在设备上绘制，不经过第三方绘图服务。无法预览时保留源码。带图的回复最多显示 32,000 个字符，普通消息仍为 6,000 个字符。
+- 打开离线演示，在终端发送「图表示例」。更新主机后从原图标刷新，输入 `/health` 核对 Web 和 Host 都是 `2.6.0`。
+
+SVG and Mermaid blocks now render in place before the answer finishes. Tap a diagram to zoom or open it in the preview pane. **Source** shows the original code. Rendering stays on the device; unsupported diagrams fall back to source. Send **Diagram example** in the offline terminal to try it. [Update instructions](INSTALL.en.md#update-or-stop)
+
 ## 2.5.1 · 统一字号 / Consistent text size
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/OMP-Pocket-2.5.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.5.1/SHA256SUMS) · [使用图解](CONTINUE.md) · [Walkthrough](CONTINUE.en.md)

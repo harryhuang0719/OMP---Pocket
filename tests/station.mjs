@@ -8,6 +8,7 @@ import { chromium, webkit } from "playwright";
 import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import { assignmentFlow } from "./team-flow.mjs";
+import { diagramFlow } from "./diagrams.mjs";
 const checkTeam = process.argv.includes("--team");
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const engine of [webkit, chromium]) {
@@ -155,6 +156,12 @@ for (const engine of [webkit, chromium]) {
     stage = "pair primary";
     await pair(p, "home");
     await p.locator("#entries").getByText("Studio sample", { exact: false }).waitFor();
+    if (process.argv.includes("--diagrams")) {
+      stage = "diagrams";
+      await diagramFlow({ name, p, b, local, send, shot });
+      assert.deepEqual(errors, []);
+      continue;
+    }
     if (checkTeam) {
       await assignmentFlow({ name, p, tap, send, local, pair, phone, shot, go });
       assert.deepEqual(errors, []);

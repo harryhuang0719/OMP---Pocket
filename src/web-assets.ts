@@ -21,11 +21,30 @@ export async function clientStyles() {
   return all.join("\n");
 }
 
+// The live host, simulator and offline demo use the exact same isolated renderer.
+export async function mermaidWorker() {
+  const bundle = await Bun.build({
+    entrypoints: [resolve(import.meta.dir, "../web/mermaid-worker.ts")],
+    target: "browser",
+    format: "iife",
+    minify: true,
+  });
+  if (!bundle.success || bundle.outputs.length !== 1) throw Error("Mermaid worker build");
+  const notices = await Promise.all(
+    ["LICENSE", "THIRD_PARTY_NOTICES"].map((file) =>
+      Bun.file(resolve(import.meta.dir, "../node_modules/mermaid", file)).text(),
+    ),
+  );
+  return (
+    "/*! Mermaid\n" + notices.join("\n").replaceAll("*/", "* /") + "*/\n" + (await bundle.outputs[0].text())
+  );
+}
+
 // Only static, build-time resources are eligible. No compression of signed
 // responses, the host-injected peer list, downloads, or any session data.
 export function precompress(files: Map<string, [string | Uint8Array<ArrayBuffer>, string]>) {
   const packed = new Map<string, Uint8Array<ArrayBuffer>>();
-  for (const path of ["/", "/app.js", "/app.css", "/pdf.min.mjs", "/pdf.worker.min.mjs"]) {
+  for (const path of ["/", "/app.js", "/app.css", "/mermaid.js", "/pdf.min.mjs", "/pdf.worker.min.mjs"]) {
     const body = files.get(path)?.[0];
     if (typeof body !== "string") continue;
     const input = new TextEncoder().encode(body);

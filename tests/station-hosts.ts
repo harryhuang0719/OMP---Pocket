@@ -217,6 +217,22 @@ async function make(id: string, name: string) {
     if (cmd === "lose") dropReceipt = true;
     if (cmd === "interrupt") injectFailure = "Check results";
     if (cmd === "change") s.append("mac", "Desktop update");
+    if (cmd === "stream")
+      s.receive({
+        t: "event",
+        event: {
+          type: "message_update",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: decodeURIComponent(val) }],
+            model: "test",
+            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { total: 0 } },
+            stopReason: "stop",
+            timestamp: Date.now(),
+          },
+        },
+      });
+    if (cmd === "reply") s.fromAgent("assistant", decodeURIComponent(val), crypto.randomUUID());
     if (cmd === "state")
       return {
         ...(together ? { dropped, records: Object.fromEntries(records) } : {}),

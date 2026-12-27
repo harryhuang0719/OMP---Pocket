@@ -4,7 +4,8 @@ import { reviews } from "./review.ts";
 import type { Anchor, Annotation } from "./review-model.ts";
 import type { Room, Catalog, Send } from "./ui.ts";
 import { inspector, patchCounts, snippets, type CodeTab } from "./inspector.ts";
-import { $, copy, el, formatText, glyph, paintCode, toast, type Row } from "./render.ts";
+import { $, codeBox, copy, el, formatText, glyph, paintCode, toast, type Row } from "./render.ts";
+import { diagramKind } from "../src/diagrams.ts";
 import type { viewport } from "./viewport.ts";
 import type { Delivery } from "../src/transfer.ts";
 import { roomRef, type Ticket, type ReadResult } from "../src/shared.ts";
@@ -65,12 +66,13 @@ export function reference(o: {
     o.current()?.access === "control" &&
     !o.current()?.lab &&
     (!ticket || ticket.ref === roomRef(o.current()));
+  const sourcePre = () => body.querySelector<HTMLElement>(".article-doc > pre, .diagram-only pre");
   function offer(h?: Highlight) {
     highlight = h;
     const canAnnotate = !!h && !!source && mode === "file" && canQuote();
     review.offer(canAnnotate, h?.where.startsWith("第 ") ? msg("批注此页") : msg("批注"));
     quoteButton.hidden = !h || !canQuote();
-    const pre = body.querySelector(".article-doc > pre");
+    const pre = sourcePre();
     const cell = h?.where.match(/」 ([A-Z]+\d+(?::[A-Z]+\d+)?)$/);
     quoteButton.textContent = pre
       ? msg("引用行")
@@ -85,7 +87,7 @@ export function reference(o: {
     selection = undefined;
   }
   function selected() {
-    const pre = body.querySelector<HTMLElement>(".article-doc > pre");
+    const pre = sourcePre();
     return selectionIn(pre ?? body);
   }
   quoteButton.onpointerdown = () => {
@@ -109,8 +111,7 @@ export function reference(o: {
       }
       o.insert(s);
     };
-    if (body.querySelector(".article-doc > pre") && clipboard)
-      return pickLines.show(label, clipboard, range, insert);
+    if (sourcePre() && clipboard) return pickLines.show(label, clipboard, range, insert);
     const snippet =
       (highlight.where.startsWith("工作表") ? highlight.excerpt : range?.value) ||
       highlight.excerpt ||
@@ -357,8 +358,7 @@ export function reference(o: {
         );
       }
     };
-    if (body.querySelector(".article-doc > pre") && clipboard)
-      return pickLines.show(file.name, clipboard, range, () => {}, savePin);
+    if (sourcePre() && clipboard) return pickLines.show(file.name, clipboard, range, () => {}, savePin);
     savePin({ ...highlight, excerpt: highlight.excerpt || range?.value });
   };
   async function locate(pin: Annotation, item: Delivery): Promise<Anchor | undefined> {
@@ -468,7 +468,10 @@ export function reference(o: {
   }
   function text(value: string, lang?: string) {
     const node = el("div", "text article-doc");
-    if (lang) {
+    if (lang && diagramKind(lang, value)) {
+      node.classList.add("diagram-only");
+      node.append(codeBox(value, lang));
+    } else if (lang) {
       const pre = el("pre", "");
       paintCode(pre, value, lang);
       node.append(pre);

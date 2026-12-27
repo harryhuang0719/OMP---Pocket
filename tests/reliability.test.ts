@@ -245,12 +245,12 @@ test("compress only fixed static bundles and honor explicit encoding preferences
   const input = "One static string. ".repeat(1000);
   const packed = precompress(
     new Map(
-      ["/", "/app.js", "/app.css", "/v1", "/trial", "/file", "/peer/v1"].map((p) => [
+      ["/", "/app.js", "/app.css", "/mermaid.js", "/v1", "/trial", "/file", "/peer/v1"].map((p) => [
         p,
         [input, "text/plain"],
       ]),
     ),
   );
-  expect([...packed.keys()]).toEqual(["/", "/app.js", "/app.css"]);
+  expect([...packed.keys()]).toEqual(["/", "/app.js", "/app.css", "/mermaid.js"]);
   expect(new TextDecoder().decode(Bun.gunzipSync(packed.get("/app.js")!))).toBe(input);
 });

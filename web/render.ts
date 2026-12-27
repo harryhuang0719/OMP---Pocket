@@ -1,6 +1,8 @@
 import { toolText } from "./system-copy.ts";
 import { quantity, msg, isEnglish } from "./locale.ts";
 import { appendMath } from "./math.ts";
+import { codeBlocks, diagramKind, type Diagram } from "../src/diagrams.ts";
+import { diagramSlot } from "./diagram.ts";
 import type { Role } from "../src/session.ts";
 import { blocks, type Block } from "./prose.ts";
 import { skillEcho } from "../src/commands.ts";
@@ -189,39 +191,164 @@ function prose(field: HTMLElement, text: string, budget: { left: number }) {
     }
   }
 }
-export function formatText(node: HTMLElement, text: string, pin?: (part: string, lang: string) => void) {
-  const budget = { left: 24 };
-  // Always construct DOM nodes, never execute markup or load remote media from a transcript.
-  const blocks = text.replace(/\r\n?/g, "\n").split(/^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm);
-  blocks.forEach((block, i) => {
-    if (i % 3 === 0) {
-      prose(node, block.replace(/^\n+|\n+$/g, ""), budget);
-      return;
+type PinCode = (part: string, lang: string) => void;
+
+function addDiagram(kind: Diagram, src: string, title: HTMLElement, body: HTMLElement, pre: HTMLElement) {
+  const swap = el("button", "diagram-source", msg("源码"));
+  swap.type = "button";
+  pre.hidden = true;
+  const slot = diagramSlot(kind, src, (img) => {
+    const scroll = body.closest<HTMLElement>("#feed, #refScroll");
+    const above = scroll && body.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().top;
+    const before = above ? body.offsetHeight : 0;
+    if (img) {
+      const zoom = el("button", "diagram-zoom");
+      zoom.type = "button";
+      zoom.style.setProperty("--drawing-width", img.width + "px");
+      zoom.append(img);
+      const setZoom = (large: boolean) => {
+        zoom.setAttribute("aria-pressed", String(large));
+        zoom.title = large ? msg("缩小图表") : msg("放大图表");
+        zoom.setAttribute("aria-label", img.alt + " · " + zoom.title);
+        zoom.querySelector("svg")?.remove();
+        zoom.append(glyph(large ? "shrinkPage" : "expandPage"));
+        slot.scrollTop = slot.scrollLeft = 0;
+      };
+      setZoom(false);
+      zoom.onclick = () => setZoom(zoom.getAttribute("aria-pressed") !== "true");
+      slot.replaceChildren(zoom);
+    } else {
+      swap.remove();
+      slot.classList.add("diagram-error");
+      slot.textContent = msg("图表无法预览，已显示源码。");
+      slot.hidden = pre.hidden = false;
     }
-    if (i % 3 !== 1) return;
-    const src = blocks[i + 1].replace(/\n$/, "");
-    const name = block.trim().slice(0, 30);
-    const title = el("div", "codehead");
-    const n = src.split("\n").length;
-    const box = el("div", "codebox"),
-      body = el("div", "codebody");
-    const pre = el("pre", "");
-    paintCode(pre, src, name);
-    const toggle = el("button", "codeFold");
-    toggle.setAttribute("aria-expanded", "true");
-    toggle.setAttribute("aria-label", msg("折叠或展开代码"));
-    toggle.append(glyph("chev"), el("span", "", name || "code"), el("span", "count", quantity(n, " 行")));
-    toggle.onclick = () => {
-      body.hidden = !body.hidden;
-      toggle.setAttribute("aria-expanded", String(!body.hidden));
-    };
-    title.append(toggle);
-    if (pin) title.append(action(msg("分栏预览这段代码"), "split", () => pin(src, name), "pin-code"));
-    title.append(action(msg("复制代码"), "copy", () => void copy(src), "copy-code"));
-    body.append(pre);
-    box.append(title, body);
-    node.append(box);
+    slot.removeAttribute("aria-busy");
+    if (above) scroll.scrollTop += body.offsetHeight - before;
+    body.dispatchEvent(new Event("diagram-ready", { bubbles: true }));
   });
+  slot.setAttribute("aria-busy", "true");
+  slot.textContent = msg("正在绘图…");
+  swap.onclick = () => {
+    if (body.hidden) title.querySelector<HTMLButtonElement>(".codeFold")!.click();
+    slot.hidden = pre.hidden;
+    pre.hidden = !pre.hidden;
+    swap.textContent = pre.hidden ? msg("源码") : msg("看图");
+  };
+  title.append(swap);
+  body.prepend(slot);
+}
+
+export function codeBox(src: string, name: string, pin?: PinCode) {
+  const kind = diagramKind(name, src);
+  const title = el("div", "codehead"),
+    box = el("div", "codebox"),
+    body = el("div", "codebody"),
+    pre = el("pre", "");
+  paintCode(pre, src, name);
+  const toggle = el("button", "codeFold");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "true");
+  toggle.setAttribute("aria-label", kind ? msg("折叠或展开图表") : msg("折叠或展开代码"));
+  toggle.append(glyph("chev"), el("span", "", kind || name || "code"));
+  if (!kind) toggle.append(el("span", "count", quantity(src.split("\n").length, " 行")));
+  toggle.onclick = () => {
+    body.hidden = !body.hidden;
+    toggle.setAttribute("aria-expanded", String(!body.hidden));
+  };
+  title.append(toggle);
+  body.append(pre);
+  if (kind) {
+    box.dataset.diagram = kind;
+    addDiagram(kind, src, title, body, pre);
+  }
+  if (pin)
+    title.append(
+      action(msg("分栏预览这段代码"), "split", () => pin(src, name || kind || "text"), "pin-code"),
+    );
+  title.append(action(msg("复制代码"), "copy", () => void copy(src), "copy-code"));
+  box.append(title, body);
+  return box;
+}
+
+export function formatText(node: HTMLElement, text: string, pin?: PinCode) {
+  const budget = { left: 24 };
+  const normalized = text.replace(/\r\n?/g, "\n");
+  let offset = 0;
+  for (const { start, end, source, name } of codeBlocks(normalized)) {
+    if (start > offset) prose(node, normalized.slice(offset, start), budget);
+    node.append(codeBox(source, name.slice(0, 30), pin));
+    offset = end;
+  }
+  if (offset < normalized.length) prose(node, normalized.slice(offset), budget);
+}
+
+// Freeze completed diagrams and keep a single text node for the growing
+// suffix. A revised prefix invalidates the old drawing, even with the same id.
+export function streamReply(root: HTMLElement, value: string, final?: Element | null) {
+  if (!value) {
+    // Preserve zoom, scroll and source selection when the final row replaces
+    // the partial one. Only the final row owns the pin action and message id.
+    if (final?.matches(".assistant") && root.querySelector("[data-diagram]")) {
+      const drafts = root.querySelectorAll<HTMLElement>("[data-diagram]");
+      final.querySelectorAll<HTMLElement>("[data-diagram]").forEach((box, i) => {
+        const draft = drafts[i];
+        if (!draft || draft.dataset.diagram !== box.dataset.diagram) return;
+        if (box.querySelector("pre")!.textContent !== draft.querySelector("pre")!.textContent) return;
+        const pin = box.querySelector(".pin-code");
+        if (pin) draft.querySelector(".copy-code")!.before(pin);
+        box.replaceWith(draft);
+      });
+    }
+    return root.replaceChildren();
+  }
+  const text = value.replace(/\r\n?/g, "\n");
+  let row = root.firstElementChild as HTMLElement | null;
+  if (!row) {
+    row = line({ role: "assistant", id: "", at: Date.now(), text: "" }, "", true);
+    root.append(row);
+  }
+  const field = row.querySelector<HTMLElement>(".text")!;
+  const previous = row.dataset.full || "";
+  let offset = Number(field.dataset.until || 0);
+  const reset = !text.startsWith(previous) || (offset > 0 && offset < text.length && text[offset] !== "\n");
+  if (reset) {
+    field.replaceChildren();
+    offset = 0;
+  }
+  row.dataset.full = text;
+  const tail = field.lastChild as Text | null;
+  const changed = text.slice(previous.length);
+  const waiting = field.hasAttribute("data-receiving");
+  if (
+    !reset &&
+    waiting &&
+    !/[`~]/.test(changed) &&
+    !text.includes("</svg>", Math.max(0, previous.length - 5))
+  )
+    return;
+  let suffix;
+  if (reset || waiting || /[`~>\n]/.test(changed)) {
+    field.removeAttribute("data-receiving");
+    for (const part of codeBlocks(text, offset, true)) {
+      const kind = diagramKind(part.name, part.source);
+      if (!kind) continue;
+      if (part.pending) {
+        // Don't flood the terminal with path coordinates while a drawing is arriving.
+        suffix = text.slice(offset, part.start) + kind + " · " + msg("正在绘图…");
+        field.setAttribute("data-receiving", "");
+        break;
+      }
+      tail?.remove();
+      if (part.start > offset) field.append(text.slice(offset, part.start));
+      field.append(codeBox(part.source, part.name));
+      offset = part.end;
+    }
+    field.dataset.until = String(offset);
+  }
+  suffix ??= text.slice(offset);
+  if (tail?.parentNode === field) tail.data = suffix;
+  else field.append(document.createTextNode(suffix));
 }
 const names: Record<Role, string> = {
   get mac() {

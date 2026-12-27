@@ -1,4 +1,5 @@
 import { msg } from "./locale.ts";
+import { codeBlocks, diagramKind } from "../src/diagrams.ts";
 import { $, el, glyph, hhmm, type Row } from "./render.ts";
 import type { Room, Send } from "./ui.ts";
 
@@ -17,14 +18,19 @@ export function snippets(rows: Row[]) {
       if (path) blocks.push(fromFile(row, path));
     }
     if (row.role !== "assistant") continue;
-    for (const m of row.text.matchAll(/^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm)) {
-      const lang = m[1].trim().split(/\s+/)[0]?.toLowerCase().slice(0, 30) || "text";
-      const text = m[2].replace(/\n$/, ""),
-        patch = lang === "diff" || lang === "patch";
+    for (const { name, source: text } of codeBlocks(row.text.replace(/\r\n?/g, "\n"))) {
+      const lang = name.split(/\s+/, 1)[0].toLowerCase().slice(0, 30) || diagramKind(name, text) || "text";
+      const patch = lang === "diff" || lang === "patch";
       const file = patch
         ? text.match(/^\+\+\+ (?:b\/)?([^\t\n]+)/m)?.[1] || text.match(/^@@ (.+?) @@$/m)?.[1]
         : "";
-      blocks.push({ row, lang, title: file || m[1].trim().slice(0, 70) || msg("文本"), text, patch });
+      blocks.push({
+        row,
+        lang,
+        title: file || name.slice(0, 70) || diagramKind(name, text) || msg("文本"),
+        text,
+        patch,
+      });
     }
   }
   return blocks;

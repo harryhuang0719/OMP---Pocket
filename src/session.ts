@@ -1,6 +1,7 @@
 import { Delegates } from "./delegates.ts";
 import { RunLog } from "./run-log.ts";
 import { Transcript } from "./transcript.ts";
+import { diagramLimit, hasDiagramStart } from "./diagrams.ts";
 import {
   applyQueueEdit,
   validQueueEdit,
@@ -79,7 +80,11 @@ export function textOnly(input: unknown): string {
         : "";
   return s.trim();
 }
-const cap = (s: string) => (s.length > 6000 ? s.slice(0, 6000) + "\n… 完整内容请在 Mac 查看" : s);
+function cap(s: string, role: Role) {
+  if (s.length <= 6000) return s;
+  const limit = role === "assistant" && hasDiagramStart(s.slice(0, diagramLimit)) ? diagramLimit : 6000;
+  return s.length > limit ? s.slice(0, limit) + "\n… 完整内容请在 Mac 查看" : s;
+}
 const hash = (str: string) => createHash("sha256").update(str).digest("hex");
 export const NAME = "Pocket";
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -319,7 +324,7 @@ export class Session {
   }
   append(role: Role, body: string, receipt?: string, at = Date.now()) {
     if (this.ended || !body.trim()) return;
-    this.items.push({ id: crypto.randomUUID(), at, role, text: cap(body), receipt });
+    this.items.push({ id: crypto.randomUUID(), at, role, text: cap(body, role), receipt });
     this.change();
   }
   clearLines(onlyTail = false) {
@@ -597,7 +602,7 @@ export class Session {
       id: crypto.randomUUID(),
       at: Number.isFinite(at) ? at : Date.now(),
       role,
-      text: cap(text),
+      text: cap(text, role),
       receipt,
     });
   }
@@ -758,7 +763,7 @@ export class Session {
           }
           case "message_update":
             if (e.message.role !== "assistant") return;
-            this.stream = cap(textOnly(e.message.content));
+            this.stream = cap(textOnly(e.message.content), "assistant");
             break;
           case "message_end":
             if (e.message.role !== "assistant") return;

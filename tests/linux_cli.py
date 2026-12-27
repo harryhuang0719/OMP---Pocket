@@ -1669,7 +1669,7 @@ print(d.PASSED)
 
     def test_darwin_doctor_output_is_unchanged(self):
         app = self.tmp / "mac-app"
-        for pkg in ("jose", "@oh-my-pi/pi-wire", "web-push", "pdfjs-dist", "fflate", "temml"):
+        for pkg in ("jose", "@oh-my-pi/pi-wire", "web-push", "pdfjs-dist", "fflate", "temml", "mermaid"):
             (app / "node_modules" / pkg).mkdir(parents=True)
             (app / "node_modules" / pkg / "package.json").write_text("{}")
         help_text = [b"--token-file"]

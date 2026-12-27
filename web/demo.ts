@@ -50,6 +50,34 @@ function row(
     receipt: role === "phone" ? "demo" : undefined,
   };
 }
+function diagramExample() {
+  const en = isEnglish();
+  const ready = en ? "Ready to import" : "可直接导入",
+    missing = en ? "Missing dates" : "日期待补";
+  return [
+    en
+      ? "Six of eight samples are ready. Check the dates on A03 and A07."
+      : "8 份样本中有 6 份可以导入。A03 和 A07 还需要核对日期。",
+    "```svg",
+    '<svg viewBox="0 0 320 84" font-family="system-ui, sans-serif" font-size="15">',
+    `<title>${ready} 6 / 8</title>`,
+    '<rect x="4" y="9" width="230" height="18" rx="4" fill="var(--c2)"/>',
+    '<rect x="238" y="9" width="78" height="18" rx="4" fill="var(--c3)"/>',
+    `<text x="4" y="54" fill="currentColor">${ready}</text>`,
+    `<text x="316" y="54" text-anchor="end" fill="currentColor">${missing}</text>`,
+    '<g fill="var(--muted)" font-size="14"><text x="4" y="76">6 / 8</text><text x="316" y="76" text-anchor="end">2 / 8</text></g>',
+    "</svg>",
+    "```",
+    en
+      ? "Keep the originals. Only import a copy after its dates are verified."
+      : "保留原件。副本通过日期检查后再导入。",
+    "```mermaid",
+    "flowchart LR",
+    en ? "  A[Check dates] -->|Valid| B[Import]" : "  A[核对日期] -->|完整| B[导入]",
+    en ? "  A -->|Missing| C[Request dates]" : "  A -->|缺失| C[补齐日期]",
+    "```",
+  ].join("\n");
+}
 function samplesForLanguage() {
   const a = base("demo-a", msg("数据导入复核")),
     b = base("demo-b", msg("移动端适配")),
@@ -66,6 +94,11 @@ function samplesForLanguage() {
       -54000,
     ),
   ];
+  if (location.hash === "#diagrams")
+    a.rows.push(
+      row("phone", isEnglish() ? "Diagram example" : "图表示例", -3000),
+      row("assistant", diagramExample(), -2000),
+    );
   b.rows = [
     row("phone", msg("窗口大小改变时保留输入。把视窗适配逻辑单独提取，给我看改动。"), -213000),
     row("tool", msg("read  完成  7 ms"), -209000),
@@ -684,16 +717,20 @@ function simulate(s: Room, q: Extract<Send, { op: "send" }>) {
   s.stream = "";
   s.pending = s.queue && !s.queue.paused ? s.queue.items[0] : null;
   s.rows.push(row("phone", q.text, 0));
-  const answer = /重复|duplicate/i.test(q.text)
-    ? msg("模拟复核完成。编号没有重复，仍有两项日期需要补齐。")
-    : q.action === "steer"
-      ? msg("已按这条补充调整当前步骤。演示不会操作真实文件。")
-      : msg("已收到「") + q.text.slice(0, 55) + msg("」。\n\n这是本地演示回复，未向 Mac 发送指令。");
+  const diagrams = /^(图表示例|diagram example)$/i.test(q.text.trim());
+  const answer = diagrams
+    ? diagramExample()
+    : /重复|duplicate/i.test(q.text)
+      ? msg("模拟复核完成。编号没有重复，仍有两项日期需要补齐。")
+      : q.action === "steer"
+        ? msg("已按这条补充调整当前步骤。演示不会操作真实文件。")
+        : msg("已收到「") + q.text.slice(0, 55) + msg("」。\n\n这是本地演示回复，未向 Mac 发送指令。");
+  const letters = Array.from(answer);
   let n = 0;
   function tick() {
-    s.stream = Array.from(answer).slice(0, n).join("");
-    n += 2;
-    if (n > Array.from(answer).length + 1) {
+    s.stream = letters.slice(0, n).join("");
+    n += diagrams ? 32 : 2;
+    if (n > letters.length + (diagrams ? 31 : 1)) {
       s.rows.push(row("assistant", answer, 0));
       s.stream = "";
       s.working = false;
@@ -927,4 +964,4 @@ async function send(q: Send): Promise<CmdReply | void> {
 }
 update();
 // Deep links used by the terminal walkthrough preserve the sample conversation.
-if (location.hash !== "#terminal") ui.openHomeDemo();
+if (location.hash !== "#terminal" && location.hash !== "#diagrams") ui.openHomeDemo();
