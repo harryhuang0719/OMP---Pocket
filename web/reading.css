@@ -1179,11 +1179,13 @@ pocket-diagram[aria-busy] {
   place-content: center;
   min-height: 96px;
 }
-.diagram-zoom {
+[data-diagram] .codebody {
   position: relative;
+}
+.diagram-zoom {
   display: block;
   width: 100%;
-  padding: 12px 8px 21px;
+  padding: 12px 8px 25px;
   cursor: zoom-in;
 }
 .diagram-zoom img {
@@ -1195,17 +1197,37 @@ pocket-diagram[aria-busy] {
   object-fit: contain;
   pointer-events: none;
 }
-.diagram-zoom .diagram-paper {
+.diagram-paper {
   background: white;
 }
-.diagram-zoom > svg {
+pocket-diagram[hidden] + .diagram-full {
+  display: none;
+}
+.diagram-full {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 16px;
-  height: 16px;
+  right: 0;
+  bottom: 0;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 8px 5px 0;
   color: var(--muted);
-  background: var(--panel-code);
+}
+.diagram-full svg {
+  width: 17px;
+  height: 17px;
+}
+/* Keep the 44px touch target, but don't draw its focus ring over the figure. */
+.diagram-full:focus-visible {
+  outline: none;
+}
+.diagram-full:focus-visible svg {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.diagram-full:not(:disabled):active {
+  color: var(--accent);
+  background: transparent;
 }
 .diagram-zoom[aria-pressed="true"] {
   width: min(4096px, max(180%, var(--drawing-width) + 16px));
@@ -1225,6 +1247,110 @@ pocket-diagram[aria-busy] {
   }
   :is(#entries, #refOutput) [data-diagram] .codehead button {
     min-width: 36px;
+  }
+}
+/* Use the same tap-safe rectangle as the other dialogs, without a sheet's
+   width limit. The graph is the only touch surface with native pan disabled. */
+#diagramViewer[open] {
+  position: fixed;
+  inset: var(--sheet-top, 0px) var(--sheet-r, 0px) auto var(--sheet-l, 0px);
+  display: grid;
+  grid-template-areas: "title close" "picture picture" "tools tools";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0;
+  padding: 0;
+  width: auto;
+  height: var(--sheet-space, 100dvh);
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: hidden;
+  animation: none;
+}
+#diagramViewer::backdrop {
+  background: var(--bg);
+}
+#diagramHeading {
+  grid-area: title;
+  align-self: center;
+  margin: 0;
+  padding-left: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 610 max(15px, var(--fs)) / 1.4 var(--ui);
+}
+#diagramClose {
+  grid-area: close;
+  margin-right: 6px;
+  padding-inline: 10px;
+  outline-offset: -4px;
+  font: 600 16px/1.4 var(--ui);
+  color: var(--accent);
+}
+#diagramStage {
+  grid-area: picture;
+  position: relative;
+  overflow: hidden;
+  margin: 8px 12px 12px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+#diagramStage.dragging {
+  cursor: grabbing;
+}
+#diagramStage img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  max-width: none;
+  max-height: none;
+}
+#diagramTools {
+  grid-area: tools;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  font: 550 14px/1.3 var(--ui);
+}
+#diagramTools button {
+  border-radius: 10px;
+  padding-inline: 10px;
+}
+#diagramTools [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--mark);
+}
+#diagramTools #diagramActual {
+  font: 550 14px/1 var(--term);
+  min-width: 62px;
+}
+#diagramWidth {
+  margin-left: clamp(6px, 5vw, 40px);
+}
+@media (max-height: 460px) and (min-width: 510px) {
+  #diagramViewer[open] {
+    grid-template-areas: "title tools close" "picture picture picture";
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  }
+  #diagramTools {
+    padding: 0;
+    border: none;
+  }
+  #diagramClose {
+    justify-self: end;
   }
 }
 :is(#entries, #refOutput) .output-grid th {

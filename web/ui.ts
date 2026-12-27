@@ -62,6 +62,7 @@ import {
 } from "../src/commands.ts";
 import { $, el, line, streamReply, toast, copy, glyph } from "./render.ts";
 import { editor } from "./input.ts";
+import { diagramViewer } from "./diagram-viewer.ts";
 export { $ };
 export type Room = ReturnType<Session["snapshot"]>;
 export type Send =
@@ -206,6 +207,7 @@ export function createUI(
   },
 ) {
   installLanguage();
+  const closeDiagram = diagramViewer();
   const feed = $("feed"),
     input = $<HTMLTextAreaElement>("input"),
     info = $<HTMLDialogElement>("info"),
@@ -379,6 +381,7 @@ export function createUI(
     result: (t, fast) => refs.task(t, fast),
     preview: (file, ready) => refs.file(file, ready),
     dismiss: () => {
+      closeDiagram();
       beforePanel();
       for (const id of [
         "recent",
@@ -588,6 +591,7 @@ export function createUI(
   }
   function choose(id: string) {
     const hadPage = ready && !$("shell").hidden && selected !== id;
+    if (id !== selected) closeDiagram();
     refs.switchTo(selected, id);
     if (selected !== id) {
       reader.remember();
@@ -1900,6 +1904,7 @@ export function createUI(
         previousClient.epoch !== meta.client.epoch ||
         previousClient.control !== meta.client.control)
     ) {
+      closeDiagram();
       relay.cancel();
       files.clearSaved();
       // The list may contain a private excerpt or search query.
@@ -1909,6 +1914,7 @@ export function createUI(
     }
     const old = current(),
       next = rs.find((r) => r.id === old?.id);
+    if (old && (old.access !== next?.access || old.historyRevision !== next?.historyRevision)) closeDiagram();
     if (old && next && old.historyRevision !== next.historyRevision) {
       reader.clear();
       anchors.delete(old.id);
@@ -3042,6 +3048,7 @@ export function createUI(
   });
   onLanguageChange(() => {
     if ($("shell").hidden) return;
+    closeDiagram();
     const anchor = pinned ? undefined : readAnchor(feed);
     if (info.open) {
       paintInfo();
@@ -3205,11 +3212,13 @@ export function createUI(
     },
     lost() {
       if (offline) return;
+      closeDiagram();
       reader.remember();
       offline = true;
       if (!$("shell").hidden) render();
     },
     taskLink(id: string) {
+      closeDiagram();
       workbench.clearPath();
       workbench.hide();
       void refs.review.link(id).then((opened) => {
@@ -3217,6 +3226,7 @@ export function createUI(
       });
     },
     clear(text: () => string, retry = false) {
+      closeDiagram();
       workbench.wipe();
       relay.cancel();
       center.reset();

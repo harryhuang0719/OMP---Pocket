@@ -1032,7 +1032,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 2.6.0";
+      " · 2.6.1";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +

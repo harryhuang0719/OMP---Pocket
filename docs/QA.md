@@ -90,6 +90,11 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.6.1 全屏看图
+
+- `bun run diagrams:test` 在 WebKit 和 Chromium 用合成消息验证 SVG、Mermaid、长时序图、适宽、双击、旋转、键盘、分栏与返回原位。流式改写和撤销设备权限后，查看器应关闭并移除图片。
+- Chromium 另测合成双指缩放、取消手势后的拖动和图上纵向滑动。真机需单独核对：双指缩放时网页本身不变大，转屏后回到同一处，退出时未发草稿仍保留。
+
 ## 2.6.0 会话图表
 
 - `bun run diagrams:test` 在 WebKit 和 Chromium 中通过临时主机接收合成消息。检查半段图表、闭合后继续输出、前文修订、转入历史时的显示状态，以及长 SVG 和 Mermaid 时序图。验证查找、引用行入口、放大、分栏和出错后继续绘图。

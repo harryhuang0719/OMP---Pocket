@@ -43,13 +43,15 @@ Open a question or result from Home. Use **Next** to move through the current li
 - **Sessions and Files** let you find a conversation by title, project or ID. Saved rows lead to the original record. Browsing history does not start another process. A single accessible file opens directly. On a wide iPad, keep the session list, terminal and preview side by side. Swap pane order or adjust the divider by dragging or using arrow keys. Narrow screens stack the panels.
 - **Terminal** is the icon at the top right. The shortcut bar keeps slash, Tab, arrows and Esc. Use `/home` to return, `/tasks` for this computer’s tasks and `/close` to close an idle Pocket window. Terminals you started yourself stay open.
 
-**Diagrams** appear in place as soon as OMP finishes an `svg`, `mermaid` or `mmd` block. Tap to zoom, scroll for detail and tap again to fit. Choose **Source** to inspect the code or use the split button for a full-screen view. Copy always takes the original source. Rendering stays on your device. Unsupported or unsafe content stays as code. Replies with diagrams can show up to 32,000 characters; other messages keep the 6,000-character limit. Send “Diagram example” in the offline terminal to try it.
+**Diagrams** appear in place as soon as OMP finishes an `svg`, `mermaid` or `mmd` block. Tap to zoom and tap again to fit. Choose **Source** to inspect the code. Copy always takes the original source. Rendering stays on your device. Unsupported or unsafe content stays as code. Replies with diagrams can show up to 32,000 characters; other messages keep the 6,000-character limit. Send “Diagram example” in the offline terminal to try it.
+
+**Full screen**: Tap the expand button at the bottom right of a diagram. Pinch to zoom, drag to pan, or double-tap a detail to zoom in and again to reset. **Fit width** starts at the top of a tall diagram. Tap the percentage for actual size, **Fit** for the whole diagram, or **Done** to return to the conversation. Keyboard: `+` and `-` zoom, arrows pan, `0` fits, `1` restores actual size and `Esc` closes.
 
 ## When the tool directory looks empty
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.6.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.6.1, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

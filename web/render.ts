@@ -210,13 +210,19 @@ function addDiagram(kind: Diagram, src: string, title: HTMLElement, body: HTMLEl
         zoom.setAttribute("aria-pressed", String(large));
         zoom.title = large ? msg("缩小图表") : msg("放大图表");
         zoom.setAttribute("aria-label", img.alt + " · " + zoom.title);
-        zoom.querySelector("svg")?.remove();
-        zoom.append(glyph(large ? "shrinkPage" : "expandPage"));
         slot.scrollTop = slot.scrollLeft = 0;
       };
       setZoom(false);
       zoom.onclick = () => setZoom(zoom.getAttribute("aria-pressed") !== "true");
       slot.replaceChildren(zoom);
+      const full = el("button", "diagram-full");
+      full.type = "button";
+      full.title = msg("全屏看图");
+      full.setAttribute("aria-label", full.title);
+      full.setAttribute("aria-haspopup", "dialog");
+      full.setAttribute("aria-controls", "diagramViewer");
+      full.append(glyph("expandPage"));
+      slot.after(full);
     } else {
       swap.remove();
       slot.classList.add("diagram-error");

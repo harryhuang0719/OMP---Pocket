@@ -2,6 +2,16 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.6.1 · 全屏看图 / Full-screen diagrams
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.1/OMP-Pocket-2.6.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.1/SHA256SUMS) · [使用说明](USAGE.md) · [English guide](WORKSPACE.en.md#home-and-the-terminal)
+
+- 点 SVG 或 Mermaid 图右下角的四角按钮，双指缩放、单指拖动。读长图时点「适宽」，从顶部往下读。点百分比看原尺寸，点「整图」还原。
+- 横竖屏切换时保留正在看的位置。图块不变时，回复结束不会重置缩放。点「完成」回到原文；原图被改写或访问权限被撤销时，查看器自动关闭。
+- 打开离线演示并发送「图表示例」即可试用。升级主机后从原图标刷新，输入 `/health` 核对 Web 和 Host 均为 `2.6.1`。
+
+Tap the expand button on an SVG or Mermaid diagram. Pinch to zoom or drag to pan. **Fit width** starts at the top of a long diagram. Tap the percentage for actual size, **Fit** for the whole diagram and **Done** to return. The viewer keeps your place during rotation and closes if the source disappears or access changes.
+
 ## 2.6.0 · 会话图表 / Inline diagrams
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.0/OMP-Pocket-2.6.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.0/SHA256SUMS) · [手机效果](showcase/diagrams-zh.webp) · [Phone preview](showcase/diagrams-en.webp)

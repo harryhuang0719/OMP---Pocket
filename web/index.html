@@ -27,6 +27,7 @@
   <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 20h8m-4-3v3"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
   <symbol id="enter" viewBox="0 0 24 24"><path d="M21 5v9H4m6-6-6 6 6 6"/></symbol>
   <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
   <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -285,6 +286,18 @@
   <aside id="actionRail" aria-label="侧边操作" hidden></aside>
 </div>
 <div id="fitPreview" hidden role="status"><span>点顶部会话标题保留，12 秒后自动还原</span><button type="button" id="cancelFit">还原</button></div>
+<dialog id="diagramViewer" aria-labelledby="diagramHeading" aria-description="双指缩放，拖动查看，双击放大或还原。">
+  <h2 id="diagramHeading"></h2>
+  <button type="button" id="diagramClose" autofocus>完成</button>
+  <div id="diagramStage"></div>
+  <div id="diagramTools" role="group" aria-label="图表缩放">
+    <button type="button" id="diagramSmaller" aria-label="缩小图表"><svg aria-hidden="true"><use href="#minus"/></svg></button>
+    <button type="button" id="diagramActual" title="按原尺寸查看" aria-description="按原尺寸查看"></button>
+    <button type="button" id="diagramLarger" aria-label="放大图表"><svg aria-hidden="true"><use href="#plus"/></svg></button>
+    <button type="button" id="diagramWidth" aria-pressed="false">适宽</button>
+    <button type="button" id="diagramFit" aria-pressed="true">整图</button>
+  </div>
+</dialog>
 <dialog id="railDialog" class="pocket-sheet" aria-labelledby="railHeading">
   <div class="rcHead"><h2 id="railHeading">右侧工具栏</h2><button id="railReset" type="button">恢复默认</button><button id="railCancel" class="square" type="button" aria-label="取消调整" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button></div>
   <div class="sheet-scroll" id="railOrder"></div>
