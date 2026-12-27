@@ -2,6 +2,7 @@ import { collectResults, type Result, type ResultKind, type OutputFiles } from "
 import { el, glyph, hhmm, type Row } from "./render.ts";
 import { units } from "./downloads.ts";
 import { msg, isEnglish, uiLocale } from "./locale.ts";
+import type { ReplyButton } from "./long-replies.ts";
 
 type Filter = ResultKind | "all";
 export type ResultPlace = { filter: Filter; query: string; limit: number; top: number };
@@ -18,6 +19,7 @@ export function artifactList(o: {
   open: (result: Result, place: ResultPlace) => void;
   more: () => boolean;
   earlier: () => Promise<void>;
+  continuation: ReplyButton;
   restore?: ResultPlace;
   query?: string;
   files: boolean;
@@ -39,7 +41,32 @@ export function artifactList(o: {
     limit = o.restore?.limit ?? pageSize;
   let files: OutputFiles | undefined,
     fileError = false;
-  let results = collectResults(o.rows());
+  const pending = el("details", "result-pending");
+  const summary = el("summary", "");
+  const unexpanded = el("div", "");
+  pending.append(summary, unexpanded);
+  let rows = o.rows(),
+    results = collectResults(rows, files);
+  function indexPreviews() {
+    const previews = rows.filter((r) => r.more && r.text.length < r.more.total);
+    pending.hidden = !previews.length;
+    summary.textContent = isEnglish()
+      ? `Load full replies (${previews.length})`
+      : `加载长回复全文（${previews.length}）`;
+    const show = () => {
+      unexpanded.replaceChildren();
+      if (!pending.open || !pending.isConnected) return;
+      for (let i = previews.length - 1; i >= 0; i--) {
+        const row = previews[i];
+        unexpanded.append(
+          el("p", "", hhmm(row.at) + " · " + row.text.slice(0, 90).replace(/\s+/g, " ")),
+          o.continuation(row),
+        );
+      }
+    };
+    pending.ontoggle = show;
+    show();
+  }
   const day = new Intl.DateTimeFormat(uiLocale(), { month: "short", day: "numeric" });
   const buttons = new Map<Filter, HTMLButtonElement>();
   const place = (): ResultPlace => ({ filter, query: search.value, limit, top: o.scroll.scrollTop });
@@ -144,7 +171,8 @@ export function artifactList(o: {
     }
   };
   const root = el("section", "result-library");
-  root.append(search, tabs, note, list, more, earlier);
+  indexPreviews();
+  root.append(search, tabs, pending, note, list, more, earlier);
   o.root.append(root);
   draw();
   if (o.restore) o.scroll.scrollTop = o.restore.top;
@@ -156,7 +184,11 @@ export function artifactList(o: {
         files = next ?? undefined;
         fileError = next === null;
       }
-      results = collectResults(o.rows(), files);
+      if (next === undefined) {
+        rows = o.rows();
+        indexPreviews();
+      }
+      results = collectResults(rows, files);
       draw();
       o.scroll.scrollTop =
         next !== undefined &&

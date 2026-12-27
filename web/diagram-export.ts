@@ -1,9 +1,61 @@
 import { msg, onLanguageChange } from "./locale.ts";
 import { $, el, glyph } from "./render.ts";
+import type { DiagramMark } from "./diagram-viewer.ts";
+
+function drawMarks(
+  context: CanvasRenderingContext2D,
+  dialog: HTMLDialogElement,
+  marks: readonly DiagramMark[],
+) {
+  const { width, height } = context.canvas;
+  const style = getComputedStyle(dialog),
+    ink = style.getPropertyValue("--on-accent"),
+    highlight = style.getPropertyValue("--accent-bg");
+  const unit = Math.min(4, Math.max(1, Math.sqrt(width * height) / 300));
+  const radius = Math.min(unit * 10, width / 2, height / 2);
+  context.lineJoin = "round";
+  for (const mark of marks) {
+    const x = mark.x * width,
+      y = mark.y * height,
+      w = mark.width * width,
+      h = mark.height * height;
+    context.globalAlpha = 0.12;
+    context.fillStyle = highlight;
+    context.fillRect(x, y, w, h);
+    context.globalAlpha = 1;
+    context.strokeStyle = ink;
+    context.lineWidth = unit * 4;
+    context.strokeRect(x, y, w, h);
+    context.strokeStyle = highlight;
+    context.lineWidth = unit * 2;
+    context.strokeRect(x, y, w, h);
+  }
+  // Keep numbers inside the original image even when a box touches an edge.
+  context.font = `bold ${radius * 1.3}px system-ui, sans-serif`;
+  context.textBaseline = "middle";
+  context.textAlign = "center";
+  context.lineWidth = unit;
+  context.strokeStyle = ink;
+  marks.forEach((mark, i) => {
+    const x = Math.max(radius, Math.min(width - radius, mark.x * width)),
+      y = Math.max(radius, Math.min(height - radius, mark.y * height));
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = highlight;
+    context.fill();
+    context.stroke();
+    context.fillStyle = ink;
+    context.fillText(String(i + 1), x, y);
+  });
+}
 
 // The source is the already decoded, isolated SVG, never the zoomed stage.
 // Limit a backing store to 16 MiB and keep either edge within 4096 pixels.
-async function png(image: HTMLImageElement, dialog: HTMLDialogElement) {
+export async function diagramPNG(
+  image: HTMLImageElement,
+  dialog: HTMLDialogElement,
+  marks?: readonly DiagramMark[],
+) {
   const w = image.naturalWidth,
     h = image.naturalHeight;
   const scale = Math.min(3, 4096 / Math.max(w, h), Math.sqrt(4194304 / (w * h)));
@@ -17,6 +69,7 @@ async function png(image: HTMLImageElement, dialog: HTMLDialogElement) {
     context.fillStyle = getComputedStyle(paper).backgroundColor;
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
+    if (marks?.length) drawMarks(context, dialog, marks);
     const { promise, resolve } = Promise.withResolvers<Blob | null>();
     canvas.toBlob(resolve, "image/png");
     const blob = await promise;
@@ -26,7 +79,11 @@ async function png(image: HTMLImageElement, dialog: HTMLDialogElement) {
   }
 }
 
-export function diagramExport(dialog: HTMLDialogElement, current: () => HTMLImageElement | undefined) {
+export function diagramExport(
+  dialog: HTMLDialogElement,
+  current: () => HTMLImageElement | undefined,
+  marks: () => readonly DiagramMark[] | undefined,
+) {
   const close = $("diagramClose"),
     actions = el("div", "diagram-actions"),
     trigger = el("button", ""),
@@ -88,7 +145,7 @@ export function diagramExport(dialog: HTMLDialogElement, current: () => HTMLImag
     const valid = () => panel === menu && current() === image;
     let result;
     try {
-      result = await png(image, dialog);
+      result = await diagramPNG(image, dialog, marks());
       if (!valid()) return;
       if (!result) throw new Error("PNG encoding failed");
       url = URL.createObjectURL(result.blob);
@@ -128,7 +185,7 @@ export function diagramExport(dialog: HTMLDialogElement, current: () => HTMLImag
     }
     copy.onclick = () => send();
     async function send(file?: File) {
-      if (!valid()) return;
+      if (!valid() || copy.disabled) return;
       copy.disabled = share.disabled = true;
       status.textContent = dimensions;
       try {

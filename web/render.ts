@@ -4,8 +4,11 @@ import { appendMath } from "./math.ts";
 import { codeBlocks, diagramKind, type Diagram } from "../src/diagrams.ts";
 import { diagramSlot } from "./diagram.ts";
 import type { Role } from "../src/session.ts";
+import type { Row } from "../src/transcript.ts";
+import type { ReplyButton } from "./long-replies.ts";
 import { blocks, type Block } from "./prose.ts";
 import { skillEcho } from "../src/commands.ts";
+export type { Row };
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) {
   const n = document.createElement(tag);
@@ -110,9 +113,14 @@ function inline(field: HTMLElement, src: string, budget: { left: number }) {
   }
 }
 export function paintCode(pre: HTMLElement, src: string, lang: string) {
-  const raw = src.split("\n");
+  // Very large snippets are still selectable and copyable. Avoid building
+  // tens of thousands of syntax spans on a phone.
+  if (src.length > 60000) {
+    pre.textContent = src;
+    return;
+  }
   if (lang === "diff" || lang === "patch") {
-    raw.forEach((v, i) => {
+    src.split("\n").forEach((v, i) => {
       if (i) pre.append("\n");
       pre.append(
         el("span", v.startsWith("+") ? "pos" : v.startsWith("-") ? "neg" : v.startsWith("@@") ? "kw" : "", v),
@@ -287,12 +295,20 @@ export function codeBox(src: string, name: string, pin?: PinCode) {
   return box;
 }
 
-export function formatText(node: HTMLElement, text: string, pin?: PinCode) {
+export function formatText(node: HTMLElement, text: string, pin?: PinCode, preview = false) {
   const budget = { left: 24 };
   const normalized = text.replace(/\r\n?/g, "\n");
   let offset = 0;
-  for (const { start, end, source, name } of codeBlocks(normalized)) {
+  for (const { start, end, source, name, pending } of codeBlocks(normalized, 0, preview)) {
     if (start > offset) prose(node, normalized.slice(offset, start), budget);
+    if (pending) {
+      // A clipped fence is not a standalone example. Don't display path
+      // coordinates as prose or offer to copy/pin an incomplete diagram.
+      const kind = diagramKind(name, source);
+      if (kind) node.append(el("p", "partial-diagram", kind + " · " + msg("加载全文后查看完整图表。")));
+      else node.append(el("p", "output-p", normalized.slice(start)));
+      return;
+    }
     node.append(codeBox(source, name.slice(0, 30), pin));
     offset = end;
   }
@@ -377,8 +393,14 @@ const names: Record<Role, string> = {
   output: "",
   error: "!",
 };
-export type Row = { id: string; at: number; role: Role; text: string; receipt?: string };
-export function line(row: Row, label = "", partial = false, pin?: Pin, messages?: (row: Row) => void) {
+export function line(
+  row: Row,
+  label = "",
+  partial = false,
+  pin?: Pin,
+  messages?: (row: Row) => void,
+  more?: ReplyButton,
+) {
   const container = el("div", "line " + row.role);
   const time = el("time", "", hhmm(row.at));
   time.dateTime = new Date(row.at).toISOString();
@@ -398,8 +420,14 @@ export function line(row: Row, label = "", partial = false, pin?: Pin, messages?
     container.dataset.full = skill.command;
   } else if (!partial && row.role === "assistant") {
     const long = messages && (row.text.length > 1400 || row.text.split("\n", 25).length >= 25);
+    if (row.more) container.dataset.replySize = String(row.text.length);
     const target = long ? el("div", "reply-full") : body;
-    formatText(target, row.text, pin ? (v, n) => pin(row, v, n) : undefined);
+    formatText(
+      target,
+      row.text,
+      pin ? (v, n) => pin(row, v, n) : undefined,
+      !!row.more && row.text.length < row.more.total,
+    );
     if (long) {
       const fold = el("button", "reply-fold");
       fold.type = "button";
@@ -417,7 +445,12 @@ export function line(row: Row, label = "", partial = false, pin?: Pin, messages?
       };
       set(true);
       fold.onclick = () => set(target.hidden);
-      body.append(fold, target);
+      if (row.more && more) {
+        const head = el("div", "reply-actions");
+        head.append(fold, more(row));
+        target.append(more(row));
+        body.append(head, target);
+      } else body.append(fold, target);
     }
   } else body.textContent = row.role === "tool" ? toolText(row.text) : row.text;
   if (row.receipt && row.role === "phone") {

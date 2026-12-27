@@ -1,6 +1,7 @@
 import { commandResult } from "./system-copy.ts";
 import { quantity, msg } from "./locale.ts";
 import { el, glyph, line, type Pin, type Row } from "./render.ts";
+import type { ReplyButton } from "./long-replies.ts";
 
 type Success = { name: string; duration?: number };
 // Only hide known, successful receipts. Mixed, failed or unfamiliar output
@@ -77,6 +78,7 @@ export function reconcile(
   collapse: boolean,
   pin?: Pin,
   messages?: (row: Row) => void,
+  more?: ReplyButton,
 ) {
   const old = new Map(
     Array.from(root.querySelectorAll<HTMLElement>(".line[data-row]")).map((n) => [n.dataset.row, n]),
@@ -89,10 +91,10 @@ export function reconcile(
     const items = b.rows.map((r) => {
       const previous = rows[cursor++ - 1];
       const found = old.get(r.id);
-      if (found) return found;
+      if (found && found.dataset.replySize === (r.more ? String(r.text.length) : undefined)) return found;
       if (r.role === "output" && previous?.role === "command")
         return line({ ...r, text: commandResult(previous.text, r.text) }, "", false, pin, messages);
-      return line(r, "", false, pin, messages);
+      return line(r, "", false, pin, messages, more);
     });
     if (!b.summary) return items[0];
     const prev = groups.get(b.rows[0].id);

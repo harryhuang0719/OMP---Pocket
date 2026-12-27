@@ -1,4 +1,5 @@
-import { diagramLimit, type Diagram } from "../src/diagrams.ts";
+import type { Diagram } from "../src/diagrams.ts";
+import { replyLimit } from "../src/reply-parts.ts";
 
 // Live pages fetch one same-origin worker only on first use. The offline
 // demo carries that exact bundle in an inert script data block.
@@ -173,7 +174,7 @@ export function diagramSlot(kind: Diagram, source: string, show: (img?: HTMLImag
   pending.set(slot, async () => {
     let img;
     try {
-      if (source.length <= diagramLimit) {
+      if (source.length <= replyLimit) {
         const svg = kind === "SVG" ? source : await layout(source, slot);
         if (svg && slot.isConnected) {
           img = image(svg, kind);

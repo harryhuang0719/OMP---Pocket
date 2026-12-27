@@ -11,6 +11,8 @@ const layers = [
   "artifacts",
   "immersive",
   "diagram-export",
+  "diagram-markup",
+  "long-replies",
   "collections",
   "station",
   "hub",

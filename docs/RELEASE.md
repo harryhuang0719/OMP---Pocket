@@ -2,6 +2,15 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.8.0 · 图表批注与长回复 / Diagram markup and long replies
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) · [使用说明](USAGE.md#图表标注与长回复) · [更新与回退](RESTORE.md#更新与回退)
+
+- 全屏看图时点「标注」，框选区域并为编号加备注。「追问」把完整标注图和对应问题放进当前会话的草稿，检查后再发送。也可以直接导出带编号的 PNG。
+- 点「加载全文」查看超出预览长度的 OMP 回复。正文、沉浸阅读、分栏预览和会话成果集共用本次加载的内容。支持中途取消、重试和收回全文。
+
+Mark areas of an SVG or Mermaid diagram, then export a numbered PNG or add it to a draft with your questions. Load long replies on demand from the conversation, Reader, preview or session results. [English guide](WORKSPACE.en.md#diagram-markup-and-long-replies)
+
 ## 2.7.0 · 阅读与成果 / Reading and session results
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/OMP-Pocket-2.7.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/SHA256SUMS) · [升级与回退](RESTORE.md#更新与回退)

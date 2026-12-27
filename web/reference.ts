@@ -14,6 +14,7 @@ import { linePicker, quote, selectionIn, type Highlight, type ReadingPlace } fro
 import { reader } from "./media.ts";
 import { artifactList, type ResultList, type ResultPlace } from "./artifacts.ts";
 import type { OutputFiles } from "./artifact-model.ts";
+import type { ReplyButton } from "./long-replies.ts";
 
 export function reference(o: {
   current: () => Room | undefined;
@@ -24,6 +25,7 @@ export function reference(o: {
   jump: (row: Row, block?: number) => void;
   more: () => boolean;
   earlier: () => Promise<void>;
+  continuation: ReplyButton;
   catalog: () => Catalog;
   allowed: () => boolean;
   demo: boolean;
@@ -482,7 +484,8 @@ export function reference(o: {
       const pre = el("pre", "");
       paintCode(pre, value, lang);
       node.append(pre);
-    } else formatText(node, value);
+    } else
+      formatText(node, value, undefined, mode === "reply" && !!clip?.more && value.length < clip.more.total);
     body.append(node);
     clipboard = value;
     offer({ where: where ?? (lang || "最近回复"), excerpt: lang ? undefined : value });
@@ -496,6 +499,11 @@ export function reference(o: {
     language = lang || "";
     show("reply", code === undefined ? msg("回复预览") : msg("代码 · ") + (lang || "text"));
     text(code ?? row.text, code !== undefined ? language || "text" : undefined);
+    if (code === undefined && row.more) {
+      const article = body.firstElementChild!;
+      article.prepend(o.continuation(row));
+      article.append(o.continuation(row));
+    }
     if (code !== undefined) {
       origin = row;
       $("fileOrigin").hidden = false;
@@ -573,6 +581,7 @@ export function reference(o: {
       files: includeFiles,
       more: o.more,
       earlier: o.earlier,
+      continuation: o.continuation,
       query,
       restore,
       open(item, place) {
@@ -851,6 +860,15 @@ export function reference(o: {
   function update(changed = false) {
     const s = o.current();
     if (active && !valid(generation)) close(false);
+    if (changed && active && mode === "reply" && clip?.more) {
+      const latest = o.rows().find((row) => row.id === clip!.id);
+      if (!latest?.more || (part !== undefined && clip.text !== latest.text)) close(false);
+      else if (clip.text !== latest.text) {
+        const top = scroll.scrollTop;
+        display(latest);
+        scroll.scrollTop = top;
+      }
+    }
     if (
       changed &&
       returnTo &&
@@ -1040,8 +1058,14 @@ export function reference(o: {
     adjust,
     codes,
     collection,
+    diagramRow() {
+      if (!valid(generation) || ticket) return;
+      if (mode === "reply") return clip;
+      if (mode === "code" || mode === "artifact") return origin;
+    },
     clearResults() {
-      if (returnTo || album) close(false);
+      if (returnTo || album || (mode === "reply" && clip?.more) || mode === "code") close(false);
+      if (clip?.more) clip = part = undefined;
     },
     pinLatest: latest,
     hide: () => close(),

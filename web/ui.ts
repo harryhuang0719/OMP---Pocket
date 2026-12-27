@@ -64,6 +64,8 @@ import { $, el, line, streamReply, toast, copy, glyph } from "./render.ts";
 import { editor } from "./input.ts";
 import { diagramViewer } from "./diagram-viewer.ts";
 import { immersive } from "./immersive.ts";
+import { diagramOrigin, diagramQuestion } from "./diagram-question.ts";
+import { longReplies } from "./long-replies.ts";
 export { $ };
 export type Room = ReturnType<Session["snapshot"]>;
 export type Send =
@@ -208,7 +210,6 @@ export function createUI(
   },
 ) {
   installLanguage();
-  const closeDiagram = diagramViewer();
   function dismissReading() {
     closeDiagram();
     article.close();
@@ -700,8 +701,7 @@ export function createUI(
     pin();
   }
   function copyLast() {
-    const arr = current()?.rows || [];
-    const t = arr.findLast((r) => r.role === "assistant");
+    const t = visibleRows().findLast((r) => r.role === "assistant");
     void copy(t?.text ?? "");
   }
   const recentSkills: string[] = [];
@@ -805,9 +805,76 @@ export function createUI(
     fill: (v: string) => editorUI.fill(v, false),
     allowed: () => !!current() && current()?.access === "control" && center.allowed() && !offline && canStart,
   };
+  function questionSource(trigger: HTMLButtonElement) {
+    if (!quoteAccess.allowed() || current()?.lab || (!demo && (catalog.version ?? 0) < 6)) return;
+    const preview = trigger.closest("#refOutput") ? refs.diagramRow() : undefined;
+    const id =
+      preview?.id ??
+      trigger.closest<HTMLElement>("#entries .line.assistant[data-row], #immersiveScroll article[data-row]")
+        ?.dataset.row;
+    if (!id) return;
+    const row = visibleRows().find((entry) => entry.id === id);
+    if (!row || (preview && row.text !== preview.text)) return;
+    return diagramOrigin(trigger, row);
+  }
+  const closeDiagram = diagramViewer({
+    canAsk: (trigger) => !!questionSource(trigger),
+    ask(trigger, file, marks) {
+      const origin = questionSource(trigger);
+      if (!origin || !marks.length) return msg("原消息已不在可读记录中。");
+      if (submitted.has(selected) || startLock || uncertain.has(selected))
+        return msg("请先核对当前操作的回执。");
+      const prior = input.value;
+      if (/^\s*[/／!$^]/u.test(prior)) return msg("请先处理输入框里的命令。");
+      const next = prior + (prior && !prior.endsWith("\n") ? "\n" : "") + diagramQuestion(origin, marks);
+      if (next.length > input.maxLength) return msg("草稿太长，请先缩短。");
+      const issue = files.stageDiagram(selected, file);
+      if (issue) return issue;
+      immediate = false;
+      editorUI.fill(next, false);
+    },
+    staged() {
+      article.close();
+      refs.hide();
+      input.focus({ preventScroll: true });
+      toast(msg("标注图和问题已加入草稿，尚未发送。"));
+    },
+  });
+  const replies = longReplies({
+    current,
+    peer: () => catalog.client,
+    scope: () => reader.scope(current()),
+    rows: compactRows,
+    read: request,
+    repaint(id, button, expanding) {
+      const root = button.closest<HTMLElement>("#feed, #refScroll, #immersiveScroll");
+      const focused = document.activeElement === button;
+      const anchor = readAnchor(feed);
+      const top = feed.scrollTop;
+      // Expansion changes a row's height, not the amount already read.
+      // Follow pixel offset inside that row, rather than its old percentage.
+      if (root === feed || anchor?.id === id) {
+        reader.releaseFirst();
+        pinned = false;
+      }
+      render();
+      if (!pinned && anchor) {
+        if (anchor.id !== id) restoreAnchor(feed, anchor);
+        else if (expanding) feed.scrollTop = top;
+        else restoreAnchor(feed, { ...anchor, portion: 0 });
+        $("jump").hidden = feed.scrollHeight - feed.scrollTop - feed.clientHeight < followThreshold;
+        layout.keep();
+      }
+      if (focused && root?.isConnected) {
+        const target = root.querySelector<HTMLElement>(`[data-reply-more="${CSS.escape(id)}"]`);
+        (target ?? root).focus({ preventScroll: true });
+      }
+    },
+  });
   const article = immersive({
     current: () => selected,
     rows: visibleRows,
+    more: replies.control,
     font: () => font,
     setFont: (value) => {
       font = value;
@@ -825,7 +892,10 @@ export function createUI(
     read: article.open,
     canSave: () => !!reader.scope(current()),
     has: (id) => marks.has(id),
-    bookmark: (row) => void marks.add(row),
+    bookmark: (row) => {
+      const original = compactRows().find((r) => r.id === row.id);
+      if (original) void marks.add(original);
+    },
   });
   const queueUI = turns({
     current,
@@ -986,10 +1056,15 @@ export function createUI(
     },
     keep: () => layout.keep(),
   });
-  function visibleRows() {
+  function compactRows() {
     const selectedRoom = current();
-    const rows = older.rows(selectedRoom).filter((r) => !cleared.get(selected)?.has(r.id));
+    const hidden = cleared.get(selected);
+    const page = older.rows(selectedRoom);
+    const rows = hidden ? page.filter((row) => !hidden.has(row.id)) : page;
     return selectedRoom?.lab ? rows.map(testRoomLine) : rows;
+  }
+  function visibleRows(): Room["rows"] {
+    return replies.project(compactRows());
   }
   function jumpRow(row: { id: string }, block?: number) {
     reader.releaseFirst();
@@ -1059,7 +1134,7 @@ export function createUI(
     },
     current,
     catalog: () => catalog,
-    rows: visibleRows,
+    rows: compactRows,
     online: () => !offline,
     pinned: () => pinned,
     hidden: (id) => cleared.has(id),
@@ -1082,7 +1157,7 @@ export function createUI(
     current,
     rooms: () => rooms,
     catalog: () => catalog,
-    rows: visibleRows,
+    rows: compactRows,
     choose,
     before: beforePanel,
     quote: (id) => navigation.outline("", { id }),
@@ -1120,6 +1195,7 @@ export function createUI(
     jump: jumpRow,
     more: older.more,
     earlier: older.load,
+    continuation: replies.control,
     blocked: () => offline || startLock || submitted.has(selected),
     layout,
     send: request,
@@ -1871,12 +1947,12 @@ export function createUI(
             ? msg("请从 Mac 主动分享。")
             : "";
     emptyHelp.hidden = !emptyHelp.textContent;
-    const key = JSON.stringify(rows.map((r) => r.id));
+    const key = JSON.stringify(rows.map((r) => (r.more ? r.id + ":" + r.text.length : r.id)));
     const changed = lastRows !== key;
     if (changed) {
       let open = expanded.get(selected);
       if (!open) expanded.set(selected, (open = new Set()));
-      reconcile($("entries"), rows, open, fold, refs.pin, messages.open);
+      reconcile($("entries"), rows, open, fold, refs.pin, messages.open, replies.control);
       lastRows = key;
     }
     const peer = catalog.client;
@@ -3386,6 +3462,7 @@ export function createUI(
       expanded.clear();
       inquiry.close();
       queueUI.close();
+      replies.reset();
       older.reset();
       folders.close();
       messages.close();

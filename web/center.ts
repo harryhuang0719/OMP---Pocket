@@ -5,6 +5,7 @@ import { createInbox, type InboxMode } from "./inbox.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
 import type { Room, Catalog } from "./ui.ts";
+import type { ReplyRequest } from "../src/reply-parts.ts";
 import { alerts } from "./alerts.ts";
 import { downloads } from "./downloads.ts";
 import { roomRef, displayTitle, type Ticket, type Organize } from "../src/shared.ts";
@@ -18,6 +19,7 @@ export type Peer = {
   push?: { mode: "off" | "all" | "important"; key: string; failed: boolean };
 };
 export type Auxiliary =
+  | ReplyRequest
   | import("../src/project-hub.ts").HubRequest
   | import("../src/resource-types.ts").ResourceRequest
   | import("../src/material-types.ts").MaterialRequest

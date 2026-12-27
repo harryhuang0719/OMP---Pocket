@@ -67,16 +67,16 @@ export function attachments(o: {
   let last: Attachment[] | undefined,
     recipient = "";
   const allowed = (s: Room | undefined) => !!s && !s.lab && s.access === "control" && o.enabled();
-  function add(files: File[], id: string) {
+  function stageLocal(files: File[], id: string) {
     const s = o.current();
-    if (!s || id !== s.id || !allowed(s)) return toast(msg("会话已变，请在目标会话重新选择附件。"));
-    if (jobs.has(id)) return toast(msg("正在上传，请稍后。"));
+    if (!s || id !== s.id || !allowed(s)) return msg("会话已变，请在目标会话重新选择附件。");
+    if (jobs.has(id)) return msg("正在上传，请稍后。");
     if (!files.length) return;
-    if (draft.get(id)?.some((f) => !("arrayBuffer" in f))) return toast(msg("请先发送或移除已选项目材料。"));
+    if (draft.get(id)?.some((f) => !("arrayBuffer" in f))) return msg("请先发送或移除已选项目材料。");
     const all = [...(draft.get(id) ?? []), ...files];
-    if (all.length > countLimit) return toast(msg("每次最多选择 4 个文件"));
-    if (all.some((f) => !f.size || f.size > singleLimit)) return toast(msg("请选择非空文件，单个最多 16 MB"));
-    if (all.reduce((n, f) => n + f.size, 0) > batchLimit) return toast(msg("单次附件合计最多 24 MB"));
+    if (all.length > countLimit) return msg("每次最多选择 4 个文件");
+    if (all.some((f) => !f.size || f.size > singleLimit)) return msg("请选择非空文件，单个最多 16 MB");
+    if (all.reduce((n, f) => n + f.size, 0) > batchLimit) return msg("单次附件合计最多 24 MB");
     if (
       all.some(
         (f) =>
@@ -86,10 +86,14 @@ export function attachments(o: {
           new TextEncoder().encode(f.name).length > 206,
       )
     )
-      return toast(msg("请换用简短、非隐藏的文件名。"));
+      return msg("请换用简短、非隐藏的文件名。");
     discard(id);
     draft.set(id, all);
     o.change();
+  }
+  function add(files: File[], id: string) {
+    const error = stageLocal(files, id);
+    if (error) toast(error);
   }
   button.onclick = () => {
     const s = o.current();
@@ -311,6 +315,11 @@ export function attachments(o: {
     show,
     post,
     drop,
+    stageDiagram(id: string, file: File) {
+      // A question must not cancel or restart a previous transfer.
+      if (paused.has(id)) return msg("请先处理上次未完成的附件发送。");
+      return stageLocal([file], id);
+    },
     stage(id: string, items: MaterialDraft[]) {
       if (!items.length || draft.has(id) || jobs.has(id)) throw Error("fileDraft");
       draft.set(id, items);

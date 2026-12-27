@@ -11,6 +11,7 @@ import { controlSocket } from "../src/console.ts";
 import { createService } from "../src/service.ts";
 import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
+import { Session } from "../src/session.ts";
 
 const site = { host: "desk.example.net", team: "my-mac" };
 test("host and team accept only DNS labels, never URLs, ports or arbitrary key servers", () => {
@@ -238,9 +239,53 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       await expect(call(channel, { ...query, epoch: snapshot.client.epoch - 1 })).rejects.toThrow("stale");
       await expect(call(channel, { ...query, path: "unexpected" })).rejects.toThrow("format");
     }
+    const grant = new Session(
+      "Fixture",
+      "control",
+      crypto.randomUUID(),
+      () => {},
+      app.bridge.change,
+      () => app.bridge.sessions.delete(grant.id),
+    );
+    grant.initManaged({ kind: "workspace", short: "abcdef12" });
+    app.bridge.sessions.set(grant.id, grant);
+    const suffix = "only-on-demand";
+    grant.append("assistant", "x".repeat(6000) + suffix);
+    const state = await sync(channel);
+    expect(JSON.stringify(state)).not.toContain(suffix);
+    const row = state.rooms[0].rows[0];
+    const read = {
+      op: "replyPart",
+      room: grant.id,
+      epoch: state.client.epoch,
+      scope: state.library.reviewScopes[grant.id].id,
+      revision: state.rooms[0].historyRevision ?? 0,
+      row: row.id,
+      offset: row.more.offset,
+    };
+    const part = { offset: 6000, total: 6000 + suffix.length, text: suffix };
+    expect(await call(channel, read)).toEqual(part);
+    await expect(call(second, read)).rejects.toThrow("observer");
+    await expect(call(channel, { ...read, epoch: read.epoch - 1 })).rejects.toThrow("stale");
+    await expect(call(channel, { ...read, scope: "a".repeat(64) })).rejects.toThrow("stale");
+    await expect(call(channel, { ...read, revision: 1 })).rejects.toThrow("historyChanged");
+    await expect(call(channel, { ...read, row: crypto.randomUUID() })).rejects.toThrow("historyChanged");
+    await expect(call(channel, { ...read, offset: 6001 })).rejects.toThrow("format");
+    await expect(call(channel, { ...read, size: 10 })).rejects.toThrow("format");
+    expect(grant.journal).toBeUndefined();
     // Keep the same signed request budget even with the extra review cases.
     await Bun.sleep(1050);
     await call(second, { op: "take", epoch: snapshot.client.epoch });
+    await expect(call(channel, read)).rejects.toThrow("observer");
+    const takeover = await sync(second);
+    const next = { ...read, epoch: takeover.client.epoch };
+    await expect(call(second, next)).rejects.toThrow("stale");
+    next.scope = takeover.library.reviewScopes[grant.id].id;
+    expect(await call(second, next)).toEqual(part);
+    grant.clearLines();
+    await expect(call(second, next)).rejects.toThrow("historyChanged");
+    grant.close();
+    await expect(call(second, next)).rejects.toThrow("closed");
     await expect(call(channel, { op: "take", epoch: snapshot.client.epoch })).rejects.toThrow("stale");
     await expect(call(channel, mutation)).rejects.toThrow("observer");
     expect((await sync(channel)).rooms).toHaveLength(0);

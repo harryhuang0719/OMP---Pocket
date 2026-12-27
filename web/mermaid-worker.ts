@@ -1,5 +1,5 @@
 import mermaid from "mermaid";
-import { diagramLimit } from "../src/diagrams.ts";
+import { replyLimit } from "../src/reply-parts.ts";
 
 // No DOM, host access, interaction bindings or third-party rendering service.
 mermaid.initialize({
@@ -9,7 +9,7 @@ mermaid.initialize({
   flowchart: { minNodeWidth: 48, nodeSpacing: 30, rankSpacing: 36 },
   fontFamily: 'system-ui, "PingFang SC", sans-serif',
   limits: {
-    maxSourceLength: diagramLimit,
+    maxSourceLength: replyLimit,
     maxNodes: 300,
     maxEdges: 500,
     maxDepth: 24,

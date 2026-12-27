@@ -3,6 +3,7 @@ import { clientStyles, precompress, acceptsGzip, mermaidWorker } from "./web-ass
 import { version as hostVersion } from "../package.json";
 import { hubVersion } from "./project-hub.ts";
 import { validLocation } from "./reading.ts";
+import { validReplyRequest } from "./reply-parts.ts";
 import { validQueueEdit } from "./turns.ts";
 import { browserLicense } from "./browser-license.ts";
 import { decodeProtectedHeader } from "jose";
@@ -511,13 +512,37 @@ export async function createService(options: { lab?: boolean; now?: () => number
       ].includes(m?.op);
     if (mutates) writes++;
     try {
-      if (mutates) requireThat(d.id === writer, 409, "observer");
+      if (mutates || m?.op === "replyPart") requireThat(d.id === writer, 409, "observer");
       if (peer && (m?.op === "push" || m?.op === "pushTest")) throw new Fault(403, "view");
       if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
         await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
         if (!current(d) || req.signal.aborted || (d.id && d.id !== writer)) return blank(401);
       }
       const room = typeof m?.room === "string" ? bridge.sessions.get(m.room) : undefined;
+      // A read neither opens a task journal nor blocks another device taking
+      // control. Revalidate after asynchronous sealing before releasing bytes.
+      if (m?.op === "replyPart" && desk && terminal && d.id) {
+        requireThat(validReplyRequest(m), 400, "format");
+        const device = d.id;
+        const authorized = () => {
+          requireThat(
+            current(d) &&
+              writer === device &&
+              terminal.devices.trusted(device) &&
+              m.epoch === controlVersion &&
+              !req.signal.aborted,
+            409,
+            "stale",
+          );
+          requireThat(room && room.id === m.room && bridge.sessions.get(m.room) === room, 410, "closed");
+          requireThat(desk.organizer.reviewScope(room, device) === m.scope, 409, "stale");
+          return room;
+        };
+        const part = authorized().replyPart(m.row, m.offset, m.revision);
+        const payload = await box(d.fromMac, { reply: id, value: part });
+        authorized().checkReply(m.row, m.revision);
+        return response(payload);
+      }
       if (
         tasks &&
         d.id &&

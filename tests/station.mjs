@@ -10,6 +10,7 @@ import { resolve, dirname } from "node:path";
 import { assignmentFlow } from "./team-flow.mjs";
 import { diagramFlow } from "./diagrams.mjs";
 import { readingFlow } from "./session-reading.mjs";
+import { depthFlow } from "./reply-expansion.mjs";
 const checkReading = process.argv.includes("--reading");
 const checkTeam = process.argv.includes("--team");
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -163,6 +164,12 @@ for (const engine of [webkit, chromium]) {
     stage = "pair primary";
     await pair(p, "home");
     await p.locator("#entries").getByText("Studio sample", { exact: false }).waitFor();
+    if (process.argv.includes("--depth")) {
+      stage = "reply expansion and diagram questions";
+      await depthFlow({ name, p, b, local, send, tap, shot, phone, pair });
+      assert.deepEqual(errors, []);
+      continue;
+    }
     if (checkReading) {
       stage = "session reading";
       await readingFlow({ name, p, local, send, tap, shot });

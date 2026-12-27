@@ -90,6 +90,10 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.8.0 图表批注与长回复
+
+- `bun run demo` 后运行 `bun run depth:test`。用 WebKit、Chromium 核对圈选、按比例输入、缩放转屏、撤销、带标记的 PNG 像素、附图草稿、跨设备接手与只读限制。
+- `bun test tests/reply-parts.test.ts tests/deployment.test.ts` 核对超长回复边界、跨页字符、分页、过期、权限和加密传输。离线演示中可发送「长回复示例」，检查加载、收回以及切换沉浸阅读。
 ## 2.7.0 阅读与成果
 
 - `bun run demo` 后运行 `bun run results:test`。离线页验证两种语言、窄屏、转屏、字号、草稿、原文定位、清屏和只读会话。签名测试主机验证成果来源、同名文件换版、历史翻页、网络恢复、主机重启和撤销授权。

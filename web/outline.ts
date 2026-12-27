@@ -4,12 +4,18 @@ import type { Row } from "../src/transcript.ts";
 
 // The index is ephemeral and only receives the rows that are already in the
 // viewer's transcript. Never index a task library, a directory or hidden skill XML.
-export type Stop = { id: string; at: number; role: "mac" | "phone" | "assistant"; text: string };
+export type Stop = {
+  id: string;
+  at: number;
+  role: "mac" | "phone" | "assistant";
+  text: string;
+  more?: Row["more"];
+};
 export type Turn = { prompt?: Stop; replies: Stop[] };
 
-export function outlineRow({ id, at, role, text }: Row): Stop | undefined {
+export function outlineRow({ id, at, role, text, more }: Row): Stop | undefined {
   if (role === "phone" || role === "mac") return { id, at, role, text: skillEcho(text)?.command ?? text };
-  if (role === "assistant" && text.trim()) return { id, at, role, text };
+  if (role === "assistant" && text.trim()) return { id, at, role, text, ...(more ? { more } : {}) };
 }
 
 export function turnsFor(rows: Row[]) {

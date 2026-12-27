@@ -1,7 +1,7 @@
 import { Delegates } from "./delegates.ts";
 import { RunLog } from "./run-log.ts";
 import { Transcript } from "./transcript.ts";
-import { diagramLimit, hasDiagramStart } from "./diagrams.ts";
+import { compactText } from "./reply-parts.ts";
 import {
   applyQueueEdit,
   validQueueEdit,
@@ -79,11 +79,6 @@ export function textOnly(input: unknown): string {
             .join("\n")
         : "";
   return s.trim();
-}
-function cap(s: string, role: Role) {
-  if (s.length <= 6000) return s;
-  const limit = role === "assistant" && hasDiagramStart(s.slice(0, diagramLimit)) ? diagramLimit : 6000;
-  return s.length > limit ? s.slice(0, limit) + "\n… 完整内容请在 Mac 查看" : s;
 }
 const hash = (str: string) => createHash("sha256").update(str).digest("hex");
 export const NAME = "Pocket";
@@ -322,9 +317,12 @@ export class Session {
       !!this.turnGuard
     );
   }
+  private get allowReplies() {
+    return this.access === "control" && !this.lab && this.info?.kind !== "lab";
+  }
   append(role: Role, body: string, receipt?: string, at = Date.now()) {
     if (this.ended || !body.trim()) return;
-    this.items.push({ id: crypto.randomUUID(), at, role, text: cap(body, role), receipt });
+    this.items.record(role, body, at, receipt, this.live && this.allowReplies);
     this.change();
   }
   clearLines(onlyTail = false) {
@@ -598,13 +596,14 @@ export class Session {
       at <= Date.now()
     )
       this.turnBegan = at;
-    this.items.push({
-      id: crypto.randomUUID(),
-      at: Number.isFinite(at) ? at : Date.now(),
+    const synthetic = e.type === "message" && "synthetic" in e.message && e.message.synthetic;
+    this.items.record(
       role,
-      text: cap(text, role),
+      text,
+      Number.isFinite(at) ? at : Date.now(),
       receipt,
-    });
+      this.allowReplies && !synthetic,
+    );
   }
   receive(f: HostFrame) {
     if (this.ended) return;
@@ -763,7 +762,7 @@ export class Session {
           }
           case "message_update":
             if (e.message.role !== "assistant") return;
-            this.stream = cap(textOnly(e.message.content), "assistant");
+            this.stream = compactText(textOnly(e.message.content), true);
             break;
           case "message_end":
             if (e.message.role !== "assistant") return;
@@ -780,6 +779,18 @@ export class Session {
     if (hadChildren || (f.t === "event" && f.event.type === "agent_end")) this.waitForParent();
     this.scheduleQueued();
     this.change();
+  }
+  checkReply(row: string, revision: number) {
+    this.expire();
+    requireThat(this.live && !this.ended && this.allowReplies, 410, "closed");
+    requireThat(this.items.generation === revision && this.items.hasReply(row), 409, "historyChanged");
+  }
+  replyPart(row: string, offset: number, revision: number) {
+    this.checkReply(row, revision);
+    requireThat(Number.isSafeInteger(offset), 400, "format");
+    const part = this.items.replyPart(row, offset);
+    requireThat(part, 400, "format");
+    return part;
   }
   locate(
     point: import("./reading.ts").LocationRequest["point"],

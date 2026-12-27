@@ -157,6 +157,7 @@ async function make(id: string, name: string, restart?: string) {
     }
   }
   let offline = false;
+  let largeReply: { release: () => void; ready: Promise<void>; fail: boolean } | undefined;
   async function serve(req: Request, route: string) {
     if (offline) return new Response(null, { status: 503 });
     const pass = new Headers({
@@ -184,6 +185,17 @@ async function make(id: string, name: string, restart?: string) {
       body,
       signal: req.signal,
     });
+    // Delay only the large encrypted response. A concurrent tiny presence
+    // poll must stay online, including when a cancelled reader is unwinding.
+    if (route === "/v1" && largeReply) {
+      const gate = largeReply;
+      const bytes = await reply.arrayBuffer();
+      if (bytes.byteLength > 65536) {
+        await gate.ready;
+        if (gate.fail) return new Response(null, { status: 503 });
+      }
+      return new Response(bytes, { headers: reply.headers, status: reply.status });
+    }
     if (dropReceipt && sent.length > count && route === "/v1" && (body?.length || 0) > 540) {
       dropReceipt = false;
       dropped++;
@@ -196,6 +208,15 @@ async function make(id: string, name: string, restart?: string) {
   }
   const run = (cmd: string, val: string) => {
     if (cmd === "allow" || cmd === "deny") permit(cmd === "allow");
+    if (cmd === "holdPart" || cmd === "failPart") {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      largeReply = { release: resolve, ready: promise, fail: cmd === "failPart" };
+      if (largeReply.fail) resolve();
+    }
+    if (cmd === "resumePart") {
+      largeReply?.release();
+      largeReply = undefined;
+    }
     if (cmd === "approve" || cmd === "add") {
       devices.confirm(val, cmd === "add", cmd === "add" ? "Tablet" : "Phone");
       app.reconcile();

@@ -250,6 +250,7 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         "ping",
         "inbox",
         "earlier",
+        "replyPart",
         "locate",
         "runLog",
         "question",

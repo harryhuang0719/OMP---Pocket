@@ -1,7 +1,15 @@
 import { createHash } from "node:crypto";
 import { conversation, pointText, type Point, type Changes, type WindowPage } from "./reading.ts";
+import { compactText, projectReply, replyPartSize, type ReplyPart } from "./reply-parts.ts";
 import type { Role } from "./session.ts";
-export type Row = { id: string; at: number; role: Role; text: string; receipt?: string };
+export type Row = {
+  id: string;
+  at: number;
+  role: Role;
+  text: string;
+  receipt?: string;
+  more?: { offset: number; total: number };
+};
 export type Earlier = { rows: Row[]; more: boolean; clipped: boolean };
 export const liveRows = 60;
 
@@ -19,6 +27,66 @@ export class Transcript {
   }
   static readonly maxRows = 4096;
   static readonly maxBytes = 6 * 1024 * 1024;
+  // Separate FIFO: a long answer may lose its expansion, never its visible
+  // row or reading position. Neither the suffix nor its buffer lives on Row.
+  private replies = new Map<string, { offset: number; bytes: Buffer }>();
+  private replyBytes = 0;
+  private forgetReply(id: string) {
+    const reply = this.replies.get(id);
+    if (!reply) return;
+    this.replyBytes -= reply.bytes.length;
+    this.replies.delete(id);
+  }
+  record(role: Role, body: string, at: number, receipt: string | undefined, expandable: boolean) {
+    const id = crypto.randomUUID();
+    const reply = expandable && role === "assistant" ? projectReply(body) : undefined;
+    const compact = reply?.text ?? compactText(body, role === "assistant");
+    // A sliced string can pin the entire host message even after FIFO eviction.
+    const text = compact === body ? body : Buffer.from(compact, "utf16le").toString("utf16le");
+    if (reply?.more) {
+      const { offset } = reply.more;
+      const bytes = Buffer.from(body.slice(offset), "utf16le");
+      while (this.replyBytes + bytes.length > Transcript.maxBytes)
+        this.forgetReply(this.replies.keys().next().value!);
+      this.replies.set(id, { offset, bytes });
+      this.replyBytes += bytes.length;
+    }
+    this.push({ id, role, at, text, receipt });
+  }
+  hasReply(id: string) {
+    return this.replies.has(id);
+  }
+  replyPart(id: string, offset: number): ReplyPart | undefined {
+    const reply = this.replies.get(id);
+    if (!reply) return;
+    const { bytes } = reply;
+    const target = (offset - reply.offset) * 2;
+    if (target < 0 || target >= bytes.length) return;
+    // Only accept a cursor produced by the preceding page. There are at
+    // most eight boundaries; inspect code units, not the intervening text.
+    let start = 0;
+    while (start <= target) {
+      let end = Math.min(start + 2 * replyPartSize, bytes.length);
+      if (end < bytes.length) {
+        const high = bytes.readUInt16LE(end - 2),
+          low = bytes.readUInt16LE(end);
+        if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) end -= 2;
+      }
+      if (start === target)
+        return {
+          offset,
+          total: reply.offset + bytes.length / 2,
+          text: bytes.toString("utf16le", start, end),
+        };
+      start = end;
+    }
+  }
+  private project(row: Row): Row {
+    const copy = { ...row };
+    const reply = this.replies.get(row.id);
+    if (reply) copy.more = { offset: reply.offset, total: reply.offset + reply.bytes.length / 2 };
+    return copy;
+  }
   private cost(r: Row) {
     return Buffer.byteLength(r.text, "utf8") + 128;
   }
@@ -32,6 +100,7 @@ export class Transcript {
     ) {
       const old = this.rows.shift()!;
       this.index.delete(old.id);
+      this.forgetReply(old.id);
       this.start++;
       this.bytes -= this.cost(old);
       this.clipped = true;
@@ -42,6 +111,7 @@ export class Transcript {
     const tail = this.rows.splice(Math.max(0, this.rows.length - liveRows));
     for (const r of tail) {
       this.index.delete(r.id);
+      this.forgetReply(r.id);
       this.bytes -= this.cost(r);
     }
   }
@@ -50,6 +120,8 @@ export class Transcript {
     this.rows = [];
     this.bytes = 0;
     this.index.clear();
+    this.replies.clear();
+    this.replyBytes = 0;
     this.start = 0;
     this.clipped = false;
   }
@@ -63,7 +135,7 @@ export class Transcript {
     return this.clipped;
   }
   tail() {
-    return this.rows.slice(-liveRows).map((x) => ({ ...x }));
+    return this.rows.slice(-liveRows).map((r) => this.project(r));
   }
   private resolve(point: Point, room: string) {
     const known = this.index.get(point.id);
@@ -142,7 +214,7 @@ export class Transcript {
     }
     return {
       ...changes,
-      rows: this.rows.slice(start, end).map((r) => ({ ...r })),
+      rows: this.rows.slice(start, end).map((r) => this.project(r)),
       anchor: this.rows[start].id,
       more: start > 0,
       clipped: this.clipped,
@@ -161,6 +233,10 @@ export class Transcript {
       from--;
       bytes += cost;
     }
-    return { rows: this.rows.slice(from, end).map((x) => ({ ...x })), more: from > 0, clipped: this.clipped };
+    return {
+      rows: this.rows.slice(from, end).map((r) => this.project(r)),
+      more: from > 0,
+      clipped: this.clipped,
+    };
   }
 }

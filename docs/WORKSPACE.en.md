@@ -1,4 +1,4 @@
-# Getting started with Pocket 2.7
+# Getting started with Pocket 2.8
 
 [简体中文](WORKSPACE.md) · [README](../README.en.md) · [Mac](INSTALL.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Upgrades](#upgrade-and-roll-back)
 
@@ -43,7 +43,7 @@ Open a question or result from Home. Use **Next** to move through the current li
 - **Sessions and Files** let you find a conversation by title, project or ID. Saved rows lead to the original record. Browsing history does not start another process. A single accessible file opens directly. On a wide iPad, keep the session list, terminal and preview side by side. Swap pane order or adjust the divider by dragging or using arrow keys. Narrow screens stack the panels.
 - **Terminal** is the icon at the top right. The shortcut bar keeps slash, Tab, arrows and Esc. Use `/home` to return, `/tasks` for this computer’s tasks and `/close` to close an idle Pocket window. Terminals you started yourself stay open.
 
-**Diagrams** appear in place as soon as OMP finishes an `svg`, `mermaid` or `mmd` block. Tap to zoom and tap again to fit. Choose **Source** to inspect the code. Copy always takes the original source. Rendering stays on your device. Unsupported or unsafe content stays as code. Replies with diagrams can show up to 32,000 characters; other messages keep the 6,000-character limit. Send “Diagram example” in the offline terminal to try it.
+**Diagrams** appear in place as soon as OMP finishes an `svg`, `mermaid` or `mmd` block. Tap to zoom and tap again to fit. Choose **Source** to inspect the code. Copy code always takes the original source. Rendering stays on your device. Unsupported or unsafe content stays as code. If a diagram extends beyond the initial preview, choose **Load full reply**. Send “Diagram example” in the offline terminal to try it.
 
 **Full screen**: Tap the expand button at the bottom right of a diagram. Pinch to zoom, drag to pan, or double-tap a detail to zoom in and again to reset. **Fit width** starts at the top of a tall diagram. Tap the percentage for actual size, **Fit** for the whole diagram, or **Done** to return to the conversation. Keyboard: `+` and `-` zoom, arrows pan, `0` fits, `1` restores actual size and `Esc` closes.
 
@@ -56,11 +56,18 @@ Open a question or result from Home. Use **Next** to move through the current li
 
 A trusted page retries on foreground or network return. After a host restart it allows 30 seconds for the same authorized workspace to return. With reading positions enabled, a uniquely identified message can restore your place. Names and short IDs alone are not matches. Pocket never automatically resubmits commands, attachments or approvals. If trust is revoked, a tab is superseded or no match is available, check the connection or choose the session manually.
 
+## Diagram markup and long replies
+
+- Open a diagram full screen, choose **Mark up** and drag to mark up to nine regions. Or use **By %** to enter positions and sizes relative to the full image, measured from the top left. Switch numbers to edit the notes. Pan or zoom with two fingers. Toggle markup off to pan with one finger. Clearing marks can be undone.
+- **Export** saves the full PNG with numbered boxes. Notes are included in the draft, not printed on the PNG. **Ask** adds the image, coordinates, notes and source time to your existing draft in the same writable session. Nothing is uploaded until you send. Close the viewer to discard unstaged marks.
+- Choose **Load full reply** in a conversation, Reader, preview or `/artifacts` to read beyond the initial 6,000 characters (32,000 for diagrams). Cancel or retry without losing the preview. The offline terminal accepts “Long reply example”.
+- Only the controller can request the rest of a completed reply, in chunks of up to 32,768 UTF-16 units. The limit per reply is 262,144 units. The host keeps at most 6 MiB of extra text per session in memory. Older or larger replies, tests and read-only sessions may only have previews. Switching sessions, going offline, clearing the screen or losing control drops expanded text from the page.
+
 ## When the tool directory looks empty
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.7.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.8.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

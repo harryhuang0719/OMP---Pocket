@@ -1,4 +1,5 @@
 import { materialDemo, useDemoMaterials } from "./material-demo.ts";
+import { projectReply, replyPartSize } from "../src/reply-parts.ts";
 import type { AgentReport, Assignment, TeamView, WorkGroup, Member, Target } from "../src/assignment.ts";
 import { msg, onLanguageChange, isEnglish } from "./locale.ts";
 import { toast } from "./render.ts";
@@ -78,6 +79,47 @@ function diagramExample() {
     "```",
   ].join("\n");
 }
+const fullSamples = new WeakMap<Room["rows"][number], string>();
+function longExample() {
+  const en = isEnglish();
+  const parts = [
+    en
+      ? "# Import audit\n\nTwo dates need a second look. The full reply includes the exceptions and the import rule."
+      : "# 导入复核记录\n\n有两项日期需要复核。加载全文可以查看最后的异常表和导入规则。",
+  ];
+  for (let batch = 1; batch <= 16; batch++) {
+    parts.push(en ? `## Batch ${batch}` : `## 第 ${batch} 批`);
+    const lines = [];
+    for (let i = 1; i <= 8; i++) {
+      const sample = `B${String(batch).padStart(2, "0")}-${String(i).padStart(2, "0")}`;
+      const missing = batch === 16 && (i === 3 || i === 7);
+      const day = String(batch + i).padStart(2, "0");
+      lines.push(
+        `- ${sample} · ` +
+          (missing
+            ? en
+              ? "Date missing. Keep the original and hold the copy for review."
+              : "来源表缺少日期，保留原件。副本已单独列出，复核完成之前不导入，不回填推测日期。"
+            : en
+              ? `Recorded on 12/${day}. Source and copy agree on the date and sample number.`
+              : `采集日期为 12 月 ${day} 日。原件与导入副本的样本编号、日期和记录状态一致，可以导入。`),
+      );
+    }
+    parts.push(lines.join("\n"));
+  }
+  parts.push(
+    en
+      ? "## Final exceptions\n\n| Sample | Missing |\n| --- | --- |\n| B16-03 | Collected |\n| B16-07 | Updated |"
+      : "## 异常汇总\n\n| 编号 | 缺失字段 |\n| --- | --- |\n| B16-03 | 采集日期 |\n| B16-07 | 更新日期 |",
+  );
+  parts.push(
+    "```sql\nSELECT sample_id FROM samples WHERE collected IS NOT NULL AND updated IS NOT NULL;\n```",
+  );
+  const full = parts.join("\n\n");
+  const sample = { ...row("assistant", "", 0), ...projectReply(full) };
+  fullSamples.set(sample, full);
+  return sample;
+}
 function samplesForLanguage() {
   const a = base("demo-a", msg("数据导入复核")),
     b = base("demo-b", msg("移动端适配")),
@@ -94,6 +136,8 @@ function samplesForLanguage() {
       -54000,
     ),
   ];
+  if (location.hash === "#long-reply")
+    a.rows.push(row("phone", isEnglish() ? "Long reply example" : "长回复示例", -3000), longExample());
   if (location.hash === "#diagrams")
     a.rows.push(
       row("phone", isEnglish() ? "Diagram example" : "图表示例", -3000),
@@ -178,7 +222,15 @@ onLanguageChange(() => {
   }
   initial.forEach(({ room, rows }, i) => {
     if (!renamed.has(room)) room.alias = next.rooms[i].alias;
-    rows.forEach((r, j) => (r.text = next.rooms[i].rows[j].text));
+    rows.forEach((r, j) => {
+      const translated = next.rooms[i].rows[j];
+      r.text = translated.text;
+      const full = fullSamples.get(translated);
+      if (full) {
+        r.more = translated.more;
+        fullSamples.set(r, full);
+      }
+    });
   });
   desktops.forEach((d, i) => (d.alias = next.desktops[i].alias));
   localClient.writer = msg("本地演示");
@@ -549,6 +601,24 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
         : b.rows.findLast((r) => r.role === "assistant" && r.text.includes("draft.test.ts"))?.text,
     };
   }
+  if (q.op === "replyPart") {
+    const s = rooms.find((room) => room.id === q.room);
+    if (
+      !s ||
+      s.access !== "control" ||
+      s.lab ||
+      q.epoch !== localClient.epoch ||
+      q.scope !== "demo-" + s.id ||
+      q.revision !== (s.historyRevision ?? 0)
+    )
+      throw Error("stale");
+    const source =
+      s.rows.find((row) => row.id === q.row) ?? archives.get(s.id)?.find((row) => row.id === q.row);
+    const full = source && fullSamples.get(source);
+    if (!full || !source?.more || q.offset < source.more.offset || q.offset >= full.length)
+      throw Error("historyChanged");
+    return { offset: q.offset, total: full.length, text: full.slice(q.offset, q.offset + replyPartSize) };
+  }
   if (q.op === "earlier") {
     const s = rooms.find((r) => r.id === q.room);
     if (!s) throw Error("closed");
@@ -718,20 +788,24 @@ function simulate(s: Room, q: Extract<Send, { op: "send" }>) {
   s.pending = s.queue && !s.queue.paused ? s.queue.items[0] : null;
   s.rows.push(row("phone", q.text, 0));
   const diagrams = /^(图表示例|diagram example)$/i.test(q.text.trim());
-  const answer = diagrams
-    ? diagramExample()
-    : /重复|duplicate/i.test(q.text)
-      ? msg("模拟复核完成。编号没有重复，仍有两项日期需要补齐。")
-      : q.action === "steer"
-        ? msg("已按这条补充调整当前步骤。演示不会操作真实文件。")
-        : msg("已收到「") + q.text.slice(0, 55) + msg("」。\n\n这是本地演示回复，未向 Mac 发送指令。");
+  const long = /^(长回复示例|long reply example)$/i.test(q.text.trim()) ? longExample() : undefined;
+  const answer = long
+    ? long.text
+    : diagrams
+      ? diagramExample()
+      : /重复|duplicate/i.test(q.text)
+        ? msg("模拟复核完成。编号没有重复，仍有两项日期需要补齐。")
+        : q.action === "steer"
+          ? msg("已按这条补充调整当前步骤。演示不会操作真实文件。")
+          : msg("已收到「") + q.text.slice(0, 55) + msg("」。\n\n这是本地演示回复，未向 Mac 发送指令。");
   const letters = Array.from(answer);
+  const step = long ? 640 : diagrams ? 32 : 2;
   let n = 0;
   function tick() {
     s.stream = letters.slice(0, n).join("");
-    n += diagrams ? 32 : 2;
-    if (n > letters.length + (diagrams ? 31 : 1)) {
-      s.rows.push(row("assistant", answer, 0));
+    n += step;
+    if (n > letters.length + step - 1) {
+      s.rows.push(long ?? row("assistant", answer, 0));
       s.stream = "";
       s.working = false;
       delete s.progress;
@@ -964,4 +1038,4 @@ async function send(q: Send): Promise<CmdReply | void> {
 }
 update();
 // Deep links used by the terminal walkthrough preserve the sample conversation.
-if (location.hash !== "#terminal" && location.hash !== "#diagrams") ui.openHomeDemo();
+if (!["#terminal", "#diagrams", "#long-reply"].includes(location.hash)) ui.openHomeDemo();

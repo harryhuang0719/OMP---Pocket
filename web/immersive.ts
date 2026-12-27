@@ -1,5 +1,6 @@
 import { msg } from "./locale.ts";
 import { turnsFor } from "./outline.ts";
+import type { ReplyButton } from "./long-replies.ts";
 import { $, copy, el, formatText, glyph, hhmm, toast, type Row } from "./render.ts";
 
 type Reading = { reply: Row; prompt: string; index: number; count: number };
@@ -12,7 +13,16 @@ function locate(rows: Row[], target?: Row, step = 0) {
     index = -1;
   for (const { replies } of turns) {
     if (target && index < 0) {
-      const match = replies.findIndex((r) => r.id === target.id && r.text === target.text);
+      const match = replies.findIndex(
+        (r) =>
+          r.id === target.id &&
+          (r.text === target.text ||
+            (r.more &&
+              target.more &&
+              r.at === target.at &&
+              r.more.total === target.more.total &&
+              r.text.slice(0, r.more.offset) === target.text.slice(0, target.more.offset))),
+      );
       if (match >= 0) index = count + match;
     }
     count += replies.length;
@@ -41,6 +51,7 @@ function control(id: string, label: string, icon: string, run: () => void) {
 export function immersive(o: {
   current: () => string;
   rows: () => Row[];
+  more: ReplyButton;
   font: () => number;
   setFont: (n: number) => void;
   jump: (row: Row) => void;
@@ -139,18 +150,28 @@ export function immersive(o: {
     }
     function show(state: Reading) {
       const changed = reply?.id !== state.reply.id;
+      const reflow = !changed && reply.text !== state.reply.text;
       reply = state.reply;
       if (changed || question.textContent !== state.prompt) {
         context.open = false;
         context.hidden = !state.prompt;
         question.textContent = state.prompt;
       }
-      if (changed) {
+      if (changed || reflow) {
+        const top = changed ? 0 : scroll.scrollTop;
         feedback.textContent = "";
         article.replaceChildren();
-        formatText(article, reply.text);
+        article.dataset.row = reply.id;
+        const partial = !!reply.more && reply.text.length < reply.more.total;
+        if (reply.more) article.append(o.more(reply));
+        formatText(article, reply.text, undefined, partial);
+        if (reply.more) article.append(o.more(reply));
+        const label = partial ? msg("复制已加载部分") : msg("复制回复原文");
+        original.title = label;
+        original.setAttribute("aria-label", label);
+        original.lastElementChild!.textContent = partial ? msg("复制预览") : msg("复制回复");
         time.textContent = hhmm(reply.at);
-        scroll.scrollTop = 0;
+        scroll.scrollTop = top;
       }
       previous.disabled = state.index === 0;
       next.disabled = state.index === state.count - 1;

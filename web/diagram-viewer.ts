@@ -1,9 +1,17 @@
-import { $ } from "./render.ts";
+import { $, el } from "./render.ts";
+import { msg, onLanguageChange } from "./locale.ts";
 import { diagramExport } from "./diagram-export.ts";
+import { diagramMarkup, type DiagramMarkup } from "./diagram-markup.ts";
+
+export type DiagramMark = { x: number; y: number; width: number; height: number; note: string };
 
 // The viewer reuses a decoded, isolated image. There is no second render of
 // the source and no saved image or zoom state shared between conversations.
-export function diagramViewer() {
+export function diagramViewer(o: {
+  canAsk: (trigger: HTMLButtonElement) => boolean;
+  ask: (trigger: HTMLButtonElement, file: File, marks: readonly DiagramMark[]) => string | undefined;
+  staged: () => void;
+}) {
   const dialog = $<HTMLDialogElement>("diagramViewer"),
     stage = $("diagramStage"),
     heading = $("diagramHeading"),
@@ -29,7 +37,40 @@ export function diagramViewer() {
   let anchor = 0;
   const scrollRoots = "#shell #feed, #shell #refScroll, #immersiveScroll";
   const current = () => (dialog.open && opener?.isConnected && source?.isConnected ? source : undefined);
-  const clearExport = diagramExport(dialog, current);
+  let markup: DiagramMarkup | undefined;
+  const clearExport = diagramExport(dialog, current, () => markup?.marks);
+  const toggle = el("button", "", msg("标注"));
+  toggle.id = "diagramMarkup";
+  toggle.type = "button";
+  toggle.ariaPressed = "false";
+  $("diagramExport").before(toggle);
+  toggle.onclick = () => {
+    const trigger = opener;
+    if (!trigger || !current()) return close();
+    cancel();
+    clearExport();
+    markup ??= diagramMarkup(dialog, stage, picture, {
+      current,
+      cancel,
+      clearExport,
+      canAsk: () => o.canAsk(trigger),
+      ask(file, marks) {
+        if (!o.canAsk(trigger)) {
+          close();
+          return;
+        }
+        const error = o.ask(trigger, file, marks);
+        if (error) return error;
+        close();
+        o.staged();
+      },
+    });
+    toggle.ariaPressed = String(markup.toggle());
+  };
+  onLanguageChange(() => {
+    close();
+    toggle.textContent = msg("标注");
+  });
 
   function draw(next: number, x: number, y: number) {
     const dw = iw * next,
@@ -46,6 +87,7 @@ export function diagramViewer() {
       scale = next;
     }
     picture.style.transform = `translate(${left}px, ${top}px)`;
+    markup?.sync();
     if (fit.ariaPressed !== String(mode === "fit")) fit.ariaPressed = String(mode === "fit");
     if (width.ariaPressed !== String(mode === "width")) width.ariaPressed = String(mode === "width");
   }
@@ -63,6 +105,9 @@ export function diagramViewer() {
     if (iw * scale <= w && ih * scale <= h) return;
     draw(scale, left + dx, top + dy);
   }
+  dialog.addEventListener("pointerdown", (event) => {
+    if (event.target !== stage) cancel();
+  });
   smaller.onclick = () => zoom(scale / 1.5);
   larger.onclick = () => zoom(scale * 1.5);
   actual.onclick = () => zoom(1);
@@ -93,6 +138,7 @@ export function diagramViewer() {
     distance = b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 0;
   }
   function cancel() {
+    markup?.cancel();
     tap = lastTap = undefined;
     for (const f of fingers) if (stage.hasPointerCapture(f.id)) stage.releasePointerCapture(f.id);
     fingers.length = 0;
@@ -102,8 +148,12 @@ export function diagramViewer() {
     if (e.button !== 0 || fingers.length === 2) return;
     stage.setPointerCapture(e.pointerId);
     fingers.push({ id: e.pointerId, x: e.clientX, y: e.clientY });
-    if (fingers.length === 1) tap = e;
-    else tap = lastTap = undefined;
+    if (fingers.length === 1 && markup?.active) markup.start(e);
+    else if (fingers.length === 1) tap = e;
+    else {
+      markup?.cancel();
+      tap = lastTap = undefined;
+    }
     begin();
   };
   stage.onpointermove = (e) => {
@@ -111,6 +161,7 @@ export function diagramViewer() {
     if (!point) return;
     point.x = e.clientX;
     point.y = e.clientY;
+    if (markup?.drawing) return markup.move(e);
     if (tap && Math.hypot(tap.clientX - point.x, tap.clientY - point.y) < 5) return;
     tap = lastTap = undefined;
     stage.classList.add("dragging");
@@ -128,6 +179,11 @@ export function diagramViewer() {
     const i = fingers.findIndex((f) => f.id === e.pointerId);
     if (i < 0) return;
     fingers.splice(i, 1);
+    if (markup?.drawing) {
+      if (e.type === "pointerup") markup.finish(e);
+      else markup.cancel();
+      return;
+    }
     if (tap && e.type === "pointerup" && e.timeStamp - tap.timeStamp < 350) {
       if (
         lastTap &&
@@ -158,8 +214,21 @@ export function diagramViewer() {
     },
     { passive: false },
   );
+  dialog.addEventListener("cancel", (e) => {
+    if (e.defaultPrevented) return;
+    if (fingers.length) cancel();
+    else if (markup?.active) {
+      if (!markup.escape()) {
+        toggle.click();
+        toggle.focus({ preventScroll: true });
+      }
+    } else return;
+    e.preventDefault();
+  });
   dialog.onkeydown = (e) => {
+    e.stopPropagation();
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || fingers.length) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     switch (e.key) {
       case "+":
       case "=":
@@ -218,6 +287,9 @@ export function diagramViewer() {
     if (!opener) return;
     clearExport();
     cancel();
+    markup?.dispose();
+    markup = undefined;
+    toggle.ariaPressed = "false";
     size.disconnect();
     changed.disconnect();
     source = undefined;

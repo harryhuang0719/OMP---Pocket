@@ -8,11 +8,11 @@ You're in the elevator when OMP asks, “Two rows have no dates. Drop them?”
 
 OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh/). Tasks run on your Mac, Ubuntu or WSL2 host. Answer from your iPhone, check a file beside the conversation on iPad and pick up the same session at your desk.
 
-**[v2.7.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/OMP-Pocket-2.7.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.7.0)
+**[v2.8.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0)
 
 ![A dark terminal on an iPhone and a spreadsheet revision on an iPad in OMP Pocket](docs/showcase/cover-en.webp)
 
-**New in v2.7.0.** Find diagrams, tables, code and files with `/artifacts`. Read replies with `/reader` or export full diagrams as PNG. Pocket can reconnect to your session without resending commands. [User guide](docs/WORKSPACE.en.md#session-results-and-reader) · [Diagram preview](docs/showcase/diagrams-en.webp)
+**New in v2.8.0.** Mark regions on full-screen diagrams and add notes. Choose **Ask** to put the image and questions in a draft. Send only when ready. Load long replies on demand. [User guide](docs/WORKSPACE.en.md#diagram-markup-and-long-replies) · [Diagram preview](docs/showcase/diagrams-en.webp)
 
 ## Try it in a minute
 
@@ -57,7 +57,7 @@ Your computer hosts Pocket. You don't need to rent a server. Domain registration
 
 ### Install on your computer
 
-Put `OMP-Pocket-2.7.0.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
+Put `OMP-Pocket-2.8.0.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
 
 **Apple silicon Mac**
 
@@ -110,7 +110,7 @@ Save unsent work and back up your configuration and data. Finish tasks, approval
 - **Dedicated ZIP install, version 2.x.** Run `./omp-pocket update --check` in the current install folder. If a newer version is available, run `./omp-pocket update` and review the version before confirming. `./omp-pocket update --rollback` restores the previous unmodified program folder. Back up your data separately.
 - **Older versions, Git checkouts or managed installs.** Follow your original deployment process. See [Mac updates](docs/INSTALL.en.md#update-or-stop) or [Ubuntu and WSL2 updates](docs/LINUX.en.md#update-and-roll-back). Check any login items and the optional Mac menu bar app.
 
-Run `./omp-pocket check` on the host. Open the original icon, tap the session title and refresh at the bottom of the details. Use `/health` to confirm that both Web and Host show `2.7.0`.
+Run `./omp-pocket check` on the host. Open the original icon, tap the session title and refresh at the bottom of the details. Use `/health` to confirm that both Web and Host show `2.8.0`.
 
 ## Keep the work with the project
 
