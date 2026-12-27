@@ -67,26 +67,36 @@ export function toast(text: string) {
     watchToast = undefined;
   }, 2300);
 }
+let copyTimer = 0;
 export async function copy(text: string) {
-  if (!text) {
-    toast(msg("没有可复制的内容"));
-    return;
+  const reader = document.querySelector<HTMLDialogElement>("#immersive[open]");
+  function feedback(label: string) {
+    if (!reader) return toast(label);
+    const status = reader.querySelector<HTMLElement>("#readerFeedback");
+    if (!reader.open || !status) return;
+    clearTimeout(copyTimer);
+    status.textContent = label;
+    copyTimer = window.setTimeout(() => (status.textContent = ""), 2300);
   }
+  if (!text) return feedback(msg("没有可复制的内容"));
   try {
     await navigator.clipboard.writeText(text);
-    toast(msg("已复制"));
+    feedback(msg("已复制"));
   } catch {
+    if (reader && !reader.open) return;
     const t = el("textarea", "clip");
     t.readOnly = true;
     t.value = text;
-    document.body.append(t);
+    const prior = document.activeElement;
+    (reader ?? document.body).append(t);
     t.select();
     let ok = false;
     try {
       ok = document.execCommand("copy");
     } catch {}
     t.remove();
-    toast(ok ? msg("已复制") : msg("请长按文字复制"));
+    if (reader && prior instanceof HTMLElement) prior.focus({ preventScroll: true });
+    feedback(ok ? msg("已复制") : msg("请长按文字复制"));
   }
 }
 function inline(field: HTMLElement, src: string, budget: { left: number }) {
@@ -198,7 +208,7 @@ function addDiagram(kind: Diagram, src: string, title: HTMLElement, body: HTMLEl
   swap.type = "button";
   pre.hidden = true;
   const slot = diagramSlot(kind, src, (img) => {
-    const scroll = body.closest<HTMLElement>("#feed, #refScroll");
+    const scroll = body.closest<HTMLElement>("#feed, #refScroll, #immersiveScroll");
     const above = scroll && body.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().top;
     const before = above ? body.offsetHeight : 0;
     if (img) {

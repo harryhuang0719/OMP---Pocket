@@ -155,10 +155,10 @@ export function editor(actions: {
           (c.name === "bookmarks" ? actions.scopes() : !!s && !s.lab && actions.canQuote()) &&
           !actions.book().shortcuts.some((v) => v.alias === c.name)
         );
-      if (c.name === "outline" || c.name === "quote")
+      if (c.name === "outline" || c.name === "quote" || c.name === "artifacts" || c.name === "reader")
         return (
           !!s &&
-          (c.name === "outline" || actions.canQuote()) &&
+          (c.name !== "quote" || actions.canQuote()) &&
           !actions.book().shortcuts.some((v) => v.alias === c.name)
         );
       if (c.name === "review" || c.name === "accept")

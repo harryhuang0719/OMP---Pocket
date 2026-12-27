@@ -44,6 +44,9 @@ export class Organizer {
   private search = new HistorySearch();
   readonly power: PowerGuard;
   private baseline = new WeakMap<Session, Set<string>>();
+  // Volatile, exact-version links. Never persist a filename, prompt or row
+  // body, or join a new grant to an old room by short name or timestamp.
+  private outputRows = new WeakMap<Session, Map<string, string>>();
   private pending = new WeakMap<Session, { start: number; keys: Set<string> }>();
   private changes = new Map<string, { at: number; count: number; total: number; stamp: string }>();
   private nextScan = 0;
@@ -164,6 +167,17 @@ export class Organizer {
       return undefined;
     }
   }
+  outputFiles(s: Session) {
+    const files = this.o.deliveries.list(s);
+    const rows = this.outputRows.get(s);
+    if (!rows?.size) return { files };
+    const origins: Record<string, string> = {};
+    for (const file of files) {
+      const row = rows.get(file.key);
+      if (row) origins[file.key] = row;
+    }
+    return { files, origins };
+  }
   runView(s: Session): import("./run-log.ts").RunView {
     requireThat(s.live && !s.ended && !s.lab && s.access === "control", 403, "view");
     const trace = s.runLog();
@@ -191,6 +205,8 @@ export class Organizer {
     const before = this.baseline.get(s);
     const keys = new Set(list.map((f) => f.key));
     const previous = this.changes.get(s.id);
+    const links = this.outputRows.get(s);
+    if (links) for (const key of links.keys()) if (!keys.has(key)) links.delete(key);
     const stamp = digest([...keys].sort().join("|")).slice(0, 16);
     if (!before || previous?.stamp !== stamp) {
       const count = before ? list.filter((f) => !before.has(f.key)).length : 0;
@@ -243,7 +259,20 @@ export class Organizer {
       this.catalog(s)?.filter((f) => !original?.has(f.key) && f.modified >= event.start - 2000) ?? [];
     this.pending.delete(s);
     this.scan(s, event.at);
-    const answer = rows.findLast((r) => r.role === "assistant" && r.at >= event.start - 150)?.text;
+    const reply = rows.findLast((r) => r.role === "assistant" && r.at >= event.start - 150);
+    const answer = reply?.text;
+    if (
+      files.length &&
+      reply &&
+      event.kind === "finished" &&
+      reply.at >= event.start &&
+      reply.at <= event.at &&
+      rows.findLast((r) => r.role === "assistant" || r.role === "phone" || r.role === "mac") === reply
+    ) {
+      const links = this.outputRows.get(s) ?? new Map<string, string>();
+      for (const f of files) links.set(f.key, reply.id);
+      this.outputRows.set(s, links);
+    }
     return this.store.record(
       event,
       ref,

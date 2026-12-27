@@ -2,6 +2,16 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.7.0 · 阅读与成果 / Reading and session results
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/OMP-Pocket-2.7.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/SHA256SUMS) · [升级与回退](RESTORE.md#更新与回退)
+
+- `/artifacts` 在当前会话找图表、表格、代码和文件。点「定位原文」回到回复，或引用到草稿继续问。
+- `/reader` 隐藏工具和终端输出。全屏看图时点「导出」，可保存整图 PNG，设备支持时可复制和分享。
+- 网络恢复后自动续接，主机重启后只认原有授权和会话身份，不重发消息或审批。[使用手册](USAGE.md#会话成果集与沉浸阅读)
+
+Find session results with `/artifacts`, read replies in `/reader`, and export full diagrams as PNG. A trusted page can return to its authorized session without replaying actions. [English guide](WORKSPACE.en.md#session-results-and-reader)
+
 ## 2.6.1 · 全屏看图 / Full-screen diagrams
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.1/OMP-Pocket-2.6.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.1/SHA256SUMS) · [使用说明](USAGE.md) · [English guide](WORKSPACE.en.md#home-and-the-terminal)

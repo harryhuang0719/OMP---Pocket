@@ -75,6 +75,7 @@ export type Keys = {
   generation?: string;
 };
 export class Ended extends Error {}
+export class ResumeUnavailable extends Error {}
 export class Refused extends Error {}
 async function post(
   path: string,
@@ -148,9 +149,25 @@ export async function enterTrial(
     headers: { "Content-Type": peer ? "text/plain" : "application/jose" },
     signal,
   };
-  const start = await fetch(origin + "/trial", { ...options, body: resume ? "resume:" + resume : "begin" });
-  if (!start.ok) throw new Error("auth");
-  const challenge = (await start.json()) as {
+  async function exchange(path: "/trial" | "/enter", body: string) {
+    // Keep parsing, trust checks and credential failures outside the retry
+    // boundary. A manual pairing attempt is always one shot.
+    try {
+      const response = await fetch(origin + path, { ...options, body });
+      if (response.ok) return await response.text();
+      if (resume && (response.status === 408 || response.status === 429 || response.status >= 500))
+        throw new ResumeUnavailable(response.status === 429 ? "rate" : "network");
+      throw new Error("auth");
+    } catch (error) {
+      if (
+        resume &&
+        (error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError"))
+      )
+        throw new ResumeUnavailable("network");
+      throw error;
+    }
+  }
+  const challenge = JSON.parse(await exchange("/trial", resume ? "resume:" + resume : "begin")) as {
     nonce: string;
     jwk: import("jose").JWK;
     host?: string;
@@ -195,10 +212,9 @@ export async function enterTrial(
       ...(challenge.mux ? { kid: challenge.nonce } : {}),
     })
     .encrypt(publicKey);
-  const reply = await fetch(origin + "/enter", { ...options, body });
-  if (!reply.ok) throw new Error("auth");
+  const reply = await exchange("/enter", body);
   const input = await importKey(fromMac, ["decrypt"]);
-  const data = await unbox(input, await reply.text());
+  const data = await unbox(input, reply);
   if (data.reply !== id || !Number.isSafeInteger(data.value?.expires)) throw new Error("reply");
   if (identity && data.value.pending && /^[A-F0-9]{8}$/.test(data.value.pending))
     throw new AwaitingDevice(data.value.pending, data.value.expires);

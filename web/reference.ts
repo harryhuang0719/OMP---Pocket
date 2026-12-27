@@ -12,6 +12,8 @@ import { roomRef, type Ticket, type ReadResult } from "../src/shared.ts";
 import { units, verifiedFile, type Transport } from "./downloads.ts";
 import { linePicker, quote, selectionIn, type Highlight, type ReadingPlace } from "./quote.ts";
 import { reader } from "./media.ts";
+import { artifactList, type ResultList, type ResultPlace } from "./artifacts.ts";
+import type { OutputFiles } from "./artifact-model.ts";
 
 export function reference(o: {
   current: () => Room | undefined;
@@ -19,7 +21,9 @@ export function reference(o: {
   rows: () => Row[];
   command: (q: Send) => Promise<unknown>;
   blocked: () => boolean;
-  jump: (row: Row) => void;
+  jump: (row: Row, block?: number) => void;
+  more: () => boolean;
+  earlier: () => Promise<void>;
   catalog: () => Catalog;
   allowed: () => boolean;
   demo: boolean;
@@ -118,8 +122,10 @@ export function reference(o: {
       (mode === "reply" ? clipboard : undefined);
     insert(quote(label, { ...highlight, excerpt: snippet }));
   };
-  let mode: "list" | "reply" | "file" | "task" | "code" = "list";
-  let origin: Row | undefined;
+  let mode: "list" | "reply" | "file" | "task" | "code" | "collection" | "artifact" = "list";
+  let origin: Row | undefined, originBlock: number | undefined;
+  let album: { view: ResultList; stamp?: string; reload: () => Promise<void> } | undefined;
+  let returnTo: ResultPlace | undefined;
   const tabs = $("fileTabs"),
     index = $("inspector"),
     backButton = $("refBack");
@@ -231,6 +237,7 @@ export function reference(o: {
     // Once a file has been opened, its identity is part of the review.
     if (o.demo && !revisions.size) ({ demoFile, demoEntry, extraDemo, revisedDemo } = sampleFiles());
     if (!active) return;
+    if (album) return void collection("", album.view.place());
     offer(highlight);
     if (mode === "reply") title.textContent = language ? msg("代码 · ") + language : msg("回复预览");
     $("refFull").setAttribute("aria-label", full ? msg("恢复分栏") : msg("全屏预览"));
@@ -429,7 +436,7 @@ export function reference(o: {
     offer();
     tabs.hidden = index.hidden = $("fileOrigin").hidden = true;
     body.hidden = false;
-    origin = undefined;
+    origin = originBlock = album = returnTo = undefined;
     token?.abort();
     token = undefined;
     reading?.close();
@@ -466,7 +473,7 @@ export function reference(o: {
   function lastReply() {
     return o.rows().findLast((x) => x.role === "assistant" || x.role === "output");
   }
-  function text(value: string, lang?: string) {
+  function text(value: string, lang?: string, where?: string) {
     const node = el("div", "text article-doc");
     if (lang && diagramKind(lang, value)) {
       node.classList.add("diagram-only");
@@ -478,7 +485,7 @@ export function reference(o: {
     } else formatText(node, value);
     body.append(node);
     clipboard = value;
-    offer({ where: lang ? lang : "最近回复", excerpt: lang ? undefined : value });
+    offer({ where: where ?? (lang || "最近回复"), excerpt: lang ? undefined : value });
     $("refCopy").hidden = false;
     $("refWrap").hidden = !node.querySelector("pre");
   }
@@ -535,6 +542,76 @@ export function reference(o: {
   function note(s: string) {
     body.append(el("p", "file-note", s));
   }
+  function resultBack(place: ResultPlace, row?: Row) {
+    returnTo = place;
+    origin = row;
+    $("fileOrigin").hidden = !row;
+    backButton.title = msg("返回成果集");
+    backButton.setAttribute("aria-label", backButton.title);
+    backButton.classList.add("back-level");
+    backButton.replaceChildren(glyph("right"));
+    backButton.focus({ preventScroll: true });
+  }
+  function resultStamp() {
+    // Files can be visible before the host settles the turn and associates
+    // the version with its reply. Observe that receipt, not just file changes.
+    const book = o.catalog().library;
+    const completion = book?.completed.find((item) => item.room === owner && item.count);
+    return (book?.outputs?.[owner]?.stamp ?? "") + "/" + (completion?.id ?? "");
+  }
+  function collection(query = "", restore?: ResultPlace) {
+    const room = o.current();
+    if (!room) return toast(msg("先打开一条会话。"));
+    if (!active) full = document.documentElement.clientWidth < 640;
+    ticket = undefined;
+    const includeFiles = canRead() && (o.demo || (o.catalog().version ?? 0) >= 7);
+    const id = show("collection", msg("会话成果集"), includeFiles);
+    const view = artifactList({
+      root: body,
+      scroll,
+      rows: o.rows,
+      files: includeFiles,
+      more: o.more,
+      earlier: o.earlier,
+      query,
+      restore,
+      open(item, place) {
+        if (!valid(id)) return;
+        const row = item.from?.row;
+        if (row && !o.rows().some((r) => r.id === row.id && r.text === row.text)) {
+          toast(msg("该内容已不在当前可见记录中"));
+          return view.update();
+        }
+        if (item.kind === "file") {
+          if (!canRead()) return close(false);
+          void receive(item.file);
+        } else {
+          show("artifact", item.title);
+          text(item.text, item.lang, item.kind === "table" ? msg("表格") : item.lang);
+          if (item.lang === "diff" || item.lang === "patch") diffStats(item.text);
+          originBlock = item.block;
+          $("refRefresh").hidden = true;
+        }
+        resultBack(place, row);
+      },
+    });
+    let revision = 0;
+    async function reload() {
+      if (!includeFiles || !valid(id) || !canRead()) return;
+      const request = ++revision;
+      try {
+        const result: OutputFiles = o.demo
+          ? { files: examples(owner) }
+          : await o.send({ op: "files", room: owner }, token?.signal);
+        if (request === revision && valid(id) && canRead()) view.update(result);
+      } catch {
+        if (request === revision && valid(id)) view.update(null);
+      }
+    }
+    album = { view, stamp: resultStamp(), reload };
+    void reload();
+    if (!restore) $("refClose").focus({ preventScroll: true });
+  }
   async function directory(auto = false) {
     const current = o.current();
     if (!current) return;
@@ -564,6 +641,7 @@ export function reference(o: {
     if (state && !failed) seen.set(owner, state.stamp);
     status.textContent = items.length ? quantity(items.length, " 个文件") : "";
     update();
+    option("folder", msg("会话成果集"), msg("查看本会话的图表、表格、文件和代码"), () => collection());
     if (reply) option("shellIcon", msg("最近回复"), reply.text.slice(0, 96), latest);
     if (clip && part !== undefined && current.rows.some((r) => r.id === clip?.id))
       option("pin", msg("固定代码"), language || "text", () => display(clip!, part, language));
@@ -709,6 +787,7 @@ export function reference(o: {
     }
   }
   function back() {
+    if (returnTo) return collection("", returnTo);
     if (mode === "code") return codeIndex.back();
     if (ticket) void task(ticket);
     else void directory();
@@ -718,15 +797,23 @@ export function reference(o: {
       position = reading?.place();
     if (!valid(id) || !canRead()) return;
     if (ticket) return receive(item, undefined, position);
-    if (o.demo)
-      return receive(examples(owner).find((f) => f.name === item.name) ?? item, undefined, position);
+    const place = returnTo;
+    if (o.demo) {
+      const refreshed = receive(
+        examples(owner).find((f) => f.name === item.name) ?? item,
+        undefined,
+        position,
+      );
+      if (place) resultBack(place);
+      return refreshed;
+    }
     // Refresh only the same named file in the same live outbox. A closed
     // task stays pinned to its recorded version.
     const btn = $<HTMLButtonElement>("refRefresh");
     if (btn.disabled) return;
     btn.disabled = true;
     try {
-      const { files } = await o.send({ op: "files", room: owner }, token?.signal);
+      const { files, origins }: OutputFiles = await o.send({ op: "files", room: owner }, token?.signal);
       if (!valid(id) || !canRead()) return;
       const found = (files as Delivery[]).filter((f) => f.name === item.name && f.folder === item.folder);
       if (found.length !== 1) {
@@ -736,7 +823,13 @@ export function reference(o: {
       const state = o.catalog().library?.outputs?.[owner];
       if (state) seen.set(owner, state.stamp);
       if (position) places.set(owner + "/" + found[0].key, position);
-      await receive(found[0], undefined, position);
+      const refreshed = receive(found[0], undefined, position);
+      if (place)
+        resultBack(
+          place,
+          o.rows().find((row) => row.id === origins?.[found[0].key]),
+        );
+      await refreshed;
     } catch {
       if (valid(id)) toast(msg("暂时无法刷新，请重新打开目录。"));
     } finally {
@@ -744,6 +837,7 @@ export function reference(o: {
     }
   }
   function refresh() {
+    if (album) return collection("", album.view.place());
     if (mode === "code") return codeIndex.refresh();
     if (mode === "file" && source) return void fresh(source);
     if (mode === "reply") return latest();
@@ -754,9 +848,24 @@ export function reference(o: {
     if (!o.current()) return toast(msg("先打开一条会话。"));
     void directory(true);
   }
-  function update() {
+  function update(changed = false) {
     const s = o.current();
     if (active && !valid(generation)) close(false);
+    if (
+      changed &&
+      returnTo &&
+      origin &&
+      !o.rows().some((r) => r.id === origin!.id && r.text === origin!.text)
+    )
+      close(false);
+    if (album) {
+      if (changed) album.view.update();
+      const stamp = resultStamp();
+      if (stamp !== album.stamp) {
+        album.stamp = stamp;
+        void album.reload();
+      }
+    }
     quoteButton.hidden = !canQuote() || !highlight;
     review.sync();
     if (!o.allowed()) {
@@ -814,14 +923,15 @@ export function reference(o: {
     if ((await o.forget(t.id)) && ticket === t) close();
   };
   $("fileOrigin").onclick = () => {
-    const row = origin;
+    const row = origin,
+      block = originBlock;
     if (!row || !valid(generation)) return;
     const room = owner;
     close(false);
     requestAnimationFrame(() => {
       if (currentId() !== room || active) return;
       if (document.activeElement === document.body) $("feed").focus({ preventScroll: true });
-      o.jump(row);
+      o.jump(row, block);
     });
   };
   $("refCopy").onclick = () => void copy(clipboard);
@@ -848,7 +958,8 @@ export function reference(o: {
       !document.querySelector("dialog[open]") &&
       (full || pane.contains(document.activeElement))
     ) {
-      if (mode === "code" && !backButton.hidden) codeIndex.back();
+      if (returnTo) back();
+      else if (mode === "code" && !backButton.hidden) codeIndex.back();
       else close();
     }
   });
@@ -928,6 +1039,10 @@ export function reference(o: {
     toggle,
     adjust,
     codes,
+    collection,
+    clearResults() {
+      if (returnTo || album) close(false);
+    },
     pinLatest: latest,
     hide: () => close(),
     task,

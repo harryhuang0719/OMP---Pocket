@@ -51,6 +51,19 @@ function readTable(lines: string[], i: number): Table | undefined {
   }
   return { kind: "grid", align, header, rows };
 }
+// Keep escaped pipes, alignment and inline markup intact when a result is
+// opened on its own. The caller has already excluded fenced examples.
+export function* tables(text: string) {
+  if (!text.includes("|") || !text.includes("--")) return;
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const table = readTable(lines, i);
+    if (!table) continue;
+    const end = i + table.rows.length + 2;
+    yield { header: table.header, source: lines.slice(i, end).join("\n") };
+    i = end - 1;
+  }
+}
 const item = /^ {0,3}(?:[-*+]|\s?(\d{1,6})[.)])[\t ]+(.+)$/;
 const heading = /^#{1,6}[\t ]+(.+)$/;
 const quote = /^ {0,3}>[\t ]?(.*)$/;

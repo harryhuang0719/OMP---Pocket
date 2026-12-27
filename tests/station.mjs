@@ -9,12 +9,19 @@ import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import { assignmentFlow } from "./team-flow.mjs";
 import { diagramFlow } from "./diagrams.mjs";
+import { readingFlow } from "./session-reading.mjs";
+const checkReading = process.argv.includes("--reading");
 const checkTeam = process.argv.includes("--team");
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const engine of [webkit, chromium]) {
   const backend = spawn(
     "bun",
-    ["--no-env-file", "tests/station-hosts.ts", ...(checkTeam ? ["--team"] : [])],
+    [
+      "--no-env-file",
+      "tests/station-hosts.ts",
+      ...(checkTeam ? ["--team"] : []),
+      ...(checkReading ? ["--reading"] : []),
+    ],
     {
       cwd,
       stdio: ["pipe", "pipe", "inherit"],
@@ -156,6 +163,12 @@ for (const engine of [webkit, chromium]) {
     stage = "pair primary";
     await pair(p, "home");
     await p.locator("#entries").getByText("Studio sample", { exact: false }).waitFor();
+    if (checkReading) {
+      stage = "session reading";
+      await readingFlow({ name, p, local, send, tap, shot });
+      assert.deepEqual(errors, []);
+      continue;
+    }
     if (process.argv.includes("--diagrams")) {
       stage = "diagrams";
       await diagramFlow({ name, p, b, local, send, shot });

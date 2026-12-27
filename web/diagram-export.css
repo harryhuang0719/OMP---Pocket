@@ -1,0 +1,75 @@
+.diagram-actions {
+  grid-area: close;
+  position: relative;
+  z-index: 1;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  font: 550 15px/1.4 var(--ui);
+}
+#diagramExport {
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 10px;
+  outline-offset: -4px;
+}
+#diagramExport[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--mark);
+}
+#diagramExportMenu {
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  width: min(280px, 100vw - var(--sheet-l, 0px) - var(--sheet-r, 0px) - 16px);
+  max-height: calc(var(--sheet-space, 100dvh) - 60px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--base);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px var(--shade);
+}
+#diagramExportMenu [role="status"] {
+  width: 100%;
+  text-align: center;
+  font: 500 14px/1.4 var(--ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  padding: 4px 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+#diagramExportMenu :is(a, button) {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding-inline: 6px;
+  border-radius: 8px;
+  margin-top: 4px;
+}
+#diagramExportMenu a {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  color: var(--accent);
+  touch-action: manipulation;
+}
+#diagramExportMenu a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+#diagramExportMenu a:active {
+  background: var(--high);
+}
+@media (hover: hover) {
+  .diagram-actions :is(a, button:not(:disabled)):hover {
+    background: var(--hover);
+  }
+}
+@media (max-height: 460px) and (min-width: 510px) and (max-width: 680px) {
+  #diagramExport span {
+    display: none;
+  }
+}

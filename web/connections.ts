@@ -58,7 +58,11 @@ export async function forget(site = activeSite) {
     await storage(
       "readwrite",
       (s) => {
-        s.delete(resumeSlot);
+        // A superseded tab must not erase a newer tab's trusted resume slot.
+        const current = s.get(resumeSlot);
+        current.onsuccess = () => {
+          if (current.result?.slot === id) s.delete(resumeSlot);
+        };
         return s.delete(id);
       },
       site,

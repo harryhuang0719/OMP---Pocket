@@ -639,7 +639,17 @@ test("file review preserves caller text and source grouping, requires the same f
   expect(combine(long.map((n) => ({ ...n, text: "x".repeat(500) }))).length).toBeGreaterThan(2000);
 });
 
-for (const existingAlias of ["review", "accept", "outline", "quote", "bookmarks", "progress", "unread"]) {
+for (const existingAlias of [
+  "review",
+  "accept",
+  "outline",
+  "quote",
+  "bookmarks",
+  "progress",
+  "unread",
+  "artifacts",
+  "reader",
+]) {
   test("an existing /" + existingAlias + " alias can still be edited and removed but not recreated", () => {
     const dir = scratch();
     const change = {

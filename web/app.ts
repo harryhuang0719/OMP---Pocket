@@ -23,6 +23,7 @@ import {
   pair,
   enterTrial,
   Ended,
+  ResumeUnavailable,
   Refused,
   type Keys,
   AwaitingDevice,
@@ -115,27 +116,56 @@ function restart() {
   since = 0;
   active?.abort();
 }
+function waitForConnection(delay: number) {
+  if ($("shell").hidden) gateText($("gateText"), () => msg("暂时连不上 Mac，正在重试…"));
+  // The online, foreground and page restoration events can wake a backoff.
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const timer = setTimeout(wake, document.hidden ? Math.max(15000, delay) : delay);
+  function wake() {
+    clearTimeout(timer);
+    if (wakeRetry === wake) wakeRetry = undefined;
+    resolve();
+  }
+  wakeRetry = wake;
+  return promise;
+}
+// Only a passive signed channel renewal can pass through this loop. A lost
+// submission, receipt, command or approval is never replayed here.
+async function resumeChannel<T>(renew: () => Promise<T>) {
+  let delay = 500;
+  while (!stopped) {
+    try {
+      return await renew();
+    } catch (error) {
+      if (stopped || !(error instanceof ResumeUnavailable)) throw error;
+      linkStats.lost(!navigator.onLine ? "offline" : error.message === "rate" ? "rate" : "network");
+      await waitForConnection(error.message === "rate" ? 15000 : delay);
+      delay = Math.min(delay * 2, 8000);
+    }
+  }
+}
 let recovery: Promise<boolean> | undefined;
 async function reconnect(prior: Keys) {
   if (!daily || stopped || !prior.kid || !prior.device) return false;
   if (prior !== keys) return !!keys;
   if (recovery) return recovery;
+  ui.lost();
+  const resume = prior.kid;
   recovery = (async () => {
     try {
       const identity = await readIdentity();
       if (!identity) return false;
-      const next = await enterTrial(
-        "",
-        AbortSignal.timeout(9000),
-        identity,
-        prior.kid,
-        activeSite || undefined,
+      const next = await resumeChannel(() =>
+        enterTrial("", AbortSignal.timeout(9000), identity, resume, activeSite || undefined),
       );
-      if (stopped || keys !== prior || next.device !== prior.device) return false;
+      if (!next || stopped || keys !== prior || next.device !== prior.device) return false;
+      ui.renewed();
       keys = next;
       since = 0;
+      rows = [];
       await save(next).catch(() => {});
-      return true;
+      if (stopped) await forget().catch(() => {});
+      return !stopped;
     } catch {
       return false;
     }
@@ -239,15 +269,18 @@ async function poll() {
   let version = 0,
     cursor = -1;
   let activity: Activity[] = [];
+  let channel = keys;
   while (keys && !stopped) {
     const activeKeys: Keys = keys;
+    if (channel !== activeKeys) {
+      channel = activeKeys;
+      cached = undefined;
+      version = 0;
+      cursor = -1;
+      activity = [];
+    }
     if (Date.now() > keys.expires) {
-      if (await reconnect(activeKeys)) {
-        cached = undefined;
-        version = 0;
-        cursor = -1;
-        continue;
-      }
+      if (await reconnect(activeKeys)) continue;
       await end(false);
       return;
     }
@@ -312,12 +345,7 @@ async function poll() {
       if (c.signal.aborted && c.signal.reason !== "timeout") continue;
       if (e instanceof Ended) {
         linkStats.lost("expired");
-        if (await reconnect(activeKeys)) {
-          cached = undefined;
-          version = 0;
-          cursor = -1;
-          continue;
-        }
+        if (await reconnect(activeKeys)) continue;
         await end(false);
         return;
       }
@@ -338,18 +366,7 @@ async function poll() {
               : "network",
       );
       ui.lost();
-      if ($("shell").hidden) gateText($("gateText"), () => msg("暂时连不上 Mac，正在重试…"));
-      // Wake immediately on foreground / network return instead of waiting
-      // through the previous backoff. Back off more while the app is hidden.
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(wake, document.hidden ? 15000 : wait);
-        function wake() {
-          clearTimeout(timer);
-          if (wakeRetry === wake) wakeRetry = undefined;
-          resolve();
-        }
-        wakeRetry = wake;
-      });
+      await waitForConnection(wait);
       wait = Math.min(4500, wait * 2);
     } finally {
       clearTimeout(t);
@@ -386,7 +403,7 @@ async function boot() {
       onLanguageChange(display);
     }
     if (daily && !keys && (!!destination || (cold && matchMedia("(display-mode: standalone)").matches))) {
-      keys = (await passive(activeSite).catch(() => null)) ?? null;
+      keys = (await resumeChannel(() => passive(activeSite)).catch(() => null)) ?? null;
       if (keys && cold) openAfterLogin = { type: "home" };
     }
     if (daily && (!keys || (Date.now() >= keys.expires && !(await reconnect(keys))))) {

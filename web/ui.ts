@@ -63,6 +63,7 @@ import {
 import { $, el, line, streamReply, toast, copy, glyph } from "./render.ts";
 import { editor } from "./input.ts";
 import { diagramViewer } from "./diagram-viewer.ts";
+import { immersive } from "./immersive.ts";
 export { $ };
 export type Room = ReturnType<Session["snapshot"]>;
 export type Send =
@@ -208,6 +209,10 @@ export function createUI(
 ) {
   installLanguage();
   const closeDiagram = diagramViewer();
+  function dismissReading() {
+    closeDiagram();
+    article.close();
+  }
   const feed = $("feed"),
     input = $<HTMLTextAreaElement>("input"),
     info = $<HTMLDialogElement>("info"),
@@ -381,7 +386,7 @@ export function createUI(
     result: (t, fast) => refs.task(t, fast),
     preview: (file, ready) => refs.file(file, ready),
     dismiss: () => {
-      closeDiagram();
+      dismissReading();
       beforePanel();
       for (const id of [
         "recent",
@@ -589,9 +594,22 @@ export function createUI(
       $("closeDrawer").focus({ preventScroll: true });
     } else $("openDrawer").focus({ preventScroll: true });
   }
-  function choose(id: string) {
+  type ResumeTarget = {
+    device: string;
+    scope: string;
+    ref: string;
+    draft?: { value: string; selection: [number, number, HTMLTextAreaElement["selectionDirection"]] };
+  };
+  let resuming: ResumeTarget | undefined,
+    resumeTimer = 0;
+  function cancelResume() {
+    clearTimeout(resumeTimer);
+    resuming = undefined;
+  }
+  function choose(id: string, waiting = false) {
+    if (!waiting) cancelResume();
     const hadPage = ready && !$("shell").hidden && selected !== id;
-    if (id !== selected) closeDiagram();
+    if (id !== selected) dismissReading();
     refs.switchTo(selected, id);
     if (selected !== id) {
       reader.remember();
@@ -670,6 +688,8 @@ export function createUI(
     resize();
   }
   function clearScreen() {
+    cancelResume();
+    dismissReading();
     reader.clear();
     navigation.reset();
     refs.clearFor(selected);
@@ -785,12 +805,24 @@ export function createUI(
     fill: (v: string) => editorUI.fill(v, false),
     allowed: () => !!current() && current()?.access === "control" && center.allowed() && !offline && canStart,
   };
+  const article = immersive({
+    current: () => selected,
+    rows: visibleRows,
+    font: () => font,
+    setFont: (value) => {
+      font = value;
+      prefs(true);
+    },
+    jump: jumpRow,
+    closeDiagram,
+  });
   const messages = messageActions({
     ...quoteAccess,
     current: () => selected,
     visible: visibleRows,
     prepare: beforePanel,
     select: (id: string) => navigation.outline("", { id }),
+    read: article.open,
     canSave: () => !!reader.scope(current()),
     has: (id) => marks.has(id),
     bookmark: (row) => void marks.add(row),
@@ -959,15 +991,17 @@ export function createUI(
     const rows = older.rows(selectedRoom).filter((r) => !cleared.get(selected)?.has(r.id));
     return selectedRoom?.lab ? rows.map(testRoomLine) : rows;
   }
-  function jumpRow(row: { id: string }) {
+  function jumpRow(row: { id: string }, block?: number) {
     reader.releaseFirst();
     const n = Array.from($("entries").querySelectorAll<HTMLElement>(".line[data-row]")).find(
       (item) => item.dataset.row === row.id,
     );
     if (!n) return toast(msg("该内容已不在当前可见记录中"));
     revealMatch(n);
+    const target =
+      block === undefined ? n : (n.querySelectorAll<HTMLElement>(".codebox, .table-scroll")[block] ?? n);
     pinned = false;
-    feed.scrollTop += n.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8;
+    feed.scrollTop += target.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8;
     layout.keep();
     n.classList.add("located");
     window.setTimeout(() => n.classList.remove("located"), 1500);
@@ -1000,6 +1034,16 @@ export function createUI(
     },
   });
   const { find, closeFind } = navigation;
+  function openReading(kind: "reader" | "artifacts", query = "") {
+    if (!current()) return toast(msg("请先选择会话"));
+    if (offline) return toast(msg("请先重新连接。"));
+    if (info.open) info.close();
+    beforePanel();
+    if (kind === "reader") article.open();
+    else refs.collection(query);
+  }
+  $("readerInfo").onclick = () => openReading("reader");
+  $("artifactsInfo").onclick = () => openReading("artifacts");
   $("outlineInfo").onclick = () => {
     info.close();
     navigation.outline();
@@ -1074,6 +1118,8 @@ export function createUI(
     rows: visibleRows,
     command: send,
     jump: jumpRow,
+    more: older.more,
+    earlier: older.load,
     blocked: () => offline || startLock || submitted.has(selected),
     layout,
     send: request,
@@ -1786,11 +1832,13 @@ export function createUI(
     const canAnswer = inquiry.sync();
     const banner = offline
       ? msg("网络中断，正在重连。草稿保留在本页。")
-      : s?.waiting && !canAnswer
-        ? s.info?.macKey
-          ? msg("请在 Mac 原窗口处理。后台会话可用 omp-pocket mac 查看。")
-          : msg("原会话等待交互，请在 Mac 处理。")
-        : "";
+      : resuming && !s
+        ? msg("正在恢复之前的会话…")
+        : s?.waiting && !canAnswer
+          ? s.info?.macKey
+            ? msg("请在 Mac 原窗口处理。后台会话可用 omp-pocket mac 查看。")
+            : msg("原会话等待交互，请在 Mac 处理。")
+          : "";
     $("banner").hidden = !banner;
     $("banner").textContent = banner;
     older.sync();
@@ -1838,6 +1886,8 @@ export function createUI(
       rows,
     );
     $("outlineInfo").hidden = !s;
+    $("artifactsInfo").hidden = $("readerInfo").hidden = !s || offline;
+    if (changed) article.sync();
     $("outlineFromFind").hidden = !s;
     const stream = s?.stream || "";
     if (lastStream !== stream) {
@@ -1885,7 +1935,7 @@ export function createUI(
     marks.sync(changed);
     trace.sync();
     vault.paint();
-    refs.update();
+    refs.update(changed);
     workbench.sync();
     if (opening) layout.measure();
     resize();
@@ -1904,7 +1954,8 @@ export function createUI(
         previousClient.epoch !== meta.client.epoch ||
         previousClient.control !== meta.client.control)
     ) {
-      closeDiagram();
+      dismissReading();
+      refs.clearResults();
       relay.cancel();
       files.clearSaved();
       // The list may contain a private excerpt or search query.
@@ -1914,7 +1965,15 @@ export function createUI(
     }
     const old = current(),
       next = rs.find((r) => r.id === old?.id);
-    if (old && (old.access !== next?.access || old.historyRevision !== next?.historyRevision)) closeDiagram();
+    if (
+      old &&
+      (old.access !== next?.access ||
+        old.historyRevision !== next?.historyRevision ||
+        catalog.library?.reviewScopes?.[old.id]?.id !== meta.library?.reviewScopes?.[old.id]?.id)
+    ) {
+      dismissReading();
+      refs.clearResults();
+    }
     if (old && next && old.historyRevision !== next.historyRevision) {
       reader.clear();
       anchors.delete(old.id);
@@ -2006,14 +2065,44 @@ export function createUI(
       choose(id);
       return;
     }
+    // A verified channel renewal can precede a restored host's room list.
+    // Never switch to a decoy room while the old workspace is reattaching.
+    if (
+      resuming &&
+      (current() || !meta.client?.control || meta.client.id !== resuming.device || (!selected && input.value))
+    )
+      cancelResume();
     if (selected && !current()) {
       drafts.delete(selected);
       selections.delete(selected);
       notices.delete(selected);
       historyMap.delete(selected);
       input.value = "";
-      choose("");
-      return;
+      if (!resuming) return choose("");
+    }
+    if (resuming) {
+      const target = resuming;
+      const matches = rs.filter(
+        (room) =>
+          !room.lab &&
+          room.access === "control" &&
+          roomRef(room) === target.ref &&
+          meta.library?.reviewScopes?.[room.id]?.id === target.scope,
+      );
+      if (matches.length === 1) {
+        const room = matches[0];
+        if (target.draft && !drafts.has(room.id) && !room.saved && !room.pending) {
+          drafts.set(room.id, target.draft.value);
+          selections.set(room.id, target.draft.selection);
+        }
+        return choose(room.id);
+      }
+      if (matches.length > 1) {
+        cancelResume();
+        toast(msg("未自动打开会话，请从列表中选择。"));
+      }
+      if (selected) return choose("", !!resuming);
+      return render(true);
     }
     if (!ready) {
       ready = true;
@@ -2307,6 +2396,11 @@ export function createUI(
       if (!preserve) enter();
       center.open(name);
       return;
+    }
+    if (name === "reader" || name === "artifacts") {
+      if (name === "reader" && args) return toast(errors.args);
+      if (!preserve) enter();
+      return openReading(name, args);
     }
     if (name === "recent" || name === "focus" || name === "changes") {
       if (!preserve) enter();
@@ -3048,7 +3142,7 @@ export function createUI(
   });
   onLanguageChange(() => {
     if ($("shell").hidden) return;
-    closeDiagram();
+    dismissReading();
     const anchor = pinned ? undefined : readAnchor(feed);
     if (info.open) {
       paintInfo();
@@ -3210,15 +3304,54 @@ export function createUI(
       feed.scrollTop += line.getBoundingClientRect().top - feed.getBoundingClientRect().top - 10;
       layout.keep();
     },
+    renewed() {
+      const room = current();
+      const scope = room && catalog.library?.reviewScopes?.[room.id]?.id;
+      if (
+        !scope ||
+        !room ||
+        room.lab ||
+        cleared.has(room.id) ||
+        room.access !== "control" ||
+        !catalog.client?.control
+      )
+        return;
+      cancelResume();
+      resuming = { device: catalog.client.id, scope, ref: roomRef(room) };
+      // Local unsent plain text only, never credentials, attachments, uncertain
+      // deliveries, shell commands, approvals or queued actions.
+      if (
+        input.value &&
+        !/^\s*[/／!$^]/.test(input.value) &&
+        !files.has(selected) &&
+        !submitted.has(selected) &&
+        !uncertain.has(selected) &&
+        !room.pending &&
+        !room.saved
+      )
+        resuming.draft = {
+          value: input.value,
+          selection: [input.selectionStart, input.selectionEnd, input.selectionDirection],
+        };
+      resumeTimer = window.setTimeout(() => {
+        cancelResume();
+        if (!selected && !$("shell").hidden) {
+          render();
+          toast(msg("未自动打开会话，请从列表中选择。"));
+        }
+      }, 30000);
+    },
     lost() {
       if (offline) return;
-      closeDiagram();
+      dismissReading();
+      refs.clearResults();
       reader.remember();
       offline = true;
       if (!$("shell").hidden) render();
     },
     taskLink(id: string) {
-      closeDiagram();
+      cancelResume();
+      dismissReading();
       workbench.clearPath();
       workbench.hide();
       void refs.review.link(id).then((opened) => {
@@ -3226,7 +3359,8 @@ export function createUI(
       });
     },
     clear(text: () => string, retry = false) {
-      closeDiagram();
+      cancelResume();
+      dismissReading();
       workbench.wipe();
       relay.cancel();
       center.reset();

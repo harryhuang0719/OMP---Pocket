@@ -215,19 +215,23 @@ export function reading(o: {
   }
   for (const event of ["pointerdown", "wheel", "keydown", "touchstart"])
     document.addEventListener(event, interrupt, { passive: true, capture: true });
-  function reset() {
+  function pause() {
     clearJobs();
     dismiss();
     sessions.reset();
     incoming = fallback;
     incoming.clear();
     settling = undefined;
+    active = "";
+    resumeAfterPause = false;
+  }
+  function reset() {
+    pause();
     generation++;
-    active = context = "";
+    context = "";
     positions.clear();
     serial.clear();
     writes.clear();
-    resumeAfterPause = false;
   }
   function remember() {
     window.clearTimeout(timer);
@@ -625,6 +629,13 @@ export function reading(o: {
     resumeAfterPause = true;
   });
   function sync(changed: boolean, fresh: boolean) {
+    if (!o.online()) {
+      // A last scroll can still be hashing its pointer. Drop the live view,
+      // not that scoped write; reset on sign-out or a real identity change.
+      if (active) pause();
+      button.hidden = true;
+      return;
+    }
     const who = identity();
     if (who !== context) {
       reset();

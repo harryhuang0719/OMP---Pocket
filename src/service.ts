@@ -989,7 +989,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
       } else if (m?.op === "files" && desk && exact(m, ["op", "room"])) {
         const r = bridge.sessions.get(m.room);
         requireThat(r, 410, "closed");
-        value = { files: desk.deliveries.list(r) };
+        value = desk.organizer.outputFiles(r);
       } else if (m?.op === "download" && desk && exact(m, ["op", "room", "key", "offset"])) {
         const r = bridge.sessions.get(m.room);
         const valid = () => current(d) && d.id === writer && !req.signal.aborted;

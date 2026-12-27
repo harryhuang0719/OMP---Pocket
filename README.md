@@ -8,11 +8,11 @@
 
 OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任务跑在你自己的 Mac、Ubuntu 或 WSL2 上。用 iPhone 回答问题，用 iPad 并排看文件和对话，回到电脑还能接着做。
 
-**[下载 v2.6.1 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.1/OMP-Pocket-2.6.1.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.6.1/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.6.1)
+**[下载 v2.7.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/OMP-Pocket-2.7.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.7.0/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.7.0)
 
 ![OMP Pocket 在手机上查看深色代码会话，在平板上核对表格改动](docs/showcase/cover-zh.webp)
 
-**v2.6.1**　点 SVG 或 Mermaid 图右下角进入全屏，双指缩放、单指拖动。长图点「适宽」，看完点「完成」回到原文。[查看手机效果](docs/showcase/diagrams-zh.webp)
+**v2.7.0**　输入 `/artifacts` 找回会话里的图表、表格、代码和文件。用 `/reader` 专心读回复，全屏看图时可导出 PNG。断线后自动尝试回到原会话，不重发指令。[使用说明](docs/USAGE.md#会话成果集与沉浸阅读) · [手机看图](docs/showcase/diagrams-zh.webp)
 
 ## 先试一分钟
 
@@ -57,7 +57,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 
 ### 在电脑上安装
 
-把 `OMP-Pocket-2.6.1.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
+把 `OMP-Pocket-2.7.0.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
 
 **Apple 芯片 Mac**
 
@@ -110,7 +110,7 @@ Linux 的独立工作区提供五个文件工具，不含 Bash，也没有 macOS
 - **独立目录安装的 2.x ZIP**　先在原目录运行 `./omp-pocket update --check`。如有新版，运行 `./omp-pocket update`，确认版本后再切换。`./omp-pocket update --rollback` 可以切回未改动的上一个程序备份，数据需要单独备份。
 - **旧版、Git 或受管安装**　沿用原来的部署方式。查看 [Mac 更新](docs/RESTORE.md#更新与回退)或 [Ubuntu / WSL2 更新](docs/LINUX.md#更新与回退)。使用菜单栏或开机自启的用户还要核对启动项。
 
-电脑运行 `./omp-pocket check`。手机从原图标进入，点会话标题，在详情底部刷新。输入 `/health`，确认 Web 和 Host 都是 `2.6.1`。
+电脑运行 `./omp-pocket check`。手机从原图标进入，点会话标题，在详情底部刷新。输入 `/health`，确认 Web 和 Host 都是 `2.7.0`。
 
 ## 把一个项目带出门
 

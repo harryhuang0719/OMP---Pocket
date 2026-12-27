@@ -1,4 +1,5 @@
 import { $ } from "./render.ts";
+import { diagramExport } from "./diagram-export.ts";
 
 // The viewer reuses a decoded, isolated image. There is no second render of
 // the source and no saved image or zoom state shared between conversations.
@@ -12,6 +13,7 @@ export function diagramViewer() {
     fit = $("diagramFit"),
     width = $("diagramWidth");
   let opener: HTMLButtonElement | undefined,
+    source: HTMLImageElement | undefined,
     picture: HTMLImageElement,
     mode: "fit" | "width" | "free" = "fit";
   let w = 0,
@@ -25,6 +27,9 @@ export function diagramViewer() {
     minimum = 1,
     maximum = 8;
   let anchor = 0;
+  const scrollRoots = "#shell #feed, #shell #refScroll, #immersiveScroll";
+  const current = () => (dialog.open && opener?.isConnected && source?.isConnected ? source : undefined);
+  const clearExport = diagramExport(dialog, current);
 
   function draw(next: number, x: number, y: number) {
     const dw = iw * next,
@@ -190,7 +195,7 @@ export function diagramViewer() {
   function resize() {
     if (!opener || !dialog.open) return;
     // A stream block may move intact into the final row, or disappear on a rewrite.
-    if (!opener.isConnected) return close();
+    if (!current()) return close();
     const sw = stage.clientWidth,
       sh = stage.clientHeight;
     if (!sw || !sh || (sw === w && sh === h)) return;
@@ -208,10 +213,14 @@ export function diagramViewer() {
     }
   }
   const size = new ResizeObserver(resize);
+  const changed = new MutationObserver(close);
   function close() {
     if (!opener) return;
+    clearExport();
     cancel();
     size.disconnect();
+    changed.disconnect();
+    source = undefined;
     window.removeEventListener("blur", cancel);
     document.removeEventListener("visibilitychange", cancel);
     const trigger = opener;
@@ -220,7 +229,7 @@ export function diagramViewer() {
     stage.replaceChildren();
     picture.removeAttribute("src");
     picture.alt = heading.textContent = "";
-    const scroll = trigger.closest<HTMLElement>("#feed, #refScroll");
+    const scroll = trigger.closest<HTMLElement>(scrollRoots);
     if (trigger.isConnected && scroll && scroll.clientHeight) {
       const offset = trigger.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
       scroll.scrollTop += offset - anchor * scroll.clientHeight;
@@ -230,15 +239,17 @@ export function diagramViewer() {
   dialog.onclose = () => {
     if (!dialog.open) close();
   };
-  $("shell").addEventListener("click", (e) => {
-    const trigger = (e.target as Element).closest<HTMLButtonElement>(".diagram-full");
+  document.addEventListener("click", (e) => {
+    if (dialog.open || !(e.target instanceof Element)) return;
+    const trigger = e.target.closest<HTMLButtonElement>("button.diagram-full");
+    const scroll = trigger?.closest<HTMLElement>(scrollRoots);
     const image = trigger?.parentElement?.querySelector<HTMLImageElement>("pocket-diagram img");
-    if (!trigger || !image || dialog.open) return;
+    if (!trigger || !image || !scroll) return;
     // Anchor the visible control rather than an already panned inline image.
-    const scroll = trigger.closest<HTMLElement>("#feed, #refScroll")!;
     anchor = (trigger.getBoundingClientRect().top - scroll.getBoundingClientRect().top) / scroll.clientHeight;
     trigger.focus({ preventScroll: true });
     opener = trigger;
+    source = image;
     picture = image.cloneNode(false) as HTMLImageElement;
     iw = image.naturalWidth;
     ih = image.naturalHeight;
@@ -251,6 +262,8 @@ export function diagramViewer() {
     resize();
     size.observe(stage);
     size.observe(trigger);
+    size.observe(image);
+    changed.observe(image, { attributeFilter: ["src"] });
     window.addEventListener("blur", cancel);
     document.addEventListener("visibilitychange", cancel);
   });

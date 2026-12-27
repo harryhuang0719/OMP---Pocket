@@ -325,6 +325,7 @@
   <div class="rcHead"><h2 id="messageHeading">消息操作</h2><button id="messageClose" type="button" class="square" aria-label="关闭消息操作" autofocus><svg aria-hidden="true"><use href="#x"/></svg></button></div>
   <div class="sheet-scroll">
     <p id="messageBody"></p>
+    <button type="button" id="messageRead" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#documents"/></svg>沉浸阅读</button>
     <button type="button" id="messageCite"><svg aria-hidden="true"><use href="#enter"/></svg>引用到草稿</button>
     <button type="button" id="messageSelect" aria-controls="outlineSheet" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#outlineIcon"/></svg>多选引用</button>
     <button type="button" id="messageBookmark" aria-controls="books" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#bookmarkIcon"/></svg><span id="bookmarkLabel">收藏消息</span></button>
@@ -586,6 +587,8 @@
   <button class="reader-action" type="button" id="traceInfo" aria-haspopup="dialog" aria-controls="traceSheet" hidden><svg aria-hidden="true"><use href="#activityIcon"/></svg>任务进度<kbd>/progress</kbd></button>
   <button class="reader-action" type="button" id="tryUnread" hidden><svg aria-hidden="true"><use href="#firstNew"/></svg>体验新消息跳转<kbd>/unread</kbd></button>
   <button id="outlineInfo" type="button" hidden aria-controls="outlineSheet" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#outlineIcon"/></svg>对话目录<kbd>/outline</kbd></button>
+  <button class="reader-action" id="artifactsInfo" type="button" hidden aria-controls="reference"><svg aria-hidden="true"><use href="#folder"/></svg>会话成果集<kbd>/artifacts</kbd></button>
+  <button class="reader-action" id="readerInfo" type="button" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#documents"/></svg>沉浸阅读<kbd>/reader</kbd></button>
   <button id="reviewInfo" type="button" hidden aria-haspopup="dialog"><svg aria-hidden="true"><use href="#annotate"/></svg>文件批注<kbd>/review</kbd></button>
   <button id="viewFiles" type="button" hidden><svg aria-hidden="true"><use href="#split"/></svg>分栏预览<kbd>/preview</kbd></button>
   <button id="quickInfo" type="button" hidden aria-controls="quickSkills" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#favorIcon"/></svg>常用技能<svg aria-hidden="true"><use href="#right"/></svg></button>

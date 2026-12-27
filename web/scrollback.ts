@@ -407,5 +407,16 @@ export function scrollback(o: {
     },
     { passive: true },
   );
-  return { beforeSync, sync, reset, rows, load, count, locate, latest, detached };
+  return {
+    beforeSync,
+    sync,
+    reset,
+    rows,
+    load,
+    more: () => !button.hidden && !button.disabled,
+    count,
+    locate,
+    latest,
+    detached,
+  };
 }

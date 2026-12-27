@@ -90,6 +90,12 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.7.0 阅读与成果
+
+- `bun run demo` 后运行 `bun run results:test`。离线页验证两种语言、窄屏、转屏、字号、草稿、原文定位、清屏和只读会话。签名测试主机验证成果来源、同名文件换版、历史翻页、网络恢复、主机重启和撤销授权。
+- `bun run diagrams:test` 同时验证导出。解码下载的 PNG，核对尺寸、两端像素、明暗主题和关闭后的资源回收。真机另测系统分享和复制图片。
+- 续接时先上线同名的另一条会话，确认不带入草稿、不自动重发消息、附件或审批；原会话恢复后核对阅读位置和未发送文字。
+
 ## 2.6.1 全屏看图
 
 - `bun run diagrams:test` 在 WebKit 和 Chromium 用合成消息验证 SVG、Mermaid、长时序图、适宽、双击、旋转、键盘、分栏与返回原位。流式改写和撤销设备权限后，查看器应关闭并移除图片。

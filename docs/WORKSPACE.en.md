@@ -1,4 +1,4 @@
-# Getting started with Pocket 2.5
+# Getting started with Pocket 2.7
 
 [简体中文](WORKSPACE.md) · [README](../README.en.md) · [Mac](INSTALL.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Upgrades](#upgrade-and-roll-back)
 
@@ -47,11 +47,20 @@ Open a question or result from Home. Use **Next** to move through the current li
 
 **Full screen**: Tap the expand button at the bottom right of a diagram. Pinch to zoom, drag to pan, or double-tap a detail to zoom in and again to reset. **Fit width** starts at the top of a tall diagram. Tap the percentage for actual size, **Fit** for the whole diagram, or **Done** to return to the conversation. Keyboard: `+` and `-` zoom, arrows pan, `0` fits, `1` restores actual size and `Esc` closes.
 
+## Session results and Reader
+
+- Tap the session title → **Session results** or enter `/artifacts`. Filter diagrams, tables, code or files. Use `/artifacts A07` to narrow the list. Open an item and choose **Go to source** or quote it into a draft. Going back keeps your search and list position.
+- The index covers loaded OMP replies only. Turn numbers start at the first loaded question. Load earlier messages to extend the range. Files use existing permissions, show modification times and download only when opened. Only a matched version links to its original visible reply. Read-only sessions do not list files.
+- Choose **Reader** in a reply’s actions, or use `/reader` for the latest completed reply. Expand **Original question**, move between replies or adjust the shared font size. Close to keep your previous place, or go to the current reply in the conversation.
+- In a full-screen diagram, choose **Export → Save PNG**. Pocket renders the whole image locally in the current theme, up to 4,096 pixels per side. Copy image and system sharing appear on supported devices. Copy code still copies the source.
+
+A trusted page retries on foreground or network return. After a host restart it allows 30 seconds for the same authorized workspace to return. With reading positions enabled, a uniquely identified message can restore your place. Names and short IDs alone are not matches. Pocket never automatically resubmits commands, attachments or approvals. If trust is revoked, a tab is superseded or no match is available, check the connection or choose the session manually.
+
 ## When the tool directory looks empty
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.6.1, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.7.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

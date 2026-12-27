@@ -14,7 +14,9 @@ import { Desk } from "../src/desk.ts";
 const scratch = mkdtempSync(join(scratchRoot(), "opk-station-"));
 const domain = "example.test";
 let serial = 0;
-async function make(id: string, name: string) {
+const reading = process.argv.includes("--reading");
+let priorRows: { role: "assistant" | "mac" | "phone"; text: string; at: number }[] = [];
+async function make(id: string, name: string, restart?: string) {
   const site = { host: id + "." + domain, team: "mock-" + id },
     dir = join(scratch, id);
   mkdirSync(dir, { mode: 0o700, recursive: true });
@@ -45,6 +47,19 @@ async function make(id: string, name: string) {
     );
   }
   permit(true);
+  const book = reading && id === "home";
+  const pocketOut = join(dir, "work", "aa00bb11", "Pocket-Out");
+  if (book) {
+    mkdirSync(join(dir, "data"), { mode: 0o700, recursive: true });
+    mkdirSync(pocketOut, { mode: 0o700, recursive: true });
+    const workspace =
+      restart === "replace" ? "aa00bb11-a222-4123-9000-112233445566" : "aa00bb11-a111-4123-9000-112233445566";
+    writeFileSync(
+      join(dir, "data", "sessions.json"),
+      JSON.stringify([{ id: workspace, short: "aa00bb11", alias: "Studio build", last: Date.now() }]),
+      { mode: 0o600 },
+    );
+  }
   const app = await createService({
     trial: {
       socket,
@@ -92,7 +107,27 @@ async function make(id: string, name: string) {
   );
   app.bridge.sessions.set(s.id, s);
   s.initManaged({ kind: "workspace", short: id === "home" ? "aa00bb11" : "cc22dd33", project: "Mobile" });
-  s.append("assistant", name + " sample");
+  if (book && restart) {
+    if (restart === "replace") s.append("assistant", "Unrelated replacement");
+    else {
+      app.bridge.sessions.delete(s.id);
+      for (const row of priorRows) s.append(row.role, row.text, undefined, row.at);
+      const decoy = new Session(
+        name + " build",
+        "control",
+        "another-work",
+        () => {},
+        app.bridge.change,
+        () => app.bridge.sessions.delete(decoy.id),
+      );
+      app.bridge.sessions.set(decoy.id, decoy);
+      decoy.initManaged({ kind: "workspace", short: "8888aaaa" });
+      decoy.append("assistant", "Another workspace, same title");
+    }
+  } else s.append("assistant", name + " sample");
+  let attempts = 0,
+    resumed = 0,
+    begins = 0;
   records.set(s.alias, sent);
   if (together) {
     for (const [alias, scope] of [
@@ -133,6 +168,12 @@ async function make(id: string, name: string) {
       if (req.headers.has(key)) pass.set(key, req.headers.get(key)!);
     const count = sent.length;
     const body = req.method === "POST" ? await req.text() : undefined;
+    if (book && restart) {
+      if (route === "/trial" && body === "begin") begins++;
+      if (route === "/trial" && body?.startsWith("resume:") && ++attempts === 1)
+        return new Response(null, { status: 503 });
+      if (route === "/enter" && ++resumed === 1) return new Response(null, { status: 408 });
+    }
     const reply = await fetch("http://localhost" + route, {
       // This relay forwards the original encoding headers. Keep the wire
       // bytes intact so a gzip response is decoded only once by its caller.
@@ -214,6 +255,20 @@ async function make(id: string, name: string) {
         lead.receive({ t: "event", event: { type: "agent_end" } });
       }
     }
+    if (book && cmd === "publish")
+      writeFileSync(join(pocketOut, "report.txt"), decodeURIComponent(val), { mode: 0o600 });
+    if (book && cmd === "attach") {
+      app.bridge.sessions.set(s.id, s);
+      app.bridge.change();
+    }
+    if (book && cmd === "series") {
+      s.append("assistant", "```sql\nSELECT 42 AS archived;\n```");
+      for (let i = 1; i <= 72; i++)
+        s.append(
+          "assistant",
+          "Chapter " + i + " — reading anchor\nA unique paragraph for mobile return testing.",
+        );
+    }
     if (cmd === "lose") dropReceipt = true;
     if (cmd === "interrupt") injectFailure = "Check results";
     if (cmd === "change") s.append("mac", "Desktop update");
@@ -236,6 +291,7 @@ async function make(id: string, name: string) {
     if (cmd === "state")
       return {
         ...(together ? { dropped, records: Object.fromEntries(records) } : {}),
+        ...(book ? { attempts, resumed, begins, room: s.id } : {}),
         live: s.live,
         sent,
         paired: devices.list().length,
@@ -248,6 +304,12 @@ async function make(id: string, name: string) {
     serve,
     run,
     shutdown: async () => {
+      if (book)
+        priorRows = s
+          .snapshot()
+          .rows.flatMap(({ role, text, at }) =>
+            role === "mac" || role === "phone" || role === "assistant" ? [{ role, text, at }] : [],
+          );
       await app.desk?.shutdown();
       app.close();
     },
@@ -295,7 +357,7 @@ for await (const line of input) {
   if (op === "restart") {
     nodes.delete(name);
     await m.shutdown();
-    nodes.set(name, await make(name, name === "home" ? "Studio" : "Office"));
+    nodes.set(name, await make(name, name === "home" ? "Studio" : "Office", arg || "restart"));
     console.log('{"ok":true}');
   } else console.log(JSON.stringify(m.run(op, arg)));
 }
