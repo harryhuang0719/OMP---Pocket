@@ -178,6 +178,8 @@ try {
     "/logout",
     "/session delete",
     "/session pin",
+    "/usage reset",
+    "/voice",
     "/settings",
     "/model external/unknown",
     "/commands/../",
@@ -190,7 +192,11 @@ try {
     await assert.rejects(send(selected, bad), Refused);
   await command(selected, "/session info");
   await command(selected, "/context");
-  await command(selected, "/usage");
+  const beforeUsage = (await sync()).rooms[0].rows;
+  const usage = await command(selected, "/usage");
+  assert.match(usage.text, /工作区统计[\s\S]*输入\s+0[\s\S]*输出\s+0/);
+  assert.equal((await command(selected, "/usage show")).text, usage.text);
+  assert.deepEqual((await sync()).rooms[0].rows, beforeUsage);
   await command(selected, "/tools");
   await command(selected, "/rename 手机目录");
   await command(selected, "/effort");
@@ -220,6 +226,9 @@ try {
   assert.equal(memory.rows.length, 1);
   assert.equal(memory.rows[0].kind, "workspace");
   assert.equal(memory.rows[0].room, selected);
+  assert(memory.host.memoryMB > 0);
+  assert.deepEqual(memory.speech, { state: "unavailable" });
+  if (process.platform === "darwin") assert(memory.host.footprintMB > 0 && memory.rows[0].footprintMB > 0);
   assert(!memory.rows[0].eligible && memory.rows[0].memoryMB > 0);
   assert(
     !("minutes" in memory) &&
@@ -257,6 +266,21 @@ try {
   await command(selected, "/read omp-pocket-proof.txt");
   const r = (await sync()).rooms[0];
   assert.equal(r.rows.filter((m: any) => m.role === "tool" && m.text.includes("write")).length, 1);
+  const turnsBeforeRead = f.requests.length;
+  const report = await call(k, {
+    op: "usage",
+    kind: "session",
+    room: selected,
+    refresh: false,
+    scope: data.library.reviewScopes[selected].id,
+    epoch: data.client.epoch,
+  });
+  assert.equal(report.source, "workspace");
+  assert.equal(report.prompts, 2);
+  assert.equal(report.tools, 1);
+  assert.equal(report.requests, 3);
+  assert.equal(f.requests.length, turnsBeforeRead);
+  assert(!JSON.stringify(report).includes(root));
   pass("one workspace write, idempotent retry, /ls and /read scoped to that workspace");
   await pause(1050);
   const sample = readFileSync(join(import.meta.dir, "../web/omp/favicon-192x192.png"));

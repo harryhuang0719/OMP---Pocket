@@ -1429,6 +1429,69 @@ body:not(.shallow) #workspace #choices {
   font-size: 14px;
   color: var(--text);
 }
+#finishOption {
+  margin-block: -6px 12px;
+}
+#finishHint {
+  margin: 0 0 12px;
+  font: 14px/1.45 var(--ui);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#finishClose,
+#traceFinish {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: 100%;
+  gap: 8px;
+  padding: 7px 10px;
+  font: 570 14px/1.4 var(--ui);
+  color: var(--text);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+#traceFinish {
+  margin-block: 4px;
+  text-align: start;
+  background: var(--lens-muted);
+}
+#traceFinish span {
+  flex: 1;
+}
+#traceFinish svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+#finishClose {
+  justify-content: center;
+  background: var(--accent-bg);
+  color: var(--on-accent);
+  border-radius: 22px;
+}
+#finishClose[data-cancel] {
+  background: var(--lens-muted);
+  color: var(--text);
+}
+#finishClose:disabled {
+  color: var(--dim);
+  background: var(--lens-muted);
+}
+#finishClose:focus-visible,
+#traceFinish:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  #traceFinish:hover,
+  #finishClose[data-cancel]:enabled:hover {
+    background: var(--hover);
+  }
+  #finishClose:not([data-cancel]):enabled:hover {
+    background: var(--pressed);
+  }
+}
 .leaveActions {
   display: flex;
   gap: 8px;

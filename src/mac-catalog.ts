@@ -340,14 +340,18 @@ export class MacCatalog {
     this.presenceAt = 0;
     this.idle.reset();
   }
-  private protected(w: WindowEntry) {
-    if (!w.room) return false;
-    const id = w.room.id;
+  get changingWindows() {
+    return this.opening || this.ending;
+  }
+  protectedRoom(id: string) {
     return (
       this.protectedRooms.has(id) ||
       (this.foreground.has(id) && time() - this.presenceAt < 90000) ||
       !!this.cfg.protect?.(id)
     );
+  }
+  private protected(w: WindowEntry) {
+    return !!w.room && this.protectedRoom(w.room.id);
   }
   background(at = time()) {
     if (this.closed || this.inspecting || this.ending || !this.minutes || at - this.lastSample < 15000)

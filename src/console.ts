@@ -14,6 +14,22 @@ export function controlSocket(
 ) {
   const desk = app.desk;
   if (!desk) throw Error("no desk");
+  const instance = randomUUID();
+  let lease: { token: string; timer: NodeJS.Timeout } | undefined;
+  function cancelStop() {
+    if (lease) clearTimeout(lease.timer);
+    lease = undefined;
+    app.cancelStop();
+  }
+  let active = 0;
+  async function track<T>(work: Promise<T>) {
+    active++;
+    try {
+      return await work;
+    } finally {
+      active--;
+    }
+  }
   const server = Bun.serve({
     unix: socket,
     maxRequestBodySize: 20000,
@@ -59,6 +75,37 @@ export function controlSocket(
         const data = (await req.json()) as any;
         if (!data || Array.isArray(data) || typeof data !== "object")
           return new Response(null, { status: 400 });
+        if (!manager && path === "/shutdown/cancel") {
+          requireThat(lease && data.token === lease.token, 409, "refused");
+          cancelStop();
+          return Response.json({ ok: true });
+        }
+        requireThat(!app.stopping(), 409, "busy");
+        if (path === "/shutdown/check") {
+          requireThat(!active && app.canStop() === true, 409, "busy");
+          return Response.json({ instance, managed: !!manager });
+        }
+        // The checked route cannot accidentally shut down an older host. The
+        // normal CLI keeps /shutdown, with the very same atomic admission gate.
+        if (path === "/shutdown/checked" || (manager && path === "/shutdown")) {
+          requireThat(data.confirm === true, 400, "confirmation");
+          if (path === "/shutdown/checked") requireThat(data.instance === instance, 409, "refused");
+          requireThat(!active && app.prepareStop() === true, 409, "busy");
+          try {
+            if (manager) {
+              manager.stop();
+              return Response.json({ ok: true });
+            }
+            // An external operator owns shutdown. Thaw if it fails or dies;
+            // this lease outlasts its bounded stop and endpoint checks.
+            const token = randomUUID();
+            lease = { token, timer: setTimeout(cancelStop, 90_000).unref() };
+            return Response.json({ token });
+          } catch (error) {
+            cancelStop();
+            throw error;
+          }
+        }
         if (path === "/projects") {
           const projects = desk.projects.local(data);
           if (data.action !== "list") app.bridge.change();
@@ -66,17 +113,11 @@ export function controlSocket(
         }
         if (path === "/skills") {
           requireThat(typeof data.filter === "string", 400, "format");
-          return Response.json({ text: await desk.macSkills(data.filter) });
+          return Response.json({ text: await track(desk.macSkills(data.filter)) });
         }
         if (manager && path === "/connector") {
           requireThat(data.confirm === true, 400, "confirmation");
           manager.start();
-          return Response.json({ ok: true });
-        }
-        if (manager && path === "/shutdown") {
-          requireThat(data.confirm === true, 400, "confirmation");
-          requireThat(desk.canStop, 409, "busy");
-          manager.stop();
           return Response.json({ ok: true });
         }
         if (path === "/approve" && typeof data.code === "string") {
@@ -99,7 +140,7 @@ export function controlSocket(
         }
         const id = typeof data.id === "string" ? data.id : "";
         if (path === "/command" && typeof data.line === "string")
-          return Response.json(await desk.command(id, randomUUID(), data.line));
+          return Response.json(await track(desk.command(id, randomUUID(), data.line)));
         const s = app.bridge.sessions.get(id);
         requireThat(s && s.live, 410, "closed");
         if (path === "/view") return Response.json({ ...s.snapshot(), proof: s.lab ? desk.proof : null });

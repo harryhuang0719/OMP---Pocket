@@ -2,6 +2,21 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.9.1 · 后台与内存 / Background sessions and memory（未发布 / Unreleased）
+
+- 点进度或打开 `/close`，为当前任务选择「本轮成功后关闭后台」。仅限 Pocket 启动的原生窗口，离开会话、保存结果并核对空闲后才关闭。用 `/tasks` 查看结果。
+- `/resources` 分开显示主进程、子进程、Pocket 服务和转写内存，并说明空闲回收时间与保留原因。语音识别不再创建音频临时文件，关窗或连接丢失会取消转写。
+- Mac 菜单栏可只退出图标，也可确认停止 Pocket 服务。需分别更新主机和菜单栏程序。
+
+Use `/close` to opt in for the current task. Only an idle Pocket-managed native window with a saved result can close after success. `/resources` separates host, session, child and speech memory and shows estimated idle time. Voice processing uses a memory pipe and stops on dismissal or disconnection. The updated Mac menu distinguishes quitting the menu from stopping services. Update the host and the menu app separately.
+
+## 2.9.0 · 用量中心与语音输入 / Usage and voice input（未发布 / Unreleased）
+
+- 点终端底部用量或用 `/usage`，查看主机报告的账号额度、重置时间、会话消耗和上下文。`/context` 保留原用途。命令菜单按会话类型和权限显示。
+- `/voice` 支持录音或选音频，在已配置的电脑上本地转写。核对后追加到原会话草稿，不自动发送。[设置与隐私](USAGE.md#语音输入)
+
+Use `/usage` to check reported account limits, session usage and context. `/voice` transcribes a short recording locally on the selected computer. Review before adding to your draft. [English guide](WORKSPACE.en.md#usage-and-voice-input)
+
 ## 2.8.0 · 图表批注与长回复 / Diagram markup and long replies
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) · [使用说明](USAGE.md#图表标注与长回复) · [更新与回退](RESTORE.md#更新与回退)

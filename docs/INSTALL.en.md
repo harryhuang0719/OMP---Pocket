@@ -255,6 +255,8 @@ With an external keyboard, hold **Command + Option** or **Ctrl + Alt** and press
 
 ## Update or stop
 
+**Quit Menu Bar and Keep Service Running** exits the menu app only. **Stop Pocket Services…** asks for confirmation and defaults to Cancel. Resolve tasks, approvals, pairing requests and drafts first. Wait for transfers and transcription. Release any idle Pocket windows in `/resources` before stopping if desired. Stopping disconnects phones and the dedicated connector without changing Open at Login, pairings or saved files. Use **Check and Start Service** to reconnect.
+
 Back up your private data separately from the source. This includes `~/.config/omp-pocket/`, `~/.local/share/omp-pocket/`, `~/Workspaces/OMP-Pocket/`, your projects and OMP's own records. Keep backups encrypted. Preserve browser data and copy unsent drafts. Wait for running tasks, approvals and uploads to finish before using `./omp-pocket stop`.
 
 Unzip a reviewed version into a separate folder. Retain the old source as a rollback copy, place the new folder at `~/omp-pocket` and repeat the permissions and locked install commands from step 2. Run `./omp-pocket doctor`, `./omp-pocket start` and `./omp-pocket check`. Reopen the original Home Screen app, refresh it from the session title and verify `/lab`. The optional [menu bar app and login item](RESTORE.md#登录时自动启动) are built separately.

@@ -90,6 +90,19 @@ bun run browser:webkit
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
 
+## 2.9.1 进程退出与内存
+
+- `bun test tests/finish-close.test.ts tests/reliability.test.ts tests/safe-stop.test.ts`：逐轮授权、回执缺失、新工作、撤权、关闭复核时的竞态、菜单停止保护和进程采样边界。
+- `bun run lifecycle:test`：离线示例、旧版主机、双语进度与取消、保留原因和倒计时。用隔离 OMP 核实退出、写锁释放、重开已保存结果不启动新进程。
+- `bun run inputs:test`：关窗、离线、换设备接手、整页退出。配置合成语音后检查识别结束的采样峰值和当前占用分开显示。Mac 另查菜单栏「取消」默认选中；仅使用隔离安装测试停服和恢复。
+
+## 2.9.0 用量中心与语音输入
+
+- `bun test tests/usage-provider.test.ts tests/usage.test.ts tests/deployment.test.ts`：多账号脱敏、缺失和重置窗口、缓存、快照与主动分享边界、临时签名设备、控制权切换。
+- `bun test tests/voice-capture.test.ts tests/voice.test.ts tests/speech-engine.test.ts`：单声道转换、越界和静音处理、加密分片顺序、过期、取消、内存管道、进程回收与草稿保护。
+- `bun run inputs:test`：WebKit 和 Chromium 上的手机与平板。使用隔离的双主机、合成音频和测试识别器。两种浏览器都用合成音轨模拟麦克风输入，实际测试媒体编码、解码和停止音轨；不申请系统麦克风权限。设置 `POCKET_QA_VOICE_WAV` 为合成中文测试 WAV 的绝对路径，可在配置好本地识别的主机上测试实转写。同时指定 `POCKET_QA_VOICE_M4A` 可在 WebKit 验证 M4A 格式。测试句包含「工作进度」或「测试报告」。不要使用私人录音。
+- 真机补验：Safari 和主屏应用分别检查拒绝麦克风、录音后取消、切后台释放、已有附件和草稿、编辑后手动发送。确认旁观设备不能读取账号用量，原生会话查看用量不触发模型对话。
+
 ## 2.8.0 图表批注与长回复
 
 - `bun run demo` 后运行 `bun run depth:test`。用 WebKit、Chromium 核对圈选、按比例输入、缩放转屏、撤销、带标记的 PNG 像素、附图草稿、跨设备接手与只读限制。

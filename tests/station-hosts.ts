@@ -7,6 +7,9 @@ import { SignJWT, generateKeyPair, exportJWK, createLocalJWKSet } from "jose";
 import { scratchRoot } from "./scratch.mjs";
 import { accessSite, authorize } from "../src/access.ts";
 import { Session } from "../src/session.ts";
+import { COLLAB_PROTO, type HostFrame } from "@oh-my-pi/pi-wire";
+import { localSpeech } from "../src/speech-engine.ts";
+import type { QuotaReport } from "../src/usage-types.ts";
 import { createService } from "../src/service.ts";
 import { Devices } from "../src/devices.ts";
 import { Desk } from "../src/desk.ts";
@@ -15,6 +18,7 @@ const scratch = mkdtempSync(join(scratchRoot(), "opk-station-"));
 const domain = "example.test";
 let serial = 0;
 const reading = process.argv.includes("--reading");
+const inputs = process.argv.includes("--inputs");
 let priorRows: { role: "assistant" | "mac" | "phone"; text: string; at: number }[] = [];
 async function make(id: string, name: string, restart?: string) {
   const site = { host: id + "." + domain, team: "mock-" + id },
@@ -60,7 +64,100 @@ async function make(id: string, name: string, restart?: string) {
       { mode: 0o600 },
     );
   }
+  const testInputs = inputs && id === "home";
+  const engine = testInputs && process.env.POCKET_QA_VOICE_WAV ? localSpeech() : undefined;
+  if (testInputs && process.env.POCKET_QA_VOICE_WAV && !engine) throw Error("Local ASR unavailable");
+  let quotas = 0,
+    transcriptions = 0,
+    audioBytes = 0,
+    interrupted = 0,
+    voiceMode = "";
+  let elapsed = 0;
+  let listening = Promise.withResolvers<void>(),
+    aborted = Promise.withResolvers<void>();
+  const observed = async (p: Promise<void>) => {
+    const timeout = AbortSignal.timeout(7000);
+    return {
+      ok: await Promise.race([
+        p.then(() => true),
+        new Promise<boolean>((resolve) =>
+          timeout.addEventListener("abort", () => resolve(false), { once: true }),
+        ),
+      ]),
+    };
+  };
+  const quotaFixture = {
+    async read(refresh: boolean): Promise<QuotaReport> {
+      ++quotas;
+      const now = Date.now();
+      return {
+        state: refresh ? "stale" : "ok",
+        checkedAt: now,
+        accounts: [
+          {
+            provider: "openai-codex",
+            number: 1,
+            plan: "Plus",
+            state: "ok",
+            fetchedAt: now,
+            windows: [
+              {
+                unit: "percent",
+                meter: "standard",
+                durationMs: 604800000,
+                remainingFraction: refresh ? 0.61 : 0.07,
+                resetsAt: now + 29 * 3600000,
+              },
+            ],
+          },
+          {
+            provider: "openai-codex",
+            number: 2,
+            plan: "Team 5x",
+            state: "limited",
+            fetchedAt: now,
+            windows: [
+              {
+                unit: "percent",
+                meter: "standard",
+                durationMs: 18000000,
+                remainingFraction: 0,
+                status: "limited",
+                resetsAt: now - 60000,
+              },
+              { unit: "percent", meter: "standard", durationMs: 604800000, remainingFraction: 0.72 },
+            ],
+          },
+        ],
+      };
+    },
+    clear() {},
+  };
+  const speechFixture = {
+    get pid() {
+      return engine?.pid;
+    },
+    async transcribe(pcm: Uint8Array, signal: AbortSignal) {
+      transcriptions++;
+      audioBytes = pcm.length;
+      if (voiceMode === "fail") {
+        voiceMode = "";
+        throw Error("voiceFailed");
+      }
+      if (voiceMode === "hold") {
+        listening.resolve();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+        ++interrupted;
+        aborted.resolve();
+        throw Error("voiceFailed");
+      }
+      return engine ? engine.transcribe(pcm, signal) : "Review the local report.";
+    },
+  };
   const app = await createService({
+    ...(testInputs ? { now: () => Date.now() + elapsed } : {}),
     trial: {
       socket,
       host: site.host,
@@ -71,6 +168,7 @@ async function make(id: string, name: string, restart?: string) {
       terminal: {
         port: 0,
         devices,
+        ...(testInputs ? { accounts: quotaFixture, speech: speechFixture } : {}),
         open: (b) => new Desk(b, { data: join(dir, "data"), work: join(dir, "work"), operatorRoot: dir }),
       },
     },
@@ -106,7 +204,41 @@ async function make(id: string, name: string, restart?: string) {
     () => app.bridge.sessions.delete(s.id),
   );
   app.bridge.sessions.set(s.id, s);
-  s.initManaged({ kind: "workspace", short: id === "home" ? "aa00bb11" : "cc22dd33", project: "Mobile" });
+  if (testInputs) {
+    s.receive({
+      t: "welcome",
+      proto: COLLAB_PROTO,
+      header: { id: id + "-work", type: "session", cwd: "", title: "Studio", timestamp: "" },
+      entryCount: 0,
+      readOnly: false,
+      agents: [],
+      state: {
+        cwd: "",
+        queuedMessageCount: 0,
+        participants: [],
+        isStreaming: false,
+        model: { id: "echo-test", provider: "openai-codex" },
+        contextUsage: { tokens: 3456, contextWindow: 32000 },
+      },
+    } as unknown as HostFrame);
+    s.receive({
+      t: "entry",
+      entry: {
+        type: "message",
+        id: crypto.randomUUID(),
+        timestamp: new Date().toISOString(),
+        parentId: null,
+        message: {
+          role: "assistant",
+          stopReason: "stop",
+          content: [{ type: "text", text: "Studio sample" }],
+          timestamp: Date.now(),
+          usage: { input: 5108, output: 164, cacheRead: 2200, cacheWrite: 0, cost: { total: 0.013 } },
+        },
+      },
+    } as unknown as HostFrame);
+  } else
+    s.initManaged({ kind: "workspace", short: id === "home" ? "aa00bb11" : "cc22dd33", project: "Mobile" });
   if (book && restart) {
     if (restart === "replace") s.append("assistant", "Unrelated replacement");
     else {
@@ -124,7 +256,7 @@ async function make(id: string, name: string, restart?: string) {
       decoy.initManaged({ kind: "workspace", short: "8888aaaa" });
       decoy.append("assistant", "Another workspace, same title");
     }
-  } else s.append("assistant", name + " sample");
+  } else if (!testInputs) s.append("assistant", name + " sample");
   let attempts = 0,
     resumed = 0,
     begins = 0;
@@ -208,6 +340,14 @@ async function make(id: string, name: string, restart?: string) {
   }
   const run = (cmd: string, val: string) => {
     if (cmd === "allow" || cmd === "deny") permit(cmd === "allow");
+    if (testInputs && cmd === "voice") {
+      voiceMode = val;
+      listening = Promise.withResolvers<void>();
+      aborted = Promise.withResolvers<void>();
+    }
+    if (testInputs && cmd === "advance") elapsed += 1500;
+    if (testInputs && cmd === "listening") return observed(listening.promise);
+    if (testInputs && cmd === "aborted") return observed(aborted.promise);
     if (cmd === "holdPart" || cmd === "failPart") {
       const { promise, resolve } = Promise.withResolvers<void>();
       largeReply = { release: resolve, ready: promise, fail: cmd === "failPart" };
@@ -312,6 +452,7 @@ async function make(id: string, name: string, restart?: string) {
     if (cmd === "state")
       return {
         ...(together ? { dropped, records: Object.fromEntries(records) } : {}),
+        ...(testInputs ? { quotas, transcriptions, audioBytes, interrupted, canStop: app.canStop() } : {}),
         ...(book ? { attempts, resumed, begins, room: s.id } : {}),
         live: s.live,
         sent,
@@ -331,6 +472,7 @@ async function make(id: string, name: string, restart?: string) {
           .rows.flatMap(({ role, text, at }) =>
             role === "mac" || role === "phone" || role === "assistant" ? [{ role, text, at }] : [],
           );
+      await app.drain();
       await app.desk?.shutdown();
       app.close();
     },
@@ -380,6 +522,6 @@ for await (const line of input) {
     await m.shutdown();
     nodes.set(name, await make(name, name === "home" ? "Studio" : "Office", arg || "restart"));
     console.log('{"ok":true}');
-  } else console.log(JSON.stringify(m.run(op, arg)));
+  } else console.log(JSON.stringify(await m.run(op, arg)));
 }
 await close();

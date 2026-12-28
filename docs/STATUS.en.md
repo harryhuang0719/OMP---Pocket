@@ -38,9 +38,12 @@ Tool counts describe the visible registry. Optional services still require your 
 
 ## Can I free memory from the phone?
 
-Open **Settings → Host resources** or use `/resources`. The list covers linked or verified processes only. RSS estimates resident memory and can count shared pages twice. A dash means a reliable measurement is unavailable. Use Refresh for a new sample.
+Open **Settings → Host resources** or use `/resources`. The service, session processes, child processes and temporary speech worker are shown separately. Session totals count only the session processes. Mac prefers physical footprint. RSS measures resident memory and may count shared pages twice. Incomplete samples are labeled. The last sampled speech peak is not current usage.
+
+The countdown estimates remaining idle time from a snapshot. Check why a window is being kept, then refresh after a change or when the snapshot expires.
 
 - **One session.** Tap × or enter `/close`. You can close a Pocket window or leave it running. Disconnecting a terminal you started on the computer leaves that terminal open.
+- **After one task.** In a native window started by Pocket, tap progress or enter `/close`, select **Close after this task succeeds**, then leave the session. Open `/tasks` for the saved result.
 - **Idle windows.** Switch away from the session first. Choose **Release idle windows**, check the names and confirm up to four windows at a time. Pocket skips windows whose activity changed. Refresh after an unconfirmed result.
 - **More time.** The default idle period is five minutes. Choose 15, 30 or 60 minutes and confirm to restart idle observation on this host. Sleep and long gaps between observations do not count.
 

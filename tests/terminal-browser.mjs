@@ -185,8 +185,11 @@ try {
   console.log(
     "PASS compact editing with left/right, actual /context, grapheme-safe motion and history in isolated signed channel",
   );
+  const commandsBeforeUsage = await $("entries").textContent();
   await type("/usage");
-  await latest("输入");
+  await $("usageSession").getByText(/输入/).first().waitFor();
+  await $("usageClose").tap();
+  assert.equal(await $("entries").textContent(), commandsBeforeUsage);
   await type("/model");
   await $("menu").waitFor({ state: "visible" });
   await fit("models");
@@ -275,7 +278,7 @@ try {
   assert.equal(await $("input").inputValue(), "测试未发草稿");
   await $("input").fill("");
   await tap("openInfo");
-  assert((await $("viewInfo").innerText()).includes("2.8.0"));
+  assert((await $("viewInfo").innerText()).includes("2.9.1"));
   await Promise.all([page.waitForEvent("load"), tap("reloadPage")]);
   await page.getByRole("heading", { name: "移动端" }).waitFor();
   await seen("P013");

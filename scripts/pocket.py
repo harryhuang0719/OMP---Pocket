@@ -19,13 +19,14 @@ class Local(http.client.HTTPConnection):
         s=SOCK.lstat()
         if not stat.S_ISSOCK(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077:raise OSError("permissions")
         self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
-        self.sock.settimeout(185);self.sock.connect(str(SOCK))
+        self.sock.settimeout(self.timeout);self.sock.connect(str(SOCK))
 def api(path="/state",**data):
-    c=Local('pocket.local')
+    c=Local('pocket.local',timeout=5 if path.startswith('/shutdown/') else 185)
     try:
         c.request("GET" if path=="/state" else "POST",path,body=None if path=="/state" else json.dumps(data))
         r=c.getresponse()
         d=json.loads(r.read(3000000))
+        if path.startswith('/shutdown/') and not isinstance(d,dict):raise ValueError("local")
         if r.status!=200:raise ValueError(d.get("error","local"))
         return d
     finally:c.close()
@@ -141,6 +142,35 @@ def terminal(selector):
                     api('/command',id=x['id'],line=line.strip())
                 else:api('/input',id=x['id'],text=line.rstrip('\n'))
             except ValueError as e:print(ui("操作未执行", "Action not performed"),safe(e))
+class StopBusy(ValueError):
+    pass
+
+def stop_request(action,**data):
+    try:
+        return api('/shutdown/'+action,**data)
+    except ValueError as error:
+        if str(error)=="busy":
+            raise StopBusy(ui("请先处理任务、审批、待发消息、传输和语音转写。", "Resolve tasks, approvals, queued drafts, transfers and transcription first.")) from None
+        raise
+
+def menu_stop():
+    # Never pass an extra flag to an older "stop" command. Both the CLI and
+    # the running host must understand this guarded operator action.
+    check=stop_request("check")
+    selfhost.private(BASE/"pocket.sock",stat.S_ISSOCK)
+    instance=check.get("instance")
+    if not isinstance(instance,str) or not instance or check.get("managed") is not True:
+        raise ValueError("local")
+    accepted=False
+    def checked(path,*,confirm):
+        nonlocal accepted
+        if path!="/shutdown" or confirm is not True:raise ValueError("local")
+        reply=stop_request("checked",confirm=True,instance=instance)
+        if reply.get("ok") is not True:raise ValueError("local")
+        accepted=True
+    result=selfhost.manage("stop",checked)
+    return result if accepted else 1
+
 def manual(action):
     return selfhost.manage(action,api)
 def mac_panes(selector=''):
@@ -303,6 +333,9 @@ def main():
         return 0
     if op=='native' and len(args)<=2:return native_mode(args[1] if len(args)==2 else 'status')
     if op=='mac' and len(args)<=2:return mac_panes(args[1] if len(args)==2 else '')
+    if args==['menu-stop'] and selfhost.SYSTEM=='darwin':
+        try:return menu_stop()
+        except StopBusy:return 3
     if op=='login':return manual(op)
     if op=='autostart' and selfhost.SYSTEM=='linux':
         import linux_service

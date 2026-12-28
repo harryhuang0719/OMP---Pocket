@@ -6,6 +6,8 @@ import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { ReplyRequest } from "../src/reply-parts.ts";
+import type { UsageRequest } from "../src/usage-types.ts";
+import type { VoiceRequest } from "../src/voice-types.ts";
 import { alerts } from "./alerts.ts";
 import { downloads } from "./downloads.ts";
 import { roomRef, displayTitle, type Ticket, type Organize } from "../src/shared.ts";
@@ -20,6 +22,9 @@ export type Peer = {
 };
 export type Auxiliary =
   | ReplyRequest
+  | UsageRequest
+  | VoiceRequest
+  | import("../src/lifecycle.ts").FinishRequest
   | import("../src/project-hub.ts").HubRequest
   | import("../src/resource-types.ts").ResourceRequest
   | import("../src/material-types.ts").MaterialRequest

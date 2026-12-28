@@ -136,6 +136,9 @@ export class Library {
   get awake() {
     return this.data.keepAwake;
   }
+  get storageIssue() {
+    return this.broken || this.writeProblem;
+  }
   private prune() {
     const now = this.now();
     this.data.tasks = this.data.tasks
@@ -146,7 +149,7 @@ export class Library {
     const plain = blankLibrary();
     plain.keepAwake = this.awake;
     plain.awake = awake;
-    if (this.broken || this.writeProblem) plain.storageIssue = true;
+    if (this.storageIssue) plain.storageIssue = true;
     if (!controller) return plain;
     this.prune();
     for (const [ref, { identity, ...m }] of Object.entries(this.data.marks)) {

@@ -11,6 +11,8 @@ import { assignmentFlow } from "./team-flow.mjs";
 import { diagramFlow } from "./diagrams.mjs";
 import { readingFlow } from "./session-reading.mjs";
 import { depthFlow } from "./reply-expansion.mjs";
+import { inputFlow, virtualMicrophone } from "./usage-voice.mjs";
+const checkInputs = process.argv.includes("--inputs");
 const checkReading = process.argv.includes("--reading");
 const checkTeam = process.argv.includes("--team");
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,6 +24,7 @@ for (const engine of [webkit, chromium]) {
       "tests/station-hosts.ts",
       ...(checkTeam ? ["--team"] : []),
       ...(checkReading ? ["--reading"] : []),
+      ...(checkInputs ? ["--inputs"] : []),
     ],
     {
       cwd,
@@ -82,6 +85,7 @@ for (const engine of [webkit, chromium]) {
         colorScheme: width > 700 ? "dark" : "light",
         serviceWorkers: "block",
       });
+      if (checkInputs) await ctx.addInitScript(virtualMicrophone);
       await ctx.route("**/*", async (route) => {
         const q = route.request(),
           u = new URL(q.url());
@@ -89,6 +93,9 @@ for (const engine of [webkit, chromium]) {
           errors.push("external");
           return route.abort();
         }
+        // WebKit exposes local audio metadata loads to the interceptor.
+        // Leave the same-origin blob in the browser, never proxy it to a host.
+        if (u.protocol === "blob:") return route.continue();
         const host = u.hostname.split(".")[0];
         const opts = {
           method: q.method(),
@@ -164,6 +171,12 @@ for (const engine of [webkit, chromium]) {
     stage = "pair primary";
     await pair(p, "home");
     await p.locator("#entries").getByText("Studio sample", { exact: false }).waitFor();
+    if (checkInputs) {
+      stage = "controller-only usage and voice";
+      await inputFlow({ name, p, local, send, tap, shot, phone, pair });
+      assert.deepEqual(errors, []);
+      continue;
+    }
     if (process.argv.includes("--depth")) {
       stage = "reply expansion and diagram questions";
       await depthFlow({ name, p, b, local, send, tap, shot, phone, pair });

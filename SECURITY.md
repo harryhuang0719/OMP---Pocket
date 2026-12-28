@@ -22,6 +22,11 @@
 - 网站、模型、MCP 和可选通知分别涉及你的服务商。提示、工具结果和附件内容可能由已配置的模型或工具处理。确认适合发送后再提交。切勿把聊天框当作密钥输入框。
 - 设备密钥、草稿和部分批注保存在设备上，配置、历史与上传文件可保留在主机上。撤销信任不会删除历史文件，也不保证正在运行的工作立即停止。[数据位置与备份](docs/RESTORE.md#数据留在哪里)
 
+### 用量与语音
+
+- 仅在有控制权的非测试可写会话中按需查询。`/usage` 可能让电脑上的 OMP 向服务商查询额度。Pocket 只传输筛选后的数字、套餐和状态，不发送账号标识和原始响应，也不往会话里写入用量报告。
+- 使用 `/voice` 前核对识别电脑。点「转写」后才会加密传输音频。电脑只用已安装的本地识别器，通过内存管道处理，不创建录音文件。取消、退出页面或连接超时后终止识别。原始文件和操作系统的内存管理不受 Pocket 控制。加入草稿前不写入对话、附件库或接力记录。加入后按普通文字处理。系统键盘听写另受系统隐私设置约束。
+
 ### 设备丢失或凭据泄漏
 
 1. 在原主机执行 `cd ~/omp-pocket` 和 `./omp-pocket devices`。用 `./omp-pocket revoke 设备ID` 撤销该设备。无法确定时，`./omp-pocket revoke` 撤销全部设备。同时[撤销对应的 Access 登录](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)。
@@ -47,6 +52,10 @@
 - Your infrastructure, model, MCP and optional push providers each have their own data practices. Configured models and tools can process prompts, tool results and file contents. Check what you send. Never paste secrets into chat.
 - Device keys, drafts and some review state live on the device. The host can retain settings, history and uploads. Revoking a device does not erase prior files or necessarily stop work already in progress.
 
+### Usage and voice
+
+- Only a controller in a writable non-test session can request account and session reports. OMP may contact providers when checking limits. Pocket sends only selected numbers, plans and statuses, not account identifiers or raw reports, and does not append reports to a conversation.
+- Check the selected host before using `/voice`. Only Transcribe transfers encrypted audio. Pocket pipes audio to a local recognizer without creating a recording file. Dismissal, page exit or connection timeout stops recognition. Original files and OS memory management are outside Pocket’s control. Unstaged audio and text do not enter the transcript, attachments or handoff history. Added text follows normal draft rules. Keyboard dictation is governed by the operating system’s privacy settings.
 ### Lost device or exposed credential
 
 1. On the host run `cd ~/omp-pocket`, then `./omp-pocket devices`. Remove the affected device with `./omp-pocket revoke DEVICE_ID`. Omit the ID to revoke all devices. Also [revoke the relevant Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/).

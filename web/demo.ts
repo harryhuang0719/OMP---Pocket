@@ -1,5 +1,6 @@
 import { materialDemo, useDemoMaterials } from "./material-demo.ts";
 import { projectReply, replyPartSize } from "../src/reply-parts.ts";
+import type { QuotaReport, SessionUsage } from "../src/usage-types.ts";
 import type { AgentReport, Assignment, TeamView, WorkGroup, Member, Target } from "../src/assignment.ts";
 import { msg, onLanguageChange, isEnglish } from "./locale.ts";
 import { toast } from "./render.ts";
@@ -552,6 +553,84 @@ function sampleDispatch(p: Assignment) {
 }
 // A demonstrable round trip without a server, test credentials or model calls.
 async function localRequest(q: import("./center.ts").Auxiliary) {
+  if (q.op === "usage") {
+    const room = rooms.find((r) => r.id === q.room);
+    if (
+      !room ||
+      room.lab ||
+      room.access !== "control" ||
+      q.scope !== "demo-" + room.id ||
+      q.epoch !== localClient.epoch
+    )
+      throw Error("view");
+    if (q.kind === "session")
+      return {
+        source: "workspace",
+        context: room.info?.tokens,
+        window: room.info?.window,
+        input: 21530,
+        output: 4420,
+        cacheRead: 33750,
+        cacheWrite: 920,
+        requests: 9,
+        tools: 6,
+        prompts: 4,
+      } satisfies SessionUsage;
+    const time = Date.now(),
+      hour = 3600000;
+    return {
+      state: "ok",
+      checkedAt: time,
+      accounts: [
+        {
+          provider: "openai-codex",
+          number: 1,
+          state: "ok",
+          plan: "Plus",
+          fetchedAt: time,
+          windows: [
+            {
+              meter: "standard",
+              unit: "percent",
+              durationMs: 5 * hour,
+              remainingFraction: 0.64,
+              resetsAt: time + 2 * hour,
+            },
+            {
+              meter: "standard",
+              unit: "percent",
+              durationMs: 7 * 24 * hour,
+              remainingFraction: 0.09,
+              resetsAt: time + 42 * hour,
+            },
+          ],
+        },
+        {
+          provider: "anthropic",
+          number: 1,
+          state: "ok",
+          plan: "Pro",
+          fetchedAt: time,
+          windows: [
+            {
+              meter: "standard",
+              unit: "percent",
+              durationMs: 5 * hour,
+              remainingFraction: 0.78,
+              resetsAt: time + hour,
+            },
+            {
+              meter: "standard",
+              unit: "percent",
+              durationMs: 7 * 24 * hour,
+              remainingFraction: 0.34,
+              resetsAt: time + 104 * hour,
+            },
+          ],
+        },
+      ],
+    } satisfies QuotaReport;
+  }
   if (q.op === "materials" && samples.has(q.project)) return materialDemo(q);
   if (q.op === "team") return demoTeam();
   if (q.op === "dispatchTeam") return sampleDispatch(q.plan);
@@ -971,7 +1050,6 @@ async function send(q: Send): Promise<CmdReply | void> {
       model: s.info!.model + msg(" · 离线样本"),
       tools: "ls   read   write   edit   grep   bash",
       context: msg("18,420 / 922,000 tokens · 演示值"),
-      usage: msg("演示不会调用模型。"),
       effort: s.info!.effort || "—",
       rename: msg("演示会话已改名。"),
       clear: msg("演示消息已清空。"),

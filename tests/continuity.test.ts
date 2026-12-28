@@ -649,6 +649,7 @@ for (const existingAlias of [
   "unread",
   "artifacts",
   "reader",
+  "voice",
 ]) {
   test("an existing /" + existingAlias + " alias can still be edited and removed but not recreated", () => {
     const dir = scratch();

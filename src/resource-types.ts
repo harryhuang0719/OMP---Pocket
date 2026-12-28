@@ -9,19 +9,36 @@ export type HoldReason =
   | "attached"
   | "unverified"
   | "idle";
-export type ProcessRow = {
+// MiB. RSS is not physical footprint; never substitute one for the other.
+// Child totals exclude the root itself and separately displayed process trees.
+export type MemorySample = {
+  memoryMB?: number;
+  footprintMB?: number;
+  children?: number;
+  childMemoryMB?: number;
+  childFootprintMB?: number;
+  partial?: true;
+};
+export type ProcessRow = MemorySample & {
   kind: "managed" | "shared" | "workspace" | "lab";
   room?: string;
   key?: string;
   reason: HoldReason;
   idleMs?: number;
-  memoryMB?: number;
   runtimeMs?: number;
   linkedMs?: number;
   eligible?: true;
+  finishClose?: "running" | "settling";
 };
 export type ResourcePage = {
   rows: ProcessRow[];
+  host?: MemorySample;
+  speech?: {
+    state: "unavailable" | "idle" | "receiving" | "running" | "stopping";
+    current?: MemorySample;
+    peakMB?: number;
+    peakKind?: "footprint" | "rss";
+  };
   // Absent when host discovery is off, null when the setting can't be trusted.
   minutes?: IdleMinutes | null;
   check: string;

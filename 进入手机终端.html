@@ -72,6 +72,7 @@
         <p>手机输入 <code>/get</code> 可查看当前项目与最近 7 天的成果。Mac 原生会话请把最终文件放到项目的 <code>Pocket-Out</code> 文件夹。PDF 支持翻页，Office 提供内容预览，核对原版式请保存原件。</p>
         <p>PDF 和幻灯片可引用当前页。表格先点首格、再点末格，代码可选起止行。引用先写入草稿，刷新按钮可重读当前会话里的同名成果。</p>
         <p>点会话标题 →「自定义右侧工具栏」调整显示和顺序。键盘底部保留 Tab、方向键与 Esc。</p>
+        <p>在 Pocket 启动的原生窗口里，点任务进度或输入 <code>/close</code>，可以选「本轮成功后关闭后台」。离开会话后，等结果保存且没有待发草稿时才关闭。用 <code>/tasks</code> 看结果，<code>/resources</code> 查内存和回收时间。手动打开的终端不受影响。</p>
         <h2>交给 Mac</h2>
         <p>
           原生后台窗口可在电脑用 <code>./omp-pocket mac</code> 查看。隔离工作区在手机执行
@@ -159,6 +160,8 @@
         <div><code>/effort high</code><span>设置推理强度</span></div>
         <div><code>/session</code><span>工作目录、权限和会话信息</span></div>
         <div><code>/context</code><span>查看上下文占用</span></div>
+        <div><code>/usage</code><span>账号额度与会话用量</span></div>
+        <div><code>/voice</code><span>录音转写到草稿</span></div>
         <div><code>/ls</code><span>列出工作区文件</span></div>
         <div><code>/steer 内容</code><span>向当前任务追加要求</span></div>
         <div><code>/queue 内容</code><span>排到下一轮</span></div>
@@ -184,7 +187,7 @@
     </section>
     <details>
       <summary>图片、文件和语音输入</summary>
-      <p>点输入框左侧回形针，选中后可点 × 移除。窄屏打字时可点三横线展开，或先收起键盘。支持看图的模型会收到预览，其他文件以路径交给 OMP 处理。只读会话不开放上传。听写请在「设置 → 通用 → 键盘」启用。</p>
+      <p>点输入框左侧回形针，选中后可点 × 移除。窄屏打字时可点三横线展开，或先收起键盘。支持看图的模型会收到预览，其他文件以路径交给 OMP 处理。只读会话不开放上传。有本地语音识别的电脑可用 /voice。点「转写」才会加密传输音频；检查后加入草稿，最后自己点发送。也可在「设置 → 通用 → 键盘」启用系统听写。</p>
     </details>
     <details>
       <summary>从右栏查看进度和通知</summary>
@@ -224,7 +227,7 @@
         <a href="docs/INSTALL.md">安装</a><a href="docs/USAGE.md">使用手册</a><a href="docs/RELEASE.md">版本说明</a
         ><a href="docs/RESTORE.md">运行与恢复</a><a href="OMP-Pocket.html">离线演示</a>
       </div>
-      <small>OMP Pocket 2.8.0 · iPhone / iPad</small>
+      <small>OMP Pocket 2.9.1 · iPhone / iPad</small>
     </footer>
     <script>
       const snippets = {
@@ -238,7 +241,7 @@
         "ipad-window":
           "<strong>缩窄窗口后，点左上角的 OMP 图标打开会话。</strong>窗口按钮单独留位。调整窗口大小时，已输入的草稿仍保留在原会话。",
         "attachments":
-          "<strong>点回形针选图或文件。</strong>最多 4 个，单个 16 MB、合计 24 MB。点发送才上传到 Mac。听写请点系统键盘的麦克风，核对文字后发送。",
+          "<strong>点回形针选图或文件。</strong>最多 4 个，单个 16 MB、合计 24 MB。点发送才上传到 Mac。用 /voice 在电脑上本地转写，或点系统键盘的麦克风听写。核对文字后发送。",
         "history-preview":
           "<strong>看历史不会启动 OMP 进程。</strong>只有点「继续会话」才在 Mac 打开，原生工具权限不变。Mac 标签仅统计在线窗口。",
         "manage-background":

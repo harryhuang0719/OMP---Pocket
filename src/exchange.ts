@@ -75,6 +75,9 @@ export class Exchange {
         this.offers = [];
       }
   }
+  get uploadingRoom() {
+    return this.upload?.room;
+  }
   interrupt() {
     this.upload = undefined;
   }

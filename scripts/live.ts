@@ -9,6 +9,8 @@ import { connector, takeSupervised } from "./connector.ts";
 import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
 import { localClient } from "../src/collab.ts";
+import { UsageProvider } from "../src/usage-provider.ts";
+import { localSpeech } from "../src/speech-engine.ts";
 import { privateFolder } from "../src/workspace.ts";
 import { controlSocket } from "../src/console.ts";
 import { pilotRoom } from "./pilot.ts";
@@ -71,6 +73,7 @@ async function start() {
   const devices = new Devices(root),
     lab = pilotRoom();
   const stats = { authorized: 0, challenge: 0, paired: 0, left: 0, command: 0, denied: 0 };
+  const mac = localClient();
   const app = await createService({
     trial: {
       socket,
@@ -85,12 +88,14 @@ async function start() {
       terminal: {
         devices,
         port,
+        accounts: new UsageProvider(mac),
+        speech: localSpeech(),
         open: (b) =>
           new Desk(b, {
             work,
             data,
             picker: { home, agent: join(home, ".omp/agent") },
-            mac: localClient(),
+            mac,
             operatorRoot: root,
             discoverMac: settings.discoverMac,
             nativeNew,
@@ -124,8 +129,9 @@ async function start() {
     closing = true;
     // Let an owner-initiated shutdown response flush, then close both endpoints.
     local.stop(false);
-    app.revoke();
+    const speechStopped = app.drain();
     await Promise.all([app.desk?.shutdown(), tunnel.stop()]);
+    await speechStopped;
     app.close();
     for (const f of [socket, owner]) if (existsSync(f) && lstatSync(f).isSocket()) unlinkSync(f);
     process.exit(0);

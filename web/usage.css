@@ -1,0 +1,173 @@
+#usageCenter {
+  width: min(496px, calc(100vw - 20px));
+  padding-inline: 10px;
+  font: max(13px, var(--control-size)) / 1.45 var(--ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#usageTitle .usageNote {
+  margin-inline-start: 10px;
+  font-weight: 450;
+}
+#usageCenter button {
+  min-height: 44px;
+  min-width: 44px;
+}
+#usageCenter button:focus:not(:focus-visible) {
+  outline: none;
+}
+#usageScroll {
+  padding: 0 9px 6px;
+  overflow-anchor: none;
+  scrollbar-color: var(--track) transparent;
+}
+#usageScroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+#usageScroll:has(#usageSession:not([hidden])) {
+  min-height: min(335px, calc(var(--sheet-space, 100dvh) - 98px));
+  max-height: min(660px, calc(var(--sheet-space, 100dvh) - 98px));
+}
+#usageCenter :is(h3, h4, p, dl) {
+  margin: 0;
+}
+#usageCenter h3 {
+  font: 600 var(--page-title-size) / 1.4 var(--ui);
+  color: var(--strong);
+}
+#usageCenter h4 {
+  font: 600 max(13px, var(--control-size)) / 1.45 var(--ui);
+  color: var(--strong);
+}
+#usageCenter p {
+  margin-top: 4px;
+  line-height: 1.45;
+}
+#usageCenter :is(.usageNote, .usageWarn, .usageActive) {
+  font-size: max(12px, var(--detail-size));
+}
+#usageCenter .usageNote {
+  color: var(--muted);
+}
+#usageCenter :is(.usageWarn, .usageLow .usageValue) {
+  color: var(--red);
+  font-weight: 550;
+}
+#usageCenter .usageActive {
+  color: var(--accent);
+}
+#usageCenter .usageLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+#usageCenter .usageLine > :first-child {
+  margin-inline-end: auto;
+}
+#usageCenter .usageValue {
+  font: 550 max(13px, var(--control-size)) / 1.45 var(--term);
+}
+#usageCenter .usageMeter {
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+#usageCenter .usageMeter > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+}
+#usageCenter .usageLow .usageMeter > div {
+  background: var(--red);
+}
+#usageCenter .usageExpired .usageMeter {
+  display: none;
+}
+#usageCenter .usageExpired .usageValue {
+  color: var(--dim);
+}
+#usageContext {
+  padding-block: 7px 13px;
+}
+#usageContext .usageLine + .usageLine {
+  margin-top: 4px;
+}
+#usageCenter #usageNotice:empty {
+  display: none;
+}
+#usageCenter #usageNotice:not(:empty) {
+  margin: 0 0 10px;
+  color: var(--gold);
+}
+/* A refresh must not push the session or accounts down under the reader's finger. */
+#usageScroll:has(#usageSession:not([hidden])) #usageNotice {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#usageCenter #usageRefresh[aria-busy="true"] {
+  color: var(--accent);
+}
+#usageCenter h4.usageUnits {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: max(12px, var(--detail-size));
+}
+#usageCenter :is(#usageSession, #usageAccounts) {
+  border-top: 1px solid var(--high);
+  padding-block: 13px 14px;
+}
+#usageCenter .usageMetrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 0;
+  padding-block: 4px 8px;
+  gap: 6px 18px;
+  font-size: inherit;
+}
+#usageCenter .usageMetrics > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 5px;
+}
+#usageCenter .usageMetrics dt {
+  font-size: max(12px, var(--detail-size));
+}
+#usageCenter .usageMetrics + .usageMetrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  column-gap: 10px;
+}
+#usageCenter .usageMetrics + .usageMetrics > div {
+  flex-direction: column;
+}
+#usageCenter .usageAccount {
+  padding-top: 12px;
+}
+#usageCenter .usageAccount + .usageAccount {
+  margin-top: 15px;
+  border-top: 1px solid var(--line);
+}
+#usageCenter .usageWindow {
+  margin-top: 10px;
+}
+@media (max-width: 359px) {
+  #usageCenter {
+    padding-inline: 6px;
+  }
+  #usageCenter .usageMetrics > div {
+    flex-direction: column;
+  }
+  #usageCenter .usageMetrics + .usageMetrics {
+    column-gap: 6px;
+  }
+}

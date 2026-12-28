@@ -26,7 +26,7 @@ for (const engine of ["webkit", "chromium"]) {
     await p.locator("#rooms .room").nth(1).tap();
     // Long, locally generated output. No fixture requests are routed to a provider.
     for (let i = 0; i < 14; i++) {
-      await $("input").fill("/usage");
+      await $("input").fill("/context");
       await tap("send");
     }
     await p.waitForTimeout(210);
@@ -55,7 +55,7 @@ for (const engine of ["webkit", "chromium"]) {
     assert.equal(initially.id, returned.id, "unclamp on return to cover");
     assert(Math.abs(initially.scroll - returned.scroll) < 1, "restore clamped anchor");
     for (let i = 14; i < 23; i++) {
-      await $("input").fill("/usage");
+      await $("input").fill("/context");
       await tap("send");
     }
     await p.waitForTimeout(200);

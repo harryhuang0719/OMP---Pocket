@@ -130,6 +130,24 @@ for (const engine of [webkit, chromium]) {
     await idle();
     assert.deepEqual(await counts(), { turns: 3, workspaces: 0, native: 1 });
     assert(!(await $("entries").locator(".phone").allTextContents()).join(" ").includes("请先用 read"));
+    const beforeUsage = await $("entries").textContent();
+    await type("/usage");
+    await $("usageSession").getByText("模型步骤", { exact: true }).waitFor();
+    const metrics = await $("usageSession")
+      .locator("dl > div")
+      .evaluateAll((rows) =>
+        Object.fromEntries(
+          rows.map((r) => [r.querySelector("dt").innerText, r.querySelector("dd").innerText]),
+        ),
+      );
+    assert.equal(metrics["模型步骤"], "3");
+    assert.equal(metrics["用户提示"], "3");
+    assert.equal(metrics["工具调用"], "0");
+    await capture("usage");
+    await tap("usageClose");
+    assert.equal(await $("entries").textContent(), beforeUsage);
+    assert.deepEqual(await counts(), { turns: 3, workspaces: 0, native: 1 });
+    console.log(label, "PASS actual native OMP steps and prompts, no synthetic or extra turns");
     assert.equal(await local("table"), "ready-table");
     await $("entries").locator("table").first().waitFor();
     assert.deepEqual(await $("entries").locator("table th").allTextContents(), ["检查项", "结果"]);

@@ -2,7 +2,12 @@ import { version as webVersion } from "../package.json";
 import { shareGuide } from "./share-guide.ts";
 import { station } from "./station.ts";
 import { pickup } from "./pickup.ts";
-import { scoped } from "./sites.ts";
+import { scoped, activeSite, siteName } from "./sites.ts";
+import { usageVersion } from "../src/usage-types.ts";
+import { lifecycleVersion, type FinishView } from "../src/lifecycle.ts";
+import { usageCenter } from "./usage.ts";
+import { voiceComposer } from "./voice.ts";
+import { appendDictation, transcribeVoice } from "./voice-transfer.ts";
 import { testRoomLine, testRoomLabel } from "./system-copy.ts";
 import {
   localizedLabels,
@@ -88,6 +93,8 @@ export type Send =
   | { op: "command"; room: string; tx: string; line: string; confirm?: string; native?: true };
 export type Catalog = {
   hostVersion?: string;
+  voice?: boolean;
+  finishClose?: FinishView;
   serverTime?: number;
   desktop?: MacRecord[];
   archive?: Archive[];
@@ -388,6 +395,7 @@ export function createUI(
     preview: (file, ready) => refs.file(file, ready),
     dismiss: () => {
       dismissReading();
+      dismissPrivate();
       beforePanel();
       for (const id of [
         "recent",
@@ -610,7 +618,10 @@ export function createUI(
   function choose(id: string, waiting = false) {
     if (!waiting) cancelResume();
     const hadPage = ready && !$("shell").hidden && selected !== id;
-    if (id !== selected) dismissReading();
+    if (id !== selected) {
+      dismissReading();
+      dismissPrivate();
+    }
     refs.switchTo(selected, id);
     if (selected !== id) {
       reader.remember();
@@ -691,6 +702,7 @@ export function createUI(
   function clearScreen() {
     cancelResume();
     dismissReading();
+    dismissPrivate();
     reader.clear();
     navigation.reset();
     refs.clearFor(selected);
@@ -760,6 +772,14 @@ export function createUI(
     const error = fillSkill(name);
     if (error) toast(error);
   }
+  function canUseProjects() {
+    return (
+      canStart &&
+      !offline &&
+      center.allowed() &&
+      (demo || (!!catalog.nativeNew && (catalog.version ?? 0) >= 11))
+    );
+  }
   const folders = projects({
     stage: (id, items) => files.stage(id, items),
     hasFiles: (id) => files.has(id) || submitted.has(id),
@@ -776,11 +796,7 @@ export function createUI(
     refreshHub: () => workbench.refreshHub(),
     choose,
     send: request,
-    available: () =>
-      canStart &&
-      !offline &&
-      center.allowed() &&
-      (demo || (!!catalog.nativeNew && (catalog.version ?? 0) >= 11)),
+    available: canUseProjects,
     launch: async (project, title, epoch) => {
       if (startLock || submitted.has(selected)) throw new Error("busy");
       startLock = true;
@@ -1016,6 +1032,11 @@ export function createUI(
     canAdvance: () => workbench.canAdvance(),
     canListUnread: () => !offline && center.allowed() && !book().shortcuts.some((t) => t.alias === "unread"),
     canQuote: quoteAccess.allowed,
+    control: () => !offline && center.allowed(),
+    demo,
+    projects: canUseProjects,
+    version: () => catalog.version ?? 0,
+    voice: () => !offline && !!currentGrant(),
     nativeNew: () => !!catalog.nativeNew,
     canBrowse,
     closeSkills,
@@ -1040,6 +1061,96 @@ export function createUI(
     input.blur();
     if ($("drawer").classList.contains("open")) drawer(false);
   }
+  const activeHost = () =>
+    demo
+      ? msg("本地演示")
+      : siteName(activeSite) || (activeSite ? new URL(activeSite).hostname : location.hostname);
+  function currentGrant() {
+    const room = current(),
+      client = catalog.client;
+    if (!canStart || !room || room.lab || room.access !== "control" || !client?.control) return;
+    const scope = demo ? "demo-" + room.id : catalog.library?.reviewScopes?.[room.id]?.id;
+    if (scope) return { room: room.id, scope, epoch: client.epoch };
+  }
+  function grantKey() {
+    const grant = currentGrant();
+    return grant
+      ? JSON.stringify([
+          activeSite,
+          catalog.client?.id,
+          grant.room,
+          grant.scope,
+          grant.epoch,
+          current()?.historyRevision ?? 0,
+        ])
+      : "";
+  }
+  const consumption = usageCenter({
+    current,
+    demo,
+    host: activeHost,
+    available: () => demo || (catalog.version ?? 0) >= usageVersion,
+    grant: () => (offline ? "" : grantKey()),
+    async read(kind, refresh, signal) {
+      const grant = currentGrant();
+      if (offline || !grant) throw Error("stale");
+      return request({ op: "usage", kind, ...grant, refresh }, signal);
+    },
+  });
+  const speech = voiceComposer({
+    demo,
+    currentHost: activeHost,
+    grant: grantKey,
+    supported: () => !!catalog.voice && !demo,
+    needsUpdate: () => (catalog.version ?? 0) < lifecycleVersion,
+    online: () => !offline,
+    async transcribe(pcm, signal) {
+      const grant = currentGrant(),
+        owner = grantKey();
+      if (!grant || !catalog.voice || demo || (catalog.version ?? 0) < lifecycleVersion)
+        throw Error("voiceChanged");
+      if (offline) throw Error("offline");
+      return transcribeVoice(pcm, grant, signal, request, () => !offline && owner === grantKey());
+    },
+    insert(text) {
+      if (
+        !currentGrant() ||
+        offline ||
+        startLock ||
+        submitted.has(selected) ||
+        uncertain.has(selected) ||
+        files.busy(selected)
+      )
+        return msg("请先核对当前操作的回执。");
+      let combined: string;
+      try {
+        combined = appendDictation(input.value, text, input.maxLength);
+      } catch (error) {
+        if (errorCode(error) === "voiceLong") return msg("加入后超过 2,000 字，请缩短转写内容。");
+        if (errorCode(error) === "voiceCommand") return msg("语音只能加入普通消息。请先处理命令或文件引用。");
+        return msg("请核对转写文字。");
+      }
+      immediate = false;
+      editorUI.reset();
+      fillDraft(combined);
+      toast(msg("语音已加入草稿，尚未发送。"));
+    },
+  });
+  function dismissPrivate() {
+    consumption.close();
+    speech.close();
+  }
+  function openPrivate(name: "usage" | "voice") {
+    if (!current()) return toast(msg("请先选择会话"));
+    if (name === "voice" && (!currentGrant() || offline))
+      return toast(offline ? msg("请先重新连接。") : errors.view);
+    if (info.open) info.close();
+    beforePanel();
+    if (name === "voice") speech.open();
+    else consumption.open();
+  }
+  $("usageInfo").onclick = () => openPrivate("usage");
+  $("voiceInfo").onclick = $("voiceKey").onclick = () => openPrivate("voice");
   const older = scrollback({
     current,
     catalog: () => catalog,
@@ -1834,6 +1945,12 @@ export function createUI(
       $<HTMLButtonElement>(id).disabled = !canAdd;
     }
     showList();
+    const plan = s && catalog.finishClose?.[s.id];
+    const later = finishChoice(s);
+    $("traceFinish").hidden = !later;
+    const choice = plan ? msg("管理自动关闭") : msg("本轮成功后关闭后台");
+    if (later) $("traceFinish").querySelector("span")!.textContent = choice;
+    if (info.open) exitLabel(s);
     if (leaveRoom.open) reviewLeave();
     $("composer").hidden = !canStart && (!s || read);
     $("keys").hidden = $("composer").hidden;
@@ -1877,19 +1994,27 @@ export function createUI(
     $("probe").textContent = proof ? msg("再次写入") : msg("测试 YOLO 写入");
     $("model").textContent = s?.info?.model || (!s ? "" : s.lab ? "echo-test" : msg("Mac"));
     $("effort").textContent = s?.info?.effort || "";
-    if (s?.info?.window) {
-      const n = s.info.tokens ?? 0;
-      $("usage").textContent = compactNumber(n) + "/" + compactNumber(s.info.window);
-      $("usage").title =
-        msg("上下文 ") +
-        n.toLocaleString(uiLocale()) +
+    const tokens = s?.info?.tokens,
+      capacity = s?.info?.window;
+    const known = !!capacity && tokens !== undefined;
+    $("usage").textContent = capacity
+      ? (known ? compactNumber(tokens) : "—") + "/" + compactNumber(capacity)
+      : msg("用量");
+    $("usage").title = known
+      ? msg("上下文 ") +
+        tokens.toLocaleString(uiLocale()) +
         " / " +
-        s.info.window.toLocaleString(uiLocale()) +
-        " tokens";
-    } else $("usage").textContent = "";
-    $("usageKey").hidden = !s?.info?.window;
-    const load = s?.info?.window ? Math.min(100, (100 * (s?.info?.tokens ?? 0)) / s.info.window) : 0;
-    $("meter").style.width = String(Math.max(2, load)) + "%";
+        capacity.toLocaleString(uiLocale()) +
+        " tokens"
+      : msg("用量中心");
+    $("usageKey").hidden = $("usageInfo").hidden = !s;
+    $("usageKey").setAttribute("aria-label", msg("用量中心") + (known ? " · " + $("usage").title : ""));
+    $("voiceInfo").hidden = offline || !currentGrant();
+    $("voiceKey").hidden = $("voiceInfo").hidden || (!demo && !catalog.voice);
+    consumption.sync();
+    speech.sync();
+    const load = known ? Math.min(100, (100 * tokens) / capacity) : 0;
+    $("meter").style.width = load + "%";
     $("meter").className = load >= 88 ? "hot" : load >= 70 ? "warm" : "";
     $("modelKey").title = s?.info?.model || msg("命令列表");
     // The physical status strip accepts paint, but the system receives its taps.
@@ -1898,7 +2023,7 @@ export function createUI(
     $("stripModel").textContent = $("model").textContent;
     $("stripEffort").textContent = $("effort").textContent;
     $("stripUsage").textContent = $("usage").textContent;
-    $("deviceStrip").style.setProperty("--progress", Math.max(2, load) + "%");
+    $("deviceStrip").style.setProperty("--progress", load + "%");
     $("hint").textContent = demo
       ? msg("演示")
       : s?.info?.lastMs
@@ -1981,6 +2106,8 @@ export function createUI(
           : stream
             ? msg("正在生成回复")
             : msg("OMP 正在处理…");
+    if (plan && !s?.stopping)
+      $("progressLabel").textContent = msg("已设成功后关闭") + " · " + $("progressLabel").textContent;
     const p = s?.pending,
       pk = (p ? p.id + p.status : "") + (s?.queue && !read ? "q" + s.queue.revision : "");
     if (lastPending !== pk) {
@@ -1997,7 +2124,12 @@ export function createUI(
     }
     $("pending").hidden = !p?.text && !(s?.queue && !read);
     const statusCode = notices.get(selected);
-    const notice = statusCode ? errors[statusCode] : uiLabel(s?.notice || "");
+    const notice = statusCode
+      ? errors[statusCode] || errors.uncertain
+      : uiLabel(s?.notice || "") ||
+        (plan?.state === "settling"
+          ? msg("本轮已完成。离开会话且没有草稿后，后台将关闭。可用 /close 取消。")
+          : "");
     $("notice").hidden = !notice;
     $("notice").textContent = notice;
     const saved = s?.saved;
@@ -2034,6 +2166,7 @@ export function createUI(
       refs.clearResults();
       relay.cancel();
       files.clearSaved();
+      if (leaveRoom.open) leaveRoom.close();
       // The list may contain a private excerpt or search query.
       switcher.reset();
       unread.clear();
@@ -2334,6 +2467,21 @@ export function createUI(
     const { name, args } = c,
       s = current(),
       room = selected;
+    if (name === "usage" || name === "voice") {
+      if (args && !(name === "usage" && args.toLowerCase() === "show")) return toast(errors.args);
+      if (!s) return toast(msg("请先选择会话"));
+      if (name === "voice" && (!currentGrant() || offline))
+        return toast(offline ? msg("请先重新连接。") : errors.view);
+      if (!preserve) enter();
+      return openPrivate(name);
+    }
+    if (s && s.info?.kind !== "workspace" && args && (name === "model" || name === "effort"))
+      return toast(msg("请在原 OMP 窗口切换模型或推理强度。"));
+    if (
+      args &&
+      ["context", "tools", "stop", "cancel", "clear", "close", "fresh", "disconnect"].includes(name)
+    )
+      return toast(errors.args);
     if (["close", "handoff", "clear", "disconnect"].includes(name) && files.has(selected))
       return toast(msg("请先发送或移除草稿附件。"));
     if (name === "back" || name === "next") {
@@ -2671,14 +2819,14 @@ export function createUI(
       return;
     }
     if (!canStart) {
-      if (s && ["model", "session", "usage", "effort", "context", "tools"].includes(name) && !args) {
-        enter();
+      if (s && ["model", "session", "effort", "context", "tools"].includes(name) && !args) {
+        if (!preserve) enter();
         message(
           [
             s.alias,
             s.info?.model,
             s.info?.effort,
-            s.info?.window ? (s.info.tokens || 0) + " / " + s.info.window + " tokens" : "",
+            s.info?.window ? (s.info.tokens ?? "—") + " / " + s.info.window + " tokens" : "",
             s.lab ? msg("write · 隔离测试") : msg("Mac 共享"),
           ]
             .filter(Boolean)
@@ -2780,6 +2928,7 @@ export function createUI(
       const ids = [
         "context",
         "usage",
+        "voice",
         "session",
         "tools",
         "recent",
@@ -2795,10 +2944,18 @@ export function createUI(
         "split",
         "unpin",
       ];
+      const available = editorUI.getCommands();
       const options = ids.flatMap((key) => {
-        const cmd = parseLine("/" + key)?.spec;
+        const cmd = available.find((c) => c.name === key);
         return cmd
-          ? [{ name: "/" + cmd.name, value: "/" + cmd.name, desc: uiLabel(cmd.desc), kind: "run" as const }]
+          ? [
+              {
+                name: "/" + cmd.name,
+                value: "/" + cmd.name,
+                desc: editorUI.describe(cmd),
+                kind: "run" as const,
+              },
+            ]
           : [];
       });
       if (!offline && center.allowed() && !book().shortcuts.some((t) => t.alias === "unread")) {
@@ -2873,7 +3030,7 @@ export function createUI(
     if (current()) void command("/model", true);
     else fillCommand();
   };
-  $("usageKey").onclick = () => void command("/context", true);
+  $("usageKey").onclick = () => openPrivate("usage");
   $("closeDrawer").onclick = $("scrim").onclick = () => drawer(false);
   for (const b of document.querySelectorAll<HTMLElement>("[data-start]"))
     b.onclick = () => void command(b.dataset.start!, true);
@@ -2938,6 +3095,114 @@ export function createUI(
     if (s) void copy("/resume " + stamp(s));
   };
   $("cancelHandoff").onclick = () => handoff.close();
+  const finishButton = $<HTMLButtonElement>("finishClose");
+  let finishStart = 0,
+    changingFinish = false;
+  function finishChoice(room?: Room) {
+    if (
+      !room ||
+      !room.info?.windowId ||
+      !room.info.macKey ||
+      room.access !== "control" ||
+      room.lab ||
+      !catalog.client?.control ||
+      (catalog.version ?? 0) < lifecycleVersion ||
+      demo ||
+      offline
+    )
+      return;
+    const plan = catalog.finishClose?.[room.id];
+    if (plan) return { start: plan.start, enabled: false };
+    if (
+      !room.working ||
+      !room.progress?.start ||
+      room.waiting ||
+      room.pending ||
+      room.stopping ||
+      room.queue ||
+      room.saved
+    )
+      return;
+    return { start: room.progress.start, enabled: true };
+  }
+  function exitLabel(r?: Room) {
+    const choice = finishChoice(r);
+    $("exitLabel").textContent = choice
+      ? choice.enabled
+        ? msg("本轮成功后关闭后台")
+        : msg("管理自动关闭")
+      : r?.info?.windowId
+        ? msg("关闭会话和后台")
+        : r?.info?.kind === "share"
+          ? msg("仅断开手机")
+          : msg("退出当前会话");
+  }
+  function canSchedule(r: Room) {
+    return (
+      !startLock &&
+      !submitted.has(r.id) &&
+      !uncertain.has(r.id) &&
+      !files.has(r.id) &&
+      !(r.id === selected ? input.value : drafts.get(r.id))?.trim() &&
+      !refs.holds(r.id) &&
+      !inquiry.hasDraft(r) &&
+      !vault.reserved(r)
+    );
+  }
+  $("traceFinish").onclick = () => {
+    const room = current();
+    if (!room || !finishChoice(room)) return;
+    $<HTMLDialogElement>("traceSheet").close();
+    beginExit(room);
+  };
+  finishButton.onclick = async () => {
+    const room = rooms.find((r) => r.id === closingId),
+      choice = finishChoice(room),
+      client = catalog.client;
+    if (
+      !leaveRoom.open ||
+      changingFinish ||
+      !room ||
+      !client ||
+      !choice ||
+      !parking ||
+      !finishStart ||
+      choice.start !== finishStart ||
+      parking.token !== room.info?.windowId ||
+      (choice.enabled && !canSchedule(room))
+    )
+      return;
+    changingFinish = true;
+    const epoch = client.epoch;
+    reviewLeave();
+    try {
+      const response = await request({
+        op: "finishClose",
+        room: room.id,
+        token: parking.token,
+        epoch,
+        ...choice,
+      });
+      if (!catalog.client?.control || catalog.client.epoch !== epoch || catalog.client.id !== client.id)
+        return;
+      if (response?.enabled !== choice.enabled) throw Error("uncertain");
+      if (leaveRoom.open && closingId === room.id) leaveRoom.close();
+      toast(
+        choice.enabled ? msg("已设置。本轮成功后，离开会话即可自动关闭后台。") : msg("已取消本轮自动关闭。"),
+      );
+    } catch (e) {
+      if (leaveRoom.open && closingId === room.id) leaveRoom.close();
+      const code = errorCode(e);
+      toast(
+        code === "busy"
+          ? msg("请先处理草稿、排队任务或上传，再试一次。")
+          : msg("设置未确认。请重新打开 /close 核对。"),
+      );
+    } finally {
+      changingFinish = false;
+      if (leaveRoom.open) reviewLeave();
+    }
+  };
   // The dialog is tied to the room that opened it. Refresh its guards when
   // activity on the Mac changes, and check the target once more at confirmation.
   function reviewLeave() {
@@ -2989,10 +3254,32 @@ export function createUI(
       (blocked || detail);
     if (room && refs.review.holds(room.id))
       $("leaveText").textContent += msg(" 退出后需重新打开原会话才能继续批注。");
-    $("detachOnly").hidden = !room || !parking || !!blocked;
-    confirmLeave.disabled = !!blocked;
+    const option = finishChoice(room);
+    const offer = option && option.start === finishStart && parking?.token === room?.info?.windowId;
+    $("finishOption").hidden = !offer;
+    if (offer && room && option) {
+      const held = option.enabled && !canSchedule(room);
+      $("finishHint").textContent = held
+        ? msg("请先处理草稿、排队任务或上传，再试一次。")
+        : option.enabled
+          ? msg(
+              "仅限本轮。退出页面或切换会话后，等任务成功、结果已保存且没有草稿时关闭。失败或停止不会触发。",
+            )
+          : msg("已设置本轮成功后关闭。正在查看、有草稿或等待审批时会保留。取消不影响常规空闲回收。");
+      finishButton.disabled = held || changingFinish;
+      finishButton.toggleAttribute("data-cancel", !option.enabled);
+      finishButton.textContent = changingFinish
+        ? msg("正在保存…")
+        : option.enabled
+          ? msg("本轮成功后关闭后台")
+          : msg("取消本轮自动关闭");
+    }
+    $("detachOnly").hidden =
+      !room || !parking || !!blocked || changingFinish || !!catalog.finishClose?.[closingId];
+    confirmLeave.hidden = !!(offer && blocked);
+    confirmLeave.disabled = !!blocked || changingFinish;
     confirmLeave.textContent = parking ? msg("关闭后台") : msg("确认退出");
-    $("cancelLeave").textContent = blocked ? msg("返回") : msg("取消");
+    $("cancelLeave").textContent = blocked || offer ? msg("返回") : msg("取消");
     return !blocked;
   }
   function beginExit(room?: Room, host?: typeof parking) {
@@ -3000,6 +3287,7 @@ export function createUI(
     info.close();
     beforePanel();
     closingId = room?.id ?? "";
+    finishStart = finishChoice(room)?.start ?? 0;
     parking =
       host ??
       (room?.info?.windowId && room.info.macKey
@@ -3069,11 +3357,7 @@ export function createUI(
   function paintInfo() {
     const r = current();
     $("exitRoom").hidden = !r || !canStart;
-    $("exitLabel").textContent = r?.info?.windowId
-      ? msg("关闭会话和后台")
-      : r?.info?.kind === "share"
-        ? msg("仅断开手机")
-        : msg("退出当前会话");
+    exitLabel(r);
     $("handoffRow").hidden = demo || !daily || r?.info?.kind !== "workspace" || r.access !== "control";
     $("infoName").textContent = r
       ? displayTitle(book().marks[roomRef(r)], testRoomLabel(r))
@@ -3274,13 +3558,16 @@ export function createUI(
     offline: () => offline,
     ask: request,
     before: () => {
+      dismissPrivate();
       beforePanel();
       reader.remember();
+      if (catalog.finishClose?.[selected]) onPresence();
       if (info.open) info.close();
       if (selected) sessionStorageSafe("last", selected);
     },
     back: () => {
       if (!$("shell").hidden) {
+        if (catalog.finishClose?.[selected]) onPresence();
         layout.measure();
         resize();
       }
@@ -3428,6 +3715,7 @@ export function createUI(
     taskLink(id: string) {
       cancelResume();
       dismissReading();
+      dismissPrivate();
       workbench.clearPath();
       workbench.hide();
       void refs.review.link(id).then((opened) => {
@@ -3437,6 +3725,7 @@ export function createUI(
     clear(text: () => string, retry = false) {
       cancelResume();
       dismissReading();
+      dismissPrivate();
       workbench.wipe();
       relay.cancel();
       center.reset();
@@ -3512,9 +3801,11 @@ export function createUI(
       ])
         $(id).replaceChildren();
     },
+    version: () => catalog.version ?? 0,
     presence() {
       const held = heldRooms();
-      return { focus: document.hidden ? "" : selected, hold: held.slice(0, 12) };
+      const left = document.hidden || (workbench.visible() && !!catalog.finishClose?.[selected]);
+      return { focus: left ? "" : selected, hold: held.slice(0, 12) };
     },
     persist() {
       reader.remember();

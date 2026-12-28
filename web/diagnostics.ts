@@ -230,8 +230,10 @@ export function diagnostics(o: {
     showKeep();
     probe.hidden = true;
     probe.textContent = "";
-    nav.hidden = !o.allowed() || o.demo;
-    view.disabled = !canRead();
+    nav.hidden = !o.allowed();
+    view.disabled = !o.demo && !canRead();
+    report.hidden = o.demo;
+    $("reportHint").hidden = o.demo;
     report.disabled = !o.allowed() || o.demo;
     summary.replaceChildren();
     last = undefined;

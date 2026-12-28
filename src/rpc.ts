@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { Workspace, hostTools, privateFolder, systemPrompt, WORKSPACE_NOTICE } from "./workspace.ts";
 import { Fault, requireThat, Session, textOnly, type Outbound } from "./session.ts";
 import { HOST, isolatedEnv, type HostOS } from "./platform.ts";
+import { workspaceUsage } from "./session-usage.ts";
+import type { SessionUsage } from "./usage-types.ts";
 
 type Packet = Record<string, any>;
 const validId = (v: unknown) =>
@@ -434,6 +436,17 @@ export class RPC {
     );
     this.prompt({ t: "prompt", text: text.trim(), followUp: true }, "mac");
   }
+  private readingUsage?: Promise<SessionUsage>;
+  async sessionUsage(): Promise<SessionUsage> {
+    requireThat(!this.closed && this.verified, 410, "closed");
+    if (this.readingUsage) return this.readingUsage;
+    this.readingUsage = this.request("get_session_stats").then((stats) => workspaceUsage(stats));
+    try {
+      return await this.readingUsage;
+    } finally {
+      this.readingUsage = undefined;
+    }
+  }
   async refresh(state?: any) {
     const s = state ?? (await this.request("get_state"));
     requireThat(s.sessionId === this.options.sessionId, 409, "mismatch");
@@ -482,7 +495,7 @@ export class RPC {
     requireThat(!this.active && !this.closed, 409, "busy");
     this.active = true;
     try {
-      const ro = ["model", "effort", "context", "tools", "usage", "session", "tree"].includes(name) && !args;
+      const ro = ["model", "effort", "context", "tools", "session"].includes(name) && !args;
       requireThat(ro || !this.session.busy, 409, "busy");
       if (name === "model") {
         const set = await this.models();
@@ -526,16 +539,6 @@ export class RPC {
         await this.request("compact", args ? { customInstructions: args } : {}, 160000);
         await this.refresh();
         return "已压缩上下文。";
-      }
-      if (name === "usage") {
-        const s = await this.request("get_session_stats");
-        return [
-          "当前会话 · token",
-          "输入    " + (s.tokens.input ?? 0),
-          "输出    " + (s.tokens.output ?? 0),
-          "缓存读  " + (s.tokens.cacheRead ?? 0),
-          "工具    " + s.toolCalls,
-        ].join("\n");
       }
       if (name === "session") {
         const r = await this.refresh();

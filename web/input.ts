@@ -1,8 +1,16 @@
 import { msg, uiLabel } from "./locale.ts";
+import { hubVersion } from "../src/project-hub.ts";
 import { attachCaret } from "./caret.ts";
 import { skillRows } from "./skills.ts";
 import { $, el } from "./render.ts";
-import { definitions, parseLine, type Archive, type MacRecord } from "../src/commands.ts";
+import {
+  definitions,
+  legacyShortcut,
+  parseLine,
+  type Archive,
+  type MacRecord,
+  type CommandSpec,
+} from "../src/commands.ts";
 import type { Room } from "./ui.ts";
 export type Candidate = {
   name: string;
@@ -19,6 +27,11 @@ export function editor(actions: {
   attached: () => boolean;
   resize: () => void;
   scopes: () => boolean;
+  control: () => boolean;
+  projects: () => boolean;
+  voice: () => boolean;
+  demo: boolean;
+  version: () => number;
   canReturn: () => boolean;
   canAdvance: () => boolean;
   canQuote: () => boolean;
@@ -146,43 +159,117 @@ export function editor(actions: {
     }
     fill(opt.value, false);
   }
+  // Both menus must agree, including when the input already holds a draft.
   const getCommands = () => {
     const s = actions.current(),
-      kind = s?.info?.kind;
-    return definitions.filter((c) => {
-      if (c.name === "bookmarks" || c.name === "progress" || c.name === "unread")
-        return (
-          (c.name === "bookmarks" ? actions.scopes() : !!s && !s.lab && actions.canQuote()) &&
-          !actions.book().shortcuts.some((v) => v.alias === c.name)
-        );
-      if (c.name === "outline" || c.name === "quote" || c.name === "artifacts" || c.name === "reader")
-        return (
-          !!s &&
-          (c.name !== "quote" || actions.canQuote()) &&
-          !actions.book().shortcuts.some((v) => v.alias === c.name)
-        );
-      if (c.name === "review" || c.name === "accept")
-        return (
-          !!s && s.access === "control" && !s.lab && !actions.book().shortcuts.some((v) => v.alias === c.name)
-        );
-      if (c.name === "back" || c.name === "next")
-        return (
-          (c.name === "back" ? actions.canReturn() : actions.canAdvance()) &&
-          !actions.book().shortcuts.some((s) => s.alias === c.name)
-        );
-      if (c.name === "hub")
-        return actions.scopes() && !actions.book().shortcuts.some((s) => s.alias === "hub");
-      if (c.name === "mac") return !!actions.desktop() || (actions.scopes() && !!actions.relay());
-      if (["skills", "skill"].includes(c.name)) return actions.scopes() && actions.canBrowse();
-      if (c.group === "screen") return c.name !== "attach" || actions.scopes();
-      if (c.name === "isolated") return actions.nativeNew();
-      if (["new", "resume", "lab"].includes(c.name)) return actions.scopes();
-      if (!s) return false;
-      if (s.access === "view" && ["stop", "steer", "queue", "cancel", "rename"].includes(c.name))
-        return false;
-      return c.group === "all" || c.group === kind;
+      kind = s?.info?.kind,
+      host = actions.scopes(),
+      controller = actions.control(),
+      control = controller && host,
+      writable = control && s?.access === "control",
+      browse = actions.canBrowse(),
+      aliases = browse ? actions.book().shortcuts : [],
+      version = actions.demo ? Infinity : actions.version();
+    return definitions.filter(({ name, group }) => {
+      if (aliases.length && legacyShortcut(name) && aliases.some((v) => v.alias === name)) return false;
+      switch (name) {
+        case "usage":
+          return !!s;
+        case "voice":
+          return actions.voice();
+        case "skills":
+        case "skill":
+        case "shortcut":
+          return browse;
+        case "back":
+          return actions.canReturn();
+        case "next":
+          return actions.canAdvance();
+        case "project":
+          return actions.projects();
+        case "materials":
+          return actions.projects() && version >= 22;
+        case "hub":
+          return actions.projects() && version >= hubVersion;
+        case "search":
+        case "bookmarks":
+        case "new":
+        case "lab":
+          return control;
+        case "isolated":
+          return control && actions.nativeNew();
+        case "resume":
+          return host;
+        case "mac":
+          return control && (!!actions.desktop() || !!actions.relay());
+        case "attach":
+          return host;
+        case "history":
+        case "copy":
+        case "find":
+        case "cls":
+        case "pin":
+        case "split":
+        case "unpin":
+        case "changes":
+        case "outline":
+        case "reader":
+        case "artifacts":
+          return !!s;
+        case "get":
+        case "review":
+        case "accept":
+        case "relay":
+        case "unread":
+          return writable && !s.lab;
+        case "progress":
+          return writable && !s.lab && version >= 17;
+        case "quote":
+          return actions.canQuote();
+        case "context":
+        case "model":
+        case "session":
+        case "tools":
+        case "effort":
+          return !!s && controller;
+        case "close":
+          return control && !!s;
+        case "handoff":
+          return writable && kind === "workspace" && !!actions.desktop() && !actions.demo;
+        case "steer":
+        case "stop":
+          return writable && s.working && !s.stopping;
+        case "cancel":
+          return writable && !!s.queue?.items.length;
+        case "proof":
+        case "slow":
+          return controller && !!s?.lab;
+        case "queue":
+          return writable && !s.lab;
+        case "agents":
+        case "hosts":
+        case "home":
+        case "recover":
+        case "tasks":
+        case "notify":
+        case "resources":
+        case "health":
+          return host;
+      }
+      return group === "screen" || (writable && (group === "all" || group === kind));
     });
   };
+  function describe(c: CommandSpec) {
+    if (c.name === "new")
+      return actions.nativeNew() ? msg("Mac 原生 · 本机技能与 MCP") : msg("隔离工作区 · YOLO");
+    if (c.name === "mac" && !actions.desktop()) return msg("仅主动分享");
+    if (actions.current()?.info?.kind !== "workspace") {
+      if (c.name === "model") return msg("查看当前模型（只读）");
+      if (c.name === "effort") return msg("查看当前推理强度（只读）");
+      if (c.name === "tools") return actions.canBrowse() ? msg("查看主机工具目录") : msg("查看会话工具说明");
+    }
+    return uiLabel(c.desc);
+  }
   const allUnread = () => ({
     name: "/unread all",
     desc: msg("查看未读会话"),
@@ -203,7 +290,7 @@ export function editor(actions: {
               ? 1.5
               : terms.some((n) => n.includes(text)) ||
                   c.desc.includes(text) ||
-                  uiLabel(c.desc).toLowerCase().includes(text)
+                  describe(c).toLowerCase().includes(text)
                 ? 2
                 : 3;
         return { score, c };
@@ -214,14 +301,7 @@ export function editor(actions: {
       const arg = c.hint.startsWith("<");
       return {
         name: "/" + c.name + (c.hint === "[名称]" || c.hint.startsWith("<") ? " " + uiLabel(c.hint) : ""),
-        desc:
-          c.name === "new"
-            ? actions.nativeNew()
-              ? msg("Mac 原生 · 本机技能与 MCP")
-              : msg("隔离工作区 · YOLO")
-            : c.name === "mac" && !actions.desktop()
-              ? msg("仅主动分享")
-              : uiLabel(c.desc),
+        desc: describe(c),
         value: "/" + c.name + (arg ? " " : ""),
         kind: (arg ? "complete" : "run") as Candidate["kind"],
       };
@@ -599,6 +679,8 @@ export function editor(actions: {
   return {
     dismiss,
     list,
+    getCommands,
+    describe,
     sessions,
     models,
     show,

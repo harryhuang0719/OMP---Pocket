@@ -1,5 +1,7 @@
 import { Delegates } from "./delegates.ts";
 import { RunLog } from "./run-log.ts";
+import { NativeUsage } from "./session-usage.ts";
+import type { SessionUsage } from "./usage-types.ts";
 import { Transcript } from "./transcript.ts";
 import { compactText } from "./reply-parts.ts";
 import {
@@ -140,6 +142,17 @@ export class Session {
   private result: "failed" | "stopped" | undefined;
   private steps = 0;
   private readonly log = new RunLog();
+  private nativeUsage?: NativeUsage;
+  sessionUsage(): SessionUsage {
+    this.expire();
+    requireThat(this.live && !this.ended && this.allowReplies, 410, "closed");
+    const totals = this.nativeUsage?.summary(this.selectedMac ? undefined : this.started);
+    return {
+      ...(totals ?? { source: "unavailable" }),
+      context: this.info?.tokens,
+      window: this.info?.window,
+    };
+  }
   private readonly delegates = new Delegates();
   private get canInspectAgents() {
     return this.live && !this.ended && !this.lab && this.info?.kind === "share" && this.access === "control";
@@ -287,6 +300,9 @@ export class Session {
   private queuedOnHost = 0;
   get needsInput() {
     return this.waiting.size > 0;
+  }
+  get hasUnsettledInput() {
+    return !!(this.pending || this.saved || this.turnGuard || this.queue.items.length || this.queuedOnHost);
   }
   get resourceState(): "waiting" | "queued" | "busy" | undefined {
     if (this.needsInput) return "waiting";
@@ -470,6 +486,7 @@ export class Session {
     this.live = false;
     this.ended = true;
     this.items.clear();
+    this.nativeUsage = undefined;
     this.stream = "";
     this.pending = null;
     this.receipts.clear();
@@ -569,6 +586,7 @@ export class Session {
         role = "mac";
       }
       if (m.role === "assistant") {
+        if (this.nativeUsage && !("synthetic" in m && m.synthetic)) this.nativeUsage.record(m);
         this.stream = "";
         if (!historical && (m.stopReason === "error" || m.stopReason === "aborted")) {
           this.result = m.stopReason === "aborted" ? "stopped" : "failed";
@@ -582,6 +600,7 @@ export class Session {
       }
     }
     if (!role || !text) return;
+    if (role === "mac" || role === "phone") this.nativeUsage?.prompt();
     if (!historical && this.resuming && (role === "mac" || role === "phone")) this.newTurn();
     const at = historical ? Date.parse(e.timestamp) : Date.now();
     // On native re-attach the last non-synthetic human message is a better
@@ -633,6 +652,7 @@ export class Session {
       this.left = f.entryCount;
       this.live = this.left === 0;
       this.state(f.state);
+      if (this.allowReplies) this.nativeUsage = new NativeUsage();
       this.change();
       return;
     }

@@ -91,6 +91,102 @@ for (const engine of [webkit, chromium]) {
       (host) => document.querySelector("#mode").innerText === host,
       hostLabel.toUpperCase(),
     );
+    if (process.argv.includes("--finish")) {
+      const title = en ? "Release check" : "收尾检查";
+      await type("/rename " + title);
+      await p.getByRole("heading", { name: title, exact: true }).waitFor();
+      assert.deepEqual(await processes(), { panes: 1, alive: 1, seen: 1 });
+      // A controlled turn keeps the dialog open through a small-screen rotation.
+      await local("run-start");
+      await tap("progress");
+      await $("traceFinish").waitFor();
+      await capture("finish-trace");
+      await tap("traceFinish");
+      await p.locator("#finishClose:enabled").waitFor();
+      await p.setViewportSize({ width: 320, height: 568 });
+      await noOverflow("#leaveRoom");
+      await capture("finish-option");
+      assert(await $("confirmLeave").isDisabled());
+      assert((await $("finishClose").boundingBox()).height >= 44);
+      await tap("finishClose");
+      await $("progressLabel")
+        .getByText(en ? /Close on success/ : /已设成功后关闭/)
+        .waitFor();
+      await type("/close");
+      await p.locator("#finishClose[data-cancel]:enabled").waitFor();
+      await capture("finish-cancel");
+      await tap("finishClose");
+      await $("leaveRoom").waitFor({ state: "hidden" });
+      await p.waitForFunction(
+        () => !/已设成功后关闭|Close on success/.test(document.getElementById("progressLabel").textContent),
+      );
+      await local("run-settle");
+      await local("run-end");
+      await idle();
+      await $("entries").getByText("复查完成。", { exact: false }).last().waitFor();
+      await p.setViewportSize({ width: 393, height: 852 });
+      await type("/tasks");
+      await $("pastJobs").locator("[data-ticket]").first().waitFor();
+      await close();
+      assert.equal((await processes()).alive, 1);
+      // Now let real OMP stream, persist and close. No injected success event.
+      await type("仅用于断线验证");
+      await $("progress").waitFor();
+      await type("/close");
+      await p.locator("#finishClose:enabled:not([data-cancel])").waitFor();
+      await tap("finishClose");
+      await $("progressLabel")
+        .getByText(en ? /Close on success/ : /已设成功后关闭/)
+        .waitFor();
+      await $("input").fill("Keep my draft");
+      await $("input").blur();
+      await tap("openInfo");
+      await tap("homeInfo");
+      await $("stationTitle").waitFor();
+      await p.waitForFunction(() => document.getElementById("notice").textContent.includes("/close"));
+      await p.keyboard.press("Escape");
+      await $("station").waitFor({ state: "hidden" });
+      assert.equal(await $("input").inputValue(), "Keep my draft");
+      await $("input").fill("");
+      await type("/resources");
+      await p.locator('.finish-close[data-state="settling"]').waitFor();
+      await capture("finish-retained");
+      assert(await $("releaseIdle").isDisabled());
+      await close();
+      assert.equal((await processes()).alive, 1);
+      await tap("openInfo");
+      await tap("homeInfo");
+      await $("stationTitle").waitFor();
+      await p.waitForFunction(() => document.getElementById("name").textContent === "OMP Pocket");
+      assert.deepEqual(JSON.parse(await local("release-proof")), {
+        panes: 0,
+        active: 0,
+        gone: 1,
+        awaitingReap: 0,
+        unlocked: 1,
+      });
+      await p.reload();
+      await $("shell").waitFor();
+      await type("/tasks");
+      await $("pastJobs")
+        .locator('[data-ticket][data-kind="finished"]')
+        .filter({ hasText: title })
+        .first()
+        .tap();
+      await $("refOutput")
+        .getByText(/最后比对原始文件|compare the original|original file/i)
+        .first()
+        .waitFor();
+      await capture("finish-result");
+      assert.deepEqual(await processes(), { panes: 0, alive: 0, seen: 1 });
+      assert.equal((await counts()).turns, 1);
+      assert.deepEqual(errors, []);
+      console.log(
+        label,
+        "PASS one-turn opt-in/cancel, draft and foreground protection, real OMP exit, write lease freed, saved answer reopened without launching OMP",
+      );
+      continue;
+    }
     await type(en ? "/rename Export review" : "/rename 导出复核");
     await p.getByRole("heading", { name: en ? "Export review" : "导出复核" }).waitFor();
     await type("选择导出格式");
@@ -101,6 +197,13 @@ for (const engine of [webkit, chromium]) {
     await tap("viewResources");
     await p.locator('.process-line[data-state="waiting"]').waitFor();
     assert(await $("releaseIdle").isDisabled());
+    assert.match(await p.locator(".process-facts").innerText(), en ? /input or approval/ : /回答或审批/);
+    assert.equal(await p.locator(".idle-countdown").count(), 0);
+    assert.match(
+      await p.locator(".resource-host .process-main b").innerText(),
+      /(RSS|Footprint|占用) [\d.]+ [MG]iB/,
+    );
+    assert.equal(await p.locator(".speech-current, .speech-peak").count(), 0);
     await capture("waiting");
     await close();
     await tap("questionOpen");
@@ -176,6 +279,24 @@ for (const engine of [webkit, chromium]) {
     };
     assert.equal(await p.locator(".process-line").count(), 2);
     assert.match(await $("resourceBody").innerText(), /MiB|GiB/);
+    assert.equal(await p.locator(".process-line .process-main").count(), 2);
+    assert.match(await p.locator(".process-summary span").innerText(), /(RSS|Footprint|占用) [\d.]+ [MG]iB/);
+    assert.match(
+      await p.locator('[data-state="active"] .process-facts').innerText(),
+      en ? /In view/ : /正在查看/,
+    );
+    const countdown = p.locator('.process-line[data-state="idle"] .idle-countdown');
+    const firstTick = await countdown.innerText();
+    assert.match(firstTick, en ? /Auto-release in ~\d+:\d\d/ : /约 \d+:\d\d 后自动释放/);
+    await p.waitForFunction(
+      (previous) => {
+        const next = document.querySelector(".idle-countdown")?.innerText;
+        return next && next !== previous;
+      },
+      firstTick,
+      { timeout: 4000 },
+    );
+    assert.equal(await p.locator(".idle-countdown").count(), 1);
     await p.emulateMedia({ colorScheme: "dark" });
     await capture("phone");
     await p.setViewportSize({ width: 320, height: 568 });
@@ -196,6 +317,7 @@ for (const engine of [webkit, chromium]) {
       .getByText(en ? "Released 1" : "已释放 1", { exact: false })
       .waitFor({ timeout: 45000 });
     await p.locator("#releaseIdle:disabled").waitFor();
+    assert.equal(await p.locator(".idle-countdown").count(), 0);
     await confirmExit();
     assert.equal(await $("name").textContent(), en ? "Current project" : "当前项目");
     assert.equal((await counts()).turns, 3);

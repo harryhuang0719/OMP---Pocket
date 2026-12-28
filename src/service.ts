@@ -1,7 +1,11 @@
 import { validMinutes, type Scan } from "./resources.ts";
 import { clientStyles, precompress, acceptsGzip, mermaidWorker } from "./web-assets.ts";
 import { version as hostVersion } from "../package.json";
-import { hubVersion } from "./project-hub.ts";
+import { lifecycleVersion } from "./lifecycle.ts";
+import { FinishClose } from "./finish-close.ts";
+import type { UsageProvider } from "./usage-provider.ts";
+import type { SpeechEngine } from "./speech-engine.ts";
+import { validVoiceRequest, VoiceInput } from "./voice.ts";
 import { validLocation } from "./reading.ts";
 import { validReplyRequest } from "./reply-parts.ts";
 import { validQueueEdit } from "./turns.ts";
@@ -37,6 +41,7 @@ type Device = {
   last?: number;
   visible?: boolean;
   presenceStamp?: number;
+  awayAt?: number;
   resourcePlan?: { epoch: number; expires: number; scan: Scan };
   resourceReads?: number[];
   preview?: { key: string; id: string; token: string; expires: number };
@@ -58,6 +63,14 @@ const headers: Record<string, string> = {
 const response = (body: string | Uint8Array<ArrayBuffer>, status = 200, mime = "application/jose") =>
   new Response(body, { status, headers: { ...headers, "content-type": mime } });
 const blank = (status: number) => response("", status, "text/plain");
+function allowLocalRecording(res: Response) {
+  res.headers.set("permissions-policy", "camera=(), geolocation=(), microphone=(self)");
+  res.headers.set(
+    "content-security-policy",
+    res.headers.get("content-security-policy") + "; media-src blob:",
+  );
+  return res;
+}
 const exact = (obj: any, keys: string[]) =>
   obj &&
   typeof obj === "object" &&
@@ -148,7 +161,13 @@ async function assets(trial: boolean, terminal = false) {
 export interface Trial {
   socket: string;
   host?: string;
-  terminal?: { devices: Devices; port: number; open: (b: Bridge) => Desk };
+  terminal?: {
+    devices: Devices;
+    port: number;
+    open: (b: Bridge) => Desk;
+    accounts?: Pick<UsageProvider, "read" | "clear">;
+    speech?: SpeechEngine;
+  };
   previous?: { forward: (req: Request) => Promise<Response>; retire: () => Promise<void> };
   allow: (headers: Headers) => Promise<boolean>;
   ensureRoom: (b: Bridge) => Promise<void>;
@@ -194,6 +213,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const taskId = desk?.organizer.observe(event);
     tasks?.event(event, taskId, s);
     push?.notify(taskId ? { ...event, target: taskId } : event, foreground, review);
+    finish?.observe(event, taskId);
   }, now);
   let scheduled = false;
   function sample() {
@@ -219,6 +239,23 @@ export async function createService(options: { lab?: boolean; now?: () => number
   }
   const bridge = makeBridge(changed, terminal?.port ?? 0);
   const desk = terminal?.open(bridge);
+  const voice = terminal?.speech && new VoiceInput(terminal.speech, now);
+  if (desk) desk.transferActive = (id) => voice?.room === id || exchange?.uploadingRoom === id;
+  const finish =
+    desk &&
+    new FinishClose({
+      now,
+      changed: notifyChange,
+      authorized: (owner) => trusted(owner) && (!writer || stamp(writer) === owner),
+      current: (room) => bridge.sessions.get(room.id) === room,
+      protected: (room) => stopping || desk.protectedRoom(room.id),
+      retained: (room, ticket, start) => !tasks?.unavailable && desk.organizer.retained(room, ticket, start),
+      release: (room, token, valid) => desk.park(room.info!.macKey!, token, valid, true),
+    });
+  function releasePrivate() {
+    voice?.forget();
+    terminal?.accounts?.clear();
+  }
   let invite: { key: CryptoKey; expires: number } | null = null;
   let device: Device | null = null;
   const phones = new Map<string, Device>();
@@ -245,11 +282,26 @@ export async function createService(options: { lab?: boolean; now?: () => number
     writes = 0;
   let lastClaim = "";
   let entering = false;
+  let stopping = false;
+  const canStop = () =>
+    !!desk &&
+    !!terminal &&
+    !stopping &&
+    !entering &&
+    !writes &&
+    !finish?.busy &&
+    !voice?.busy &&
+    !exchange?.uploadingRoom &&
+    !terminal.devices.state().pending &&
+    ![...phones.values()].some((phone) => phone.held?.some((id) => bridge.sessions.get(id)?.live)) &&
+    desk.canStop;
   let epoch = 0;
   let attempts = 0,
     window = now(),
     lastSweep = 0;
   const revoke = () => {
+    releasePrivate();
+    finish?.clear();
     tasks?.prune(true);
     exchange?.interrupt();
     exchange?.sweep();
@@ -279,6 +331,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
   function drop(id: string) {
     if (!phones.delete(id)) return;
     if (id === writer) {
+      releasePrivate();
       exchange?.interrupt();
       writer = "";
       controlVersion++;
@@ -309,10 +362,17 @@ export async function createService(options: { lab?: boolean; now?: () => number
   };
   const timer = setInterval(() => {
     sweep();
+    voice?.sweep((id, kid) => {
+      const room = bridge.sessions.get(id);
+      return phones.get(writer)?.kid === kid && !!room?.live && room.access === "control" && !room.lab;
+    });
     sample();
     tasks?.prune();
     exchange?.sweep();
-    desk?.background();
+    if (!stopping) {
+      finish?.tick();
+      desk?.background();
+    }
   }, 1000);
   timer.unref();
   const wait = (sig: AbortSignal) =>
@@ -335,6 +395,11 @@ export async function createService(options: { lab?: boolean; now?: () => number
       encoded.length > 24000 &&
       (!terminal ||
         (data?.message?.op !== "upload" &&
+          !(
+            data?.message?.op === "voice" &&
+            data.message.kind === "part" &&
+            data.message.data instanceof Uint8Array
+          ) &&
           !(data?.message?.op === "materials" && data.message.kind === "piece") &&
           !(data?.message?.op === "exchange" && data.message.kind === "piece")))
     )
@@ -371,6 +436,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     if (!resume && body !== "begin") return blank(409);
     const generation = epoch;
     const claim = await issueChallenge(now() + 90000, !!terminal, accessHost);
+    if (stopping) return blank(503);
     if (epoch !== generation) return blank(401);
     if (claims.size >= 12) claims.delete(claims.keys().next().value!);
     lastClaim = claim.nonce;
@@ -389,6 +455,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const grant = claims.get(cid);
     if (!grant || grant.peer !== peer || grant.key.expires < now()) return blank(401);
     const { id, fromPhone, fromMac, point } = await grant.key.consume(payload);
+    if (stopping) return blank(503);
     if (grant !== claims.get(cid) || grant.key.expires < now() || (!terminal && entering)) return blank(401);
     claims.delete(cid);
     if (!terminal) entering = true;
@@ -415,11 +482,14 @@ export async function createService(options: { lab?: boolean; now?: () => number
           visible: true,
           held: prior?.held,
           focus: prior?.focus,
+          awayAt: prior?.awayAt,
         };
         if (!writer && !phones.size) {
           writer = auth.id;
           controlVersion++;
+          finish?.resume(stamp(writer));
         }
+        if (prior && auth.id === writer) voice?.clear();
         phones.set(auth.id, ticket);
         changed();
         const reply = await box(fromMac, {
@@ -463,6 +533,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     if (d && d.peer !== peer) return blank(401);
     if (!d) return trial?.previous ? await trial.previous.forward(req) : blank(401);
     const { id, message: m, at } = await read(req, d.fromPhone, encoded);
+    if (stopping) return blank(503);
     if (!current(d) || d.seen.has(id) || d.seen.size >= 5500) return blank(401);
     d.seen.set(id, at);
     let value: unknown,
@@ -475,6 +546,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "send",
         "command",
         "park",
+        "finishClose",
         "upload",
         "discard",
         "resumeUpload",
@@ -512,17 +584,61 @@ export async function createService(options: { lab?: boolean; now?: () => number
       ].includes(m?.op);
     if (mutates) writes++;
     try {
-      if (mutates || m?.op === "replyPart") requireThat(d.id === writer, 409, "observer");
+      const controllerRead = m?.op === "replyPart" || m?.op === "usage" || m?.op === "voice";
+      if (mutates || controllerRead) requireThat(d.id === writer, 409, "observer");
       if (peer && (m?.op === "push" || m?.op === "pushTest")) throw new Fault(403, "view");
       if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
         await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
         if (!current(d) || req.signal.aborted || (d.id && d.id !== writer)) return blank(401);
       }
       const room = typeof m?.room === "string" ? bridge.sessions.get(m.room) : undefined;
+      if (m?.op === "finishClose" && desk && finish && d.id && terminal) {
+        requireThat(
+          exact(m, ["op", "epoch", "room", "token", "start", "enabled"]) &&
+            typeof m.room === "string" &&
+            m.room.length === 36 &&
+            typeof m.token === "string" &&
+            /^[0-9a-f]{32}$/.test(m.token) &&
+            Number.isSafeInteger(m.start) &&
+            m.start > 0 &&
+            typeof m.enabled === "boolean" &&
+            Number.isSafeInteger(m.epoch),
+          400,
+          "format",
+        );
+        requireThat(
+          m.epoch === controlVersion && current(d) && !req.signal.aborted && terminal.devices.trusted(d.id),
+          409,
+          "stale",
+        );
+        requireThat(room?.live && !room.ended && desk.discoveryAllowed, 409, "notManaged");
+        requireThat(
+          !m.enabled || (!desk.uploading() && !tasks?.unavailable && !desk.transferActive?.(room.id)),
+          409,
+          "busy",
+        );
+        finish.request(m, room, stamp(d.id));
+        const payload = await box(d.fromMac, { reply: id, value: { enabled: m.enabled } });
+        return current(d) && d.id === writer && m.epoch === controlVersion ? response(payload) : blank(401);
+      }
       // A read neither opens a task journal nor blocks another device taking
       // control. Revalidate after asynchronous sealing before releasing bytes.
-      if (m?.op === "replyPart" && desk && terminal && d.id) {
-        requireThat(validReplyRequest(m), 400, "format");
+      if (controllerRead && desk && terminal && d.id) {
+        if (m.op === "replyPart") requireThat(validReplyRequest(m), 400, "format");
+        else if (m.op === "voice") requireThat(validVoiceRequest(m), 400, "format");
+        else
+          requireThat(
+            exact(m, ["op", "kind", "room", "scope", "epoch", "refresh"]) &&
+              (m.kind === "accounts" || m.kind === "session") &&
+              typeof m.refresh === "boolean" &&
+              typeof m.room === "string" &&
+              m.room.length === 36 &&
+              typeof m.scope === "string" &&
+              /^[0-9a-f]{64}$/.test(m.scope) &&
+              Number.isSafeInteger(m.epoch),
+            400,
+            "format",
+          );
         const device = d.id;
         const authorized = () => {
           requireThat(
@@ -535,12 +651,34 @@ export async function createService(options: { lab?: boolean; now?: () => number
             "stale",
           );
           requireThat(room && room.id === m.room && bridge.sessions.get(m.room) === room, 410, "closed");
+          room.expire();
+          requireThat(room.live && !room.ended && room.access === "control" && !room.lab, 410, "closed");
           requireThat(desk.organizer.reviewScope(room, device) === m.scope, 409, "stale");
           return room;
         };
-        const part = authorized().replyPart(m.row, m.offset, m.revision);
-        const payload = await box(d.fromMac, { reply: id, value: part });
-        authorized().checkReply(m.row, m.revision);
+        const target = authorized();
+        if (m.op === "voice") {
+          requireThat(voice && d.kid, 503, "voiceUnavailable");
+          try {
+            requireThat(m.kind === "cancel" || d.awayAt === undefined || at > d.awayAt, 409, "voiceChanged");
+            value = await voice.accept(m, d.kid, req.signal, at);
+          } finally {
+            if (m.kind === "part") m.data.fill(0);
+          }
+        } else if (m.op === "usage") {
+          if (m.kind === "accounts")
+            value = (await terminal.accounts?.read(m.refresh)) ?? {
+              state: "unavailable",
+              checkedAt: now(),
+              accounts: [],
+            };
+          else value = await desk.sessionUsage(target);
+        } else value = target.replyPart(m.row, m.offset, m.revision);
+        // Neither account reports nor transcripts belong in sync or command
+        // history, including when another device takes control mid-request.
+        const payload = await box(d.fromMac, { reply: id, value });
+        const valid = authorized();
+        if (m.op === "replyPart") valid.checkReply(m.row, m.revision);
         return response(payload);
       }
       if (
@@ -649,6 +787,10 @@ export async function createService(options: { lab?: boolean; now?: () => number
           d.focus = m.focus;
           d.held = m.hold;
           d.visible = life ? m.visible : !!m.focus;
+          if (life && !m.visible && d.kid) {
+            d.awayAt = at;
+            voice?.away(d.kid, at);
+          }
           d.last = now();
           presence();
         }
@@ -692,7 +834,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 ),
                 relay: desk.relay,
                 selected: desk.selected,
-                version: hubVersion,
+                version: lifecycleVersion,
+                ...(d.id === writer ? { finishClose: finish?.view() } : {}),
+                ...(voice && d.id === writer ? { voice: true } : {}),
                 hostVersion,
                 platform: hostLabel(),
                 ...(d.id && d.id === writer ? { sharing: desk.sharing() } : {}),
@@ -715,19 +859,31 @@ export async function createService(options: { lab?: boolean; now?: () => number
               }
             : {}),
         };
-      } else if (m?.op === "away" && desk && d.id && exact(m, ["op"])) {
+      } else if (m?.op === "away" && desk && d.id) {
+        const held =
+          exact(m, ["op", "hold"]) &&
+          Array.isArray(m.hold) &&
+          m.hold.length <= 12 &&
+          m.hold.every((v: unknown) => typeof v === "string" && v.length <= 48);
+        requireThat(held || exact(m, ["op"]), 400, "format");
         if (at >= (d.presenceStamp ?? 0)) {
           d.visible = false;
           d.focus = "";
-          d.presenceStamp = at;
+          if (held) d.held = m.hold;
+          d.awayAt = d.presenceStamp = at;
+          if (d.kid) voice?.away(d.kid, at);
           presence();
         }
         value = { ok: true };
       } else if (m?.op === "take" && desk && d.id) {
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
         requireThat(!writes && !desk.uploading(), 409, "busy");
-        if (writer !== d.id) for (const room of bridge.sessions.values()) room.pauseQueue("takeover");
+        if (writer !== d.id) {
+          finish?.clear();
+          for (const room of bridge.sessions.values()) room.pauseQueue("takeover");
+        }
         desk.forgetAuthorization();
+        releasePrivate();
         exchange?.interrupt();
         writer = d.id;
         controlVersion++;
@@ -859,7 +1015,11 @@ export async function createService(options: { lab?: boolean; now?: () => number
           requireThat(accessed.length < 4, 429, "rate");
           d.resourceReads = [...accessed, now()];
           d.resourcePlan = undefined;
-          const scan = desk.resources(new Set<string>(m.keep));
+          const scan = desk.resources(
+            new Set<string>(m.keep),
+            voice?.resources() ?? { state: "unavailable" },
+          );
+          for (const r of scan.page.rows) if (r.room) r.finishClose = finish?.state(r.room);
           d.resourcePlan = { epoch: controlVersion, expires: now() + 60000, scan };
           value = scan.page;
         } else {
@@ -1198,7 +1358,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
         return blank(403);
       const f = files.mapped.get(url.pathname);
       if (req.method === "GET" && f) {
-        if (url.pathname === "/" && terminal && typeof f[0] === "string") {
+        const terminalPage = url.pathname === "/" && !!terminal;
+        if (terminalPage && typeof f[0] === "string") {
           const { peers } = hosts(terminal.devices.folder);
           if (peers.length) {
             const output = response(
@@ -1218,7 +1379,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 "connect-src 'self' " + peers.map((x) => x.origin).join(" "),
               ),
             );
-            return output;
+            // A paired remote host may provide transcription even when this host does not.
+            return allowLocalRecording(output);
           }
         }
         const compressed = files.packed.get(url.pathname);
@@ -1232,7 +1394,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           result.headers.set("content-security-policy", "default-src 'none'; connect-src 'none'");
         if (compressed) result.headers.set("vary", "Accept-Encoding");
         if (useGzip) result.headers.set("content-encoding", "gzip");
-        return result;
+        return terminalPage && voice ? allowLocalRecording(result) : result;
       }
       // A separate opt-in surface for paired consoles. The ordinary endpoints,
       // Access policy, origin checks and device signatures remain mandatory.
@@ -1266,6 +1428,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         window = now();
       }
       if (++attempts > 48) return blank(429);
+      if (stopping) return answer(blank(503));
       sweep();
       try {
         if (route === "/trial") return answer(await startTrial(req, peer));
@@ -1289,6 +1452,21 @@ export async function createService(options: { lab?: boolean; now?: () => number
     origin,
     bridge,
     desk,
+    canStop,
+    stopping: () => stopping,
+    prepareStop() {
+      if (!canStop()) return false;
+      stopping = true;
+      return true;
+    },
+    cancelStop() {
+      stopping = false;
+    },
+    async drain() {
+      stopping = true;
+      revoke();
+      await voice?.drain();
+    },
     async refreshUI() {
       const next = await assets(!!trial, !!terminal);
       files = next;

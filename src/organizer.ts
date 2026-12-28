@@ -10,7 +10,7 @@ import { HistorySearch, type JournalSource, readAnswer, answerHash } from "./rec
 import { PowerGuard } from "./power.ts";
 import type { Deliveries } from "./deliveries.ts";
 import type { Activity } from "./activity.ts";
-import { type Session, requireThat } from "./session.ts";
+import { Fault, type Session, requireThat } from "./session.ts";
 import { skillEcho } from "./commands.ts";
 
 type Workspace = { id: string; alias: string; short: string; last: number };
@@ -336,6 +336,22 @@ export class Organizer {
   private task(id: string) {
     requireThat(typeof id === "string" && id.length === 36, 400, "format");
     return this.store.task(id, this.identity);
+  }
+  retained(s: Session, id: string, start: number) {
+    if (this.store.storageIssue) return false;
+    try {
+      const task = this.task(id);
+      return (
+        task.room === s.id &&
+        task.start === start &&
+        task.kind === "finished" &&
+        task.ref === roomRef(s) &&
+        (task.reply || task.count > 0)
+      );
+    } catch (e) {
+      if (e instanceof Fault && e.code === "recordGone") return false;
+      throw e;
+    }
   }
   async result(id: string, valid: () => boolean): Promise<ReadResult> {
     await this.o.mac()?.list(true);
