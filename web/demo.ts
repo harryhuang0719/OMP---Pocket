@@ -132,7 +132,7 @@ function samplesForLanguage() {
     row(
       "assistant",
       msg(
-        "两份异常已单列，原文件未改动。\n\n| 样本 | 异常 |\n| --- | --- |\n| A03 | 缺少采集日期 |\n| A07 | 缺少更新日期 |\n\n需要我继续检查重复记录吗？",
+        "两份异常已单列，原文件未改动。\n\n| 样本 | 异常 |\n| --- | --- |\n| A03 | 缺少采集日期 |\n| A07 | 缺少更新日期 |\n\n补齐日期后再导入这两份。",
       ),
       -54000,
     ),
@@ -447,6 +447,44 @@ document.addEventListener("demo-inbox", (event) => {
         format: s === a ? "sheet" : "patch",
       });
   }
+  // Finished, and its last sentence is a question. The next message answers it.
+  const id = crypto.randomUUID(),
+    r = base(id, msg("发布说明"));
+  Object.assign(r.info!, {
+    kind: "share",
+    macKey: id.slice(0, 13),
+    short: id.slice(0, 13),
+    path: undefined,
+    yolo: false,
+    project: "OMP Pocket",
+  });
+  r.rows = [
+    row("mac", msg("整理这一版的发布说明。"), -420000, now),
+    row(
+      "assistant",
+      msg("发布说明写好了，分成改动和已知问题两节。\n\n已知问题要放到最前面吗？"),
+      -240000,
+      now,
+    ),
+  ];
+  r.asks = true;
+  r.askedAt = now - 240000;
+  rooms.push(r);
+  const ticket = crypto.randomUUID();
+  exampleResults.set(ticket, { title: r.alias, answer: r.rows[1].text });
+  book.completed.push({
+    id: ticket,
+    // The session was opened again since. Only its record is still the same.
+    room: crypto.randomUUID(),
+    ref: roomRef(r),
+    kind: "finished",
+    start: now - 420000,
+    at: now - 240000,
+    steps: 6,
+    unread: true,
+    count: 0,
+    reply: true,
+  });
   update();
 });
 let demoTransfers: LibraryView | undefined;
@@ -824,7 +862,9 @@ async function localRequest(q: import("./center.ts").Auxiliary) {
             id: q.key,
             kind: "select",
             title: msg("先检查哪个屏幕？"),
+            why: msg("这次主要改了分栏，问题在 iPad 上最先看得出来。手机可以随后再查。"),
             choices,
+            pick: 1,
             checked: [],
             multiple: false,
             markable: 2,
@@ -862,6 +902,7 @@ function simulate(s: Room, q: Extract<Send, { op: "send" }>) {
   s.notice = "";
   s.saved = null;
   s.working = true;
+  delete s.asks;
   s.progress = { start: Date.now(), steps: 0 };
   s.stream = "";
   s.pending = s.queue && !s.queue.paused ? s.queue.items[0] : null;
@@ -880,7 +921,14 @@ function simulate(s: Room, q: Extract<Send, { op: "send" }>) {
   const letters = Array.from(answer);
   const step = long ? 640 : diagrams ? 32 : 2;
   let n = 0;
+  const plan = [msg("读取样本"), msg("整理异常清单"), msg("核对结果")];
+  function reach(k: number) {
+    s.now = { step: { n: k, of: plan.length, text: plan[k - 1] } };
+    s.backgroundWork = k === 2 ? [msg("查找重复记录")] : undefined;
+  }
+  reach(1);
   function tick() {
+    reach(n < letters.length * 0.7 ? 2 : 3);
     s.stream = letters.slice(0, n).join("");
     n += step;
     if (n > letters.length + step - 1) {
@@ -888,6 +936,8 @@ function simulate(s: Room, q: Extract<Send, { op: "send" }>) {
       s.stream = "";
       s.working = false;
       delete s.progress;
+      delete s.now;
+      delete s.backgroundWork;
       advance(s);
     } else timers.set(s.id, window.setTimeout(tick, 110));
     update();
@@ -1099,6 +1149,8 @@ async function send(q: Send): Promise<CmdReply | void> {
       s.queue = { ...s.queue, paused: "stopped", revision: s.queue.revision + 1 };
     }
     delete s.progress;
+    delete s.now;
+    delete s.backgroundWork;
     s.pending = null;
   } else if ((s.working || s.queue) && q.action === "followUp") {
     const queue = s.queue ?? { revision: 0, items: [] };

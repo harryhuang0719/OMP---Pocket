@@ -98,7 +98,7 @@ for (const engine of [webkit, chromium]) {
     await changeVisibility(false);
     await $("returnDigest").waitFor();
     await waitCount(1);
-    assert.match(await $("sinceText").textContent(), /1 项完成.*1 份成果/);
+    assert.equal(await $("sinceText").textContent(), "离开期间：导入任务已完成");
     await shot("return");
     await tap("openDigest");
     await $("sinceSummary").waitFor();
@@ -142,6 +142,53 @@ for (const engine of [webkit, chromium]) {
       name,
       "PASS signed return digest, verified file deep link, read status on takeover, no observer metadata",
     );
+    // The name gives way, never the sentence. A phone shows it in two lines at most.
+    for (const [language, name, before, after] of [
+      ["en", "quarterly_sample_review_final_v2", "While you were away: ", " is done"],
+      ["zh", "十月样本核对与缺日期补录清单逐条复核后再与原始记录比对一遍", "离开期间：", "已完成"],
+    ]) {
+      await issue("/rename " + name);
+      await p.getByRole("heading", { name, exact: true }).waitFor();
+      await changeVisibility(true);
+      await local("project-sheet");
+      await p.evaluate((language) => {
+        localStorage.setItem("pocket-language-v1", language);
+        localStorage.setItem("pocket-landing", "terminal");
+      }, language);
+      await p.reload();
+      await $("returnDigest").waitFor();
+      for (const width of [320, 390, 951]) {
+        await p.setViewportSize({ width, height: 844 });
+        // The sidebar takes a moment to make room.
+        await p.waitForTimeout(400);
+        const { text, lines, hidden } = await $("sinceText").evaluate((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return {
+            text: node.textContent,
+            lines: new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size,
+            hidden: node.scrollHeight - node.clientHeight,
+          };
+        });
+        const seen = `${language} ${width}: ${text}`;
+        assert(lines <= 2 && hidden <= 1, `${seen}, ${lines} lines, ${hidden} px hidden`);
+        assert(text.startsWith(before) && text.endsWith(after), seen);
+        const shown = text.slice(before.length, text.length - after.length);
+        if (width === 951) assert.equal(shown, name);
+        else assert(shown === name || (shown.endsWith("…") && shown.length > 9), seen);
+        await shot("return-" + language + "-" + width);
+      }
+      await p.setViewportSize({ width: 390, height: 844 });
+    }
+    await issue("/rename 导入任务");
+    await p.getByRole("heading", { name: "导入任务", exact: true }).waitFor();
+    await waitCount(2);
+    await tap("taskQuick");
+    for (const left of [1, 0]) {
+      await results().locator(".reviewToggle").first().tap();
+      await waitCount(left);
+    }
+    await tap("centerClose");
     await local("project-patch");
     await waitCount(1);
     await tap("taskQuick");

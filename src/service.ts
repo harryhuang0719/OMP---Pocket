@@ -41,6 +41,11 @@ type Device = {
   last?: number;
   visible?: boolean;
   presenceStamp?: number;
+  // The last revision this page was sent, and the last one it confirmed.
+  given?: number;
+  known?: number;
+  // Since when it has been in front.
+  front?: number;
   awayAt?: number;
   resourcePlan?: { epoch: number; expires: number; scan: Scan };
   resourceReads?: number[];
@@ -188,6 +193,17 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const t = phones.get(id);
     return !!t?.visible && (t.last ?? 0) > now() - 16500;
   }
+  // iOS can suspend a page without a word, so an open page proves nothing by
+  // itself. What it confirmed has been on the screen, up to the moment it leaves.
+  function look(d: Device, visible: boolean, since = 0) {
+    const open = !!d.id && foreground(d.id);
+    if (visible) {
+      if (!open) d.front = now();
+      d.known = since <= (d.given ?? 0) ? since : 0;
+    }
+    if (d.id && (visible || open)) push?.seen(d.id, d.known ?? 0, d.front);
+    d.visible = visible;
+  }
   // Bound to the current enrollment, not just the short device identifier.
   const stamp = (id: string) => {
     const device = terminal?.devices.list().find((d) => d.id === id);
@@ -212,7 +228,14 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const review = s ? desk?.reviews.observe(s, event, items) : undefined;
     const taskId = desk?.organizer.observe(event);
     tasks?.event(event, taskId, s);
-    push?.notify(taskId ? { ...event, target: taskId } : event, foreground, review);
+    push?.notify(
+      taskId ? { ...event, target: taskId } : event,
+      foreground,
+      review,
+      () =>
+        s && desk ? { ...s.say(event.kind, event.start, event), name: desk.organizer.spokenName(s) } : {},
+      revision,
+    );
     finish?.observe(event, taskId);
   }, now);
   let scheduled = false;
@@ -268,14 +291,29 @@ export async function createService(options: { lab?: boolean; now?: () => number
         terminal.devices,
         accessHost,
         options.lab ? async () => new Response(null, { status: 503 }) : undefined,
+        now,
       )
     : undefined;
+  if (push && desk) push.asks = () => desk.asking;
+  if (push) {
+    push.missed = (room, at) => activity.missed(room, at);
+    push.stands = (room) => bridge.sessions.get(room)?.asks;
+  }
   if (desk)
     desk.organizer.onScan = (s, items) => {
       const review = desk.reviews.scan(s, items);
       if (!review) return;
       notifyChange();
-      push?.ready(s.id, review, foreground);
+      push?.ready(
+        s.id,
+        review,
+        foreground,
+        () => ({
+          name: desk.organizer.spokenName(s),
+          line: s.outcome?.line,
+        }),
+        revision,
+      );
     };
   let writer = "",
     controlVersion = 0,
@@ -367,6 +405,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
       return phones.get(writer)?.kid === kid && !!room?.live && room.access === "control" && !room.lab;
     });
     sample();
+    push?.tick(foreground);
     tasks?.prune();
     exchange?.sweep();
     if (!stopping) {
@@ -480,6 +519,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           expires: Math.min(auth.expires, now() + 24 * ttl),
           last: now(),
           visible: true,
+          front: foreground(auth.id) ? prior?.front : now(),
           held: prior?.held,
           focus: prior?.focus,
           awayAt: prior?.awayAt,
@@ -586,7 +626,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     try {
       const controllerRead = m?.op === "replyPart" || m?.op === "usage" || m?.op === "voice";
       if (mutates || controllerRead) requireThat(d.id === writer, 409, "observer");
-      if (peer && (m?.op === "push" || m?.op === "pushTest")) throw new Fault(403, "view");
+      if (peer && ["push", "pushTest", "pushDetail"].includes(m?.op)) throw new Fault(403, "view");
       if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
         await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
         if (!current(d) || req.signal.aborted || (d.id && d.id !== writer)) return blank(401);
@@ -786,7 +826,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           d.presenceStamp = at;
           d.focus = m.focus;
           d.held = m.hold;
-          d.visible = life ? m.visible : !!m.focus;
+          look(d, life ? m.visible : !!m.focus, life ? m.since : 0);
           if (life && !m.visible && d.kid) {
             d.awayAt = at;
             voice?.away(d.kid, at);
@@ -817,6 +857,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           revoke();
           return blank(401);
         }
+        d.given = revision;
         value = {
           revision,
           rooms: delta ? updates(rooms, m.marks) : rooms,
@@ -867,7 +908,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           m.hold.every((v: unknown) => typeof v === "string" && v.length <= 48);
         requireThat(held || exact(m, ["op"]), 400, "format");
         if (at >= (d.presenceStamp ?? 0)) {
-          d.visible = false;
+          look(d, false);
           d.focus = "";
           if (held) d.held = m.hold;
           d.awayAt = d.presenceStamp = at;
@@ -893,6 +934,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
       } else if (m?.op === "push" && d.id && push) {
         requireThat(exact(m, ["op", "mode", "subscription"]), 400, "format");
         value = push.configure(d.id, m.mode, m.subscription);
+        changed();
+      } else if (m?.op === "pushDetail" && d.id && push && exact(m, ["op", "detail"])) {
+        value = push.reveal(d.id, m.detail);
         changed();
       } else if (m?.op === "pushTest" && d.id && push && exact(m, ["op"])) {
         value = await push.test(d.id);
@@ -1192,9 +1236,12 @@ export async function createService(options: { lab?: boolean; now?: () => number
         d.preview = { id: view.sessionId, token, key: view.entry.key, expires: now() + 5 * 60_000 };
         value = { entry: view.entry, preview: view.preview, token };
       } else if (m?.op === "park" && desk) {
-        const scoped = exact(m, ["op", "key", "token", "room"]);
+        // Set only after the owner was told that background work will end.
+        const { endWork, ...close } = m;
+        requireThat(endWork === undefined || endWork === true, 400, "format");
+        const scoped = exact(close, ["op", "key", "token", "room"]);
         requireThat(
-          (scoped || exact(m, ["op", "key", "token"])) &&
+          (scoped || exact(close, ["op", "key", "token"])) &&
             typeof m.key === "string" &&
             typeof m.token === "string",
           400,
@@ -1215,7 +1262,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
             presence();
           }
         }
-        value = await desk.park(m.key, m.token, () => current(d) && d.id === writer && !req.signal.aborted);
+        const valid = () => current(d) && d.id === writer && !req.signal.aborted;
+        value = await desk.park(m.key, m.token, valid, false, endWork === true);
       } else if (m?.op === "upload" && desk) {
         requireThat(exact(m, ["op", "room", "id", "name", "size", "hash", "offset", "data"]), 400, "format");
         value = desk.piece(m);

@@ -1,5 +1,6 @@
 import { dismissToast, el, glyph, toast } from "./render.ts";
 import { isEnglish, uiLocale } from "./locale.ts";
+import { stateWord } from "./brief.ts";
 import type { Auxiliary, Peer } from "./center.ts";
 import {
   roles,
@@ -124,11 +125,11 @@ function agentLabel(s: string) {
     case "pending":
       return t("排队中", "Queued");
     case "completed":
-      return t("完成", "Done");
+      return stateWord("finished");
     case "aborted":
-      return t("已停止", "Stopped");
+      return stateWord("stopped");
     case "failed":
-      return t("失败", "Failed");
+      return stateWord("failed");
     default:
       return t("未确认", "Unconfirmed");
   }
@@ -482,12 +483,12 @@ export function cooperation(parent: HTMLElement, aside: HTMLElement, main: HTMLE
   function groupSummary(g: WorkGroup) {
     const stats = reviewState(g);
     const title = stats.waiting
-      ? t("等你处理", "Needs you")
+      ? stateWord("waiting")
       : stats.live
         ? t("执行中", "Running")
         : stats.problem
           ? t("待核对", "Check")
-          : t("完成", "Done");
+          : stateWord("finished");
     return line(
       g.title,
       [when(g.created), t("完成 ", "Done ") + stats.complete + "/" + g.size].join(" · "),
@@ -556,7 +557,13 @@ export function cooperation(parent: HTMLElement, aside: HTMLElement, main: HTMLE
     heading(parent, t("可用会话", "Available sessions"), n + " / " + rows().length);
     for (const r of rows()) {
       parent.append(
-        line(r.label, identifier(r), () => choose(r), "shellIcon", ready(r) ? t("空闲", "Idle") : reason(r)),
+        line(
+          r.label,
+          identifier(r),
+          () => choose(r),
+          "shellIcon",
+          r.asks && !r.reason ? stateWord("question") : ready(r) ? t("空闲", "Idle") : reason(r),
+        ),
       );
     }
     parent.append(
@@ -577,7 +584,7 @@ export function cooperation(parent: HTMLElement, aside: HTMLElement, main: HTMLE
   }
   function reason(r: Target) {
     if (!r.reason && !o.canWrite(r.id)) return t("有草稿", "Draft");
-    return r.reason === "waiting" ? t("待确认", "Waiting") : t("忙碌", "Busy");
+    return r.reason === "waiting" ? stateWord("waiting") : t("忙碌", "Busy");
   }
   function setChoice(item: HTMLOptionElement, r: Target, taken: boolean) {
     const blocked = !ready(r) || taken;

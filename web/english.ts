@@ -1,6 +1,15 @@
 // Source labels in the shipped HTML and TypeScript. Never translate arbitrary input.
 export const english = {
   Mac: "Mac",
+  // Another computer with an older Pocket still sends these five.
+  "OMP 返回错误，请在 Mac 查看详情。": "OMP error. Check your Mac for details.",
+  "模型登录已失效，请在 Mac 的 OMP 重新登录。": "Sign in to OMP again on your Mac.",
+  "模型额度暂不可用。可用 /model 查看其他已登录模型。":
+    "Model quota unavailable. Use /model to see alternatives.",
+  "Mac 暂时连不上模型，请检查网络后再发。":
+    "Mac cannot reach the model. Check your network before resending.",
+  "OMP 未完成本轮。用 /session 核对模型和会话状态。":
+    "Turn incomplete. Check model and session status with /session.",
   "按项目继续工作，查看待办、会话与成果": "Continue work by project, with tasks, sessions and results",
   项目工作台: "Project hub",
   返回刚才的列表和位置: "Return to the previous list and position",
@@ -438,9 +447,10 @@ export const english = {
     "Counts reflect your Mac defaults. Access varies by project. Only authorized services offer a test.",
   此设备的通知: "Alerts on this device",
   关键节点和进度: "Events and progress",
-  "长任务运行 90 秒后提醒，之后每 3 分钟一次": "After 90 seconds, then every 3 minutes",
+  "运行 3 分钟时提醒一次，之后有新进展至少隔 10 分钟，没有新进展隔 30 分钟到 2 小时":
+    "Once after 3 minutes, then at least 10 minutes apart with progress, 30 minutes to 2 hours without",
   仅关键节点: "Key events only",
-  "等待处理、失败、停止和完成": "Waiting, failed, stopped and finished",
+  "等你处理、失败、停止和完成": "When it needs you, fails, stops or is done",
   仅应用内: "In-app only",
   关闭这台设备的系统通知: "Turn off system alerts on this device",
   发送测试通知: "Send test notification",
@@ -526,9 +536,11 @@ export const english = {
   "正在连接推送服务…": "Connecting to push service…",
   "此设备的通知需要重新开启。点选上方通知模式重试。":
     "Select an alert mode above to re-enable notifications.",
-  "仅在 Pocket 退到后台后推送。锁屏只显示状态，不含会话标题、命令、正文和文件名。":
-    "Alerts arrive when Pocket is in the background. The lock screen shows status only. Titles, commands, messages and file names stay private.",
+  "在 Pocket 里看过的不再推送。锁屏只显示状态、时间和还没看的条数，不含会话名、命令、正文和文件名。":
+    "Anything you have already seen in Pocket is not sent. The lock screen shows the status, the time and how many results are waiting. Titles, commands, messages and file names stay private.",
   "已关闭此设备的系统通知。": "System alerts are off on this device.",
+  这台设备收不到通知: "Alerts can’t reach this device",
+  "通知曾断开，已自动恢复。": "Alerts had stopped. They are back on.",
   "已开启，可以发送一条测试通知。": "Alerts are on. Try a test notification.",
   "未获通知权限，应用内提醒仍可用。": "Permission denied. In-app alerts still work.",
   "设置未确认。请检查系统权限与网络，再试一次。":
@@ -604,11 +616,13 @@ export const english = {
   "离开期间 · ": "While away · ",
   已开始: "Started",
   进行中: "Working",
-  等待处理: "Needs attention",
+  等你回复: "Reply needed",
+  等你批准: "Approval needed",
+  等你处理: "Needs you",
+  等你验收: "Ready for review",
   已继续: "Resumed",
   已完成: "Done",
   已停止: "Stopped",
-  未完成: "Incomplete",
   "请先在这台设备上接手控制。": "Take control on this device first.",
   "任务结果暂时不可读，状态未变。": "Result unavailable. Status unchanged.",
   "本机记录不可写。请在 Mac 检查数据目录。": "Can’t save locally. Check the data folder on your Mac.",
@@ -653,9 +667,19 @@ export const english = {
   "，接手后其他设备仅查看。": ". Other devices will switch to view only.",
   "等待 Mac 确认": "Waiting for Mac",
   可在手机回答: "Reply here",
-  "在 Mac 等待处理": "Action needed on Mac",
   正在停止: "Stopping",
   "后台运行 · ": "In background · ",
+  " 项后台任务在运行": " background tasks running",
+  "OMP 在等：": "OMP is waiting for: ",
+  "OMP 在等后台任务 · ": "OMP is waiting for background work · ",
+  后台还在跑: "background running",
+  还有后台任务在运行: "Background work is still running",
+  "后台还在运行：": "Still running in the background: ",
+  "。关窗会一起停掉，历史和文件保留。": ". Closing the window also stops this work. History and files stay.",
+  先不关: "Keep it open",
+  停掉并关窗: "Stop and close",
+  "本轮已完成，后台任务还在运行。等它结束、OMP 汇报后自动关闭。":
+    "This turn is done, but background work is still running. The window closes after it ends and OMP reports.",
   " 项": " tasks",
   "执行 ": "Running ",
   工具: "Tools",
@@ -675,7 +699,7 @@ export const english = {
   "同步查看 · ": "Following · ",
   " 控制": " controls",
   同步查看: "Following",
-  "改稿已返回，可在任务中验收": "Revision ready. Open Tasks to review.",
+  "改稿回来了，等你验收": "The revision is back, ready for review",
   "已接手，可以在这台设备操作。": "You now control this session.",
   "其他设备正在提交或上传，稍后再试。": "Another device is sending or uploading. Try again soon.",
   "控制状态已更新，请核对后再试。": "Control changed. Check the current device and retry.",
@@ -733,7 +757,7 @@ export const english = {
   看改动: "Changes",
   看图片: "Image",
   看文件: "File",
-  看回复: "Reply",
+  看回复: "View reply",
   "Pocket 原生": "Pocket native",
   打开项目: "Open project",
   "已留草稿 · 可在手机回答": "Draft saved · Reply here",
@@ -756,8 +780,6 @@ export const english = {
   "Mac 暂时不能保存已看状态。": "The Mac couldn’t save the read status.",
   "点项目名查看设置或开始会话。": "Select a project to view settings or start a session.",
   "暂无项目记录。可以从 /project 开始。": "No project activity yet. Start with /project.",
-  等你回答: "Your turn",
-  需要处理: "Needs attention",
   新成果: "New files",
   新回复: "New reply",
   暂无待处理事项: "All caught up",
@@ -897,7 +919,6 @@ export const english = {
     "Start unconfirmed. Check Mac sessions before trying again.",
   "已提交，等待 Mac 更新…": "Sent. Waiting for Mac update…",
   "已提交，等待 Mac 确认": "Sent. Waiting for Mac",
-  "OMP 正在等你回答": "OMP needs your answer",
   文字: "Text",
   "仅用于当前问题，请勿填写密码或密钥。": "For this question only. Never enter passwords or keys.",
   "多选 · 已选 ": "Multiple · Selected ",
@@ -929,7 +950,7 @@ export const english = {
   "本轮运行时，继续发送文字即可排到下一轮。": "Send another message during a task to queue it.",
   "队列已暂停。核对后点继续。": "Queue paused. Check it before resuming.",
   "控制设备已更换。请核对待发任务。": "Control moved to another device. Check the queued tasks.",
-  "上一轮未完成，请先核对结果。": "Last turn incomplete. Check the result first.",
+  "上一轮失败，请先核对结果。": "The last turn failed. Check the result first.",
   "本轮已停止，未发出的任务已保留。": "Turn stopped. Unsent tasks are still queued.",
   "送达状态不明。请先核对 Mac 上一轮的结果。": "Delivery unknown. Check the last result on your Mac.",
   "按顺序逐条执行。编辑时会暂停队列。": "Tasks run in order. Editing pauses the queue.",
@@ -1130,7 +1151,6 @@ export const english = {
   核对改稿: "Check revision",
   "本机未保留这轮意见，请直接核对文件。":
     "This device has no comments for that round. Review the file directly.",
-  改稿待验收: "Ready for review",
   已提交批注: "Comments sent",
   " · 已逐条核对": " · All checked",
   未写完的批注: "Unfinished comment",
@@ -1848,8 +1868,8 @@ export const english = {
   "已核对 8 份样本，其中 2 份缺少日期。其余 6 份可以正常导入。":
     "I checked 8 samples. Two have missing dates. The other 6 are ready to import.",
   "把异常单独列出来，原件保留。": "List the exceptions separately. Keep the originals.",
-  "两份异常已单列，原文件未改动。\n\n| 样本 | 异常 |\n| --- | --- |\n| A03 | 缺少采集日期 |\n| A07 | 缺少更新日期 |\n\n需要我继续检查重复记录吗？":
-    "Two exceptions. The originals are intact.\n\n| Sample | Issue |\n| --- | --- |\n| A03 | Collection date missing |\n| A07 | Update date missing |\n\nCheck for duplicate IDs next?",
+  "两份异常已单列，原文件未改动。\n\n| 样本 | 异常 |\n| --- | --- |\n| A03 | 缺少采集日期 |\n| A07 | 缺少更新日期 |\n\n补齐日期后再导入这两份。":
+    "Two exceptions. The originals are intact.\n\n| Sample | Issue |\n| --- | --- |\n| A03 | Collection date missing |\n| A07 | Update date missing |\n\nImport these two once their dates are filled in.",
   "窗口大小改变时保留输入。把视窗适配逻辑单独提取，给我看改动。":
     "Preserve input when the window changes size. Extract the viewport logic and show the patch.",
   "read  完成  7 ms": "read  Done  7 ms",
@@ -1871,6 +1891,10 @@ export const english = {
   列表滚动优化: "List scrolling",
   本地演示: "Local demo",
   移动端示例: "Mobile demo",
+  读取样本: "Read the samples",
+  整理异常清单: "List the exceptions",
+  核对结果: "Check the result",
+  查找重复记录: "Look for duplicates",
   "刷新离线演示可重置示例任务。": "Reload to reset sample tasks.",
   样本导入: "Sample import",
   日期补齐: "Missing dates",
@@ -1879,6 +1903,10 @@ export const english = {
   "先在哪台设备上复测？": "Which device should we test first?",
   "处理缺失的样本日期，先等我确认。": "Wait for my decision on missing dates before importing.",
   "安排下一轮移动端复测。": "Schedule another round of mobile tests.",
+  发布说明: "Release notes",
+  "整理这一版的发布说明。": "Write the release notes for this version.",
+  "发布说明写好了，分成改动和已知问题两节。\n\n已知问题要放到最前面吗？":
+    "The release notes are ready, with a section for changes and one for known issues.\n\nShould the known issues come first?",
   "请复核新版本的移动端体验。": "Review the new mobile experience.",
   折叠与键盘: "Fold and keyboard",
   分栏与浮窗: "Split view and windows",
@@ -1890,6 +1918,8 @@ export const english = {
   检查分栏预览和旋转: "Test split preview and rotation",
   "还想重点检查什么？": "Anything else to check?",
   "先检查哪个屏幕？": "Which screen first?",
+  "这次主要改了分栏，问题在 iPad 上最先看得出来。手机可以随后再查。":
+    "This change is mostly about the split view, so problems show first on iPad. The phone can follow.",
   "已选择手机。": "Phone selected.",
   "已选择 iPad。": "iPad selected.",
   "重点检查「": "Check “",
@@ -1931,18 +1961,46 @@ export const english = {
   "此会话未加载 Mac 技能和 MCP。请用 /mac 接入原生 OMP 后再试。":
     "Mac skills and MCP unavailable. Attach a native OMP session with /mac.",
   "本轮已停止。": "Turn stopped.",
-  "OMP 返回错误，请在 Mac 查看详情。": "OMP error. Check your Mac for details.",
+  "模型服务繁忙，多次重试没成功，可以稍后再发一次。":
+    "The model service stayed busy after several retries. Try again later.",
+  "对话太长，模型收不下，请到 Mac 上压缩上下文，或开新会话。":
+    "The conversation is too long for the model. Compact it on your Mac or start a new session.",
+  "对话太长，模型收不下，请用 /compact 压缩上下文，或开新会话。":
+    "The conversation is too long for the model. Use /compact or start a new session.",
+  过程: "Working note",
+  "。请到 Mac 上核对命令后再批准。": ". Check the command on your Mac before approving.",
+  推荐: "Suggested",
+  通知里可以写出任务内容了: "Alerts can now show task details",
+  "会显示会话名、步骤和结果，锁屏也能看到，包括其中的人名和金额":
+    "Session name, step and result, on the Lock Screen too, including names and amounts",
+  开启: "Turn on",
+  不用: "No thanks",
+  已开启: "Turned on",
+  "已开启。锁屏时想隐藏，可在 iPhone 的「设置 → 通知 → OMP Pocket」里把「显示预览」设为「解锁时」":
+    "Turned on. To hide details on the Lock Screen, open Settings → Notifications → OMP Pocket on iPhone and set Show Previews to When Unlocked",
+  通知里写什么: "What alerts say",
+  写明内容: "Details",
+  "会话名、第几步、问题、结果第一句": "Session name, step, question, first line of the result",
+  只写状态: "Status only",
+  "例如「任务已完成」": "For example “Task completed”",
+  "以后的通知会写明任务内容。": "Alerts will say what the task is doing.",
+  "工作中的进展要选「关键节点和进度」才会提醒。":
+    "To hear about work in progress, choose “Events and progress”.",
+  "以后的通知只写状态。": "Alerts will show only a status.",
+  "在 Pocket 里看过的不再推送。文字由 OMP 写，可能含文件名，人名、公司名和金额也会照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。锁屏时想隐藏，可在 iPhone「设置 → 通知 → OMP Pocket → 显示预览」选「解锁时」。":
+    "Anything you have already seen in Pocket is not sent. OMP writes the text. It can include file names, and names of people, companies and amounts appear as written. Pocket removes links, paths and anything that looks like a key, but it cannot catch everything, so keep passwords and codes out of the chat. To hide details on the Lock Screen, open Settings → Notifications → OMP Pocket → Show Previews on iPhone and pick When Unlocked.",
   "OMP 未确认操作，请核对电脑上的记录。": "Unconfirmed. Check the history on your Mac.",
   "未确认送达。请先核对 Mac，会话不会自动重发。":
     "Delivery unconfirmed. Check the Mac first. No automatic resend.",
   "连接中断，送达情况待核对。": "Disconnected. Check delivery.",
-  "模型登录已失效，请在 Mac 的 OMP 重新登录。": "Sign in to OMP again on your Mac.",
-  "模型额度暂不可用。可用 /model 查看其他已登录模型。":
-    "Model quota unavailable. Use /model to see alternatives.",
-  "Mac 暂时连不上模型，请检查网络后再发。":
-    "Mac cannot reach the model. Check your network before resending.",
-  "OMP 未完成本轮。用 /session 核对模型和会话状态。":
-    "Turn incomplete. Check model and session status with /session.",
+  "模型登录失效，请到 Mac 上重新登录。": "Model sign-in expired. Sign in again on your Mac.",
+  "模型额度用完了，可以到 Mac 上换一个已登录的模型。":
+    "Model quota used up. You can switch to another signed-in model on your Mac.",
+  "模型额度用完了，可以用 /model 换一个已登录的模型。":
+    "Model quota used up. You can switch to another signed-in model with /model.",
+  "Mac 连不上模型，请检查 Mac 的网络。": "Your Mac cannot reach the model. Check its network.",
+  "OMP 没能完成这一轮，可以用 /session 查看模型和会话状态。":
+    "OMP could not finish this turn. Use /session to see the model and the session status.",
   "停止请求未获确认。": "Stop unconfirmed.",
   "已清空本轮上下文，文件和原会话仍保留。": "Context cleared. Files and the original session are intact.",
   "已压缩上下文。": "Context compacted.",

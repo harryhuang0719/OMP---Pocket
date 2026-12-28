@@ -1,7 +1,8 @@
 // An independent site, an in-memory Access signer and an actual Unix endpoint.
 // No Cloudflare account, OMP login, network or persistent browser keys.
 import { test, expect } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createECDH } from "node:crypto";
 import { join } from "node:path";
 import { scratchRoot } from "./scratch.mjs";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -413,3 +414,201 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
     rmSync(root, { recursive: true, force: true });
   }
 }, 20000);
+
+test("a phone that locks without a word gets its result pushed, a phone in use does not", async () => {
+  const root = mkdtempSync(join(scratchRoot(), "opk-lock-"));
+  const socket = join(root, "web.sock");
+  const identity = { email: "owner@example.invalid", aud: "c".repeat(64) };
+  const keys = await generateKeyPair("RS256");
+  const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(keys.publicKey)), kid: "fixture" }] });
+  const { host, issuer } = accessSite(site);
+  const token = await new SignJWT({ type: "app", email: identity.email })
+    .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+    .setIssuer(issuer)
+    .setAudience([identity.aud])
+    .setSubject("operator")
+    .setIssuedAt()
+    .setExpirationTime("3m")
+    .sign(keys.privateKey);
+  const fetchOriginal = globalThis.fetch;
+  let pushes = 0,
+    skipped = 0;
+  globalThis.fetch = (async (url: string, opts: RequestInit) => {
+    if (url.startsWith("https://web.push.apple.com/")) {
+      pushes++;
+      return new Response(null, { status: 201 });
+    }
+    return fetchOriginal("http://localhost" + url, {
+      unix: socket,
+      method: "POST",
+      body: String(opts.body),
+      headers: {
+        host,
+        origin: "https://" + host,
+        "cf-access-jwt-assertion": token,
+        "content-type": "application/jose",
+      },
+    });
+  }) as any;
+  const devices = new Devices(root);
+  const app = await createService({
+    now: () => Date.now() + skipped,
+    trial: {
+      socket,
+      host,
+      allow: authorize(identity, jwks, site),
+      ensureRoom: async () => {},
+      terminal: {
+        devices,
+        port: 0,
+        open: (b) => new Desk(b, { work: join(root, "work"), data: join(root, "data") }),
+      },
+    },
+  });
+  try {
+    const key = await newIdentity();
+    devices.confirm((await enterTrial("", undefined, key).catch((e) => e)).code);
+    const phone = await enterTrial("", undefined, key);
+    const point = createECDH("prime256v1").generateKeys().toString("base64url");
+    await call(phone, {
+      op: "push",
+      mode: "important",
+      subscription: {
+        endpoint: "https://web.push.apple.com/fixture-only",
+        keys: { p256dh: point, auth: "a".repeat(22) },
+      },
+    });
+    const room = new Session(
+      "Fixture",
+      "control",
+      crypto.randomUUID(),
+      () => {},
+      app.bridge.change,
+      () => {},
+    );
+    room.initManaged({ kind: "workspace", short: "abcdef12" });
+    app.bridge.sessions.set(room.id, room);
+    // The same requests as the page: it repeats the revision that it was given.
+    let page = await call(phone, { op: "sync", since: 0, marks: [] });
+    const look = async (since = page.revision, visible = true) => {
+      page = await call(phone, {
+        op: "sync",
+        since,
+        marks: [],
+        catalogId: page.catalogId,
+        focus: "",
+        hold: [],
+        visible,
+        cursor: page.activityCursor,
+      });
+    };
+    const turn = async () => {
+      const seq = page.activityCursor;
+      room.receive({ t: "event", event: { type: "agent_start" } } as any);
+      await look();
+      room.receive({ t: "event", event: { type: "agent_end", messages: [] } } as any);
+      return seq + 2;
+    };
+    const done = await turn();
+    while (page.activityCursor < done) await look();
+    // Still open a few seconds later: that is when the page has shown it.
+    skipped += 4000;
+    const last = look();
+    await Bun.sleep(100);
+    skipped += 12_000;
+    await Bun.sleep(1200);
+    expect(pushes).toBe(0);
+    await turn();
+    await last;
+    await Bun.sleep(2300);
+    // A revision from before a restart of the service proves nothing. After it
+    // the phone is silent, and the Mac still takes the page for visible.
+    skipped += 4000;
+    await look(1e9);
+    expect(pushes).toBe(0);
+    skipped += 8000;
+    await Bun.sleep(1200);
+    expect(pushes).toBe(1);
+    // Locked with a farewell: at once after a glance, not at all after a look.
+    for (const [open, total] of [
+      [0, 2],
+      [4000, 2],
+    ]) {
+      const seq = await turn();
+      while (page.activityCursor < seq) await look();
+      const reading = look();
+      await Bun.sleep(100);
+      skipped += open;
+      await call(phone, { op: "away", hold: [] });
+      app.bridge.change();
+      await reading;
+      await Bun.sleep(1200);
+      expect(pushes).toBe(total);
+    }
+  } finally {
+    globalThis.fetch = fetchOriginal;
+    app.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 20_000);
+
+test("a console on another site cannot change or test the alerts of this Mac", async () => {
+  const root = mkdtempSync(join(scratchRoot(), "opk-peer-"));
+  const socket = join(root, "web.sock"),
+    office = "https://office.example.org";
+  const identity = { email: "owner@example.invalid", aud: "d".repeat(64) };
+  const keys = await generateKeyPair("RS256");
+  const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(keys.publicKey)), kid: "fixture" }] });
+  const { host, issuer } = accessSite(site);
+  const token = await new SignJWT({ type: "app", email: identity.email })
+    .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+    .setIssuer(issuer)
+    .setAudience([identity.aud])
+    .setSubject("operator")
+    .setIssuedAt()
+    .setExpirationTime("3m")
+    .sign(keys.privateKey);
+  const devices = new Devices(root);
+  writeFileSync(
+    join(root, "hosts-v2.json"),
+    JSON.stringify({ version: 2, name: "", peers: [], allowed: [office] }),
+    { mode: 0o600 },
+  );
+  const fetchOriginal = globalThis.fetch;
+  globalThis.fetch = ((url: string, opts: RequestInit) =>
+    fetchOriginal("http://localhost" + new URL(url).pathname, {
+      unix: socket,
+      method: "POST",
+      body: String(opts.body),
+      headers: { host, origin: office, "cf-access-jwt-assertion": token, "content-type": "text/plain" },
+    })) as any;
+  const app = await createService({
+    trial: {
+      socket,
+      host,
+      allow: authorize(identity, jwks, site),
+      ensureRoom: async () => {},
+      terminal: {
+        devices,
+        port: 0,
+        open: (b) => new Desk(b, { work: join(root, "work"), data: join(root, "data") }),
+      },
+    },
+  });
+  try {
+    const key = await newIdentity(),
+      here = "https://" + host;
+    devices.confirm((await enterTrial("", undefined, key, undefined, here).catch((e) => e)).code, true);
+    const remote = await enterTrial("", undefined, key, undefined, here);
+    for (const q of [
+      { op: "push", mode: "off", subscription: null },
+      { op: "pushTest" },
+      { op: "pushDetail", detail: true },
+    ] as const)
+      await expect(call(remote, q)).rejects.toThrow("view");
+  } finally {
+    globalThis.fetch = fetchOriginal;
+    app.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,10 +1,22 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  lutimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { controlSocket } from "../src/console.ts";
 import { createService } from "../src/service.ts";
 import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
+import { clearStaging, stagingFolder } from "../src/staging.ts";
 import { scratchRoot } from "./scratch.mjs";
 
 test("owner stop rechecks approvals, rejects stale confirmations and thaws failed stops", async () => {
@@ -48,6 +60,8 @@ test("owner stop rechecks approvals, rejects stale confirmations and thaws faile
       body: JSON.stringify(data),
     });
   try {
+    const state = await fetch("http://localhost/state", { unix: owner, headers: { host: "pocket.local" } });
+    expect(((await state.json()) as { bun: string }).bun).toBe(Bun.version);
     const check = "/shutdown/check";
     const checked = "/shutdown/checked";
     const cancel = "/shutdown/cancel";
@@ -114,3 +128,65 @@ test("owner stop rechecks approvals, rejects stale confirmations and thaws faile
     rmSync(home, { recursive: true, force: true });
   }
 }, 10_000);
+
+test("a photo left by a killed service is removed later, and nothing else is touched", () => {
+  const home = mkdtempSync(join(scratchRoot(), "opk-staging-"));
+  const temp = join(home, "temp"),
+    kept = join(home, "kept");
+  for (const dir of [temp, kept]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const old = new Date(Date.now() - 11 * 60_000);
+  const age = (path: string) => lutimesSync(path, old, old);
+  writeFileSync(join(kept, "photo.heic"), "another photo");
+  // What 2.9.1 leaves when it is stopped or killed during a conversion or a voice note.
+  const photo = stagingFolder("image", temp),
+    voice = stagingFolder("voice", temp);
+  writeFileSync(join(photo, "photo.heic"), "private photo");
+  symlinkSync(kept, join(photo, "link"));
+  const check = mkdtempSync(join(temp, "opk-check"));
+  for (const name of ["work", "omp", "omp-check"]) writeFileSync(join(check, name), "");
+  const left = [photo, voice, check];
+  left.forEach(age);
+  // Still in use, wrong name, not a folder, open to others, or only a link.
+  const young = stagingFolder("image", temp);
+  const others = ["pocket-image-short", "pocket-materials-AbCdE1", "opk-AbCdE1", "my-pocket-image-AbCdE1"];
+  for (const name of others) mkdirSync(join(temp, name), { mode: 0o700 });
+  // The name alone proves nothing. Pocket never put these files there.
+  for (const name of ["pocket-image-backup", "pocket-voice-AbCdE1", "opk-checklist1"]) {
+    others.push(name);
+    mkdirSync(join(temp, name), { mode: 0o700 });
+    writeFileSync(join(temp, name, "notes.txt"), "mine");
+  }
+  writeFileSync(join(temp, "pocket-image-AbCdE1"), "a file", { mode: 0o600 });
+  mkdirSync(join(temp, "pocket-image-AbCdE2"));
+  chmodSync(join(temp, "pocket-image-AbCdE2"), 0o755);
+  symlinkSync(kept, join(temp, "pocket-image-AbCdE3"));
+  for (const name of [...others, "pocket-image-AbCdE1", "pocket-image-AbCdE2", "pocket-image-AbCdE3"])
+    age(join(temp, name));
+  age(kept);
+  const before = readdirSync(temp);
+  try {
+    // Always an explicit folder here. A test must never sweep the shared one.
+    clearStaging([join(home, "missing"), temp]);
+    expect(left.filter(existsSync)).toEqual([]);
+    expect(readdirSync(temp).sort()).toEqual(
+      before.filter((name) => !left.includes(join(temp, name))).sort(),
+    );
+    expect(existsSync(young)).toBe(true);
+    expect(readFileSync(join(kept, "photo.heic"), "utf8")).toBe("another photo");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+test("only one place makes folders in the shared temporary folder", async () => {
+  const makers: string[] = [];
+  for (const file of new Bun.Glob("*.ts").scanSync(join(import.meta.dir, "../src")))
+    if (/mkdtemp|tmpdir\(\)[^)]/.test(await Bun.file(join(import.meta.dir, "../src", file)).text()))
+      makers.push(file);
+  expect(makers).toEqual(["staging.ts"]);
+  // Only the live entry point sweeps: tests and the lab share the same temporary folder.
+  const callers: string[] = [];
+  for (const file of new Bun.Glob("{src,scripts}/*.ts").scanSync(join(import.meta.dir, "..")))
+    if (/^\s*clearStaging\(\);/m.test(await Bun.file(join(import.meta.dir, "..", file)).text()))
+      callers.push(file);
+  expect(callers).toEqual(["scripts/live.ts"]);
+});

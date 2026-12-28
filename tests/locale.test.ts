@@ -36,6 +36,17 @@ test("each static Chinese control, accessible name and command has English copy"
   expect(untranslated).toEqual([]);
 });
 
+test("the notes of an older Pocket on another computer have English copy too", () => {
+  for (const note of [
+    "OMP 返回错误，请在 Mac 查看详情。",
+    "模型登录已失效，请在 Mac 的 OMP 重新登录。",
+    "模型额度暂不可用。可用 /model 查看其他已登录模型。",
+    "Mac 暂时连不上模型，请检查网络后再发。",
+    "OMP 未完成本轮。用 /session 核对模型和会话状态。",
+  ])
+    expect([note, Object.hasOwn(english, note)]).toEqual([note, true]);
+});
+
 import { msg, setHostName, uiLabel } from "../web/locale.ts";
 test("host labels update only Pocket controls, never arbitrary titles or command text", () => {
   try {

@@ -283,12 +283,12 @@ export class RPC {
         s.fromAgent(sender, text, key);
       } else if (m.role === "assistant") {
         s.fromAgent("assistant", text, key, m.stopReason);
-        if (m.stopReason === "error") s.warning(this.failure(m.errorMessage));
+        if (m.stopReason === "error") s.failed(m.errorMessage);
       }
       return;
     }
     if (f.type === "prompt_result") {
-      if (f.status === "error") s.warning(this.failure(f?.error?.message));
+      if (f.status === "error") s.failed(f?.error?.message);
       if (f.status === "aborted") {
         s.warning("本轮已停止。");
       }
@@ -306,7 +306,9 @@ export class RPC {
           type: f.type,
           toolCallId: f.toolCallId,
           toolName: name,
-          ...(f.type === "tool_execution_start" ? { args: null } : { result: null, isError: f.isError }),
+          ...(f.type === "tool_execution_start"
+            ? { args: null, intent: f.intent }
+            : { result: null, isError: f.isError }),
         } as any,
       });
       if (f.type === "tool_execution_start") this.activity.set(f.toolCallId, Date.now());
@@ -320,16 +322,6 @@ export class RPC {
         );
       }
     }
-  }
-  private failure(reason: unknown) {
-    const msg = String(reason ?? "");
-    if (/401|unauthorized|authenticat|credentials|login|auth token|api key|refresh token|expired/i.test(msg))
-      return "模型登录已失效，请在 Mac 的 OMP 重新登录。";
-    if (/429|usage limit|quota|rate limit/i.test(msg))
-      return "模型额度暂不可用。可用 /model 查看其他已登录模型。";
-    if (/network|connect|timeout|timed out|fetch failed/i.test(msg))
-      return "Mac 暂时连不上模型，请检查网络后再发。";
-    return "OMP 未完成本轮。用 /session 核对模型和会话状态。";
   }
   private async handleTool(f: Packet) {
     if (typeof f.id !== "string" || this.jobs.has(f.id)) return;

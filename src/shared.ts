@@ -58,7 +58,15 @@ export function moveFavorite(names: string[], first: string, second: string) {
   return result;
 }
 export type Match = { ref: string; preview: string; role: "user" | "assistant"; at: number };
-export type ReadResult = { title: string; answer?: string; files: Delivery[]; missing?: boolean };
+export type ReadResult = {
+  title: string;
+  answer?: string;
+  files: Delivery[];
+  missing?: boolean;
+  // Why it failed and what to do, while the session is open. `until`: when the model is back.
+  notice?: string;
+  until?: number;
+};
 export type Diagnostics = {
   linked?: number;
   pending?: number;
@@ -83,12 +91,15 @@ export function roomRef(s?: { info?: RoomInfo }) {
   if (i?.macKey && /^[a-f0-9]{8}(?:-[a-f0-9]{4})?$/.test(i.macKey)) return "m:" + i.macKey;
   return "";
 }
+// A number that Pocket gave a session nobody has named yet, sometimes with a topic after it.
+export const autoAlias = /^(?:Pocket [0-9a-f]{4}|(?:Mac|WSL2|Linux) [0-9a-f]{6})(?: · (.*))?$/i;
 export function displayTitle(mark: SessionMark | undefined, alias: string) {
-  return (
-    mark?.title ||
-    (/^(?:Pocket [0-9a-f]{4}|(?:Mac|WSL2|Linux) [0-9a-f]{6})(?: · .*)?$/i.test(alias) && mark?.auto) ||
-    alias
-  );
+  return mark?.title || (autoAlias.test(alias) && mark?.auto) || alias;
+}
+// On a lock screen such a number says nothing.
+export function spokenTitle(title: string) {
+  const auto = autoAlias.exec(title);
+  return auto ? (auto[1] ?? "") : title;
 }
 export const blankLibrary = (): LibraryView => ({
   marks: {},

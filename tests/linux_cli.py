@@ -50,6 +50,8 @@ import selfhost  # noqa: E402
 import pocket  # noqa: E402
 import linux_service  # noqa: E402
 import linux_doctor  # noqa: E402
+import installer  # noqa: E402
+import network  # noqa: E402
 
 # The verification tests below build temporary git repositories; never start an fsmonitor daemon for them.
 os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.fsmonitor", GIT_CONFIG_VALUE_0="false")
@@ -247,6 +249,7 @@ class Lsof(unittest.TestCase):
                 private=lambda *a, **k: None,
                 connected=lambda path: False,
                 tool=lambda name: "/usr/bin/true",
+                require_bun=lambda binary: None,
                 lsof_path=lambda exists=None: None,
             ), patch.object(selfhost.subprocess, "Popen", side_effect=AssertionError("a process was started")):
                 with self.assertRaises(ValueError) as caught:
@@ -416,10 +419,299 @@ class Tmux(unittest.TestCase):
             with (
                 mock.patch.object(selfhost, "tool", lambda name: "/usr/bin/" + name),
                 mock.patch.object(selfhost, "lsof_path", lambda exists=None: "/usr/bin/lsof"),
+                mock.patch.object(selfhost, "require_bun"),
                 mock.patch.object(selfhost, "require_tmux") as gate,
             ):
                 self.assertFalse(selfhost.prepare({"relayPort": port}, system))
             self.assertEqual(gate.call_count, calls)
+
+
+class BunVersion(unittest.TestCase):
+    """One minimum for start, both doctors, the installer and the self-check that earlier updaters run."""
+
+    def setUp(self):
+        self.home, self.root = profile_home(self)
+
+    def bun(self, said, tap=None):
+        """A stand-in Bun behind a link. With a tap it lies in a Homebrew keg."""
+        keg = self.home / "Cellar/bun/x"
+        (keg / "bin").mkdir(parents=True, exist_ok=True)
+        (keg / "bin/bun").write_text("#!/bin/sh\necho '" + said + "'\n")
+        (keg / "bin/bun").chmod(0o700)
+        (keg / "INSTALL_RECEIPT.json").unlink(missing_ok=True)
+        if tap:
+            (keg / "INSTALL_RECEIPT.json").write_text(json.dumps({"source": {"tap": tap}}))
+        link = self.home / "bun"
+        link.unlink(missing_ok=True)
+        link.symlink_to(keg / "bin/bun")
+        return str(link)
+
+    def test_minimum_and_the_command_for_each_kind_of_copy(self):
+        self.assertEqual(selfhost.BUN_MIN, (1, 4, 5))
+        for said in ("1.4.5", "1.5.0", "1.10.0", "1.5.1-canary.7+0a1b2c", "2.0.0"):
+            selfhost.require_bun(self.bun(said))
+        commands = {None: "~/bun upgrade", "homebrew/core": "brew upgrade bun", "oven-sh/bun": "brew uninstall bun && brew install bun"}
+        for tap, command in commands.items():
+            for said, shown in (("1.3.14", "1.3.14"), ("1.4.4", "1.4.4"), ("command not found", "?")):
+                for language, text in (("zh", "需要 Bun 1.4.5 或更新，现为 %s。请运行 %s"), ("en", "Bun 1.4.5+ needed, found %s. Run %s")):
+                    with self.subTest(tap=tap, said=said, language=language), mock.patch.object(selfhost, "LANGUAGE", language):
+                        with self.assertRaises(ValueError) as caught:
+                            selfhost.require_bun(self.bun(said, tap))
+                        self.assertEqual(str(caught.exception), text % (shown, command))
+                        self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+
+    def test_start_refuses_an_old_bun_on_both_systems(self):
+        for name in ("settings.json", "tunnel.token", "connector.yml"):
+            (self.root / name).write_text("{}")
+            (self.root / name).chmod(0o600)
+        old = self.bun("1.3.14")
+        for system in ("darwin", "linux"):
+            with (
+                mock.patch.object(selfhost, "tool", lambda name: old),
+                mock.patch.object(selfhost, "lsof_path", lambda exists=None: "/usr/bin/lsof"),
+                mock.patch.object(selfhost.socket, "socket", side_effect=AssertionError("port probed")),
+                self.assertRaises(ValueError) as caught,
+            ):
+                selfhost.prepare({}, system)
+            self.assertIn("需要 Bun 1.4.5 或更新，现为 1.3.14。", str(caught.exception))
+
+    def test_an_earlier_updater_stops_before_it_touches_the_service(self):
+        # updates.py up to 2.9.1 runs `omp-pocket --version` in its staging folder and compares the answer.
+        for folder, said, out, err in (
+            (".pocket-update-ab12/candidate", "1.3.14", "", "需要 Bun 1.4.5 或更新"),
+            (".pocket-update-ab12/candidate", "1.4.5", "OMP Pocket 2.9.2\n", ""),
+            ("omp-pocket", "1.3.14", "OMP Pocket 2.9.2\n", ""),
+        ):
+            app = self.home / folder
+            app.mkdir(parents=True, exist_ok=True)
+            (app / "package.json").write_text('{"version": "2.9.2"}')
+            bun = self.bun(said)
+            with (
+                self.subTest(folder=folder, said=said),
+                mock.patch.object(selfhost, "APP", app),
+                mock.patch.object(pocket, "APP", app),
+                mock.patch.object(selfhost, "tool", lambda name: bun),
+                mock.patch.object(sys, "argv", ["omp-pocket", "--version"]),
+                contextlib.redirect_stdout(io.StringIO()) as shown,
+                contextlib.redirect_stderr(io.StringIO()) as said_why,
+            ):
+                self.assertEqual(pocket.main(), 0)
+            self.assertEqual(shown.getvalue(), out)
+            self.assertTrue(said_why.getvalue().startswith(err) and bool(err) == bool(said_why.getvalue()))
+
+    def test_status_says_when_the_service_still_runs_the_old_bun(self):
+        installed = self.bun("1.4.5")
+        with mock.patch.object(selfhost, "tool", lambda name: installed):
+            self.assertEqual(
+                selfhost.bun_note("1.3.14"), "  提醒  服务仍在用 Bun 1.3.14 运行，本机已装 1.4.5。请重启 Pocket 服务。"
+            )
+            for running in ("1.4.5", None, "", 7):  # None: a service older than 2.9.2 doesn't say
+                self.assertIsNone(selfhost.bun_note(running))
+            self.bun("1.3.14")
+            self.assertIn("需要 Bun 1.4.5 或更新，现为 1.3.14。", selfhost.bun_note("1.3.14"))
+
+    def test_every_pinned_bun_is_the_same_and_new_enough(self):
+        read = lambda rel: (APP / rel).read_text(encoding="utf-8")
+        tag = json.loads(read("scripts/toolchain.json"))["bun"]["tag"]
+        pin = tag.removeprefix("bun-v")
+        self.assertGreaterEqual(selfhost.bun_version(pin), selfhost.BUN_MIN)
+        self.assertEqual(json.loads(read("package.json"))["devDependencies"]["@types/bun"], pin)
+        self.assertIn('"@types/bun@' + pin + '"', read("bun.lock"))
+        self.assertIn("\nBUN_VERSION=" + pin + " ", read("tests/linux/provision.sh"))
+        for rel in ("docs/LINUX.md", "docs/LINUX.en.md"):
+            self.assertIn("https://bun.com/install | bash -s " + tag, read(rel))
+        built = json.loads(read("scripts/toolchain.json"))["bun"]["platforms"]
+        for rel, system, sums in (  # how to give only Pocket the new one
+            ("docs/RESTORE.md", "darwin-arm64", "shasum -a 256 -c"), ("docs/INSTALL.en.md", "darwin-arm64", "shasum -a 256 -c"),
+            ("docs/LINUX.md", "linux-x64", "sha256sum -c -"), ("docs/LINUX.en.md", "linux-x64", "sha256sum -c -"),
+        ):
+            file = built[system]
+            self.assertIn(f"/oven-sh/bun/releases/download/{tag}/{file['asset']}\n", read(rel), rel)
+            self.assertIn(f'echo "{file["sha256"]}  {file["asset"]}" | {sums}\n', read(rel), rel)
+            if system == "linux-x64":
+                for part in ("asset", "sha256"):
+                    self.assertIn("`" + built["linux-arm64"][part] + "`", read(rel), rel)
+        need = ".".join(map(str, selfhost.BUN_MIN))
+        for rel in ("SECURITY.md", "docs/INSTALL.md", "docs/INSTALL.en.md", "docs/RESTORE.md", "docs/LINUX.md", "docs/LINUX.en.md"):
+            self.assertIn(need, read(rel), rel)
+
+
+class OwnBun(unittest.TestCase):
+    """<config folder>/bin/bun goes before the Bun in PATH, for Pocket alone."""
+
+    def setUp(self):
+        self.home, self.root = profile_home(self)
+        for name in ("omp", "tmux", "qrencode", "cloudflared"):
+            self.stand_in(self.home / "path" / name, name)
+        self.common = self.stand_in(self.home / "path/bun", "1.5.0")
+        self.own = self.root / "bin/bun"
+        patcher = mock.patch.object(selfhost, "PATH", str(self.home / "path"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def stand_in(self, path, said):
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("#!/bin/sh\necho '" + said + "'\n")
+        path.chmod(0o700)
+        return str(path)
+
+    def doctor(self, language="zh"):
+        """What the Mac doctor says about Bun."""
+        out = io.StringIO()
+        with mock.patch.object(selfhost, "SYSTEM", "darwin"), mock.patch.object(selfhost, "LANGUAGE", language):
+            with contextlib.redirect_stdout(out):
+                selfhost.doctor()
+        lines = out.getvalue().splitlines()
+        return lines[: next(i for i, line in enumerate(lines) if line.startswith("  omp "))]
+
+    def test_it_is_used_when_it_is_there(self):
+        self.assertEqual(selfhost.tool("bun"), self.common)
+        self.assertEqual(self.doctor(), ["  bun         1.5.0  " + self.common])
+        own = self.stand_in(self.own, "1.4.5")
+        self.assertEqual(selfhost.tool("bun"), own)
+        self.assertEqual(self.doctor(), ["  bun         1.4.5  " + own])
+        self.own.rename(self.home / "bun-1.4.5")
+        self.own.symlink_to(self.home / "bun-1.4.5")
+        self.assertEqual(selfhost.tool("bun"), own)
+        self.stand_in(self.root / "bin/tmux", "tmux 3.4")
+        self.assertEqual(selfhost.tool("tmux"), str(self.home / "path/tmux"))  # the folder is for Bun only
+
+    def test_a_copy_that_is_not_safe_to_run_is_ignored_and_named(self):
+        name = "~/.config/omp-pocket/bin/bun"
+        mode = {
+            "zh": f"  提醒  没有使用 {name}，它的权限不对。请执行 chmod 700 {name}",
+            "en": f"  Note  {name} is not used because of its permissions. Run chmod 700 {name}.",
+        }
+        other = {
+            "zh": f"  提醒  没有使用 {name}，它不是当前用户的文件，或链接已失效。请删掉它，需要时重新放一份。",
+            "en": f"  Note  {name} is not used. It is not a file of this user, or its link is broken. Remove it, then add your own copy if you need one.",
+        }
+
+        def chmod(value):
+            return lambda: self.own.chmod(value)
+
+        def link(target):
+            self.own.unlink()
+            self.own.symlink_to(target)
+
+        me = os.getuid()
+        for case, spoil, uid, text in (
+            ("group can write", chmod(0o720), me, mode),
+            ("others can write", chmod(0o702), me, mode),
+            ("not executable", chmod(0o600), me, mode),
+            ("another owner", chmod(0o755), me + 1, other),
+            ("broken link", lambda: link(self.home / "gone"), me, other),
+            ("a folder", lambda: link(self.home / "path"), me, other),
+        ):
+            with self.subTest(case):
+                self.own.unlink(missing_ok=True)
+                self.stand_in(self.own, "1.4.5")
+                spoil()
+                with mock.patch.object(selfhost.os, "getuid", lambda: uid):
+                    self.assertEqual(selfhost.tool("bun"), self.common)
+                    for language in ("zh", "en"):
+                        self.assertEqual(self.doctor(language), [text[language], "  bun         1.5.0  " + self.common])
+        os.unlink(self.common)
+        self.assertEqual(self.doctor(), [other["zh"], "  × 未找到 bun，请按 README 安装。"])
+
+    def test_an_old_copy_is_named_in_the_advice(self):
+        name = "~/.config/omp-pocket/bin/bun"
+        self.stand_in(self.own, "1.3.14")
+        for spoiled, command in ((False, name + " upgrade"), (True, "chmod 700 " + name)):
+            if spoiled:  # then the one in PATH is too old, and the way out is still Pocket's own copy
+                self.own.chmod(0o770)
+                self.stand_in(self.home / "path/bun", "1.3.14")
+            for language, text in (("zh", "需要 Bun 1.4.5 或更新，现为 1.3.14。请运行 "), ("en", "Bun 1.4.5+ needed, found 1.3.14. Run ")):
+                with self.subTest(command, language=language), mock.patch.object(selfhost, "LANGUAGE", language):
+                    with self.assertRaises(ValueError) as caught:
+                        selfhost.require_bun(selfhost.tool("bun"))
+                    self.assertEqual(str(caught.exception), text + command)
+                    self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+
+    def test_the_service_runs_the_bun_that_was_checked(self):
+        own = self.stand_in(self.own, "1.4.5")
+        for name in ("settings.json", "tunnel.token", "connector.yml"):
+            (self.root / name).write_text("{}")
+            (self.root / name).chmod(0o600)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        execve = mock.Mock(side_effect=Executed)
+        proc = mock.Mock()
+        proc.poll.return_value = None
+        for system in ("darwin", "linux"):  # serve() is what the systemd unit runs, spawn() is the start by hand
+            with (
+                self.subTest(system),
+                mock.patch.object(selfhost, "read", lambda: {"relayPort": port}),
+                mock.patch.object(selfhost, "lsof_path", lambda exists=None: "/usr/bin/lsof"),
+                mock.patch.object(selfhost, "require_tmux"),
+                mock.patch.object(selfhost, "stop_orphan"),
+                mock.patch.object(selfhost, "require_bun") as checked,
+                mock.patch.object(selfhost.os, "chdir"),
+                mock.patch.object(selfhost.signal, "signal"),
+            ):
+                self.assertRaises(Executed, selfhost.serve, execve=execve, system=system)
+                checked.assert_called_once_with(own)
+                self.assertEqual((execve.call_args.args[0], execve.call_args.args[1][0]), (own, own))
+        with (
+            mock.patch.object(selfhost.subprocess, "Popen", return_value=proc) as popen,
+            mock.patch.object(selfhost, "connected", lambda path: True),
+        ):
+            selfhost.spawn()
+        self.assertEqual(popen.call_args.args[0][0], own)
+
+    def test_the_wizard_checks_the_bun_it_installs_with_once(self):
+        os.unlink(self.common)
+        own = self.stand_in(self.own, "1.4.5")
+        ran = []
+
+        def run(argv, **kw):
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "1.4.5\n", "")
+
+        with (
+            mock.patch.object(selfhost, "SYSTEM", "darwin"),
+            mock.patch.object(installer, "download", side_effect=AssertionError("download")),
+            mock.patch.object(installer, "secure_dependencies"),
+            mock.patch.object(installer.sp, "run", run),
+            mock.patch("builtins.input", lambda prompt: "yes"),
+            contextlib.redirect_stdout(io.StringIO()) as shown,
+        ):
+            self.assertTrue(installer.install_deps("public"))
+        self.assertIn("  bun          已安装\n", shown.getvalue())
+        self.assertEqual(ran, [[own, "--version"], [own, "--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts"]])
+
+    def test_an_old_bun_is_named_before_any_question(self):
+        self.stand_in(self.home / "path/bun", "1.3.14")
+        self.stand_in(self.home / "path/caddy", "v2")
+        asked = AssertionError("asked or changed something")
+        with (
+            mock.patch.object(selfhost, "SYSTEM", "darwin"),
+            mock.patch.object(selfhost, "other_installation", lambda: False),
+            mock.patch.object(sys.stdin, "isatty", lambda: True, create=True),
+            mock.patch("builtins.input", side_effect=asked),
+            mock.patch.object(installer, "wizard", side_effect=asked),
+            mock.patch.object(installer, "install_deps", side_effect=asked),
+            contextlib.redirect_stdout(io.StringIO()) as shown,
+        ):
+            for begin in (lambda: installer.install([]), lambda: installer.install(["--terminal"]), network.setup):
+                with self.assertRaisesRegex(ValueError, "^需要 Bun 1.4.5 或更新，现为 1.3.14。请运行 "):
+                    begin()
+            shown.truncate(0)
+            self.assertEqual(installer.install(["--plan"]), 0)
+        self.assertIn("  提醒  需要 Bun 1.4.5 或更新，现为 1.3.14。请运行 ", shown.getvalue())
+
+    def test_a_copy_that_cannot_run_is_named(self):
+        self.stand_in(self.own, "")
+        name = "~/.config/omp-pocket/bin/bun"
+        self.own.write_bytes(b"\x7fELF" + b"x" * 400)  # for another processor
+        for language, text in (("zh", name + " 运行不了。请删掉它，再放一份适合这台电脑的。"), ("en", name + " can't run. Delete it, then add the right build.")):
+            with self.subTest(language), mock.patch.object(selfhost, "LANGUAGE", language):
+                with self.assertRaises(ValueError) as caught:
+                    selfhost.require_bun(selfhost.tool("bun"))
+                self.assertEqual(str(caught.exception), text)
+                self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+                self.assertEqual(self.doctor(language), ["  × " + text])
 
 
 class Orphan(unittest.TestCase):
@@ -1010,7 +1302,7 @@ class SupervisedStart(unittest.TestCase):
 
 
 VERSIONS = {
-    "bun": "1.3.14",
+    "bun": "1.4.5",
     "omp": "omp/19.6.1",
     "tmux": "tmux 3.4",
     "cloudflared": "cloudflared version 2026.12.0 (built 2026-12-03)",
@@ -1137,7 +1429,7 @@ class LinuxDoctor(unittest.TestCase):
         package["version"] = "1.10.0"
         manifest.write_text(json.dumps(package))
         private = "unrelated-private-label"
-        self.table[("bun", "--version")] = (0, private + " 1.3.14\n")
+        self.table[("bun", "--version")] = (0, "1.4.5 " + private + "\n")
         for language, expected in (("zh", "通过"), ("en", "Passed")):
             with patch.object(linux_doctor, "check_sessions", side_effect=AssertionError("session scan")), \
                  patch.object(linux_service, "reachable", side_effect=AssertionError("system service")), \
@@ -1148,11 +1440,35 @@ class LinuxDoctor(unittest.TestCase):
             self.assertIn(expected, text)
             self.assertIn("ImageMagick/HEIC", text)
             self.assertIn("qrencode", text)
-            for word in (str(self.tmp), str(self.home), private, "/usr/", "Version=", "3.4", "1.3.14"):
+            for word in (str(self.tmp), str(self.home), private, "/usr/", "Version=", "3.4", "1.4.5"):
                 self.assertNotIn(word, text)
         package["version"] = "1.10.0\n" + private
         manifest.write_text(json.dumps(package))
         self.assertTrue(self.report()[1].startswith("OMP Pocket ? · "))
+
+    def test_an_old_bun_fails_the_linux_doctor(self):
+        self.table[("bun", "--version")] = (0, "1.3.14\n")
+        code, text = self.doctor()
+        self.assertEqual(code, 1)
+        self.assertIn("  × 需要 Bun 1.4.5 或更新，现为 1.3.14。请运行 ", text)
+
+    def test_the_linux_doctor_shows_pockets_own_bun(self):
+        own = self.home / selfhost.PROFILE_DIR / "bin/bun"
+        own.parent.mkdir(parents=True)
+        own.write_bytes(b"\x7fELF")
+        own.chmod(0o755)
+        self.assertEqual(self.lines(linux_doctor.check_tools)[0], "  bun         1.4.5  " + str(own))
+        self.assertNotIn("bun", self.report()[1].partition("请核对")[2].partition("\n")[0])
+        own.chmod(0o775)
+        note, used = self.lines(linux_doctor.check_tools)[:2]
+        self.assertTrue(note.startswith("  提醒  没有使用 ") and "chmod 700 " in note, note)
+        self.assertEqual(used, "  bun         1.4.5  " + self.bins["bun"])
+        code, text = self.report()
+        self.assertEqual(code, 0)
+        self.assertIn("请核对  bun", text)
+        own.chmod(0o755)
+        del self.table[("bun", "--version")]  # and one that cannot run
+        self.assertEqual(self.lines(linux_doctor.check_tools)[0], "  × " + str(own) + " 运行不了。请删掉它，再放一份适合这台电脑的。")
 
     def test_summary_marks_failures_and_hints_separately(self):
         self.bins.pop("qrencode")
@@ -1401,7 +1717,7 @@ print(d.PASSED)
                 env={**env, "OMP_POCKET_LANG": lang}, timeout=20,
             )
             self.assertEqual(bool(re.search(r"[一-龥]", text)), lang == "zh")
-            for item in ("19.6.1", "19.7.0", "lsof", "tmux 3.2", "journalctl", "Distro-1", "instanceIdleTimeout=-1",
+            for item in ("19.6.1", "19.8.15", "lsof", "tmux 3.2", "journalctl", "Distro-1", "instanceIdleTimeout=-1",
                          "wsl --shutdown", "sudo apt install python3", "./omp-pocket check"):
                 self.assertIn(item, text)
             self.assertIn("本机依赖检查通过" if lang == "zh" else "Local dependency checks passed", text)
@@ -1696,7 +2012,7 @@ print(d.PASSED)
             doctor(Path("/Users/example/.config/omp-pocket/control.sock")),
             (
                 0,
-                "  bun         1.3.14  " + b + "/bun\n"
+                "  bun         1.4.5  " + b + "/bun\n"
                 "  omp         omp/19.6.1  " + b + "/omp\n"
                 "  tmux        tmux 3.4  " + b + "/tmux\n"
                 "  cloudflared cloudflared version 2026.12.0 (built 2026-12-03)  " + b + "/cloudflared\n"
@@ -1709,6 +2025,10 @@ print(d.PASSED)
         self.assertIn("  × 请用 brew upgrade cloudflared 更新连接器。\n", text)
         self.assertIn("  × 当前用户目录过长，超出 macOS 的本机套接字路径上限。\n", text)
         help_text[0] = b"--token-file"
+        with mock.patch.dict(VERSIONS, bun="1.3.14"):
+            code, text = doctor(Path("/Users/example/.config/omp-pocket/control.sock"))
+        self.assertEqual(code, 1)
+        self.assertIn("  bun         1.3.14  " + b + "/bun\n  × 需要 Bun 1.4.5 或更新，现为 1.3.14。请运行 ", text)
         self.assertEqual(doctor(Path("/" + "u" * 102))[0], 0)  # 103 bytes
         self.assertIn("macOS 的本机套接字路径上限", doctor(Path("/" + "u" * 103))[1])  # 104 bytes
 
@@ -1748,12 +2068,13 @@ print(d.PASSED)
         for fn, prefix in ((mac, ""), (linux, "selfhost.")):
             calls = [ast.unparse(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)]
             self.assertEqual(calls.count(prefix + "known_omp_version"), 1)
+            self.assertEqual(calls.count(prefix + "require_bun"), 1)
             self.assertEqual(calls.count(prefix + "omp_version_hint"), 1)
-        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0", "19.8.6"))
+        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0", "19.8.6", "19.8.15"))
         for build in selfhost.TESTED_OMP:
             self.assertTrue(selfhost.known_omp_version("omp/" + build))
             self.assertIn(build, selfhost.omp_version_hint())
-        for other in ("19.6.10", "19.7.0-beta", "19.6.0", "19.8.60", "19.8.6-rc.1", "unknown"):
+        for other in ("19.6.10", "19.7.0-beta", "19.6.0", "19.8.60", "19.8.6-rc.1", "19.8.1", "unknown"):
             self.assertFalse(selfhost.known_omp_version(other))
 
     SHOW_ENV = ("systemctl", "--user", "show-environment")
@@ -2073,12 +2394,18 @@ class LinuxDocs(unittest.TestCase):
             self.assertEqual(len(links), len(set(links)), rel)
             self.assertIn(ENTRY_DOCS[rel], text, rel)
 
+    def released(self):
+        """The newest version that can be downloaded: the first entry of the release notes without the mark for unreleased."""
+        notes = (APP / "docs/RELEASE.md").read_text(encoding="utf-8")
+        entries = re.findall(r"^## (\d+\.\d+\.\d+)(.*)$", notes, re.M)
+        return next(version for version, rest in entries if "未发布" not in rest and "Unreleased" not in rest)
+
     def test_linux_instructions_in_both_languages(self):
+        version = self.released()
         for suffix in ("", ".en"):
             guide = APP / ("docs/LINUX" + suffix + ".md")
             text = guide.read_text(encoding="utf-8")
             self.assertFalse(self.ignored(str(guide.relative_to(APP))))
-            version = json.loads((APP / "package.json").read_text())["version"]
             archive = f"OMP-Pocket-{version}.zip"
             download = f"/releases/download/v{version}/"
             self.assertNotIn("linux/port-1.5.1", text)
@@ -2092,6 +2419,7 @@ class LinuxDocs(unittest.TestCase):
                 content = doc.read_text(encoding="utf-8")
                 for asset in (archive, "SHA256SUMS"):
                     self.assertIn(download + asset, content, doc)
+                self.assertEqual(set(re.findall(r"Pocket/releases/(?:download|tag)/v([0-9.]+)", content)), {version}, doc)
                 self.assertNotIn("linux/port-1.5.1", content)
                 targets = [t for t in LINK.findall(content) if not re.match(r"[a-z]+:", t)]
                 if doc != guide:
@@ -2483,10 +2811,11 @@ class VerifyRunner(unittest.TestCase):
             "catalog:payload", "demo", "workflows", "mobile:work", "materials:test", "delivery:test", "terminal:chrome",
             "terminal:webkit", "workspace:pages", "mobile:continuity", "inbox:test", "approval:test",
             "native:mobile", "mac:browser", "duo:identity", "duo:reopen", "browser", "browser:webkit",  # PP-21
+            "diagrams:test", "depth:test", "results:test", "inputs:test", "lifecycle:test",
         ):
             self.assertIn("bun run " + name, verify.LINUX_SUITE)
         qa = verify.qa_commands((APP / "docs/QA.md").read_text())  # PP-21: six phone suites moved over from NOT_RUN
-        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (41, 23, 64))  # 2.2 adds the project materials browser suite
+        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (47, 23, 70))  # 2.9.2 adds the diagram, result, input and lifecycle suites
         for label in verify.LINUX_SUITE + verify.QA_DESCRIBED + (
             "bun run linux:e2e",
             "bun run linux:real",
@@ -2522,6 +2851,8 @@ class VerifyRunner(unittest.TestCase):
         self.assertEqual(verify.classify(0, warn, provision), ("通过", "放过：WARN  playwright   1.66.0; install failed: yes"))
         self.assertEqual(verify.classify(1, "FAIL  iptables     missing\nprovision check: FAILED (1)\n", provision)[0], "失败")
         need = {s.label: s.needs for s in steps}
+        for name in ("diagrams:test", "depth:test", "results:test", "inputs:test", "lifecycle:test"):
+            self.assertEqual(need["bun run " + name], verify.BROWSER_GATES)
         self.assertEqual(need["bun run terminal:chrome"], ("playwright chromium",))
         self.assertEqual(need["bun run terminal:webkit"], ("playwright webkit",))
         self.assertEqual(need["bun run workflows"], ("playwright chromium", "playwright webkit"))

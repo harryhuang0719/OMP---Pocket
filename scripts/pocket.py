@@ -92,6 +92,7 @@ def status(st):
     if 'connector' in st: print(ui("连接器    ", "Connector    ")+{'private':ui("内网 HTTPS","Private HTTPS"),'registered':ui('已注册', "Registered"),'starting':ui('连接中', "Connecting"),'stopped':ui('已退出', "Stopped")}[st['connector']])
     print(ui("设备信任  ", "Trust        ")+(ui("已绑定", "Paired") if st["enrolled"] else ui("未绑定", "Unpaired"))+ui("   当前连接  ", "   Connections  ")+(ui("已配对", "Paired") if st['paired'] else ui("等待手机", "Waiting")))
     if "nativeNew" in st:print(host_ui("手机新建  ", "New sessions  ")+(host_ui("Mac 原生   单独隔离用 /isolated", "Native Mac   Use /isolated for a separate workspace") if st["nativeNew"] else host_ui("隔离工作区", "Isolated workspace")))
+    if note:=selfhost.bun_note(st.get("bun")):print(note)
     if "keepAwake" in st:print(ui("长任务保活  ", "Keep awake   ")+(ui("生效中", "Active") if st.get("awake") else ui("待命", "Standby") if st["keepAwake"] else ui("关闭", "Off"))+ui("   手机 /health 可调整", "   Change with /health on your phone"))
     if st["pending"]:print(ui("有新设备申请。运行 ./omp-pocket pair 核对。", "New device request. Verify with ./omp-pocket pair."))
     if st.get("devices"):print(ui("已信任    ", "Trusted    ")+str(len(st["devices"]))+"/4    ./omp-pocket devices")
@@ -305,7 +306,13 @@ def main():
     if op=='setup':return selfhost.setup()
     if op=='address':
         return manual(op)
-    if op in ("version","--version","-v"):print(version());return 0
+    if op in ("version","--version","-v"):
+        # The installed version's updater runs this in its staging folder before it stops anything.
+        # Without the version it prints "Release self-check failed" and leaves the service running.
+        if selfhost.APP.parent.name.startswith(".pocket-update-"):
+            try:selfhost.require_bun(selfhost.tool("bun"))
+            except ValueError as e:print(e,file=sys.stderr);return 0
+        print(version());return 0
     if op in ('-h','--help','help'):
         if selfhost.SYSTEM=="darwin":
             print(ui("./omp-pocket  intake on/off/status   从 iCloud 收件", "./omp-pocket  intake on/off/status   iCloud intake"))

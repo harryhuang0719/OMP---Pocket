@@ -1,20 +1,25 @@
 import { scoped as scopeVisit } from "./sites.ts";
-import { quantity, msg } from "./locale.ts";
+import { isEnglish, quantity, msg } from "./locale.ts";
 import type { Catalog, Room } from "./ui.ts";
-import type { Ticket } from "../src/shared.ts";
+import { roomRef, type Ticket } from "../src/shared.ts";
 import type { Activity } from "../src/activity.ts";
+import { asks, stateWord, waitsFor } from "./brief.ts";
 import { $ } from "./render.ts";
 
 // A summary is computed from authorized metadata at sync time. Store a
 // timestamp only, never a question, session name, result or attachment.
 type ReturnWindow = { at: number; idle: ReadonlySet<string> };
-export function awayCounts(
-  since: number,
-  tasks: Ticket[],
-  events: Activity[],
-  rooms: Room[],
-  window?: ReturnWindow,
-) {
+// How a sentence about each state ends in English. In Chinese it is the word itself.
+const ends = {
+  question: "needs a reply",
+  approval: "needs approval",
+  waiting: "needs you",
+  finished: "is done",
+  failed: "failed",
+  stopped: "was stopped",
+};
+type Found = { kind: keyof typeof ends; room: string; ref: string; at: number };
+function gather(since: number, tasks: Ticket[], events: Activity[], rooms: Room[], window?: ReturnWindow) {
   // The Mac debounces the end of a task. A user coming back in that
   // interval may already see an idle room before its receipt is recorded.
   // Only admit late receipts for work begun before the return.
@@ -23,29 +28,49 @@ export function awayCounts(
     (!window ||
       e.at <= window.at ||
       (e.kind !== "waiting" && e.start < window.at && window.idle.has(e.room) && e.at <= window.at + 3000));
-  const counts = { waiting: 0, done: 0, failed: 0, stopped: 0, files: 0 };
-  const byId = new Map<string, Room>(rooms.map((s) => [s.id, s])),
-    known = new Set<string>(),
-    waiting = new Set<string>();
-  const key = (id: string, start: number) => id + "/" + start;
+  const key = (e: Activity | Ticket) => e.room + "/" + e.start;
+  // What OMP adds to a result it already reported is no second result.
+  const known = new Set(events.filter((e) => e.adds).map(key)),
+    byId = new Map<string, Room>(rooms.map((s) => [s.id, s])),
+    waiting = new Map<string, Found>(),
+    ended: Found[] = [];
+  let files = 0;
   for (const t of tasks) {
-    if (!within(t) || known.has(key(t.room, t.start))) continue;
-    known.add(key(t.room, t.start));
-    if (t.kind === "finished") counts.done++;
-    else counts[t.kind]++;
-    counts.files += t.count;
+    if (!within(t) || known.has(key(t))) continue;
+    known.add(key(t));
+    ended.push({ kind: t.kind, room: t.room, ref: t.ref, at: t.at });
+    files += t.count;
   }
   for (const e of events) {
-    if (!within(e) || !byId.has(e.room)) continue;
-    if (e.kind === "waiting" && byId.get(e.room)?.waiting) waiting.add(e.room);
-    if (!["finished", "failed", "stopped"].includes(e.kind) || known.has(key(e.room, e.start))) continue;
-    known.add(key(e.room, e.start));
-    if (e.kind === "finished") counts.done++;
-    if (e.kind === "failed") counts.failed++;
-    if (e.kind === "stopped") counts.stopped++;
+    const r = byId.get(e.room);
+    if (!r || !within(e)) continue;
+    const found = { room: r.id, ref: roomRef(r), at: e.at },
+      need = r.waiting && waitsFor(r);
+    if (e.kind === "waiting" && need) waiting.set(r.id, { ...found, kind: need });
+    if ((e.kind !== "finished" && e.kind !== "failed" && e.kind !== "stopped") || known.has(key(e))) continue;
+    known.add(key(e));
+    ended.push({ ...found, kind: e.kind });
   }
-  counts.waiting = waiting.size;
-  return counts;
+  ended.sort((a, b) => b.at - a.at);
+  for (const r of rooms) {
+    if (!asks(r)) continue;
+    const last = ended.find(
+      (x) =>
+        x.kind === "finished" &&
+        x.at >= (r.askedAt ?? 0) &&
+        (x.room === r.id || (!!x.ref && x.ref === roomRef(r))),
+    );
+    if (last) last.kind = "question";
+  }
+  return { found: [...waiting.values(), ...ended], files };
+}
+export function awayCounts(...from: Parameters<typeof gather>) {
+  const { found, files } = gather(...from),
+    count = (kind: Found["kind"]) => found.filter((x) => x.kind === kind).length;
+  const done = count("finished"),
+    failed = count("failed"),
+    stopped = count("stopped");
+  return { waiting: found.length - done - failed - stopped, done, failed, stopped, files };
 }
 export function awayLabel(counts: ReturnType<typeof awayCounts>) {
   return [
@@ -58,7 +83,51 @@ export function awayLabel(counts: ReturnType<typeof awayCounts>) {
     .filter(Boolean)
     .join(" · ");
 }
-export function returnDigest(o: { open: () => void; demo: boolean }) {
+export function cutName(name: string, room: number) {
+  let width = 0,
+    kept = "";
+  for (const c of name) {
+    width += c > "\u2e7f" ? 2 : 1;
+    if (width > room) return kept.trimEnd() + "…";
+    kept += c;
+  }
+  return name;
+}
+// The session that needs its owner first, by name. Without a name, how many of each.
+// The name stands apart, because it is the only part that may be cut.
+export function awayText(
+  since: number,
+  tasks: Ticket[],
+  events: Activity[],
+  rooms: Room[],
+  name: (room: string, ref: string) => string,
+  window?: ReturnWindow,
+): string[] {
+  const { found } = gather(since, tasks, events, rooms, window);
+  const rank = (x: Found) =>
+    x.kind === "finished" || x.kind === "stopped" ? 2 : x.kind === "failed" ? 1 : 0;
+  const [first, ...rest] = found.sort((a, b) => rank(a) - rank(b) || b.at - a.at);
+  if (!first) return [];
+  const whom = name(first.room, first.ref);
+  if (!whom) return [msg("离开期间 · ") + awayLabel(awayCounts(since, tasks, events, rooms, window))];
+  const gap = isEnglish() || /\w$/.test(whom) ? " " : "";
+  return isEnglish()
+    ? [
+        "While you were away: ",
+        whom,
+        gap + ends[first.kind] + (rest.length ? ", " + rest.length + " more" : ""),
+      ]
+    : [
+        "离开期间：",
+        whom,
+        gap + stateWord(first.kind) + (rest.length ? "，另有 " + rest.length + " 项" : ""),
+      ];
+}
+export function returnDigest(o: {
+  open: () => void;
+  demo: boolean;
+  name: (room: string, ref: string) => string;
+}) {
   const banner = $("returnDigest"),
     line = $("sinceText"),
     summary = $("sinceSummary");
@@ -70,9 +139,18 @@ export function returnDigest(o: { open: () => void; demo: boolean }) {
     lastWrite = 0,
     offline = false;
   let recent: ReturnWindow | undefined,
-    latest = 0;
+    latest = 0,
+    news: string[] = [];
+  // The name gives way until the whole sentence fits into its two lines.
+  function fit() {
+    line.textContent = news.join("");
+    for (let room = 40; room > 4 && line.scrollHeight > line.clientHeight + 1; room -= 4)
+      line.textContent = news.map((part, i) => (i === 1 ? cutName(part, room) : part)).join("");
+  }
+  new ResizeObserver(fit).observe(banner);
   function clear() {
     banner.hidden = summary.hidden = true;
+    news = [];
     line.textContent = summary.textContent = "";
     from = 0;
     recent = undefined;
@@ -146,13 +224,19 @@ export function returnDigest(o: { open: () => void; demo: boolean }) {
       recent = { at: now, idle: new Set(rooms.filter((r) => !r.working && !r.waiting).map((r) => r.id)) };
       active = hidden = offline = false;
     }
-    if (recent && now <= recent.at + 4000 && from > 0 && now - from < 7 * 86400000) {
-      const desc = awayLabel(awayCounts(from, c.library?.completed ?? [], c.activity ?? [], rooms, recent));
-      if (desc) {
-        line.textContent = msg("离开期间 · ") + desc;
-        summary.textContent = line.textContent;
-        summary.hidden = false;
-        if (!$("center").hasAttribute("open")) banner.hidden = false;
+    // It only comes up right after the return. As long as it stands there, it follows what
+    // the owner does about it.
+    const fresh = !!recent && now <= recent.at + 4000;
+    if (recent && (fresh || news.length) && from > 0 && now - from < 7 * 86400000) {
+      const before = news.join("");
+      news = awayText(from, c.library?.completed ?? [], c.activity ?? [], rooms, o.name, recent);
+      summary.hidden = !news.length;
+      if (!news.length) banner.hidden = true;
+      else if (fresh && !$("center").hasAttribute("open")) banner.hidden = false;
+      // The page looks about once a second. A screen reader should not start again each time.
+      if (news.join("") !== before) {
+        summary.textContent = news.join("");
+        fit();
       }
     }
     seen = Math.max(seen, now);

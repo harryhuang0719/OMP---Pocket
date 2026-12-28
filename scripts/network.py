@@ -115,6 +115,7 @@ def setup(default_ip=None):
         )
     for binary in ("omp", "tmux", "bun", "caddy"):
         selfhost.tool(binary)
+    selfhost.require_bun(selfhost.tool("bun"))
     selfhost.require_lsof()
     ip = address(default_ip or input(ui("本机内网 IP › ", "Local IP › ")).strip())
     print("https://" + ip + ":8443/")

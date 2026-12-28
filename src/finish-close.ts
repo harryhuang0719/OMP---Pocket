@@ -7,6 +7,8 @@ type Plan = {
   owner: string;
   token: string;
   start: number;
+  // OMP reported on a leftover command in a run of its own after this one.
+  after?: number;
   completed?: { ticket: string; mark: string; after: number };
 };
 
@@ -20,9 +22,12 @@ type Guard = {
   release: (room: Session, token: string, valid: () => boolean) => Promise<unknown>;
 };
 
+const settleMs = 2000;
 // One explicit choice, for one *already running* turn of a verified live
 // managed window. Never match by a title, restore an old plan or follow a
 // replacement window. An ordinary connection drop need not end the task.
+// Background work the task left running keeps the window; when it ends, OMP
+// reports on it by itself and the choice still holds for that report.
 export class FinishClose {
   private plans = new Map<string, Plan>();
   private releasing?: Plan;
@@ -41,7 +46,7 @@ export class FinishClose {
       r.access === "control" &&
       r.info?.kind === "share" &&
       r.info.windowId === p.token &&
-      task.start === p.start &&
+      (task.start === p.start ? !p.after || task.after === p.after : task.after === p.start) &&
       !task.result &&
       !task.stopping &&
       !r.hasUnsettledInput &&
@@ -104,18 +109,33 @@ export class FinishClose {
   observe(event: Activity, ticket?: string) {
     const p = this.plans.get(event.room);
     if (!p) return;
+    if (p.completed && event.kind === "started" && p.room.taskState.after === p.start && this.valid(p)) {
+      p.after = p.start;
+      p.start = event.start;
+      p.completed = undefined;
+      this.guard.changed();
+      return;
+    }
     if (event.start !== p.start || event.kind === "failed" || event.kind === "stopped" || !this.valid(p))
       return this.remove(p);
     if (event.kind !== "finished") return;
+    // Closing would take away the place to answer, or cut off an OMP that is not done.
+    if (p.room.asks || p.room.unended) return this.remove(p);
     if (!ticket || !this.guard.retained(p.room, ticket, p.start)) return this.remove(p);
-    p.completed = { ticket, mark: p.room.activityMark, after: this.guard.now() + 2000 };
+    p.completed = { ticket, mark: p.room.activityMark, after: this.guard.now() + settleMs };
     this.guard.changed();
   }
   view(): FinishView | undefined {
     if (!this.plans.size) return;
     const out: FinishView = {};
-    for (const [id, p] of this.plans)
-      out[id] = { start: p.start, state: p.completed ? "settling" : "running" };
+    for (const [id, p] of this.plans) {
+      const leftover = p.completed ? p.room.leftover : 0;
+      out[id] = {
+        start: p.start,
+        state: p.completed && !leftover ? "settling" : "running",
+        ...(leftover ? { leftover } : {}),
+      };
+    }
     return out;
   }
   resume(owner: string) {
@@ -129,16 +149,21 @@ export class FinishClose {
     for (const p of this.plans.values()) {
       if (p === this.releasing) continue;
       const done = p.completed,
-        room = p.room;
-      if (!this.valid(p) || (done && (done.mark !== room.activityMark || room.taskState.working))) {
+        room = p.room,
+        task = room.taskState;
+      // OMP went on by itself. The event about that is on its way and moves the choice along.
+      if (done && task.working && task.after === p.start && this.valid(p)) continue;
+      if (!this.valid(p) || (done && (done.mark !== room.activityMark || task.working))) {
         this.remove(p);
         continue;
       }
+      // OMP reports on background work a moment after it ends.
+      if (done && room.leftover) done.after = this.guard.now() + settleMs;
       if (
         !done ||
         this.releasing ||
         this.guard.now() < done.after ||
-        !room.releasable ||
+        !room.closable ||
         this.guard.protected(room)
       )
         continue;
@@ -151,7 +176,7 @@ export class FinishClose {
       // this predicate also fences a concurrent takeover, stop or new turn.
       const valid = () =>
         this.valid(p) &&
-        room.releasable &&
+        room.closable &&
         done.mark === room.activityMark &&
         !this.guard.protected(room) &&
         this.guard.retained(room, done.ticket, p.start);

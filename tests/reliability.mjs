@@ -127,6 +127,11 @@ for (const engine of [webkit, chromium]) {
       await p.setViewportSize({ width: 393, height: 852 });
       await type("/tasks");
       await $("pastJobs").locator("[data-ticket]").first().waitFor();
+      await tap("allJobs");
+      const room = await $("jobList")
+        .locator("[data-room]")
+        .filter({ hasText: title })
+        .getAttribute("data-room");
       await close();
       assert.equal((await processes()).alive, 1);
       // Now let real OMP stream, persist and close. No injected success event.
@@ -178,12 +183,27 @@ for (const engine of [webkit, chromium]) {
         .first()
         .waitFor();
       await capture("finish-result");
+      // An alert that arrived while the session was open still leads to what came last.
+      const alert = async (id) => {
+        await p.goto(url + "#task=" + id);
+        await p.reload();
+        await $("shell").waitFor();
+      };
+      await alert(room);
+      await $("refOutput")
+        .getByText(/最后比对原始文件|compare the original|original file/i)
+        .first()
+        .waitFor();
+      assert(!(await $("center").isVisible()));
+      await alert(crypto.randomUUID());
+      await $("tasksView").waitFor();
+      assert(await $("reference").isHidden());
       assert.deepEqual(await processes(), { panes: 0, alive: 0, seen: 1 });
       assert.equal((await counts()).turns, 1);
       assert.deepEqual(errors, []);
       console.log(
         label,
-        "PASS one-turn opt-in/cancel, draft and foreground protection, real OMP exit, write lease freed, saved answer reopened without launching OMP",
+        "PASS one-turn opt-in/cancel, draft and foreground protection, real OMP exit, write lease freed, saved answer reopened from the list and from an old alert without launching OMP",
       );
       continue;
     }
@@ -197,7 +217,7 @@ for (const engine of [webkit, chromium]) {
     await tap("viewResources");
     await p.locator('.process-line[data-state="waiting"]').waitFor();
     assert(await $("releaseIdle").isDisabled());
-    assert.match(await p.locator(".process-facts").innerText(), en ? /input or approval/ : /回答或审批/);
+    assert.match(await p.locator(".process-facts").innerText(), en ? /Needs you/ : /等你处理/);
     assert.equal(await p.locator(".idle-countdown").count(), 0);
     assert.match(
       await p.locator(".resource-host .process-main b").innerText(),

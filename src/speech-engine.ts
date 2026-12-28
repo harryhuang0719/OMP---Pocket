@@ -2,7 +2,6 @@ import {
   accessSync,
   constants,
   lstatSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -10,6 +9,7 @@ import {
   rmSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import { stagingFolder } from "./staging.ts";
 import { voiceAudible, voiceLimit, voiceRate } from "./voice-types.ts";
 
 export interface SpeechEngine {
@@ -289,7 +289,7 @@ export function localSpeech(): SpeechEngine | undefined {
       const cmd = command(home); // Revalidate the installation before each launch.
       if (!cmd) throw new Error("voiceUnavailable");
       try {
-        const dir = mkdtempSync("/tmp/pocket-voice-");
+        const dir = stagingFolder("voice");
         try {
           cmd.push(String(pcm.length));
           const child = launch(cmd, dir);

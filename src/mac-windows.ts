@@ -14,6 +14,10 @@ export type WindowEntry = {
   fileStamp?: number;
   attached: boolean;
   room?: Session;
+  // Background work OMP still runs, or waits for, after it stopped talking.
+  leftover?: number;
+  // The last reply waits for the owner. A window with a phone link says so itself.
+  asks?: boolean;
 };
 export type WindowUsage = {
   token: string;
@@ -203,13 +207,18 @@ export function ownedWindow(
     fileStamp: saved.last,
   };
 }
-export function windowState(w: WindowEntry): WindowHint {
+// The one rule for closing a window. The owner may close it once its run is over, after
+// being told about background work. Nothing automatic may while that goes on, while the
+// reply waits for the owner, or while OMP has not said that it is done.
+export function windowState(w: WindowEntry, byHand = false): WindowHint {
   const r = w.room,
     h = w.host;
   if (h.access !== "control" || w.attached || h.participants !== (r ? 2 : 1)) return "attached";
   if (h.inputRequired !== false || h.inputKind != null || r?.needsInput) return "waiting";
   if (h.busy !== false || (r && !r.releasable)) return "busy";
-  return "idle";
+  if (byHand) return "idle";
+  if (r ? r.asks : w.asks) return "waiting";
+  return w.leftover || (r && !r.closable) ? "busy" : "idle";
 }
 export class IdleWindows {
   private since = new Map<string, { at: number; seen: number; activity: string }>();

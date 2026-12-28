@@ -10,6 +10,8 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 
 **[下载 v2.8.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0)
 
+> **这里的源码和说明已到 2.9.2，还没有发布安装包。** 下载到的是 2.8.0，请看压缩包里自带的说明。通知写明内容、语音输入、`bun run omp:check` 等新功能要等下一次发布。
+
 ![OMP Pocket 在手机上查看深色代码会话，在平板上核对表格改动](docs/showcase/cover-zh.webp)
 
 **v2.8.0**　全屏看图时点「标注」，框选区域并写备注。点「追问」把标注图和问题放进草稿，确认后再发送。长回复可按需加载全文。[使用说明](docs/USAGE.md#图表标注与长回复) · [手机看图](docs/showcase/diagrams-zh.webp)
@@ -23,7 +25,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 3. 点左箭头回到「待处理」，重新打开第一题。刚才写的字还在。核对后再点「提交回答」。
 
 <p align="center">
-  <a href="docs/showcase/home-zh.webp"><img width="31%" src="docs/showcase/home-zh.webp" alt="工作台上有两道问题和两份待查成果"></a>
+  <a href="docs/showcase/home-zh.webp"><img width="31%" src="docs/showcase/home-zh.webp" alt="工作台上有三项等你回复，还有两份待查成果"></a>
   <a href="docs/showcase/flow-zh.webp"><img width="31%" src="docs/showcase/flow-zh.webp" alt="第一题的文字仍在回答框里，右上角可以继续看下一项"></a>
   <a href="docs/showcase/sheet-zh.webp"><img width="31%" src="docs/showcase/sheet-zh.webp" alt="在另一条会话中查看样本表格，核对缺失的日期"></a>
 </p>
@@ -42,7 +44,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 | 找回之前的工作 | `/resume` 找已存会话。主机允许浏览本机历史时，`/mac` 可以先预览，点「继续会话」才启动后台窗口。 |
 | 回到已登记的项目 | 输入 [`/hub`](docs/HUB.md)。需要主机开启会话发现和原生新建。只想接入一个窗口，保留「仅主动分享」就够了。 |
 
-**结束时**，`/close` 可关闭 Pocket 启动的空闲窗口，保留文件和历史。自己在电脑上开的终端仍会留着。要停止分享，在原 OMP 窗口输入 `/collab stop`。
+**结束时**，`/close` 可关闭 Pocket 启动的空闲窗口，保留文件和历史。里面还有后台任务时，由你选留着还是一起停掉。自己在电脑上开的终端仍会留着。要停止分享，在原 OMP 窗口输入 `/collab stop`。
 
 ## 开始前要准备什么
 
@@ -97,7 +99,7 @@ Linux 的独立工作区提供五个文件工具，不含 Bash，也没有 macOS
 
 ### 开启并测试通知
 
-从主屏幕图标输入 `/notify`，选择关键提醒或加上任务进度，允许通知后点「发送测试通知」。不启用推送也能用 `/tasks` 查看。点会话标题可切换[中文和英文](docs/INSTALL.md#切换语言)，用 **A− / A+** 调到 11–18px，点数字恢复默认 12px。
+从主屏幕图标输入 `/notify`，选择关键提醒或加上任务进度，允许通知后点「发送测试通知」。通知默认只写状态。在这台设备选「写明内容」后，会写出会话名、第几步、问题和结果第一句，锁屏上也能看到，包括其中的人名和金额。不启用推送也能用 `/tasks` 查看。点会话标题可切换[中文和英文](docs/INSTALL.md#切换语言)，用 **A− / A+** 调到 11–18px，点数字恢复默认 12px。
 
 ### 在手机使用 Mac 上的技能
 
@@ -105,12 +107,12 @@ Linux 的独立工作区提供五个文件工具，不含 Bash，也没有 macOS
 
 ## 更新与回退
 
-先保存未发内容、备份配置和数据，等任务、审批和上传完成，断开在线会话并处理待配对申请。沿用原账号、网址和主屏幕图标。
+先保存未发内容、备份配置和数据，等任务、审批和上传完成，断开在线会话并处理待配对申请。沿用原账号、网址和主屏幕图标。2.9.2 起需要 Bun 1.4.5 或更新，请先[更新 Bun](docs/RESTORE.md#更新-bun)。
 
 - **独立目录安装的 2.x ZIP**　先在原目录运行 `./omp-pocket update --check`。如有新版，运行 `./omp-pocket update`，确认版本后再切换。`./omp-pocket update --rollback` 可以切回未改动的上一个程序备份，数据需要单独备份。
 - **旧版、Git 或受管安装**　沿用原来的部署方式。查看 [Mac 更新](docs/RESTORE.md#更新与回退)或 [Ubuntu / WSL2 更新](docs/LINUX.md#更新与回退)。使用菜单栏或开机自启的用户还要核对启动项。
 
-电脑运行 `./omp-pocket check`。手机从原图标进入，点会话标题，在详情底部刷新。输入 `/health`，确认 Web 和 Host 都是 `2.8.0`。
+电脑运行 `./omp-pocket check`。手机从原图标进入，点会话标题，在详情底部刷新。输入 `/health`，确认 Web 和 Host 显示同一个新版本号。
 
 ## 把一个项目带出门
 
@@ -205,7 +207,7 @@ Linux 的独立工作区提供五个文件工具，不含 Bash，也没有 macOS
   <a href="docs/showcase/resources-zh.webp"><img width="31%" src="docs/showcase/resources-zh.webp" alt="查看内存和可释放的后台窗口"></a>
 </p>
 
-`/health` 可以复制脱敏报告。`/resources` 只会列出能核实的进程。开启会话发现后，可以批量释放空闲后台窗口。运行中、待答或待审批的任务会保留。
+`/health` 可以复制脱敏报告。`/resources` 只会列出能核实的进程。开启会话发现后，可以批量释放空闲后台窗口。运行中、待答或待审批的任务会保留，还有后台任务的窗口也会保留。
 
 </details>
 
@@ -213,7 +215,9 @@ Linux 的独立工作区提供五个文件工具，不含 Bash，也没有 macOS
 
 ## 一起改进
 
-最有用的反馈往往只有一句话。「我在地铁里点了发送，出站后不知道该不该再点一次。」告诉我们当时用的设备、操作步骤、预期和实际结果。请用演示数据复现，安全问题请[私下报告](SECURITY.md)。
+最有用的反馈往往只有一句话。「我在地铁里点了发送，出站后不知道该不该再点一次。」告诉我们当时用的设备、操作步骤、预期和实际结果。请用演示数据复现。
+
+安全问题请[私下报告](SECURITY.md)。
 
 [贡献指南](CONTRIBUTING.md) · [开发与测试](docs/QA.md) · **Harry Huang** · [harryhhx@gmail.com](mailto:harryhhx@gmail.com)
 

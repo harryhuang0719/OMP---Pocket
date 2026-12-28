@@ -4,6 +4,8 @@ import { HOST, type HostOS } from "./platform.ts";
 export type Question = {
   id: string;
   title: string;
+  // Text OMP shows around the question.
+  why?: string;
 } & (
   | { kind: "editor" }
   | {
@@ -12,16 +14,18 @@ export type Question = {
       multiple: boolean;
       checked: number[];
       markable: number;
+      // The option OMP preselected. A hint for the reader, never an answer.
+      pick?: number;
     }
 );
 
 // Host data is never a command, HTML or an authorization decision. Preserve the
 // original option value only in this process and send back an index from the UI.
 export type Prompt = { public: Question; values?: string[]; sent: boolean };
-const sensitive =
+export const sensitive =
   /(?:password|passphrase|secret|(?:access|bearer|refresh)[- _]?token|private[- _]?key|api[- _]?key|one[- ]time (?:password|code)|\bOTP\b|验证码|密码|口令|密钥|授权码|登录链接|访问令牌|\/Users\/[^/ ]+\/|-----BEGIN |(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{18,})/i;
 // A Linux home is a local path, as /Users/<name>/ is on a Mac.
-const linuxHome = /\/home\/[^/ ]+\/|\/root\//i;
+export const linuxHome = /\/home\/[^/ ]+\/|\/root\//i;
 const plain = (v: unknown, n: number, os: HostOS = HOST): v is string =>
   typeof v === "string" &&
   !!v.trim() &&

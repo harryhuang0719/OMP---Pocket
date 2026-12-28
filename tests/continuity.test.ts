@@ -1,6 +1,8 @@
 import { combine, grouped, versionOf, bounded, type Annotation } from "../web/review-model.ts";
-import { inboxCount, ticketVerb } from "../web/inbox.ts";
-import { awayCounts, awayLabel } from "../web/away.ts";
+import { askingTicket, inboxCount, ticketVerb } from "../web/inbox.ts";
+import { awayCounts, awayLabel, awayText, cutName } from "../web/away.ts";
+import { noteLine, stateWord, waitsFor, whyLine } from "../web/brief.ts";
+import { troubleText } from "../src/brief.ts";
 import { artifact } from "../src/organizer.ts";
 import type { Ticket } from "../src/shared.ts";
 import type { Room } from "../web/ui.ts";
@@ -585,6 +587,134 @@ test("return digest deduplicates tickets and events; finalizing work can arrive 
       [ticket],
     ),
   ).toBe(4);
+});
+test("a waiting session says in the same words what it waits for", () => {
+  const idle: Room = fake().snapshot(),
+    held = { ...idle, waiting: true };
+  for (const [room, word] of [
+    [{ ...held, question: { id: uuid, sent: false } }, "等你回复"],
+    [{ ...held, now: { approve: { tool: "bash" } } }, "等你批准"],
+    [{ ...held, now: { approve: { tool: "" } } }, "等你批准"],
+    [held, "等你处理"],
+    // The answer is on its way. The owner has nothing left to do.
+    [{ ...held, question: { id: uuid, sent: true } }, ""],
+    [{ ...idle, asks: true }, "等你回复"],
+    [{ ...held, asks: true }, "等你处理"],
+    [{ ...idle, asks: true, working: true }, ""],
+    [idle, ""],
+  ] as [Room, string][]) {
+    const kind = waitsFor(room);
+    expect(kind && stateWord(kind)).toBe(word);
+  }
+  expect((["finished", "failed", "stopped", "review"] as const).map(stateWord)).toEqual([
+    "已完成",
+    "失败",
+    "已停止",
+    "等你验收",
+  ]);
+});
+test("a reply that ends with a question is one thing to do until somebody answers", () => {
+  const info = { kind: "share", macKey: ref.slice(2) } as Room["info"];
+  const asks: Room = { ...fake().snapshot(), info, asks: true, askedAt: now + 4 };
+  const old: Ticket = { ...event, kind: "finished", count: 0, id: uuid, ref, reply: true, room: asks.id };
+  const last: Ticket = { ...old, id: crypto.randomUUID(), start: now + 2, at: now + 5, unread: true };
+  expect(inboxCount([asks], [last, old])).toBe(1);
+  expect(inboxCount([asks], [{ ...last, unread: undefined }, old])).toBe(1);
+  expect(inboxCount([asks], [])).toBe(1);
+  // An older result nobody opened is another thing to do.
+  expect(inboxCount([asks], [last, { ...old, unread: true }])).toBe(2);
+  // Reopened after a restart the session has a new number, but the same record.
+  expect(inboxCount([asks], [{ ...last, room: crypto.randomUUID() }])).toBe(1);
+  expect(inboxCount([{ ...asks, asks: undefined }], [last])).toBe(1);
+  expect(inboxCount([{ ...asks, asks: undefined }], [{ ...last, unread: undefined }])).toBe(0);
+  // OMP went on by itself since and failed. Then there are two, and the question has its reply.
+  const failed: Ticket = { ...last, id: crypto.randomUUID(), kind: "failed", at: now + 9 };
+  expect(askingTicket(asks, [failed, last])?.id).toBe(last.id);
+  // It stays with the result that asked, whatever OMP said since, and is on none from before.
+  const since: Ticket = { ...failed, kind: "finished", start: now + 200, at: now + 209 };
+  expect(askingTicket(asks, [since, last])?.id).toBe(last.id);
+  // Also when the owner has removed that one from the list.
+  expect(askingTicket(asks, [since])).toBeUndefined();
+  // After a new link a later run may seem to have begun before the question.
+  expect(askingTicket(asks, [{ ...since, start: now }, last])?.id).toBe(last.id);
+  expect(askingTicket({ ...asks, askedAt: last.at + 1 }, [last])).toBeUndefined();
+  expect(inboxCount([asks], [failed, { ...last, unread: undefined }])).toBe(2);
+});
+test("a failure tells when it is over as long as that is still to come", () => {
+  const later = Date.now() + 5_400_000;
+  expect(whyLine("quota", later)).toMatch(/^模型额度用完，约 .*\d\d:\d\d 恢复。$/);
+  expect(noteLine(troubleText.quota, later)).toMatch(/登录的模型。约 .*\d\d:\d\d 恢复。$/);
+  for (const until of [undefined, Date.now() - 1]) {
+    expect(whyLine("quota", until)).toBe("模型额度用完");
+    expect(noteLine(troubleText.quota, until)).toBe(troubleText.quota);
+    expect(noteLine("", until)).toBe("");
+  }
+});
+test("the return strip names the most pressing session and counts every request once", () => {
+  const a = crypto.randomUUID(),
+    b = crypto.randomUUID(),
+    c = crypto.randomUUID();
+  const idle = fake().snapshot();
+  const ticket = (room: string, start: number, more: Partial<Ticket> = {}): Ticket => ({
+    ...event,
+    kind: "finished",
+    count: 0,
+    id: crypto.randomUUID(),
+    ref: "",
+    reply: true,
+    room,
+    start: now + start,
+    at: now + start + 5,
+    ...more,
+  });
+  const names: Record<string, string> = { [a]: "样本核对", [b]: "月度汇总", [c]: "" };
+  const text = (tasks: Ticket[], events: Activity[] = [], rooms: Room[] = []) =>
+    awayText(now, tasks, events, rooms, (room) => names[room]).join("");
+  const first = ticket(a, 10);
+  expect(text([])).toBe("");
+  expect(text([first])).toBe("离开期间：样本核对已完成");
+  expect(text([ticket(b, 5), first, ticket(b, 1)])).toBe("离开期间：样本核对已完成，另有 2 项");
+  expect(text([first, ticket(b, 5, { kind: "stopped" })])).toBe("离开期间：样本核对已完成，另有 1 项");
+  expect(text([first, ticket(b, 5, { kind: "failed" })])).toBe("离开期间：月度汇总失败，另有 1 项");
+  // Whatever waits for the owner comes first. A question at the end of a reply waits too.
+  const rooms: Room[] = [{ ...idle, id: a, asks: true }];
+  expect(text([ticket(b, 20, { kind: "failed" }), first], [], rooms)).toBe(
+    "离开期间：样本核对等你回复，另有 1 项",
+  );
+  // What it asks only now does not belong to the time away.
+  const asked = [{ ...rooms[0], askedAt: now + 900 }];
+  expect(text([ticket(b, 20, { kind: "failed" }), first], [], asked)).toBe(
+    "离开期间：月度汇总失败，另有 1 项",
+  );
+  // OMP went on by itself after the question, and failed.
+  expect(text([ticket(a, 30, { kind: "failed" }), first], [], rooms)).toBe(
+    "离开期间：样本核对等你回复，另有 1 项",
+  );
+  const waiting: Activity = { ...event, room: b, kind: "waiting", at: now + 3 };
+  const held: Room = { ...idle, id: b, waiting: true, now: { approve: { tool: "bash" } } };
+  expect(text([first], [waiting], [held])).toBe("离开期间：月度汇总等你批准，另有 1 项");
+  // OMP went on by itself and added a line to the result it had already reported.
+  const more = ticket(a, 60),
+    added: Activity = { ...event, ...more, kind: "finished", adds: true };
+  expect(text([more, first], [added], [{ ...idle, id: a }])).toBe("离开期间：样本核对已完成");
+  expect(awayCounts(now, [more, first], [added], [{ ...idle, id: a }]).done).toBe(1);
+  expect(text([more, first], [added], rooms)).toBe("离开期间：样本核对等你回复");
+  // Without a name of its own the counts say more than a number would.
+  expect(text([ticket(c, 40), first])).toBe("离开期间 · 2 项完成");
+  // Only the name may be cut, so it stands apart from what happened.
+  names[a] = "Sample review";
+  expect(awayText(now, [first], [], [], (room) => names[room])).toEqual([
+    "离开期间：",
+    "Sample review",
+    " 已完成",
+  ]);
+});
+test("a name is cut by its width, and never in the middle of a character", () => {
+  expect(cutName("样本核对", 8)).toBe("样本核对");
+  expect(cutName("样本核对", 7)).toBe("样本核…");
+  expect(cutName("Sample review", 13)).toBe("Sample review");
+  expect(cutName("Sample review", 7)).toBe("Sample…");
+  expect(cutName("🙂🙂🙂", 4)).toBe("🙂🙂…");
 });
 test("one file or a fenced patch gets the appropriate preview affordance", () => {
   const t: Ticket = { ...event, kind: "finished", id: uuid, ref, reply: true, count: 1 };

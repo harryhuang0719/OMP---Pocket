@@ -1,6 +1,7 @@
 # Run OMP Pocket on Ubuntu or WSL2
 
-[简体中文](LINUX.md) · [README](../README.en.md) · [Set up your domain](INSTALL.en.md) · [Security](../SECURITY.md)
+[简体中文](LINUX.md) · [README](../README.en.md) · [Set up your domain](INSTALL.en.md)
+· [Security](../SECURITY.md)
 
 **Project hub** · On a host with session discovery and native creation enabled, use the controlling device to open [`/hub`](HUB.en.md). Select a project to see its materials, sessions and results. Share-only hosts keep using `/attach`.
 
@@ -33,6 +34,8 @@ Group-writable sessions may be hidden. Use `umask 022` for a session created fro
 
 ## 2. Download and verify the release
 
+> **This guide is for 2.9.2, which has no release yet.** The download is 2.8.0, so follow the guide inside the ZIP.
+
 Download [OMP-Pocket-2.8.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) from the **Assets** section of the [v2.8.0 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
 
 Place both files in your Linux home folder. In WSL, replace `example` with your Windows username and copy the two files from Downloads. Skip this step on standalone Ubuntu.
@@ -62,7 +65,7 @@ test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.8.0.zip &
 
 The launcher needs Python 3.10 or newer and tmux 3.2 or newer. For photos, install ImageMagick. On Ubuntu 22.04 use `sudo apt install imagemagick`. On 24.04 and 26.04 use `sudo apt install imagemagick libheif-plugin-libde265`. If HEIC decoding is unavailable, export a JPEG or PNG from the phone.
 
-Install cloudflared 2025.4.0 or later using the [official Cloudflare apt repository](https://pkg.cloudflare.com/). Install [Bun](https://bun.com/docs/installation) as the same regular user and reopen the terminal.
+Install cloudflared 2025.4.0 or later using the [official Cloudflare apt repository](https://pkg.cloudflare.com/). Install [Bun](https://bun.com/docs/installation) 1.4.5 or newer as the same regular user with `curl -fsSL https://bun.com/install | bash -s bun-v1.4.5`, then reopen the terminal. The same command updates an older copy in `~/.bun`.
 
 ```sh
 cd ~/omp-pocket
@@ -113,7 +116,7 @@ With discovery off, enter `/attach` or `/mac` on the phone. Copy **Control** or 
 
 Use `/unread all` to find open sessions with new messages. Tap the message count or type `/unread` to read from the first new message. **Go back** restores your previous line. **Latest** jumps to the end.
 
-To release an idle window started by Pocket, tap the title and choose **Close session & window**. Wait for **Window closed. History saved.** before handing control to another device. Choose **Disconnect and keep running** to leave the window open. Terminals you opened yourself stay under your control.
+To release an idle window started by Pocket, tap the title and choose **Close session & window**. Wait for **Window closed. History saved.** before handing control to another device. If background work is still running there, Pocket tells you first. Keep the window, or stop the work and close it. Choose **Disconnect and keep running** to leave the window open. Terminals you opened yourself stay under your control.
 
 | Action | What to expect |
 | --- | --- |
@@ -141,8 +144,24 @@ For acceptance, try pairing, creating and closing a test session, resuming a sav
 
 ### Update and roll back
 
+Version 2.9.2 and later need Bun 1.4.5 or newer. Update Bun before Pocket. `./omp-pocket doctor` shows which copy the service uses. For `~/.bun/bin/bun`, run the Bun command from step 3. For `~/.local/bin/bun`, which the Pocket wizard installs, run `~/.local/bin/bun upgrade`.
+
+If other projects still need your current Bun, leave it alone and put the new one at `~/.config/omp-pocket/bin/bun`. Pocket uses that file first. Run these lines one at a time.
+
+```sh
+cd "$(mktemp -d)"
+curl -fLO https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-baseline.zip
+echo "dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463  bun-linux-x64-baseline.zip" | sha256sum -c -
+mkdir -p -m 700 ~/.config/omp-pocket ~/.config/omp-pocket/bin
+unzip -jo bun-linux-x64-baseline.zip '*/bun' -d ~/.config/omp-pocket/bin
+chmod 700 ~/.config/omp-pocket/bin/bun
+~/.config/omp-pocket/bin/bun --version
+```
+
+Continue only if the third line prints `OK`. The last one should print `1.4.5`. On arm64 use the file name `bun-linux-aarch64.zip` and the checksum `18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84`. The file has to belong to you and other users must not be able to change it. Otherwise Pocket ignores it and `./omp-pocket doctor` says why. Update it later with `~/.config/omp-pocket/bin/bun upgrade`.
+
 1. Save drafts and attachments. Finish pending approvals and active jobs. Back up the old code and keep `~/.config/omp-pocket`, `~/.local/share/omp-pocket`, `~/Workspaces/OMP-Pocket`, OMP settings and project folders private on this host.
 2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-2.8.0.zip -d ~/pocket-update-2.8.0`. Run `./omp-pocket stop` in the old project. Rename the old code folder and put the new `omp-pocket` folder in its place. Keep your existing settings.
 3. In `~/omp-pocket` run `chmod +x ./omp-pocket`, `bun install --frozen-lockfile --ignore-scripts` and `./omp-pocket doctor`. If you use autostart, register the new path with `./omp-pocket autostart on` and run `systemctl --user restart omp-pocket`. Otherwise run `./omp-pocket start`.
-4. Check `./omp-pocket --version` and `./omp-pocket check`. Reopen the same home screen icon. Tap the session title and refresh. Your browser keeps its original pairing. Try `/lab` before resuming a real task.
+4. Check `./omp-pocket --version` and `./omp-pocket check`. Reopen the same home screen icon. Tap the session title and refresh. Your browser keeps its original pairing. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**. Try `/lab` before resuming a real task.
 5. To roll back, stop Pocket and restore the previous Linux-compatible code and its matching dependencies. Register autostart again if needed. Keep the backup until you've checked your original sessions.

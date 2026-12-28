@@ -244,14 +244,17 @@ export class Delegates {
     child.row.tool = undefined;
     this.revision++;
   }
+  // Returns the jobs that belong to a child agent.
   jobs(value: unknown) {
-    if (!record(value) || !Array.isArray(value.jobs)) return;
+    const own = new Set<string>();
+    if (!record(value) || !Array.isArray(value.jobs)) return own;
     for (const job of value.jobs.slice(0, 128)) {
       if (!record(job) || !token(job.jobId)) continue;
       const result = phase(job.status);
       if (!result || active(result)) continue;
       for (const c of this.calls.values()) {
         if (!c.jobs.delete(job.jobId)) continue;
+        own.add(job.jobId);
         const exact = c.children.get(job.jobId);
         if (exact?.detached) this.finish(exact, result);
         if (!c.jobs.size)
@@ -259,6 +262,7 @@ export class Delegates {
             if (child.detached) this.finish(child, c.children.size === 1 ? result : "unknown");
       }
     }
+    return own;
   }
   settle() {
     for (const c of this.calls.values()) {

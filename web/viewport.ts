@@ -422,6 +422,8 @@ export function viewport(opts: {
     query = $("query"),
     filter = $("roomFilter");
   let stableFrame: { w: number; layout: number; view: number; top: number } | undefined;
+  const notices = $("notices");
+  let noticed = 0;
   function measure(force = true, paneChange = false) {
     if (resetting) return;
     const current = {
@@ -820,7 +822,7 @@ export function viewport(opts: {
       shell.dataset.single,
       shell.hidden,
     ].join("|");
-    if (!force && signature === nextSignature) return;
+    if (!force && signature === nextSignature && notices.offsetHeight === noticed) return;
     signature = nextSignature;
     const token = ++revision;
     const wasPinned = opts.pinned(),
@@ -868,6 +870,13 @@ export function viewport(opts: {
     }
     const usable = w - left - right,
       available = Math.max(0, h - padT - padB);
+    // A notice takes its height from the panes below it. Dialogs and the buttons
+    // beside the clock stay where they are. A low window has no room for one.
+    shell.style.setProperty("--safe-top", padT + band + "px");
+    shell.classList.toggle("no-notices", available - band < 300);
+    noticed = notices.offsetHeight;
+    shell.style.setProperty(band ? "--corner-band" : "--inT", padT + band + noticed + "px");
+    const below = available - noticed;
     // A modal is in the top layer, outside the shell. Give it the current
     // tap-safe bounds too, especially while searching with a keyboard.
     const panelTop = padT + band + (floating && available >= 220 ? 46 : 0);
@@ -885,8 +894,7 @@ export function viewport(opts: {
         : 0;
     const cover = coverSlots > 0;
     const dockTools =
-      cover ||
-      (touchUI && !segments && available - band >= 232 && (usable >= 770 || (native && usable >= 625)));
+      cover || (touchUI && !segments && below - band >= 232 && (usable >= 770 || (native && usable >= 625)));
     shell.classList.toggle("cover-rail", cover);
     shell.classList.toggle("near-edge", cover && innerRail);
     // The same buttons keep keyboard focus and accessibility names across folds.
@@ -900,10 +908,11 @@ export function viewport(opts: {
       frame.sideStatus && right >= 66 && right <= 110 && available >= 315 && w >= 840 && dockTools;
     insetControl.hidden = !edgeAvailable && !cover;
     insetControl.setAttribute("aria-checked", String(innerRail));
-    const systemEdge = cover || (edgeAvailable && !innerRail);
+    const systemEdge = cover || (edgeAvailable && !innerRail),
+      railSpace = systemEdge ? available : below;
     shell.classList.toggle(
       "rail-extended",
-      cover || (dockTools && available - band >= 440 && !keyboard && (!systemEdge || available >= 552)),
+      cover || (dockTools && railSpace - band >= 440 && !keyboard && (!systemEdge || railSpace >= 552)),
     );
     shell.classList.toggle("status-side", frame.sideStatus);
     shell.classList.toggle("status-top", frame.corner);
@@ -922,7 +931,7 @@ export function viewport(opts: {
       title.tabIndex = 0;
     }
     shell.classList.toggle("in-ribbon", systemEdge);
-    setSideControls(dockTools, !cover && (available - band < 370 || (systemEdge && available < 550)), cover);
+    setSideControls(dockTools, !cover && (railSpace - band < 370 || (systemEdge && railSpace < 550)), cover);
     const baseH = Math.max(
       innerHeight,
       maxima.get(w) ?? 0,
@@ -940,9 +949,9 @@ export function viewport(opts: {
     // Preview stays on the same physical side across keyboard frames. On narrow
     // screens it shares the vertical space above the conversation.
     const overlay = wantRef && fullPreview;
-    const side = wantRef && canSplit && !overlay && available > 190;
+    const side = wantRef && canSplit && !overlay && below > 190;
     const deck = wantRef && stacked && !overlay;
-    const peek = wantRef && !side && !overlay && !deck && available >= 186;
+    const peek = wantRef && !side && !overlay && !deck && below >= 186;
     shell.classList.toggle("peek", peek);
     shell.classList.toggle("peek-compact", peek && keyboard);
     $("refDrag").setAttribute("aria-orientation", peek ? "horizontal" : "vertical");
@@ -977,18 +986,21 @@ export function viewport(opts: {
     shell.classList.toggle("book", !!align);
     shell.classList.toggle("laptop", !!stacked);
     shell.classList.toggle("lower-reference", !!deck);
-    shell.style.setProperty("--spine", Math.max(0, (segments?.edge ?? 0) - (align ? left : padT)) + "px");
+    shell.style.setProperty(
+      "--spine",
+      Math.max(0, (segments?.edge ?? 0) - (align ? left : padT + noticed)) + "px",
+    );
     shell.style.setProperty("--hinge", (segments?.gap ?? 0) + "px");
-    shell.style.setProperty("--usable-height", available + "px");
+    shell.style.setProperty("--usable-height", below + "px");
     const editorWidth = typing ? $("workspace").clientWidth : usable;
     const editingHeight = available - band;
     body.classList.toggle("single-line", keyboard && editingHeight < 114);
     body.classList.toggle("bar-only", keyboard && editingHeight < 78);
     keyboardLayout(typing, compactKeys(editorWidth, editingHeight, native));
-    body.classList.toggle("short", available < 444);
-    body.classList.toggle("shallow", available < 315);
-    body.classList.toggle("tiny", available < 242);
-    body.classList.toggle("micro", available < 184);
+    body.classList.toggle("short", below < 444);
+    body.classList.toggle("shallow", below < 315);
+    body.classList.toggle("tiny", below < 242);
+    body.classList.toggle("micro", below < 184);
     if (dock && $("drawer").classList.contains("open")) opts.closeDrawer();
     ref.hidden = !(side || overlay || deck || peek);
     if (ref.hidden) {
@@ -996,6 +1008,7 @@ export function viewport(opts: {
     } else ref.removeAttribute("aria-hidden");
     const drawerOpen = $("drawer").classList.contains("open");
     $("workspace").inert = overlay || drawerOpen;
+    notices.inert = drawerOpen;
     rail.inert = drawerOpen || overlay;
     $("drawer").inert = overlay;
     $("reference").inert = drawerOpen;
@@ -1032,7 +1045,7 @@ export function viewport(opts: {
       mode +
       (native ? " · Web App" : "") +
       (typing ? msg(" · 输入") : "") +
-      " · 2.9.1";
+      " · 2.9.2";
     $("viewInfo").title =
       msg("屏幕 ") +
       reported.width +
@@ -1139,6 +1152,13 @@ export function viewport(opts: {
   const observe = new ResizeObserver(schedule);
   observe.observe(probe, { box: "border-box" });
   observe.observe(legacy, { box: "border-box" });
+  observe.observe(notices, { box: "border-box" });
+  // A notice comes and goes without a resize. Make room before the next frame is drawn.
+  new MutationObserver(() => measure(false)).observe(notices, {
+    attributes: true,
+    attributeFilter: ["hidden"],
+    subtree: true,
+  });
   let rotateCheck = 0;
   const settleRotation = () => {
     schedule();

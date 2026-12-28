@@ -22,6 +22,17 @@
 - 网站、模型、MCP 和可选通知分别涉及你的服务商。提示、工具结果和附件内容可能由已配置的模型或工具处理。确认适合发送后再提交。切勿把聊天框当作密钥输入框。
 - 设备密钥、草稿和部分批注保存在设备上，配置、历史与上传文件可保留在主机上。撤销信任不会删除历史文件，也不保证正在运行的工作立即停止。[数据位置与备份](docs/RESTORE.md#数据留在哪里)
 
+### 运行环境
+
+- 2.9.2 起需要 Bun 1.4.5 或更新，`./omp-pocket start` 不接受更早的版本。Bun 1.4.4 和 1.4.5 修复了四项已公开的高危漏洞，其中一项是 Brotli 解压时的越界写入。见 [Bun 安全公告](https://github.com/oven-sh/bun/security/advisories)。1.5.0 又修复了一批没有编号的安全问题，Pocket 的单元测试在它上面也全部通过。Bun 只为最新版本提供修复，请保持更新，包括只给 Pocket 用的那一份。[更新 Bun](docs/RESTORE.md#更新-bun)
+
+### 通知
+
+- 通知默认只写状态、时间和还没看的条数。每台设备单独选「写明内容」后，才会写出会话名、当前步骤、问题和推荐选项、要批准的工具名和 OMP 的说明、结果的第一句和失败原因。选择保存在 Mac 上，由 Mac 执行。
+- 通知只用会话名和 OMP 自己写的文字，不带 OMP 正要运行的命令、工具输出、文件内容、你的答案、图片和批注。批准请求里的命令只在 Mac 上用来找出对应的那条说明，找不到就只写工具名。没起名的会话，名字取自你在手机上发的第一句话，不用文件夹名。OMP 在文字里提到的内容仍会出现，文件名、人名、公司名和金额也会保留。Pocket 会去掉链接、路径和像密钥的字符，写到密码或验证码时，那一句和它后面的内容都不发，但这些办法认不全。不要只凭通知批准操作，请到 Mac 上核对命令。
+- 通知在 Mac 上加密，只有收件设备能解开。苹果、Google 或 Mozilla 的推送服务仍能看到设备的推送地址、发送时间、大小、缓急、保留时长、每个会话固定的编号、你的 Pocket 域名和这台 Mac 的公网 IP。
+- 设备离线时，推送服务最多保留 24 小时。还没送出的提醒由 Pocket 记在这台 Mac 上，也是最多 24 小时，只有设备、编号、状态和时间，没有文字。Access 登录到期后通知照常送达，配对满 30 天或在 Mac 上撤销设备后不再发送。设备丢失时请立即撤销。已交给推送服务的仍可能在 24 小时内到达，已显示的会留在设备上。
+
 ### 用量与语音
 
 - 仅在有控制权的非测试可写会话中按需查询。`/usage` 可能让电脑上的 OMP 向服务商查询额度。Pocket 只传输筛选后的数字、套餐和状态，不发送账号标识和原始响应，也不往会话里写入用量报告。
@@ -29,7 +40,7 @@
 
 ### 设备丢失或凭据泄漏
 
-1. 在原主机执行 `cd ~/omp-pocket` 和 `./omp-pocket devices`。用 `./omp-pocket revoke 设备ID` 撤销该设备。无法确定时，`./omp-pocket revoke` 撤销全部设备。同时[撤销对应的 Access 登录](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)。
+1. 马上在原主机执行 `cd ~/omp-pocket` 和 `./omp-pocket devices`。用 `./omp-pocket revoke 设备ID` 撤销该设备。撤销之前，通知照常送到那台设备。无法确定时，`./omp-pocket revoke` 撤销全部设备。同时[撤销对应的 Access 登录](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)。
 2. 怀疑站点被误放行时，先在 Cloudflare 关闭这条发布路由，保留 Access 保护。检查正在运行的任务和已上传文件，确认可以停止后执行 `./omp-pocket stop`。
 3. 令牌泄漏时，在签发方撤销或轮换，检查使用记录。Tunnel 还要断开旧连接器，再从隐藏输入框更新。[Cloudflare 轮换步骤](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/) · [重新配置](docs/RESTORE.md#修改配置)
 
@@ -52,12 +63,24 @@
 - Your infrastructure, model, MCP and optional push providers each have their own data practices. Configured models and tools can process prompts, tool results and file contents. Check what you send. Never paste secrets into chat.
 - Device keys, drafts and some review state live on the device. The host can retain settings, history and uploads. Revoking a device does not erase prior files or necessarily stop work already in progress.
 
+### Runtime
+
+- Version 2.9.2 and later need Bun 1.4.5 or newer. `./omp-pocket start` rejects older versions. Bun 1.4.4 and 1.4.5 fixed four published high-severity vulnerabilities, including an out-of-bounds write when decompressing Brotli. See [Bun's advisories](https://github.com/oven-sh/bun/security/advisories). Bun 1.5.0 fixes more security problems that have no advisory, and all of Pocket's unit tests pass on it too. Bun fixes only its newest release, so keep it current, including a copy that only Pocket uses. [Update Bun](docs/INSTALL.en.md#update-or-stop)
+
+### Notifications
+
+- Alerts show only a status, the time and how many results are waiting. After you choose **Details** on a device, its alerts also carry the session name, the current step, the question and suggested choice, the name of a tool that needs approval and OMP's reason for it, the first line of the result and the reason for a failure. Your Mac keeps this choice for each device and enforces it.
+- An alert uses only the session name and text that OMP wrote. It never carries the command OMP is about to run, tool output, file contents, your answers, images or annotations, but OMP can mention any of these in its own words. Pocket compares the command in an approval request, on your Mac only, to find the reason that belongs to it. Without a match the alert gives just the name of the tool. A session you have not named is called after the first message you sent from the phone, never after its folder. File names, names of people and companies, and amounts stay. Pocket removes links, paths and anything that looks like a key. Once a line mentions a password or a code, that line and everything after it stay on your Mac. None of this can catch everything. Don't approve an action from an alert alone. Check the command on your Mac.
+- Your Mac encrypts each alert so that only the receiving device can read it. The push service (Apple, Google or Mozilla) still sees the device's push address, the time, size, urgency and expiry, a fixed number for each session, your Pocket hostname and your Mac's public IP address.
+- If a device is offline, the push service keeps an alert for up to 24 hours. Your Mac remembers alerts it could not send for up to 24 hours as well, with the device, numbers, state and time but no text. Alerts continue after the Access login expires. They end 30 days after pairing, or as soon as you revoke the device on your Mac. Revoke a lost device right away. Alerts already handed over can still arrive within those 24 hours, and alerts already shown stay on the device.
+
 ### Usage and voice
 
 - Only a controller in a writable non-test session can request account and session reports. OMP may contact providers when checking limits. Pocket sends only selected numbers, plans and statuses, not account identifiers or raw reports, and does not append reports to a conversation.
 - Check the selected host before using `/voice`. Only Transcribe transfers encrypted audio. Pocket pipes audio to a local recognizer without creating a recording file. Dismissal, page exit or connection timeout stops recognition. Original files and OS memory management are outside Pocket’s control. Unstaged audio and text do not enter the transcript, attachments or handoff history. Added text follows normal draft rules. Keyboard dictation is governed by the operating system’s privacy settings.
+
 ### Lost device or exposed credential
 
-1. On the host run `cd ~/omp-pocket`, then `./omp-pocket devices`. Remove the affected device with `./omp-pocket revoke DEVICE_ID`. Omit the ID to revoke all devices. Also [revoke the relevant Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/).
+1. Act right away. On the host run `cd ~/omp-pocket`, then `./omp-pocket devices`. Remove the affected device with `./omp-pocket revoke DEVICE_ID`. Until then its alerts keep arriving. Omit the ID to revoke all devices. Also [revoke the relevant Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/).
 2. If the site is unexpectedly exposed, disable the dedicated route in Cloudflare while keeping Access in place. Review active tasks and uploaded files. Once safe, run `./omp-pocket stop`.
 3. Rotate any affected credential at its issuer and review its use. For a [tunnel token](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/), disconnect old connectors and enter the replacement only in the hidden setup prompt.

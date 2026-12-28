@@ -38,7 +38,7 @@ def tools(mode):
 
 
 def present(name):
-    return shutil.which(name, path=selfhost.PATH) is not None
+    return selfhost.find(name) is not None
 
 
 def required(mode):
@@ -217,6 +217,7 @@ def install_deps(mode):
         sp.run(command, check=True, cwd=selfhost.HOME)
     for name in tools(mode):
         install_one(name)
+    selfhost.require_bun(selfhost.tool("bun"))
     sp.run(
         [selfhost.tool("bun"), "--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts"],
         cwd=selfhost.APP,
@@ -391,6 +392,8 @@ def wizard(launch=True):
 def install(args):
     if args in (["--plan"], ["--plan", "private"]):
         plan("private" if len(args) > 1 else "public")
+        if present("bun") and (note := selfhost.bun_note(None)):
+            print(note)
         return 0
     if args not in ([], ["--terminal"]):
         return 2
@@ -403,6 +406,8 @@ def install(args):
                 "Existing installation detected. Use update --check.",
             )
         )
+    if present("bun"):  # Say it before any question and any download.
+        selfhost.require_bun(selfhost.tool("bun"))
     if args or (selfhost.SYSTEM == "linux" and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))):
         answer = (
             input(ui("选择 cloud 或 private [cloud] › ", "Choose cloud or private [cloud] › ")).strip()

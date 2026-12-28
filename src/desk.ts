@@ -263,9 +263,17 @@ export class Desk {
     requireThat(this.desktop, 409, "host");
     return this.desktop.preview(key, current);
   }
-  park(key: string, token: string, current: () => boolean, automatic = false) {
+  park(key: string, token: string, current: () => boolean, automatic = false, endWork = false) {
     requireThat(this.desktop && !this.stopping, 409, "host");
-    return this.desktop.park(key, token, () => !this.stopping && current(), automatic);
+    const live = () => !this.stopping && current();
+    return this.desktop.park(key, token, live, automatic, undefined, endWork);
+  }
+  savedName(ref: string) {
+    return ref.startsWith("m:") ? this.desktop?.nameOf(ref.slice(2)) : undefined;
+  }
+  // Undefined when this computer has no list of OMP windows.
+  get asking() {
+    return this.desktop?.asking;
   }
   protectedRoom(room: string) {
     return !this.desktop || this.stopping || this.desktop.protectedRoom(room);

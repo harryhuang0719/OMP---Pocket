@@ -1,6 +1,6 @@
 // Service only. Never put a process handle or an OS record on the wire.
 import { dlopen } from "bun:ffi";
-import { closeSync, openSync, opendirSync, readSync } from "node:fs";
+import { closeSync, openSync, opendirSync, readFileSync, readSync } from "node:fs";
 import { PROC_ROOT, procStamp } from "./mac-windows.ts";
 import { HOST } from "./platform.ts";
 import type { MemorySample } from "./resource-types.ts";
@@ -10,6 +10,9 @@ const MAX_THREADS = 512;
 const mib = (bytes: number) => Math.ceil(bytes / 1048576);
 const valid = (n: number) => Number.isSafeInteger(n) && n > 0;
 const validPid = (pid: number) => valid(pid) && pid > 1 && pid <= 0x7fffffff;
+// OMP marks every external command it starts for the agent. Its permanent
+// helpers (Python kernel, eval worker, language server) do not carry the mark.
+const commandTag = "OMP_BASH_SESSION=";
 
 type Birth = number | string;
 export type MemoryRoot = {
@@ -29,9 +32,18 @@ type Reading = {
   partial?: true;
 };
 type Budget = { threads: number };
+export type Processes = {
+  since: number; // When OMP itself started, in ms.
+  children: ReadonlySet<number>;
+  commands: number;
+  alive(pid: number): boolean; // Any process, for those another one started.
+};
 type Meter = {
   kind: "footprint" | "rss";
+  // Direct children, and which of them are commands OMP runs for the agent.
+  children(pid: number): { pid: number; command: boolean }[] | undefined;
   birth(pid: number): Birth | undefined;
+  since(pid: number): number; // Start time in ms, 0 if the system does not tell.
   // Without a budget, read only the worker's high-water mark, not its tree.
   read(pid: number, parent?: number, birth?: Birth, budget?: Budget): Reading | undefined;
 };
@@ -42,6 +54,7 @@ function darwinMemory(): Meter | undefined {
       proc_pid_rusage: { args: ["i32", "i32", "ptr"], returns: "i32" },
       proc_pidinfo: { args: ["i32", "i32", "u64", "ptr", "i32"], returns: "i32" },
       proc_listchildpids: { args: ["i32", "ptr", "i32"], returns: "i32" },
+      sysctl: { args: ["ptr", "u32", "ptr", "ptr", "ptr", "u64"], returns: "i32" },
     });
     // macOS SDK: sys/proc_info.h proc_bsdinfo, sys/resource.h rusage_info_v4.
     // Native-endian scratch buffers are consumed synchronously before reuse.
@@ -59,9 +72,39 @@ function darwinMemory(): Meter | undefined {
       const us = Number(times[0]) * 1_000_000 + Number(times[1]);
       if (valid(us)) return us;
     }
+    // sys/sysctl.h KERN_PROCARGS2: argc, executable, padding, arguments, environment.
+    // macOS leaves the environment out for its own programs (/bin/sleep, perl).
+    let block: Buffer | undefined;
+    function programText(pid: number) {
+      block ??= Buffer.alloc(1 << 20);
+      const mib = Int32Array.of(1, 49, pid),
+        size = BigUint64Array.of(BigInt(block.length));
+      if (symbols.sysctl(mib, 3, block, size, null, 0n) !== 0 || Number(size[0]) < 8) return;
+      const argc = block.readInt32LE(0);
+      const parts = block.toString("utf8", 4, Number(size[0])).split("\0");
+      const program = parts.shift()!;
+      while (parts.length && !parts[0]) parts.shift();
+      return { program, env: parts.slice(argc).filter(Boolean) };
+    }
     return {
       kind: "footprint",
       birth: identity,
+      since: (pid) => Math.floor((identity(pid) ?? 0) / 1000),
+      children(pid) {
+        const n = symbols.proc_listchildpids(pid, children, children.byteLength);
+        if (n < 0 || n >= children.length) return;
+        return [...children.subarray(0, n)].flatMap((child) => {
+          if (!identity(child, pid)) return [];
+          const leader = (bsd[0] & 0x20) !== 0; // PROC_FLAG_SLEADER
+          const text = leader ? programText(child) : undefined;
+          const command =
+            !!text &&
+            (text.env.length
+              ? text.env.some((v) => v.startsWith(commandTag) && v.endsWith("@" + pid))
+              : !/\/(?:clangd|sourcekit-lsp)$/.test(text.program));
+          return [{ pid: child, command }];
+        });
+      },
       read(pid, parent, birth, budget) {
         const before = identity(pid, parent);
         if (!before || (birth !== undefined && before !== birth)) return;
@@ -136,6 +179,31 @@ export function linuxMemory(root: string = PROC_ROOT): Meter {
   return {
     kind: "rss",
     birth: identity,
+    since(pid) {
+      try {
+        // Field 22 counts clock ticks (100 a second) from the boot time.
+        const boot = Number(/^btime (\d+)$/m.exec(readFileSync(root + "/stat", "utf8"))?.[1]);
+        const ticks = Number(identity(pid));
+        return boot > 0 && ticks > 0 ? boot * 1000 + ticks * 10 : 0;
+      } catch {
+        return 0;
+      }
+    },
+    children(pid) {
+      const ids: number[] = [];
+      if (!descendants(`${root}/${pid}/task`, { threads: MAX_THREADS }, ids)) return;
+      return ids.flatMap((child) => {
+        if (!identity(child)) return [];
+        try {
+          const env = readFileSync(`${root}/${child}/environ`, "utf8").split("\0");
+          return [
+            { pid: child, command: env.some((v) => v.startsWith(commandTag) && v.endsWith("@" + pid)) },
+          ];
+        } catch {
+          return [{ pid: child, command: true }]; // Runs with other rights, such as sudo.
+        }
+      });
+    },
     read(pid, parent, birth, budget) {
       const before = identity(pid);
       if (!before || (birth !== undefined && birth !== before)) return;
@@ -161,6 +229,17 @@ export function linuxMemory(root: string = PROC_ROOT): Meter {
 const meter = HOST === "darwin" ? darwinMemory() : HOST === "linux" ? linuxMemory() : undefined;
 export function processBirth(pid: number) {
   if (validPid(pid)) return meter?.birth(pid);
+}
+// The caller has checked that pid is still the OMP it means.
+export function commandProcesses(pid: number, source = meter): Processes | undefined {
+  const list = validPid(pid) ? source?.children(pid) : undefined;
+  if (!list) return;
+  return {
+    since: source!.since(pid),
+    children: new Set(list.map((p) => p.pid)),
+    commands: list.filter((p) => p.command).length,
+    alive: (p) => validPid(p) && !!source!.birth(p),
+  };
 }
 export function sampleSpeechPeak(pid: number): { peakMB: number; peakKind: "footprint" | "rss" } | undefined {
   if (!meter || !validPid(pid)) return;

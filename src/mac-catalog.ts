@@ -39,7 +39,10 @@ import {
   windowState,
   type WindowEntry,
 } from "./mac-windows.ts";
-import { Fault, requireThat, textOnly, type Session } from "./session.ts";
+import { Fault, requireThat, Session, textOnly } from "./session.ts";
+import { HostJobs } from "./host-jobs.ts";
+import { Brief } from "./brief.ts";
+import { commandProcesses } from "./memory.ts";
 import { privateFolder } from "./workspace.ts";
 import { launchArgs, type Project } from "./projects.ts";
 import { checkLease, createMacJournal, createProjectJournal, type MacPicker } from "./native-picker.ts";
@@ -130,6 +133,28 @@ function readSaved(file: string): Saved | undefined {
           fmt(stamp.getMinutes()),
       last: st.mtimeMs,
     };
+  } finally {
+    closeSync(fd);
+  }
+}
+// The last part of a conversation file, one JSON text per line.
+function journalTail(file: string, expected: number) {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const st = fstatSync(fd);
+    requireThat(
+      st.isFile() && st.uid === process.getuid?.() && st.nlink === 1 && st.mtimeMs === expected,
+      409,
+      "stale",
+    );
+    const start = Math.max(0, st.size - 384 * 1024);
+    const bytes = Buffer.alloc(st.size - start);
+    const lines = bytes
+      .subarray(0, readSync(fd, bytes, 0, bytes.length, start))
+      .toString("utf8")
+      .split("\n");
+    if (start) lines.shift();
+    return lines;
   } finally {
     closeSync(fd);
   }
@@ -293,11 +318,39 @@ export class MacCatalog {
   private windows() {
     const panes = privatePanes(this.mux, this.cfg.client);
     if (!panes.size) return [];
-    const files = savedSessions(this.cfg.agent);
-    return this.active().flatMap((h) => {
-      const w = this.own(h, files.get(h.sessionId), panes);
-      return w ? [w] : [];
+    const files = savedSessions(this.cfg.agent),
+      hosts = this.active();
+    for (const id of this.journals.keys())
+      if (!hosts.some((h) => h.sessionId === id)) this.journals.delete(id);
+    return hosts.flatMap((h) => {
+      const saved = files.get(h.sessionId);
+      const w = this.own(h, saved, panes);
+      if (!w) return [];
+      const { leftover, asks } = w.room ?? this.unattended(h, saved!);
+      return [{ ...w, ...(leftover ? { leftover } : {}), ...(asks ? { asks } : {}) }];
     });
+  }
+  // A window without a phone link reports nothing. Its conversation file still tells
+  // which jobs and child agents OMP started and has not heard back from, and whether
+  // the last reply asks the owner something.
+  private journals = new Map<string, { pid: number; stamp: number; jobs: HostJobs; brief: Brief }>();
+  private unattended(h: Host, saved: Saved): Pick<WindowEntry, "leftover" | "asks"> {
+    let known = this.journals.get(h.sessionId);
+    if (known?.pid !== h.pid || known.stamp !== saved.last) {
+      const jobs = new HostJobs(time),
+        brief = new Brief();
+      jobs.processes = () => commandProcesses(h.pid);
+      try {
+        const lines = journalTail(saved.file, saved.last);
+        jobs.replay(lines);
+        brief.replay(lines);
+      } catch {
+        return { leftover: 1 }; // OMP is writing. Ask again next time.
+      }
+      known = { pid: h.pid, stamp: saved.last, jobs, brief };
+      this.journals.set(h.sessionId, known);
+    }
+    return { leftover: known.jobs.left(), asks: known.brief.asks() };
   }
   presence(id: string | string[], held: string[]) {
     this.foreground = new Set(Array.isArray(id) ? id : id ? [id] : []);
@@ -323,6 +376,7 @@ export class MacCatalog {
         entry: w,
         reason: state === "busy" && w.room?.resourceState === "queued" ? "queued" : state,
         idleMs: state === "idle" ? this.idle.elapsed(w, time()) : 0,
+        ...(state === "busy" && windowState(w, true) === "idle" ? { leftover: w.leftover } : {}),
       };
     });
   }
@@ -371,19 +425,28 @@ export class MacCatalog {
       this.inspecting = false;
     }
   }
-  async park(key: string, token: string, current: () => boolean, automatic = false, target?: ParkTarget) {
+  async park(
+    key: string,
+    token: string,
+    current: () => boolean,
+    automatic = false,
+    target?: ParkTarget,
+    endWork = false,
+  ) {
     requireThat(!this.closed && !this.opening && !this.ending && current(), 409, "starting");
     requireThat(/^[a-f0-9]{8}-[a-f0-9]{4}$/.test(key) && /^[a-f0-9]{32}$/.test(token), 400, "format");
     const check = () => {
       const matches = this.windows().filter((w) => w.key === key && w.token === token);
       requireThat(matches.length === 1, 409, "notManaged");
       const found = matches[0],
-        status = windowState(found);
+        status = windowState(found, true);
       requireThat(
         status === "idle",
         409,
         status === "attached" ? "macAttached" : status === "waiting" ? "waiting" : "busy",
       );
+      requireThat(!found.leftover || (endWork && !automatic), 409, "background");
+      requireThat(!automatic || windowState(found) === "idle", 409, "waiting");
       requireThat(
         !found.room || (!this.protectedRooms.has(found.room.id) && !this.cfg.protect?.(found.room.id)),
         409,
@@ -461,42 +524,29 @@ export class MacCatalog {
     const { saved, row } = choices[0];
     requireThat(active() && !this.closed && saved, 410, "closed");
     const preview: { role: "mac" | "assistant"; text: string }[] = [];
-    const fd = openSync(saved.file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const st = fstatSync(fd);
-      requireThat(
-        st.isFile() && st.uid === process.getuid?.() && st.nlink === 1 && st.mtimeMs === saved.last,
-        409,
-        "stale",
-      );
-      const start = Math.max(0, st.size - 384 * 1024);
-      const bytes = Buffer.alloc(st.size - start);
-      const lines = bytes
-        .subarray(0, readSync(fd, bytes, 0, bytes.length, start))
-        .toString("utf8")
-        .split("\n");
-      if (start) lines.shift();
-      for (let i = lines.length - 1; i >= 0 && preview.length < 4; i--) {
-        try {
-          const e = JSON.parse(lines[i]),
-            m = e.message;
-          if (e.type !== "message" || !m || m.synthetic) continue;
-          if (m.role !== "user" && (m.role !== "assistant" || !["stop", "length"].includes(m.stopReason)))
-            continue;
-          const body = textOnly(m.content).trim();
-          if (body)
-            preview.unshift({
-              role: m.role === "user" ? "mac" : "assistant",
-              text: body.slice(0, 440) + (body.length > 440 ? "…" : ""),
-            });
-        } catch {}
-      }
-    } finally {
-      closeSync(fd);
+    const lines = journalTail(saved.file, saved.last);
+    for (let i = lines.length - 1; i >= 0 && preview.length < 4; i--) {
+      try {
+        const e = JSON.parse(lines[i]),
+          m = e.message;
+        if (e.type !== "message" || !m || m.synthetic) continue;
+        if (m.role !== "user" && (m.role !== "assistant" || !["stop", "length"].includes(m.stopReason)))
+          continue;
+        const body = textOnly(m.content).trim();
+        if (body)
+          preview.unshift({
+            role: m.role === "user" ? "mac" : "assistant",
+            text: body.slice(0, 440) + (body.length > 440 ? "…" : ""),
+          });
+      } catch {}
     }
     return { entry: row, preview, sessionId: saved.id };
   }
 
+  // Any window that is connected to Pocket, linked to a phone or not.
+  get asking() {
+    return this.active().some((h) => h.inputRequired === true);
+  }
   private active() {
     if (!this.b.pending() && !this.connected.size) return [];
     const owners = clients(Number(new URL(this.b.relay).port));
@@ -613,6 +663,10 @@ export class MacCatalog {
     return hit && (hit.row.state === "saved" || (hit.row.state === "live" && hit.host?.access === "control"))
       ? hit.id
       : undefined;
+  }
+  // What the list of sessions calls one that is not open here.
+  nameOf(key: string) {
+    return this.index.get(key)?.row.alias;
   }
   isStored(key: string) {
     return this.index.get(key)?.row.state === "saved";
@@ -866,7 +920,7 @@ export class MacCatalog {
         project: match.row.project,
         windowId: this.own(host, match.saved, privatePanes(this.mux, this.cfg.client))?.token,
       });
-      s.expires = time() + 12 * 3600000;
+      s.expires = time() + Session.linkMs;
       this.connected.set(host.sessionId, s);
       if (host.cwd || match.saved?.cwd) this.hostRoots.set(host.sessionId, host.cwd ?? match.saved!.cwd);
       if (s.info?.windowId) this.idle.forget(s.info.windowId);

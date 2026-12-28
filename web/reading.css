@@ -882,8 +882,7 @@ body.tiny #outlineSheet.choosing #quoteStatus {
   flex: none;
   margin: 0;
 }
-#progressTime,
-#progressCount {
+#progressTime {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   flex: none;
@@ -892,19 +891,24 @@ body.tiny #outlineSheet.choosing #quoteStatus {
   color: var(--accent);
   font: 560 12px var(--term);
 }
+/* A long text is cut. The step and what runs in the background are not. */
+#progressLine {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+#progressCount,
+#progressMore {
+  flex: none;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
 #progressLabel {
   min-width: 0;
-  flex: 1;
-  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text);
-}
-#progressCount:not(:empty)::after {
-  content: "";
-  border-right: 1px solid var(--high);
-  margin-inline-start: 9px;
 }
 #progress svg,
 #traceTasks svg:last-child,
@@ -1009,6 +1013,11 @@ body.tiny #outlineSheet.choosing #quoteStatus {
   margin-left: 7px;
   font: 12px/1.3 var(--ui);
   color: var(--dim);
+}
+.trace-why {
+  display: block;
+  color: var(--muted);
+  font: 12px/1.4 var(--ui);
 }
 .trace-line.running .trace-label small {
   color: var(--accent);
@@ -1115,6 +1124,10 @@ body.tiny :is(#traceSheet, #books) .rcHead button {
   #progress {
     gap: 6px;
     padding-inline: 9px;
+  }
+  /* What OMP works on says more here than the clock. */
+  #progress:has(#progressMore:not(:empty)) #progressTime {
+    display: none;
   }
   #bookTools {
     padding-inline: 0;

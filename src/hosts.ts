@@ -7,6 +7,7 @@ import type { Desk } from "./desk.ts";
 import { displayTitle, roomRef } from "./shared.ts";
 import { version } from "../package.json";
 import type { HostBoard, DashboardItem } from "./work-items.ts";
+import { lead } from "./brief.ts";
 
 import type { HostSettings } from "./work-items.ts";
 import { validOrigin } from "./work-items.ts";
@@ -103,6 +104,12 @@ export function board(
         files: data.outputs?.[s.id]?.total ?? 0,
         queue: hold?.items.length,
         waitingKey: snap.question?.id,
+        ...(snap.now?.step ? { step: snap.now.step } : {}),
+        ...(state === "approval" && snap.now?.approve
+          ? { tool: snap.now.approve.tool, note: snap.now.approve.doing }
+          : snap.working && snap.now
+            ? { note: snap.now.said ? lead(snap.now.said.text, 60) : snap.now.doing }
+            : {}),
         ...(snap.agents ? { agents: snap.agents } : {}),
       });
     }
@@ -122,21 +129,39 @@ export function board(
         files: 0,
       });
     }
+    // Which result has the open question of its session, newest first. After a new link a later
+    // run may seem to have begun before the question, so the oldest one counts.
+    const asking = new Map<string, string>(),
+      told = new Set<string>();
+    for (const t of data.completed)
+      if (desk.bridge.sessions.get(live.get(t.ref)?.room ?? "")?.carries(t)) asking.set(t.ref, t.id);
     for (const t of data.completed) {
-      const room = live.get(t.ref);
+      const room = live.get(t.ref),
+        s = room && desk.bridge.sessions.get(room.room);
+      // Only the latest result of an open session has words, and the one with its open
+      // question. None are stored.
+      const asks = asking.get(t.ref) === t.id;
+      const words = asks || !told.has(t.ref) ? s?.summary(t, asks) : undefined;
+      told.add(t.ref);
       items.push({
         id: t.id,
         room: room?.room ?? "",
         ref: t.ref,
-        title: room?.title ?? displayTitle(marks[t.ref], shelf.get(t.ref) ?? "#" + t.ref.slice(2)),
+        title:
+          room?.title ??
+          displayTitle(marks[t.ref], shelf.get(t.ref) ?? desk.savedName(t.ref) ?? "#" + t.ref.slice(2)),
         project: room?.project,
         state: t.kind,
         at: t.at,
         steps: t.steps,
         files: t.count,
         unread: t.unread,
+        ...words,
       });
     }
+    // The result carries the question. Without one it is the session itself.
+    for (const i of items)
+      if (i.state === "ready" && !asking.has(i.ref) && desk.bridge.sessions.get(i.room)?.asks) i.asks = true;
     issue ||= !!data.storageIssue;
   }
   return {

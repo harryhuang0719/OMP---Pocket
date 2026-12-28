@@ -1,4 +1,5 @@
 // The dashboard projection never contains a prompt, file path or device key.
+// Its one-line notes have passed outward() in prose.ts.
 export type HostSettings = { name: string; peers: { origin: string; name: string }[]; allowed: string[] };
 export function privateOrigin(value: string) {
   const m = /^https:\/\/(\d{1,3}(?:\.\d{1,3}){3}):8443$/.exec(value);
@@ -63,6 +64,13 @@ export type DashboardItem = {
   unread?: boolean;
   queue?: number;
   waitingKey?: string;
+  step?: import("./brief.ts").Step;
+  note?: string;
+  why?: import("./brief.ts").Reason;
+  until?: number;
+  // A finished row whose reply still waits for the owner.
+  asks?: true;
+  tool?: string;
   agents?: import("./assignment.ts").AgentCounts;
   topic?: string;
 };

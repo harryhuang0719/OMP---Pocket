@@ -8,5 +8,5 @@ export type FinishRequest = {
   start: number;
   enabled: boolean;
 };
-export type FinishState = { start: number; state: "running" | "settling" };
+export type FinishState = { start: number; state: "running" | "settling"; leftover?: number };
 export type FinishView = Record<string, FinishState>;

@@ -89,7 +89,9 @@ NOT_RUN = {
 LINUX_SUITE = tuple(
     "bun run " + name
     for name in (
-        "format:check check setup:test install:test station:test project:test mac:questions mobile:work materials:test mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
+        "format:check check omp:check setup:test install:test station:test "
+        "diagrams:test depth:test results:test inputs:test lifecycle:test "
+        "project:test mac:questions mobile:work materials:test mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
         "approval:test workspace:pages native:mobile workflows delivery:test terminal:test share:test upgrade:test "
         "mac:picker mac:catalog mac:idle mac:approval mac:browser e2e demo catalog:payload duo:identity duo:reopen "
         "terminal:webkit terminal:chrome browser browser:webkit"
@@ -123,6 +125,7 @@ SYNC_DEPS = (
 BROWSER_BOTH = tuple(
     "bun run " + name
     for name in (
+        "diagrams:test depth:test results:test inputs:test lifecycle:test "
         "mobile:work materials:test mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test review:test approval:test workflows delivery:test privacy:test "
         "native:mobile mac:browser duo:identity duo:reopen"
     ).split()

@@ -312,6 +312,18 @@ export class Library {
     }
     return task.id;
   }
+  // The owner has read these, wherever that was.
+  seen(ids: string[]) {
+    const read = (t: SavedTask) => !!t.unread && ids.includes(t.id);
+    if (!this.data.tasks.some(read)) return;
+    const next = structuredClone(this.data);
+    for (const t of next.tasks) if (read(t)) delete t.unread;
+    try {
+      this.persist(next);
+    } catch {
+      this.data = next;
+    }
+  }
   task(id: string, resolve: (key: string) => string | undefined) {
     this.prune();
     const task = this.data.tasks.find((t) => t.id === id);

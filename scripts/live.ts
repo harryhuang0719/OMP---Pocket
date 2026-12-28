@@ -12,6 +12,7 @@ import { localClient } from "../src/collab.ts";
 import { UsageProvider } from "../src/usage-provider.ts";
 import { localSpeech } from "../src/speech-engine.ts";
 import { privateFolder } from "../src/workspace.ts";
+import { clearStaging } from "../src/staging.ts";
 import { controlSocket } from "../src/console.ts";
 import { pilotRoom } from "./pilot.ts";
 
@@ -151,6 +152,8 @@ async function start() {
     { mode: 0o600 },
   );
   tunnel?.start();
+  clearStaging();
+  setInterval(() => clearStaging(), 10 * 60_000).unref();
   console.log("OMP Pocket live ready.");
 }
 // Fixed words only: never paths, settings values or tokens.

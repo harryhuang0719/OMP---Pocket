@@ -133,9 +133,23 @@ try {
           },
         };
         Object.defineProperty(window, "Notification", { configurable: true, value: permissions });
-        let sub = null;
+        let sub = null,
+          hidden = false,
+          count = 0;
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        // iOS drops a subscription, or the owner changes the setting, while Pocket is away.
+        window.returnAfter = (change) => {
+          hidden = true;
+          document.dispatchEvent(new Event("visibilitychange"));
+          if (change === "dropped") sub = null;
+          else permissions.permission = change;
+          hidden = false;
+          document.dispatchEvent(new Event("visibilitychange"));
+        };
+        window.subscriptions = () => count;
         PushManager.prototype.getSubscription = async () => sub;
         PushManager.prototype.subscribe = async (options) => {
+          count++;
           sub = {
             options,
             unsubscribe: async () => {
@@ -170,6 +184,21 @@ try {
     await home.waitForFunction(
       () => document.querySelector("[data-push=important]").getAttribute("aria-pressed") === "true",
     );
+    await home.locator("#centerClose").tap();
+    await home.evaluate(() => window.returnAfter("dropped"));
+    await home.waitForFunction(() => window.subscriptions() === 2);
+    await home.locator("#toast").filter({ hasText: "已自动恢复" }).waitFor();
+    assert(await home.locator("#pushLost").isHidden());
+    await home.evaluate(() => window.returnAfter("denied"));
+    await show(home, "pushLost");
+    await fits(home);
+    await shot(home, "alerts-stopped");
+    await home.locator("#pushLost").tap();
+    await home.locator("#pushDetail").filter({ hasText: "系统设置" }).waitFor();
+    await home.evaluate(() => window.returnAfter("granted"));
+    await hide(home, "pushLost");
+    assert.equal(await home.evaluate(() => window.subscriptions()), 2);
+    console.log(mode, "PASS dropped subscription renewed without a tap, lost permission shown until fixed");
     await home.locator("[data-push=off]").tap();
     await hide(home, "pushTest");
     await home.waitForFunction(

@@ -74,6 +74,7 @@ function managed(info: Partial<RoomInfo> = {}, access: "view" | "control" = "con
   };
   return {
     room,
+    start,
     plans,
     state,
     q,
@@ -116,6 +117,96 @@ test("only the opted-in running Pocket window closes after the result, grace per
   expect(f.plans.view()).toBeUndefined();
   expect(f.released).toEqual([f.room.id + ":" + f.q.token]);
   expect(f.room.snapshot().rows.at(-1)?.text).toBe("saved answer");
+});
+
+test("a reply that asks the owner something keeps the window open for the answer", async () => {
+  for (const [text, closes] of [
+    ["导出好了。\n\n缺日期的两份要剔除吗？", false],
+    ["要剔除缺日期的两份吗？", false],
+    ["导出好了，两份缺日期的已剔除。", true],
+  ] as const) {
+    const h = managed();
+    h.arm();
+    h.room.receive({
+      t: "entry",
+      entry: {
+        type: "message",
+        id: "e1",
+        parentId: null,
+        timestamp: new Date().toISOString(),
+        message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text }] },
+      },
+    } as unknown as HostFrame);
+    h.room.receive({ t: "event", event: { type: "agent_end", isTerminal: true } } as unknown as HostFrame);
+    h.tick();
+    h.tick(850);
+    expect([text, !!h.plans.view()?.[h.room.id]]).toEqual([text, closes]);
+    h.tick(60_000);
+    expect([text, h.attempts()]).toEqual([text, closes ? 1 : 0]);
+  }
+  // A queued message went out right after the question, so the alert does not say that the task waits.
+  const h = managed();
+  const say = (id: string, text: string) =>
+    h.room.receive({
+      t: "entry",
+      entry: {
+        type: "message",
+        id,
+        parentId: null,
+        timestamp: new Date().toISOString(),
+        message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text }] },
+      },
+    } as unknown as HostFrame);
+  say("e1", "旧文件也要删掉吗？");
+  h.room.receive({ t: "event", event: { type: "agent_end", isTerminal: true } } as unknown as HostFrame);
+  h.tick();
+  expect(h.room.say("finished", h.start).ask).toBe("旧文件也要删掉吗？");
+  await Bun.sleep(5);
+  h.event("agent_start");
+  h.room.fromAgent("mac", "先留着", "e2");
+  h.tick(5);
+  expect(h.notifications.map((n) => n.kind)).toEqual(["started", "finished", "started"]);
+  expect(h.room.say("finished", h.start)).toEqual({ line: "", ask: "" });
+});
+
+test("a run that OMP never ended is reported, but closes nothing", () => {
+  const h = managed();
+  h.arm();
+  h.room.append("assistant", "saved answer");
+  // OMP calls itself idle and then says nothing more, for example inside a slow stop hook.
+  h.room.receive({
+    t: "state",
+    state: { cwd: "", participants: [], queuedMessageCount: 0, isStreaming: false },
+  } as unknown as HostFrame);
+  for (let i = 0; i < 130; i++) h.room.tick();
+  h.tick();
+  h.tick(850);
+  expect(h.notifications.map((n) => n.kind)).toEqual(["started", "finished"]);
+  // The page stops promising it at once.
+  expect(h.plans.view()).toBeUndefined();
+  h.tick(60_000);
+  h.event("agent_end");
+  h.tick(60_000);
+  expect([h.plans.view(), h.attempts()]).toEqual([undefined, 0]);
+});
+
+test("OMP starting again without a word does not leave the choice open", () => {
+  const h = managed();
+  h.arm();
+  h.room.append("assistant", "saved answer");
+  const end = () =>
+    h.room.receive({ t: "event", event: { type: "agent_end", isTerminal: true } } as unknown as HostFrame);
+  end();
+  h.tick();
+  h.tick(850);
+  expect(h.plans.state(h.room.id)).toBe("settling");
+  // The choice waits for the event about the new run. This one ends before there is any.
+  h.event("agent_start");
+  h.tick(5);
+  expect(h.plans.state(h.room.id)).toBe("settling");
+  end();
+  h.tick(5000);
+  expect([h.plans.view(), h.attempts()]).toEqual([undefined, 0]);
 });
 
 test("no opt-in, wrong turn, stale token, viewer, lab, workspace and personal terminals cannot arm", () => {

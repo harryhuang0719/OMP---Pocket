@@ -1,0 +1,635 @@
+// The whole way of an alert: OMP's frames go in at one end, what the owner sees
+// on a locked phone comes out at the other. Only OMP, the push service, the phone
+// and the clock are made up. Nothing leaves this computer.
+import { setSystemTime } from "bun:test";
+import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runInNewContext } from "node:vm";
+import { COLLAB_PROTO, type HostFrame } from "@oh-my-pi/pi-wire";
+import { AwaitingDevice, call, enterTrial, newIdentity, sleeping, type Keys } from "../src/channel.ts";
+import type { Host } from "../src/collab.ts";
+import { Desk } from "../src/desk.ts";
+import { Devices } from "../src/devices.ts";
+import type { WindowEntry } from "../src/mac-windows.ts";
+import { createService } from "../src/service.ts";
+import { Session, type Outbound } from "../src/session.ts";
+import { scratchRoot } from "./scratch.mjs";
+
+export const second = 1000,
+  minute = 60 * second,
+  hour = 60 * minute;
+// The time in which an alert arrives. The end of a task is reported a moment later.
+export const soon = 3 * second;
+const site = "desk.example.net";
+const script = readFileSync(join(import.meta.dir, "../web/notify.js"), "utf8");
+const turn = () => new Promise<void>((done) => setImmediate(done));
+
+// Words for the stories. All of them are invented.
+export const steps = ["读取三份样本", "整理异常清单", "核对日期", "写汇总表", "检查结果"];
+export const reading = "三份样本已经读完，正在整理异常清单。";
+export const result = "三份样本都核对完了，共剔除两份，汇总表已经更新。";
+export const ask = "缺日期的两份要剔除吗？";
+// Rows for a test, one a line, cells between double bars. The sign ⏎ is a line break.
+export const table = (text: string) =>
+  text.split("\n").flatMap((row) => {
+    const cells = row.split("||").map((c) => c.trim().replaceAll("⏎", "\n"));
+    return cells.length > 1 ? [cells] : [];
+  });
+
+export class Lab {
+  app!: Awaited<ReturnType<typeof createService>>;
+  private clock = new Date(2027, 0, 4, 9, 0).getTime();
+  // `live`: for a real page, see owner-states.ts. Then the time is the one of this computer.
+  constructor(private readonly live = false) {}
+  get now() {
+    return this.live ? Date.now() : this.clock;
+  }
+  private readonly root = mkdtempSync(join(scratchRoot(), "opk-alerts-"));
+  private readonly devices = new Devices(this.root);
+  private readonly phones: Phone[] = [];
+  private omps: Omp[] = [];
+  private beats: { every: number; due: number; run: () => void }[] = [];
+  socket = "";
+  private readonly before = { fetch: globalThis.fetch, setInterval: globalThis.setInterval };
+  // Apart from the constructor, so that a start that fails can still be closed.
+  async open() {
+    if (!this.live) setSystemTime(this.now);
+    mkdirSync(join(this.root, "agent"), { mode: 0o700 });
+    // A window closes only when nobody else holds its session. OMP is asked for that.
+    const free = `#!/bin/sh\n[ "$1 $2" = "session lease" ] && echo '{"held":[],"unknown":[]}'\n`;
+    writeFileSync(join(this.root, "omp"), free, { mode: 0o700 });
+    globalThis.fetch = this.fetch as typeof fetch;
+    await this.start();
+  }
+  private fetch = async (url: string, init: RequestInit) => {
+    const phone = this.phones.find((p) => p.endpoint === url);
+    if (phone) return phone.push(init);
+    if (!url.startsWith("/")) throw Error("The lab has no way to " + url);
+    return this.before.fetch("http://localhost" + url, {
+      unix: this.socket,
+      method: "POST",
+      body: String(init.body),
+      headers: { host: site, origin: "https://" + site, "content-type": "application/jose" },
+    });
+  };
+  private async start() {
+    const { root, devices } = this,
+      env = { HOME: root, PATH: "/usr/bin:/bin" },
+      binary = join(root, "omp"),
+      socket = (this.socket = join(root, randomBytes(4).toString("hex")));
+    const open = (bridge: ConstructorParameters<typeof Desk>[0]) =>
+      new Desk(bridge, {
+        work: join(root, "work"),
+        data: join(root, "data"),
+        mac: { binary, cwd: root, env },
+        picker: { home: root, agent: join(root, "agent") },
+        discoverMac: true,
+        nativeNew: () => true,
+        fixture: { binary, env },
+      });
+    const allow = async () => true,
+      ensureRoom = async () => {},
+      terminal = { devices, port: 0, open };
+    // The seconds of the service are the seconds of the lab.
+    this.beats = [];
+    if (!this.live)
+      globalThis.setInterval = ((run: () => void, every: number) => {
+        this.beats.push({ run, every, due: this.now + every });
+        return this.before.setInterval(() => {}, 2 ** 30);
+      }) as unknown as typeof setInterval;
+    const trial = { socket, host: site, allow, ensureRoom, terminal };
+    this.app = await createService({ now: () => this.now, trial }).finally(
+      () => (globalThis.setInterval = this.before.setInterval),
+    );
+    // The windows of OMP, without the tmux and the processes of this computer.
+    Object.assign(this.desktop, {
+      active: () => this.omps.filter((o) => !o.session.ended).map((o) => o.host),
+      windows: () => this.omps.filter((o) => o.open && !o.session.ended).map((o) => o.window),
+    });
+  }
+  private get desktop() {
+    return (this.app.desk as any).desktop;
+  }
+  // Until every push has arrived and no window is on its way out.
+  async settle() {
+    do await turn();
+    while (this.phones.some((p) => p.busy));
+    while (this.desktop.changingWindows) await Bun.sleep(10);
+  }
+  async pass(ms: number) {
+    if (this.live) return Bun.sleep(ms);
+    for (const end = this.now + ms; this.now < end; await this.settle()) {
+      setSystemTime((this.clock = Math.min(end, this.now + second)));
+      for (const b of this.beats)
+        if (b.due <= this.now) {
+          b.due = this.now + b.every;
+          b.run();
+        }
+    }
+  }
+  // The Mac sleeps. Its clock goes on, everything else stands still.
+  sleep(ms: number) {
+    setSystemTime((this.clock += ms));
+  }
+  async restart() {
+    this.app.close();
+    this.omps = [];
+    await this.start();
+  }
+  // A page has asked for access and shows this code. The owner types it in on the Mac.
+  pair(code: string) {
+    this.devices.confirm(code, true, "Phone");
+  }
+  // A folder that the owner added as a project. The session works in it.
+  project(name: string, omp: Omp) {
+    const root = join(this.root, "work", name);
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    this.app.desk!.projects.local({ action: "add", root, name });
+    this.desktop.hostRoots.set(omp.id, root);
+    this.app.bridge.change();
+  }
+  // `words`: what the owner answered to "may alerts name the task". Left out: never asked.
+  async phone(words?: boolean, language = "zh-CN") {
+    const phone = new Phone(this, language),
+      key = await newIdentity();
+    const { code } = await enterTrial("", undefined, key).catch((e: AwaitingDevice) => e as any);
+    this.devices.confirm(code, true, "Phone " + (this.phones.length + 1));
+    phone.keys = await enterTrial("", undefined, key);
+    this.phones.push(phone);
+    await phone.call({ op: "push", mode: "all", subscription: phone.subscription });
+    if (words !== undefined) await phone.call({ op: "pushDetail", detail: words });
+    await phone.lock();
+    return phone;
+  }
+  // `called`: the title in OMP. Without one Pocket makes up a name from the folder.
+  // `history`: what was said before Pocket linked to the session, and whether OMP is at work.
+  omp(name = "样本核对", called = name, history: History = [], busy = false) {
+    return this.links(new Omp(this, name, called), history, busy);
+  }
+  // The same conversation, linked once more with what was said in the meantime.
+  again(omp: Omp, history: History, busy = false) {
+    omp.session.close();
+    return this.links(new Omp(this, omp.called, omp.called, omp.id), history, busy);
+  }
+  // A link that the owner passed on by hand. Pocket does not know the conversation behind it.
+  link(name = "样本核对") {
+    return this.links(new Omp(this, name, name, undefined, false));
+  }
+  private async links(omp: Omp, history: History = [], busy = false) {
+    const { called } = omp;
+    this.omps.push(omp);
+    this.app.bridge.sessions.set(omp.room, omp.session);
+    this.desktop.connected.set(omp.id, omp.session);
+    const entries = history.map(([role, words, at = this.now]) => ({
+      ...message({ role, content: text(words), ...(role === "assistant" ? { stopReason: "stop" } : {}) })
+        .entry,
+      timestamp: new Date(at).toISOString(),
+    }));
+    await omp.send(
+      { ...welcome(omp.id, called), state: state(busy, called).state, entryCount: entries.length },
+      ...(entries.length ? [{ t: "snapshot-chunk", entries, final: true }] : []),
+    );
+    return omp;
+  }
+  async several(names: string[]) {
+    const all: Omp[] = [];
+    for (const name of names) all.push(await this.omp(name));
+    return all;
+  }
+  // A task with a to-do list, at its second step.
+  async working() {
+    const omp = await this.omp();
+    await omp.owner("核对三月的样本");
+    await omp.lists(steps, 2);
+    await omp.works(reading);
+    return omp;
+  }
+  // A finished task. A command that OMP started for it still runs.
+  async finished(words = result) {
+    const omp = await this.omp();
+    await omp.owner();
+    await omp.leaves("job-1");
+    await omp.ends(words);
+    return omp;
+  }
+  // The results that Pocket keeps, newest first.
+  get tickets() {
+    return this.app.desk!.library(true).completed;
+  }
+  get ticket() {
+    return this.tickets[0]?.id;
+  }
+  // The owner has looked at every result.
+  async reviewed() {
+    for (const { id } of this.tickets)
+      await this.app.desk!.organizer.edit({ kind: "reviewTask", id, read: true }, () => true);
+    this.app.bridge.change();
+  }
+  // The owner closes a session on the Mac. Its conversation is one of the saved ones then.
+  async closes(omp: Omp) {
+    const folder = join(this.root, "agent/sessions/demo"),
+      row = (more: object) => JSON.stringify(more) + "\n";
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(folder, "2027_" + omp.id + ".jsonl"),
+      row({ type: "title", title: omp.called }) +
+        row({ type: "session", id: omp.id, cwd: this.root, timestamp: new Date().toISOString() }),
+      { mode: 0o600 },
+    );
+    omp.session.close();
+    this.desktop.invalidate();
+    await this.app.desk!.macList();
+  }
+  async close() {
+    for (const o of this.omps) o.child?.kill();
+    await Promise.all(this.omps.map((o) => o.child?.exited));
+    this.app?.close();
+    Object.assign(globalThis, this.before);
+    setSystemTime();
+    rmSync(this.root, { recursive: true, force: true });
+  }
+}
+
+// Without a time it was said just before the link.
+type History = [role: string, words: string, at?: number][];
+type Shown = { text: string; tag: string; close(): void };
+// A phone with Pocket on its home screen, locked and in a pocket.
+export class Phone {
+  private readonly pair = createECDH("prime256v1");
+  private readonly auth = randomBytes(16);
+  readonly endpoint = "https://web.push.apple.com/" + randomBytes(8).toString("hex");
+  keys!: Keys;
+  // What the push service answers next. After that it accepts everything.
+  answers: (number | "no answer")[] = [];
+  busy = 0;
+  // Every message that reached this phone, decrypted.
+  readonly letters: string[] = [];
+  private online = true;
+  private waiting?: { body: Buffer; until: number };
+  private shown: Shown[] = [];
+  private arrived: string[] = [];
+  private opened = "";
+  private readonly handlers: Record<string, (event: object) => void> = {};
+  constructor(
+    private readonly lab: Lab,
+    language: string,
+  ) {
+    this.pair.generateKeys();
+    const scope: Record<string, unknown> = {
+      URL,
+      Date,
+      setTimeout,
+      clearTimeout,
+      navigator: { language },
+      location: { origin: "https://" + site },
+      addEventListener: (name: string, run: (event: object) => void) => (this.handlers[name] = run),
+      registration: {
+        // iOS finds notifications by their tag and never replaces one.
+        getNotifications: async ({ tag }: { tag: string }) => this.shown.filter((n) => n.tag === tag),
+        showNotification: async (title: string, { body, silent, ...rest }: any) => {
+          const text = [title, ...body.split("\n")].join(" / "),
+            close = () => (this.shown = this.shown.filter((n) => n.close !== close));
+          this.shown.push({ ...rest, text, close });
+          this.arrived.push((silent ? "silent: " : "rings: ") + text);
+        },
+      },
+      clients: { matchAll: async () => [], openWindow: async (url: string) => (this.opened = url) },
+    };
+    runInNewContext(script, Object.assign(scope, { self: scope }));
+  }
+  private async run(name: string, event: object) {
+    let work: Promise<unknown> | undefined;
+    this.handlers[name]!({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) });
+    await work;
+  }
+  get subscription() {
+    const keys = { p256dh: this.pair.getPublicKey("base64url"), auth: this.auth.toString("base64url") };
+    return { endpoint: this.endpoint, keys };
+  }
+  // The push service. For a phone that is off it keeps the newest message, until its time is up.
+  async push(init: RequestInit) {
+    this.busy++;
+    try {
+      const answer = this.answers.shift() ?? 201;
+      if (answer === "no answer") throw new TypeError("fetch failed");
+      if (answer !== 201) return new Response(null, { status: answer });
+      const life = Number(new Headers(init.headers).get("ttl")) * second;
+      this.waiting = { body: Buffer.from(init.body as Uint8Array), until: this.lab.now + life };
+      await this.receive();
+      return new Response(null, { status: 201 });
+    } finally {
+      this.busy--;
+    }
+  }
+  private async receive() {
+    const message = this.waiting;
+    if (!this.online || !message) return;
+    this.waiting = undefined;
+    if (message.until < this.lab.now) return;
+    const text = unseal(message.body, this.pair, this.auth);
+    this.letters.push(text);
+    await this.run("push", { data: { json: () => JSON.parse(text), text: () => text } });
+  }
+  off() {
+    this.online = false;
+  }
+  on() {
+    this.online = true;
+    return this.receive();
+  }
+  // What came since the last look, as "rings: title / line / line".
+  news() {
+    return this.arrived.splice(0);
+  }
+  // What the lock screen shows, newest last.
+  get screen() {
+    return this.shown.map((n) => n.text);
+  }
+  // The address that a tap on the newest alert opens.
+  async tap() {
+    this.opened = "";
+    await this.run("notificationclick", { notification: this.shown.at(-1) });
+    return this.opened;
+  }
+  swipe() {
+    this.shown = [];
+  }
+  call(message: object): Promise<any> {
+    return call(this.keys, message);
+  }
+  lock() {
+    return sleeping(this.keys, []);
+  }
+  // An order to the Mac. It names the page that gives it.
+  async op(op: string, more: object) {
+    const { client } = await this.look();
+    await this.lock();
+    return this.call({ op, epoch: client.epoch, ...more });
+  }
+  look(since = 0) {
+    this.lab.app.bridge.change(); // A page is answered as soon as something is new.
+    const page = { marks: [], catalogId: "0".repeat(32), focus: "", hold: [], visible: true, cursor: 0 };
+    return this.call({ op: "sync", since, ...page });
+  }
+  // The owner opens Pocket, no matter which page, and locks the phone again. A page
+  // that has got the news asks for the next at once, and says so when it goes away.
+  async reads(ms = 4 * second) {
+    const { revision } = await this.look();
+    await this.look(revision);
+    await this.lab.pass(ms);
+    await this.lock();
+  }
+}
+
+// What the phone does with an aes128gcm body (RFC 8188 and RFC 8291).
+function unseal(body: Buffer, pair: ReturnType<typeof createECDH>, auth: Buffer) {
+  const mac = (key: Buffer, ...parts: (string | Buffer)[]) =>
+    parts.reduce((h, p) => h.update(p), createHmac("sha256", key)).digest();
+  const one = Buffer.from([1]),
+    from = body.subarray(21, 21 + body[20]!),
+    data = body.subarray(21 + body[20]!);
+  const ikm = mac(mac(auth, pair.computeSecret(from)), "WebPush: info\0", pair.getPublicKey(), from, one);
+  const prk = mac(body.subarray(0, 16), ikm);
+  const open = createDecipheriv(
+    "aes-128-gcm",
+    mac(prk, "Content-Encoding: aes128gcm\0", one).subarray(0, 16),
+    mac(prk, "Content-Encoding: nonce\0", one).subarray(0, 12),
+  );
+  open.setAuthTag(data.subarray(-16));
+  const plain = Buffer.concat([open.update(data.subarray(0, -16)), open.final()]).toString();
+  return plain.slice(0, plain.lastIndexOf("\u0002"));
+}
+
+const base = () => ({ id: crypto.randomUUID(), parentId: null, timestamp: new Date().toISOString() });
+const message = (message: object) => ({ t: "entry", entry: { ...base(), type: "message", message } });
+const custom = (customType: string, details: object, content = "(notice)") => ({
+  t: "entry",
+  entry: { ...base(), type: "custom_message", customType, content, details, display: true },
+});
+const event = (type: string, more: object = {}) => ({ t: "event", event: { type, ...more } });
+const end = (isTerminal = true) =>
+  event("agent_end", { isTerminal, yielded: true, ...(isTerminal ? {} : { awaitingAsyncWork: true }) });
+const state = (isStreaming: boolean, sessionName: string) => ({
+  t: "state",
+  state: {
+    cwd: "",
+    participants: [],
+    queuedMessageCount: 0,
+    isStreaming,
+    ...(sessionName ? { sessionName } : {}),
+  },
+});
+const welcome = (id: string, called: string) => ({
+  ...state(false, called),
+  t: "welcome",
+  proto: COLLAB_PROTO,
+  header: { type: "session", id, cwd: "", timestamp: "", title: "" },
+  entryCount: 0,
+  agents: [],
+  readOnly: false,
+});
+const text = (text: string) => [{ type: "text", text }];
+
+// One OMP session on the Mac. It sends the frames of OMP 19.8.15 in their order,
+// see omp-frames.txt and omp-19.8.15-frames.txt.
+export class Omp {
+  readonly key: string;
+  readonly token = randomBytes(16).toString("hex");
+  readonly session: Session;
+  // Stands for the process of OMP where a test wants to see its window close.
+  child?: Bun.Subprocess;
+  // Commands that OMP left alone, with their process numbers. Taken out here they are over.
+  private readonly left = new Map<string, number>();
+  private streaming = false;
+  private calls = 0;
+  constructor(
+    private readonly lab: Lab,
+    name: string,
+    public called: string,
+    readonly id: string = crypto.randomUUID(),
+    known = true,
+  ) {
+    this.key = id.slice(0, 13);
+    const { bridge } = lab.app,
+      own = known ? { macKey: this.key, project: "demo", windowId: this.token } : undefined;
+    const drop = () => bridge.sessions.delete(this.room);
+    const hears = (m: Outbound) => m.t === "prompt" && void this.owner(m.text, true);
+    this.session = new Session(name, "control", this.id, hears, bridge.change, drop, false, own);
+    this.session.watchProcesses(() => {
+      const children = new Set(this.left.values());
+      return { since: 1, children, commands: 0, alive: (pid) => children.has(pid) };
+    });
+  }
+  get room() {
+    return this.session.id;
+  }
+  withWindow() {
+    this.child = Bun.spawn(["/bin/sleep", "300"], { stdio: ["ignore", "ignore", "ignore"] });
+    return this;
+  }
+  get open() {
+    return !!this.child && this.child.exitCode === null && this.child.signalCode === null;
+  }
+  get host() {
+    const asks = this.session.needsInput;
+    return {
+      pid: this.child?.pid,
+      instanceId: this.id,
+      sessionId: this.id,
+      generation: 1,
+      access: "control",
+      relayConnected: true,
+      busy: this.streaming,
+      inputRequired: asks,
+      inputKind: asks ? "select" : null,
+      participants: 2,
+    } as Host;
+  }
+  get window(): WindowEntry {
+    const { session: room, key, token, host } = this,
+      leftover = room.leftover || undefined,
+      activity = "1.%1.1." + room.activityMark;
+    return { key, host, room, token, activity, fileStamp: 1, attached: false, leftover };
+  }
+  // Every frame arrives on its own.
+  async send(...frames: object[]) {
+    for (const frame of frames) {
+      this.session.receive(JSON.parse(JSON.stringify(frame)) as HostFrame);
+      await this.lab.settle();
+    }
+  }
+  private async begins(...first: object[]) {
+    this.streaming = true;
+    await this.send(event("agent_start"), ...first, state(true, this.called));
+  }
+  private async stops(...last: object[]) {
+    await this.send(...last);
+    this.streaming = false;
+    await this.send(state(false, this.called));
+    await this.lab.pass(soon);
+  }
+  // The owner writes, on the Mac or in Pocket. OMP begins a moment before it passes the words on.
+  owner(words = "请接着做", inPocket = false) {
+    return this.begins(
+      inPocket
+        ? custom("collab-prompt", { from: "Pocket" }, words)
+        : message({ role: "user", content: text(words) }),
+    );
+  }
+  // The same while OMP is at work. A picture needs no words.
+  steers(words = "") {
+    return this.send(message({ role: "user", content: words ? text(words) : [{ type: "image" }] }));
+  }
+  // Another agent writes to this one. For OMP that is a message like any other.
+  hears(words: string) {
+    return this.send(message({ role: "user", content: text(words), attribution: "agent" }));
+  }
+  // OMP goes on by itself, because a command has ended.
+  reports(jobId: string, status = "completed") {
+    const job = { jobId, type: "bash", status, ...(this.left.delete(jobId) ? { holdsRun: false } : {}) };
+    return this.begins(custom("async-result", { jobs: [job] }));
+  }
+  private call(toolName: string, intent: string, args: object, says = "") {
+    const toolCallId = "call-" + ++this.calls,
+      call = { type: "toolCall", id: toolCallId, name: toolName, arguments: { i: intent, ...args }, intent },
+      content = [...(says ? text(says) : []), call];
+    const said = message({ role: "assistant", stopReason: "toolUse", content });
+    return { said, start: event("tool_execution_start", { toolCallId, toolName, args, intent }), toolCallId };
+  }
+  // A sentence, then a tool with the purpose OMP gives for it.
+  async works(says = "", intent = "核对文件", details: object = {}, toolName = "bash") {
+    const { said, start, toolCallId } = this.call(toolName, intent, { command: "true" }, says),
+      result = { content: [], details },
+      tool = { toolName, toolCallId, isError: false };
+    await this.send(said, start, event("tool_execution_end", { ...tool, result }));
+    await this.send(message({ role: "toolResult", ...tool, ...result }));
+  }
+  // The to-do list, with OMP at item number `at`.
+  lists(items: string[], at: number) {
+    const status = (n: number) => (n < at ? "completed" : n === at ? "in_progress" : "pending");
+    const tasks = items.map((content, i) => ({ content, status: status(i + 1) }));
+    return this.works("", "更新清单", { op: "init", phases: [{ name: "核对", tasks }] }, "todo");
+  }
+  // A command that OMP will wait for.
+  starts(jobId: string) {
+    return this.works("", "跑检查", {
+      async: { state: "running", type: "bash", jobId },
+      timeoutSeconds: 300,
+    });
+  }
+  // A command that OMP leaves alone, started with `&`.
+  leaves(jobId: string, intent = "启动服务") {
+    const pid = 4000 + this.left.size;
+    this.left.set(jobId, pid);
+    const backgroundJobs = [{ id: jobId, observeOnly: true, pid }];
+    return this.works("", intent, { backgroundJobs, timeoutSeconds: 300 });
+  }
+  // That command ends, and OMP does not hear of it.
+  over() {
+    this.left.clear();
+    this.lab.app.bridge.change();
+  }
+  // The last word. OMP may still wait for a command, or run its own hooks before the end.
+  ends(words: string, then: "done" | "waits" | "hook" = "done") {
+    const said = message({ role: "assistant", stopReason: "stop", content: text(words) });
+    return this.stops(said, ...(then === "hook" ? [] : [end(then === "done")]));
+  }
+  hookDone() {
+    return this.send(end());
+  }
+  // OMP shortens the conversation. That takes a while and is no task.
+  async compacts(ms = 8 * second) {
+    const { state: now, ...frame } = state(false, this.called);
+    await this.send({ ...frame, state: { ...now, isCompacting: true } });
+    await this.lab.pass(ms);
+    await this.send(state(false, this.called));
+    await this.lab.pass(soon);
+  }
+  fails(errorMessage: string, stopReason = "error") {
+    return this.stops(message({ role: "assistant", stopReason, content: [], errorMessage }), end());
+  }
+  async answers(words: string, inPocket = false) {
+    await this.owner(undefined, inPocket);
+    await this.ends(words);
+  }
+  // A command that was left alone has ended. OMP says something about it without being asked.
+  async adds(words: string, status?: string) {
+    await this.reports("job-1", status);
+    await this.ends(words);
+  }
+  // The model did not answer. OMP waits a while and tries again.
+  async retries(errorMessage: string, delayMs = 20 * second) {
+    await this.send(
+      message({ role: "assistant", stopReason: "error", content: [], errorMessage }),
+      event("auto_retry_start", { attempt: 1, maxAttempts: 2, delayMs, errorMessage }),
+    );
+    await this.lab.pass(delayMs);
+    await this.send(event("agent_end", { isTerminal: false, yielded: false }), event("agent_start"));
+  }
+  // The question tool, with the option that OMP suggests.
+  async asks(title: string, options: string[], pick = -1) {
+    const radio = (label: string, i: number) =>
+      `<label><input type="radio" name="f" value="${i}"${i === pick ? " checked" : ""}>${label}</label>`;
+    const html = `<form><fieldset><legend>${title}</legend>${options.map(radio).join("\n")}</fieldset></form>`;
+    const { said, start } = this.call("ask", "问一下", { html }),
+      all = [...options, "Other (type your own)"];
+    const form = { title, options: all, initialIndex: Math.max(0, pick), selectionMarker: "radio" };
+    await this.waits(form, [said], [start]);
+  }
+  // A command that OMP may only run with the owner's consent. Several can stand in one message.
+  // OMP starts them all before it asks for the first one.
+  async approval(toolName: string, intent: string, command: string, ...more: [string, string][]) {
+    const all = [[intent, command], ...more].map(([i, command]) => this.call(toolName, i, { command })),
+      content = all.flatMap(({ said }) => (said.entry as any).message.content),
+      title = `Allow tool: ${toolName}\nCommand: ${command}`;
+    await this.send(message({ role: "assistant", stopReason: "toolUse", content }));
+    if (more.length) await this.send(...all.map(({ start }) => start));
+    await this.waits({ approval: true, title, options: ["Approve", "Deny"] });
+  }
+  async waits(form: object, before: object[] = [], after: object[] = []) {
+    const request = { kind: "select", ...form, reqId: ++this.calls };
+    await this.send(...before, { t: "ui-request", request }, ...after);
+    await this.lab.pass(soon);
+  }
+}

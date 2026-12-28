@@ -3,7 +3,7 @@ import { Locker } from "./locker.ts";
 import type { Session } from "./session.ts";
 import { Fault, requireThat } from "./session.ts";
 import { GRACE_MS, windowState, type WindowEntry } from "./mac-windows.ts";
-import { measureMemory, processBirth, type MemoryRoot } from "./memory.ts";
+import { commandProcesses, measureMemory, processBirth, type MemoryRoot } from "./memory.ts";
 import {
   idleChoices,
   type IdleMinutes,
@@ -53,11 +53,9 @@ type Process = { pid: number; since?: number; birth: MemoryRoot["birth"] };
 const linked = new WeakMap<Session, Process>();
 export function trackProcess(s: Session, pid: number | undefined, startedAt?: number | string) {
   if (!pid || !Number.isSafeInteger(pid) || pid <= 1) return;
-  linked.set(s, {
-    pid,
-    since: started(startedAt),
-    birth: processBirth(pid) ?? null,
-  });
+  const birth = processBirth(pid) ?? null;
+  linked.set(s, { pid, since: started(startedAt), birth });
+  s.watchProcesses(() => (processBirth(pid) === birth ? commandProcesses(pid) : undefined));
 }
 function started(input?: number | string) {
   if (!input) return;
@@ -67,7 +65,7 @@ function started(input?: number | string) {
 
 export type Candidate = Pick<WindowEntry, "key" | "token" | "activity" | "fileStamp"> & { roomId?: string };
 export type Scan = { page: ResourcePage; targets: Candidate[] };
-export type WindowSample = { entry: WindowEntry; reason: HoldReason; idleMs: number };
+export type WindowSample = { entry: WindowEntry; reason: HoldReason; idleMs: number; leftover?: number };
 export function scanResources(
   sessions: Iterable<Session>,
   managed: WindowSample[],
@@ -101,7 +99,7 @@ export function scanResources(
     }
     if (pid) byPid.set(pid, { sample: row, since, birth });
   };
-  for (const { entry: w, reason, idleMs } of managed) {
+  for (const { entry: w, reason, idleMs, leftover } of managed) {
     const { room, key, token, activity, fileStamp } = w;
     if (byPid.has(w.host.pid)) continue;
     const state = reason === "idle" && room && keep.has(room.id) ? "protected" : reason;
@@ -111,6 +109,7 @@ export function scanResources(
       key,
       reason: state,
       idleMs: state === "idle" ? idleMs : 0,
+      ...(leftover ? { leftover } : {}),
     };
     // Only the exact displayed batch is eligible, never a fresh match by
     // session name. The native park path rechecks the proof twice.
@@ -168,7 +167,17 @@ export async function releaseChecked(
       const code = (err as { code?: string })?.code;
       if (
         code &&
-        ["kept", "waiting", "busy", "macAttached", "stale", "notManaged", "starting", "closed"].includes(code)
+        [
+          "kept",
+          "waiting",
+          "busy",
+          "background",
+          "macAttached",
+          "stale",
+          "notManaged",
+          "starting",
+          "closed",
+        ].includes(code)
       )
         result.kept++;
       else result.unknown++;

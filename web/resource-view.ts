@@ -8,6 +8,7 @@ import {
   type ReleaseResult,
 } from "../src/resource-types.ts";
 import type { Catalog, Room } from "./ui.ts";
+import { stateWord } from "./brief.ts";
 import { $, el, glyph } from "./render.ts";
 import { hostName, isEnglish, uiLocale } from "./locale.ts";
 
@@ -24,8 +25,10 @@ const duration = (ms: number) => {
 function reason(r: ProcessRow) {
   return {
     active: t("正在查看", "In view"),
-    waiting: t("等待回答或审批", "Waiting for input or approval"),
-    busy: t("任务进行中", "Task running"),
+    waiting: stateWord("waiting"),
+    busy: r.leftover
+      ? t("后台任务还在运行 · ", "Background work still running · ") + r.leftover
+      : t("任务进行中", "Task running"),
     queued: t("有消息排队", "Messages queued"),
     protected: t("草稿或传输中", "Draft or transfer"),
     attached: t("有其他连接或无独占控制权", "Another connection or no exclusive control"),

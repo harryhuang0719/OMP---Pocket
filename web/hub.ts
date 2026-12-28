@@ -622,13 +622,13 @@ export function projectHub(o: Context) {
       group(t("待查看", "Unread results"), unread, "results");
       group(t("进行中", "Running"), g.live.filter(working), "sessions");
       const recent: (MacRecord | DashboardItem)[] = [
-        ...g.live.filter((i) => i.state === "ready"),
+        ...g.live.filter((i) => i.state === "ready" && !needs.some((n) => n.room === i.id)),
         ...g.saved,
       ];
       group(t("继续工作", "Continue"), recent, "sessions");
       group(
         t("最近成果", "Recent results"),
-        g.results.filter((i) => !i.unread),
+        g.results.filter((i) => !i.unread && !i.asks),
         "results",
         2,
       );

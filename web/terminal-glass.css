@@ -1503,13 +1503,22 @@ body:not(.shallow) #workspace #choices {
   font-size: 14px;
   background: var(--lens-muted);
 }
-.leaveActions #confirmLeave:not(:disabled) {
+/* The main button is on the right. It keeps the window when closing would stop work. */
+#leaveRoom.stops .leaveActions {
+  flex-direction: row-reverse;
+}
+#leaveRoom:not(.stops) #confirmLeave:not(:disabled),
+#leaveRoom.stops #cancelLeave {
   background: var(--accent-bg);
   color: var(--on-accent);
   font-weight: 600;
 }
-.leaveActions #confirmLeave:active:not(:disabled) {
+#leaveRoom:not(.stops) #confirmLeave:active:not(:disabled),
+#leaveRoom.stops #cancelLeave:active {
   background: var(--pressed);
+}
+#leaveRoom.stops #confirmLeave:not(:disabled) {
+  color: var(--red);
 }
 .leaveActions button:focus-visible {
   outline-width: 1px;
@@ -1891,7 +1900,7 @@ body.installed.portrait-limited.type-mode #shell.has-tools:not(.dual) #workspace
 }
 body.installed.portrait-limited #shell.has-tools:not(.dual) #workspace > #sessionHeader {
   position: fixed;
-  inset: var(--dy, 0px) 0 auto;
+  inset: calc(var(--dy, 0px) + var(--inT)) 0 auto;
   width: 100vw;
   height: var(--title-strip);
   padding-inline-end: 76px;
@@ -1934,7 +1943,7 @@ body.installed.portrait-limited #shell.has-tools.docked:not(.dual) #drawer .bran
   display: flex;
   align-items: center;
   padding: 0 150px 0 max(45px, 7vw);
-  height: var(--corner-band);
+  height: var(--safe-top);
   z-index: 4;
   gap: 8px;
   color: var(--dim);

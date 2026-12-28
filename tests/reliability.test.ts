@@ -2,7 +2,7 @@ import { test, expect, afterEach } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratchRoot } from "./scratch.mjs";
-import { linuxMemory, measureMemory, type MemoryRoot } from "../src/memory.ts";
+import { commandProcesses, linuxMemory, measureMemory, type MemoryRoot } from "../src/memory.ts";
 import {
   IdlePolicy,
   matchesCandidate,
@@ -204,6 +204,22 @@ function procTree() {
   }
   return { root, add, source: linuxMemory(root) };
 }
+
+test("Linux knows a command of OMP by its mark, not by being a child process", () => {
+  const { root, add, source } = procTree();
+  writeFileSync(join(root, "stat"), "cpu  1 2 3\nbtime 1700000000\n");
+  add(40, 1, 2048, "41 42 43 44 45 ", 250);
+  for (const pid of [41, 42, 43, 44]) add(pid, 40, 512); // 45 has exited.
+  writeFileSync(join(root, "41/environ"), "PATH=/bin\0OMP_BASH_SESSION=s@40\0");
+  writeFileSync(join(root, "42/environ"), "PATH=/bin\0"); // A language server.
+  writeFileSync(join(root, "43/environ"), "OMP_BASH_SESSION=s@7\0"); // Of another OMP.
+  const seen = commandProcesses(40, source)!;
+  expect([...seen.children]).toEqual([41, 42, 43, 44]);
+  expect(seen.commands).toBe(2); // 41, and 44 whose environment is closed to us.
+  expect(seen.since).toBe(1_700_000_002_500);
+  expect([41, 42, 45].map(seen.alive)).toEqual([true, true, false]);
+  expect(commandProcesses(46, source)).toBeUndefined();
+});
 
 test("memory separates nested OMP and speech trees, includes nonleader children and rounds only the sum", () => {
   const { root, add, source } = procTree();

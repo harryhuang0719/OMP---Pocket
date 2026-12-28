@@ -1,6 +1,6 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { type Bridge, type Client, type Host, sharedHosts } from "./collab.ts";
-import { Fault, type Session } from "./session.ts";
+import { Fault, Session } from "./session.ts";
 import { hostLabel } from "./platform.ts";
 
 // macOS ships /usr/sbin/lsof; Debian and Ubuntu ship /usr/bin/lsof. PATH is never searched.
@@ -202,7 +202,7 @@ export function attachShared(bridge: Bridge, client: Client, ignore: (pid: numbe
           s.close();
           break;
         }
-        s.expires = Date.now() + 12 * 3600000;
+        s.expires = Date.now() + Session.linkMs;
         known.set(h.pid, s);
       } catch (e) {
         failure = reason(e);

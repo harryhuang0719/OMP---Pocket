@@ -2,6 +2,30 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.9.2 · 通知写明内容 / Alerts that say what happened（未发布 / Unreleased）
+
+- 通知可以写出会话名、第几步、OMP 问你的问题和结果第一句，失败时写原因和下一步。每台设备单独选，没选过的仍只写状态。文字由 OMP 写，人名、公司名和金额照原样显示。过滤认不全，请不要把密码写进对话。[通知里写什么](USAGE.md#任务和通知)
+- OMP 还在等命令或子任务时，不报「已完成」。一次请求只响一次，很快补的一句并进同一条。运行 3 分钟报第一次进度，之后有新进展才报，至少隔 10 分钟，没有新进展时隔 30、60、120 分钟。进度都不响。
+- Pocket 在前台满 3 秒就算看过，不再推送。手机离线或 Mac 断网时，结果和提问留 24 小时，连上再送，并写明几点发生。
+- 回复以问句结尾时写「等你回复」，窗口留到你回话，最长 24 小时。还有后台任务的窗口不会自动关，自己关时会先提醒。会话顶部也写着第几步。
+
+**更新后做一次**　先[更新 Bun](RESTORE.md#更新-bun)到 1.4.5 或更新，再更新 Pocket。旧版 Bun 有已公开的高危漏洞，版本不够时 `start` 和更新都会停下并给出命令。其他项目还要用旧版时，可以只给 Pocket 换新版。然后从原图标刷新页面。开了通知的设备，顶部会问一次要不要写出任务内容，点「开启」或「不用」。不用重新配对。
+
+**还没有验证**　真 iPhone、苹果真实的推送服务，以及 Linux 上的 OMP。
+
+[推送服务能看到什么](../SECURITY.md#通知)
+
+- Alerts can give the session name, the step, OMP's question and the first line of the result, or the reason for a failure and what to do next. Each device chooses for itself. Without a choice they still show only a status. OMP writes the text, and names of people, companies and amounts stay as written. The filter can't catch everything, so keep passwords out of the chat.
+- Pocket no longer reports “Done” while OMP still waits for a command or a subtask. One request rings once, and a short addition soon after joins the same alert. Progress starts after 3 minutes. After that it comes with something new, at least 10 minutes apart, or after 30, 60 and 120 minutes without news. Progress never rings.
+- A page that stays in front for 3 seconds counts as seen, and what you have seen isn't sent. If the phone is offline or the Mac has no network, results and questions wait for up to 24 hours and then say when they happened.
+- A reply that ends with a question reads “Reply needed”. Its window stays until you answer, for up to 24 hours. A window with background work doesn't close by itself, and Pocket tells you before you close it. The top of the session shows the step as well.
+
+**Once after the update.** [Update Bun](INSTALL.en.md#update-or-stop) to 1.4.5 or newer first, then Pocket. Older versions of Bun have published high-severity vulnerabilities. If yours is too old, `start` and the updater stop and print the command. If other projects still need the old one, you can give only Pocket the new Bun. Then refresh the page from the original icon. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**. You don't need to pair again.
+
+**Not verified yet.** A real iPhone, Apple's real push service and OMP on Linux.
+
+[What the push service can see](../SECURITY.md#notifications)
+
 ## 2.9.1 · 后台与内存 / Background sessions and memory（未发布 / Unreleased）
 
 - 点进度或打开 `/close`，为当前任务选择「本轮成功后关闭后台」。仅限 Pocket 启动的原生窗口，离开会话、保存结果并核对空闲后才关闭。用 `/tasks` 查看结果。
@@ -302,7 +326,8 @@ This version runs on a Mac. Configure your own domain, Access application and tu
 
 - [离线演示](../OMP-Pocket.html)和中英文首页共用同一份样表。解压后从本机打开即可试用。The offline demo uses the same spreadsheet as the [English walkthrough](../README.en.md).
 - 新安装默认使用独立工作区。启用 Mac 历史和原生新建需要分别确认。Existing installations are protected from accidental setup. History discovery and native session creation are separate opt-ins.
-- 发布副本保留 [MIT 声明](../LICENSE)和[第三方许可](../THIRD_PARTY_NOTICES.md)。See [security guidance](../SECURITY.md) before connecting a device.
+- 发布副本保留 [MIT 声明](../LICENSE)和[第三方许可](../THIRD_PARTY_NOTICES.md)。
+- See [security guidance](../SECURITY.md) before connecting a device.
 
 ## 1.5.0 · 逐条验收改稿 / Review revisions
 

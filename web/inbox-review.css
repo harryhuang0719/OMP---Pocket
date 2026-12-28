@@ -102,13 +102,12 @@
   flex: none;
 }
 #openDigest span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  flex: 1;
   min-width: 0;
-}
-#openDigest svg:last-child {
-  margin-left: auto;
 }
 #returnDigest #dismissDigest {
   color: var(--dim);
@@ -118,6 +117,114 @@
 body.keyboard #returnDigest,
 body.tiny #returnDigest {
   display: none;
+}
+/* One strip above the workbench and the sessions, and both make room for it. It starts
+   below the clock, because iOS keeps every tap up there for itself. */
+#notices {
+  position: absolute;
+  z-index: 4;
+  inset: var(--safe-top, var(--inT)) var(--inR) auto var(--inL);
+}
+#shell.station-on #notices {
+  z-index: 42;
+}
+body.installed #shell:not(.status-top) #notices {
+  padding-inline: calc(var(--capL) * 0.6) calc(var(--capR) * 0.6);
+}
+/* The controls of a window lie on its first line. */
+body.installed.floating #shell #notices {
+  padding-inline-start: 62px;
+}
+#pushLost:not([hidden]) + #alertAsk,
+#shell.no-notices #notices,
+body.keyboard #notices {
+  display: none;
+}
+#pushLost,
+#alertAsk {
+  display: flex;
+  align-items: center;
+  gap: 0 10px;
+  margin: 4px 8px 6px;
+  padding: 7px 8px 7px 13px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent-bg) 8%, var(--bg));
+  box-shadow: inset 0 0 0 1px var(--rim);
+  color: var(--strong);
+  font: 600 max(13px, var(--control-size)) / 1.4 var(--ui);
+  text-align: start;
+}
+#pushLost {
+  width: calc(100% - 16px);
+  min-height: 46px;
+  padding-block: 0;
+}
+#notices svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--accent);
+}
+#pushLost strong {
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--accent);
+}
+#pushLost svg:last-child {
+  width: 15px;
+  margin-inline-start: -5px;
+}
+/* The answers move below the question before its text gets too narrow to read. */
+#alertAsk {
+  flex-wrap: wrap;
+}
+#alertAsk > svg {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+#alertAsk p {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  padding-block: 3px;
+}
+#alertAsk :is(strong, small) {
+  display: block;
+  font-weight: inherit;
+}
+#alertAsk small {
+  margin-top: 1px;
+  color: var(--muted);
+  font: 400 var(--detail-size) / 1.42 var(--ui);
+  text-wrap: balance;
+}
+#alertAsk div {
+  display: flex;
+  margin-inline-start: auto;
+}
+#alertAsk button {
+  position: relative;
+  isolation: isolate;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--muted);
+  font: 560 max(13px, var(--control-size)) / 1.2 var(--ui);
+}
+#alertAsk #alertAskYes {
+  color: var(--on-accent);
+  font-weight: 640;
+}
+#alertAskYes::before {
+  content: "";
+  position: absolute;
+  inset: 5px 0;
+  z-index: -1;
+  border-radius: 17px;
+  background: var(--accent-bg);
+}
+#alertAskYes:active::before {
+  background: var(--pressed);
 }
 #center #centerTitle:focus {
   outline: none;
@@ -348,6 +455,42 @@ body.tiny #taskQuick,
   #shell.has-inbox:not(.has-tools) #hostState {
     max-width: none;
   }
+  /* What the session waits for takes the line. Its origin is one tap away, but which
+     computer it runs on stays in sight. */
+  #shell.has-inbox:not(.has-tools) #sessionMeta:has(#hostState:is(.held, .left)) #mode {
+    display: none;
+  }
+  #shell.has-inbox:not(.has-tools) #sessionMeta:has(#hostState:is(.held, .left)) .contextline {
+    max-width: 100%;
+  }
+  /* The English words are longer. Recent sessions and New are in the drawer as well, and
+     the words say more than the dot. */
+  :root:lang(en)
+    #shell.has-inbox:not(.has-tools)
+    #sessionHeader:has(#hostState:is(.held, .left))
+    :is(#recentOpen, #create) {
+    display: none;
+  }
+  :root:lang(en) #shell:not(.has-tools) .contextline:has(#hostState:is(.held, .left)) #dot {
+    display: none;
+  }
+}
+#sessionMeta #hostState:is(.held, .left) {
+  flex: 0 1 auto;
+  max-width: none;
+  font-family: var(--ui);
+}
+#sessionMeta #hostState.held {
+  font-weight: 570;
+  color: var(--accent);
+}
+.contextline:has(#hostState:is(.held, .left)) :is(#activeSiteName, #shortId) {
+  flex: 0 9999 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.contextline:has(#hostState:is(.held, .left)) #activeSiteName {
+  min-width: 2em;
 }
 @container caption (min-width:117px) {
   #shell #sessionMeta:has(.long-mode) .contextline {
@@ -361,6 +504,14 @@ body.tiny #taskQuick,
   #mode.long-mode::after {
     content: attr(data-compact);
     font: 550 10px/1.4 var(--term);
+  }
+}
+@container caption (max-width:100px) {
+  #sessionMeta #hostState:is(.held, .left) {
+    font-size: 10px;
+  }
+  #sessionMeta .contextline:has(#hostState:is(.held, .left)) #dot {
+    display: none;
   }
 }
 @container caption (max-width:73px) {

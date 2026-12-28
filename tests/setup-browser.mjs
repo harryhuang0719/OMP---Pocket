@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
@@ -21,7 +22,8 @@ for (const engine of [webkit, chromium]) {
     ]) {
       const child = spawn("python3", ["-I", "-B", "-c", script], {
         cwd: resolve(import.meta.dirname, ".."),
-        env: { ...process.env, OMP_POCKET_LANG: lang },
+        // An empty home: the page looks for Bun in the settings folder too.
+        env: { ...process.env, HOME: tmpdir(), OMP_POCKET_LANG: lang },
         stdio: ["ignore", "pipe", "inherit"],
       });
       const output = createInterface({ input: child.stdout });

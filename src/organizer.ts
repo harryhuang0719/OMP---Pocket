@@ -5,7 +5,7 @@ import { type MacCatalog } from "./mac-catalog.ts";
 import { Library, digest } from "./library.ts";
 import type { Artifact, InboxHints } from "./shared.ts";
 import { isPhoto } from "./transfer.ts";
-import { roomRef, displayTitle, type ReadResult, type Organize, type Match } from "./shared.ts";
+import { roomRef, displayTitle, spokenTitle, type ReadResult, type Organize, type Match } from "./shared.ts";
 import { HistorySearch, type JournalSource, readAnswer, answerHash } from "./records.ts";
 import { PowerGuard } from "./power.ts";
 import type { Deliveries } from "./deliveries.ts";
@@ -48,6 +48,8 @@ export class Organizer {
   // body, or join a new grant to an old room by short name or timestamp.
   private outputRows = new WeakMap<Session, Map<string, string>>();
   private pending = new WeakMap<Session, { start: number; keys: Set<string> }>();
+  // Results with a question, until the owner writes in that session.
+  private asked = new WeakMap<Session, { at: number; ids: string[] }>();
   private changes = new Map<string, { at: number; count: number; total: number; stamp: string }>();
   private nextScan = 0;
   private autoNamed = new WeakSet<Session>();
@@ -100,9 +102,15 @@ export class Organizer {
     if (controller) book.outputs = Object.fromEntries(this.changes);
     return book;
   }
+  // What an alert calls a session: by a title that the owner or OMP gave it, else by the first
+  // words from a phone. Its folder is not for a lock screen.
+  spokenName(s: Session) {
+    const mark = this.view(true).marks[roomRef(s)];
+    return mark?.title || spokenTitle(s.called ?? s.alias) || mark?.auto || "";
+  }
   // Only an explicit controller request may ask for current question
   // headings and names of matching files. No title or filename is copied
-  // into the task ledger, the notification payload or the sync cursor.
+  // into the task ledger or the sync cursor.
   inbox(include?: (s: Session) => boolean): InboxHints {
     const questions: InboxHints["questions"] = [],
       filenames: Record<string, string> = {};
@@ -217,6 +225,15 @@ export class Organizer {
   }
   sample(now: number) {
     const rooms = [...this.o.bridge.sessions.values()];
+    // The owner has written, on any device or on the Mac: what asked for it has been read. A
+    // run that OMP begins by itself proves nothing.
+    for (const s of rooms) {
+      const asked = this.asked.get(s);
+      if (!asked || s.wrote < asked.at) continue;
+      this.asked.delete(s);
+      this.store.seen(asked.ids);
+      this.o.bridge.change();
+    }
     const was = this.power.active;
     this.power.sample(rooms, this.enabled && !this.o.test, now);
     if (was !== this.power.active) this.o.bridge.change();
@@ -246,7 +263,7 @@ export class Organizer {
       if (!prior) this.baseline.set(s, keys);
     }
     const rows = s.snapshot().rows;
-    if (!this.autoNamed.has(s) && /^((?:Mac|WSL2|Linux) [a-f0-9]{6}|Pocket [a-f0-9]{4})$/i.test(s.alias)) {
+    if (!this.autoNamed.has(s) && !spokenTitle(s.called ?? s.alias)) {
       const prompt = rows.find((r) => r.role === "phone");
       if (prompt) {
         this.store.automatic(ref, identity, prompt.text);
@@ -259,8 +276,11 @@ export class Organizer {
       this.catalog(s)?.filter((f) => !original?.has(f.key) && f.modified >= event.start - 2000) ?? [];
     this.pending.delete(s);
     this.scan(s, event.at);
-    const reply = rows.findLast((r) => r.role === "assistant" && r.at >= event.start - 150);
-    const answer = reply?.text;
+    const own = rows.filter((r) => r.role === "assistant" && r.at >= event.start - 150),
+      reply = own.at(-1);
+    // A few words added to the result in the same task do not take its place.
+    const main = s.outcome?.noted ? s.outcome.at : Infinity;
+    const answer = (own.findLast((r) => r.at <= main) ?? reply)?.text;
     if (
       files.length &&
       reply &&
@@ -273,7 +293,7 @@ export class Organizer {
       for (const f of files) links.set(f.key, reply.id);
       this.outputRows.set(s, links);
     }
-    return this.store.record(
+    const id = this.store.record(
       event,
       ref,
       identity,
@@ -284,6 +304,11 @@ export class Organizer {
         answer,
       ),
     );
+    if (id && event.asks) {
+      const { at, ids } = this.asked.get(s) ?? { at: event.at, ids: [] };
+      this.asked.set(s, { at, ids: [...ids, id] });
+    }
+    return id;
   }
   async find(query: string, cursor: string, valid: () => boolean) {
     requireThat(typeof query === "string" && query.trim().length > 0 && query.length <= 80, 400, "args");
@@ -381,7 +406,13 @@ export class Organizer {
       try {
         files = this.o.deliveries.recover(record, src);
       } catch {}
-    return { title, answer, files, missing: files.length < record.count || (record.reply && !answer) };
+    return {
+      title,
+      answer,
+      files,
+      missing: files.length < record.count || (record.reply && !answer),
+      ...s?.advice(record),
+    };
   }
   async read(id: string, key: string, offset: number, valid: () => boolean) {
     const previous = this.task(id);

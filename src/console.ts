@@ -51,6 +51,7 @@ export function controlSocket(
           sharing: desk.sharing(),
           ...(manager ? { connector: manager.status() } : {}),
           version,
+          bun: Bun.version,
           ...wakeState(desk.organizer.enabled, desk.organizer.power),
           nativeNew: desk.nativeNew,
           relay: desk.relay,

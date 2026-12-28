@@ -65,14 +65,15 @@ import {
   type MacRecord,
   type CmdReply,
 } from "../src/commands.ts";
-import { $, el, line, streamReply, toast, copy, glyph } from "./render.ts";
+import { $, el, line, streamReply, toast, copy, glyph, hhmm } from "./render.ts";
+import { activityLine, approvalLine, noteLine, stateWord, waitsFor, waitWord } from "./brief.ts";
 import { editor } from "./input.ts";
 import { diagramViewer } from "./diagram-viewer.ts";
 import { immersive } from "./immersive.ts";
 import { diagramOrigin, diagramQuestion } from "./diagram-question.ts";
 import { longReplies } from "./long-replies.ts";
 export { $ };
-export type Room = ReturnType<Session["snapshot"]>;
+export type Room = ReturnType<Session["snapshot"]> & { asks?: true };
 export type Send =
   | {
       op: "send";
@@ -89,7 +90,7 @@ export type Send =
   | import("../src/transfer.ts").Piece
   | { op: "discard"; room: string; ids: string[] }
   | { op: "preview"; key: string }
-  | { op: "park"; key: string; token: string; room?: string }
+  | { op: "park"; key: string; token: string; room?: string; endWork?: true }
   | { op: "command"; room: string; tx: string; line: string; confirm?: string; native?: true };
 export type Catalog = {
   hostVersion?: string;
@@ -189,23 +190,37 @@ const compactNumber = (n: number) =>
       ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "k"
       : String(n);
 const state = (r: Room) =>
-  r.waiting
-    ? msg("待处理")
-    : r.background
-      ? msg("后台运行")
-      : r.stopping
-        ? msg("停止中")
-        : r.tool
-          ? (r.info?.executing ?? msg("工具运行中"))
-          : r.working
-            ? msg("运行中")
-            : r.queue?.paused
-              ? msg("队列暂停")
-              : r.queue?.items.length
-                ? msg("待发 ") + r.queue.items.length + msg(" 条")
-                : r.pending
-                  ? msg("待回执")
-                  : msg("就绪");
+  waitWord(r) ||
+  (r.background
+    ? msg("后台运行")
+    : r.stopping
+      ? msg("停止中")
+      : r.tool
+        ? (r.info?.executing ?? msg("工具运行中"))
+        : r.working
+          ? msg("运行中")
+          : r.queue?.paused
+            ? msg("队列暂停")
+            : r.queue?.items.length
+              ? msg("待发 ") + r.queue.items.length + msg(" 条")
+              : r.pending
+                ? msg("待回执")
+                : r.leftover
+                  ? quantity(r.leftover, " 项后台任务在运行")
+                  : msg("就绪"));
+// What goes on in the background, in the agent's own words if it gave any.
+const inBackground = (r: Room, count: number, max = 160) => {
+  const names = (r.backgroundWork ?? []).map((name) =>
+    [...name].length > max
+      ? [...name]
+          .slice(0, max - 1)
+          .join("")
+          .trimEnd() + "…"
+      : name,
+  );
+  if (!names.length) return;
+  return names.join(isEnglish() ? ", " : "、") + (count > names.length ? " · " + quantity(count, " 项") : "");
+};
 const stamp = (r: Room) => r.info?.short ?? r.id.slice(0, 8);
 export function createUI(
   send: (q: Send) => Promise<CmdReply | void>,
@@ -228,7 +243,8 @@ export function createUI(
     leaveRoom = $<HTMLDialogElement>("leaveRoom"),
     confirmLeave = $<HTMLButtonElement>("confirmLeave");
   let closingId = "",
-    releasingId = "";
+    releasingId = "",
+    keptFor = "";
   const expanded = new Map<string, Set<string>>();
   let fold = true;
   try {
@@ -591,6 +607,7 @@ export function createUI(
     $("scrim").hidden = !open;
     $("openDrawer").setAttribute("aria-expanded", String(open));
     $("workspace").inert = open;
+    $("notices").inert = open;
     $("actionRail").inert = open;
     $("reference").inert = open;
     if (!open && filter.value && !layout.hasRail()) {
@@ -1686,7 +1703,7 @@ export function createUI(
         const state = active?.waiting ? "waiting" : active?.working ? "busy" : row.state;
         const text = {
           busy: msg("运行中"),
-          waiting: msg("待处理"),
+          waiting: (active && waitWord(active)) || stateWord("waiting"),
           attached: msg("Mac 已接入"),
           active: msg("当前使用"),
           protected: msg("保留中"),
@@ -1759,6 +1776,7 @@ export function createUI(
         const row = el("div", "room-wrap");
         const button = el("button", "room");
         button.setAttribute("aria-current", String(r.id === selected));
+        button.classList.toggle("held", !!waitWord(r));
         const source =
           r.access === "view"
             ? msg("只读")
@@ -1778,7 +1796,7 @@ export function createUI(
         );
         const dot = el(
           "i",
-          r.waiting ? "attention" : r.working ? "running" : unread.has(r.id) ? "unread" : "normal",
+          waitsFor(r) ? "attention" : r.working ? "running" : unread.has(r.id) ? "unread" : "normal",
         );
         dot.setAttribute("aria-hidden", "true");
         const txt = el("span", "room-data");
@@ -1824,7 +1842,7 @@ export function createUI(
         return b;
       }),
     );
-    const waiting = rooms.filter((r) => r.waiting && r.id !== selected).length;
+    const waiting = rooms.filter((r) => waitsFor(r) && r.id !== selected).length;
     let total = 0;
     for (const [id, n] of unread) if (id !== selected) total += n;
     const action = waiting ? waiting + msg(" 待处理") : finished.size ? finished.size + msg(" 已结束") : "";
@@ -1903,8 +1921,18 @@ export function createUI(
     $("name").textContent = s ? displayTitle(book().marks[roomRef(s)], testRoomLabel(s)) : "OMP Pocket";
     $("macDot").className = offline ? "offline" : "";
     $("workspace").dataset.kind = kind;
-    $("hostState").textContent = offline ? msg("重连中") : s ? state(s) : msg("Mac 在线");
-    $("hostState").title = $("hostState").textContent || "";
+    const words = offline ? msg("重连中") : s ? state(s) : msg("Mac 在线"),
+      left = (!offline && s?.leftover) || 0,
+      behind = !!left && words === quantity(left, " 项后台任务在运行");
+    // The header of a phone has room for a few letters. The whole sentence is the title.
+    $("hostState").textContent = !behind
+      ? words
+      : isEnglish()
+        ? left + " in background"
+        : "后台 " + left + " 项";
+    $("hostState").title = words;
+    $("hostState").classList.toggle("held", !!s && !offline && !!waitWord(s));
+    $("hostState").classList.toggle("left", behind);
     $("source").textContent = demo
       ? msg("离线演示")
       : offline
@@ -1954,9 +1982,11 @@ export function createUI(
     if (leaveRoom.open) reviewLeave();
     $("composer").hidden = !canStart && (!s || read);
     $("keys").hidden = $("composer").hidden;
-    $("busyActions").hidden = !s?.working || !!s.background || read || offline;
+    // OMP waits for a background job: it can still be stopped or written to.
+    const parked = !!s?.background && !s.resumes;
+    $("busyActions").hidden = !s?.working || parked || read || offline;
     $("queue").parentElement!.hidden = !!s?.waiting;
-    if (!s?.working || s.background || s.waiting) immediate = false;
+    if (!s?.working || parked || s.waiting) immediate = false;
     $("shell").classList.toggle("in-turn", !!s?.working);
     $("shell").classList.toggle("has-input", !!(s?.pending || s?.queue));
     $("queue").setAttribute("aria-pressed", String(!immediate));
@@ -2036,9 +2066,11 @@ export function createUI(
       : resuming && !s
         ? msg("正在恢复之前的会话…")
         : s?.waiting && !canAnswer
-          ? s.info?.macKey
-            ? msg("请在 Mac 原窗口处理。后台会话可用 omp-pocket mac 查看。")
-            : msg("原会话等待交互，请在 Mac 处理。")
+          ? s.now?.approve
+            ? approvalLine(s.now.approve.tool, s.now.approve.doing) + msg("。请到 Mac 上核对命令后再批准。")
+            : s.info?.macKey
+              ? msg("请在 Mac 原窗口处理。后台会话可用 omp-pocket mac 查看。")
+              : msg("原会话等待交互，请在 Mac 处理。")
           : "";
     $("banner").hidden = !banner;
     $("banner").textContent = banner;
@@ -2090,24 +2122,46 @@ export function createUI(
     $("artifactsInfo").hidden = $("readerInfo").hidden = !s || offline;
     if (changed) article.sync();
     $("outlineFromFind").hidden = !s;
-    const stream = s?.stream || "";
+    const writing = s?.stream || "",
+      said = writing ? undefined : s?.now?.said;
+    // What OMP says between tools stays in place until the next sentence or the reply.
+    const stream = said ? "\0" + s!.id + said.at : writing;
     if (lastStream !== stream) {
-      streamReply($("stream"), stream, changed && !stream ? $("entries").lastElementChild : null);
+      if (said || lastStream.startsWith("\0")) $("stream").replaceChildren();
+      if (said) {
+        const note = line({ role: "assistant", id: "", at: said.at, text: said.text });
+        note.querySelector(".text")!.append(el("small", "", msg("过程") + " " + hhmm(said.at)));
+        $("stream").append(note);
+      } else streamReply($("stream"), writing, changed && !writing ? $("entries").lastElementChild : null);
       lastStream = stream;
     }
     $("stream").hidden = !stream;
+    $("stream").classList.toggle("said", !!said);
+    const doing = activityLine(s?.now),
+      // The step stays in view while OMP waits for a command it started.
+      waits = !s?.now?.step && s?.background;
     $("progress").hidden = !s?.working || s.waiting || offline;
     $("progressLabel").textContent = s?.stopping
       ? msg("正在停止…")
-      : s?.background
-        ? msg("Mac 后台运行中 · ") + quantity(s.background, " 项")
-        : s?.tool
-          ? msg("执行 ") + (s.info?.executing || msg("工具")) + " …"
-          : stream
-            ? msg("正在生成回复")
-            : msg("OMP 正在处理…");
+      : waits
+        ? s.resumes
+          ? inBackground(s, waits)
+            ? msg("OMP 在等：") + inBackground(s, waits)
+            : msg("OMP 在等后台任务 · ") + quantity(waits, " 项")
+          : msg("Mac 后台运行中 · ") + quantity(waits, " 项")
+        : doing
+          ? doing
+          : s?.tool
+            ? msg("执行 ") + (s.info?.executing || msg("工具")) + " …"
+            : writing
+              ? msg("正在生成回复")
+              : msg("OMP 正在处理…");
     if (plan && !s?.stopping)
       $("progressLabel").textContent = msg("已设成功后关闭") + " · " + $("progressLabel").textContent;
+    $("progressMore").textContent =
+      waits || s?.stopping || s?.now?.retry || !(s?.background || s?.backgroundWork?.length)
+        ? ""
+        : " · " + msg("后台还在跑");
     const p = s?.pending,
       pk = (p ? p.id + p.status : "") + (s?.queue && !read ? "q" + s.queue.revision : "");
     if (lastPending !== pk) {
@@ -2126,7 +2180,7 @@ export function createUI(
     const statusCode = notices.get(selected);
     const notice = statusCode
       ? errors[statusCode] || errors.uncertain
-      : uiLabel(s?.notice || "") ||
+      : noteLine(s?.notice, s?.until) ||
         (plan?.state === "settling"
           ? msg("本轮已完成。离开会话且没有草稿后，后台将关闭。可用 /close 取消。")
           : "");
@@ -2353,7 +2407,8 @@ export function createUI(
       return;
     }
     if (offline || submitted.has(s.id) || startLock) return;
-    if (s.background && action !== "followUp") return toast(msg("后台任务请在 Mac 的原生 OMP 中处理。"));
+    if (s.background && !s.resumes && action !== "followUp")
+      return toast(msg("后台任务请在 Mac 的原生 OMP 中处理。"));
     if (action !== "stop" && files.has(s.id)) {
       if (s.working || s.waiting || s.stopping || s.pending || s.queue || action !== "followUp")
         return toast(msg("请等当前任务结束后发送附件。"));
@@ -3203,9 +3258,15 @@ export function createUI(
       if (leaveRoom.open) reviewLeave();
     }
   };
+  // A window without a phone link tells only when asked to close.
+  const endsWork = (room?: Room) => !!room?.leftover || (!!parking && keptFor === parking.token);
+  // When work or a run ends, the buttons of the open dialog change places. A tap on its way to
+  // the one that keeps the window must not close it, so closing waits until the eye has caught up.
+  let turned = 0;
   // The dialog is tied to the room that opened it. Refresh its guards when
   // activity on the Mac changes, and check the target once more at confirmation.
   function reviewLeave() {
+    const focused = document.activeElement;
     const room = rooms.find((r) => r.id === closingId);
     const valid = parking
       ? room?.info?.windowId === parking.token ||
@@ -3233,8 +3294,16 @@ export function createUI(
                 : room?.pending || startLock || submitted.has(closingId)
                   ? msg("请等待当前操作完成。")
                   : "";
+    const stops = !!parking && !blocked && endsWork(room),
+      behind = room?.leftover ? inBackground(room, room.leftover, 60) : "";
     const detail = parking
-      ? msg("关闭此会话和 Pocket 启动的 Mac 后台窗口。历史和文件保留，可稍后继续。")
+      ? stops
+        ? (!room?.leftover
+            ? msg("还有后台任务在运行")
+            : behind
+              ? msg("后台还在运行：") + behind
+              : quantity(room.leftover, " 项后台任务在运行")) + msg("。关窗会一起停掉，历史和文件保留。")
+        : msg("关闭此会话和 Pocket 启动的 Mac 后台窗口。历史和文件保留，可稍后继续。")
       : demo
         ? msg("只退出这条演示会话。刷新演示可恢复。")
         : room?.lab
@@ -3265,7 +3334,9 @@ export function createUI(
           ? msg(
               "仅限本轮。退出页面或切换会话后，等任务成功、结果已保存且没有草稿时关闭。失败或停止不会触发。",
             )
-          : msg("已设置本轮成功后关闭。正在查看、有草稿或等待审批时会保留。取消不影响常规空闲回收。");
+          : catalog.finishClose?.[closingId]?.leftover
+            ? msg("本轮已完成，后台任务还在运行。等它结束、OMP 汇报后自动关闭。")
+            : msg("已设置本轮成功后关闭。正在查看、有草稿或等待审批时会保留。取消不影响常规空闲回收。");
       finishButton.disabled = held || changingFinish;
       finishButton.toggleAttribute("data-cancel", !option.enabled);
       finishButton.textContent = changingFinish
@@ -3276,10 +3347,22 @@ export function createUI(
     }
     $("detachOnly").hidden =
       !room || !parking || !!blocked || changingFinish || !!catalog.finishClose?.[closingId];
+    const turn = blocked ? "blocked" : stops ? "stops" : "free";
+    if (leaveRoom.dataset.turn && leaveRoom.dataset.turn !== turn) {
+      turned = performance.now() + 700;
+      setTimeout(() => leaveRoom.open && reviewLeave(), 720);
+    }
+    leaveRoom.dataset.turn = turn;
     confirmLeave.hidden = !!(offer && blocked);
-    confirmLeave.disabled = !!blocked || changingFinish;
-    confirmLeave.textContent = parking ? msg("关闭后台") : msg("确认退出");
-    $("cancelLeave").textContent = blocked || offer ? msg("返回") : msg("取消");
+    const settling = performance.now() < turned;
+    confirmLeave.disabled = !!blocked || changingFinish || settling;
+    $<HTMLButtonElement>("detachOnly").disabled = settling;
+    // A button that is off or gone cannot keep the focus. It goes to the one that changes nothing.
+    if (leaveRoom.contains(focused) && focused!.matches(":disabled, [hidden], [hidden] *"))
+      $("cancelLeave").focus({ preventScroll: true });
+    confirmLeave.textContent = !parking ? msg("确认退出") : stops ? msg("停掉并关窗") : msg("关闭后台");
+    $("cancelLeave").textContent = stops ? msg("先不关") : blocked || offer ? msg("返回") : msg("取消");
+    leaveRoom.classList.toggle("stops", stops);
     return !blocked;
   }
   function beginExit(room?: Room, host?: typeof parking) {
@@ -3301,7 +3384,9 @@ export function createUI(
   $("cancelLeave").onclick = () => leaveRoom.close();
   leaveRoom.onclose = () => {
     if (leaveRoom.open) return;
-    closingId = "";
+    closingId = keptFor = "";
+    delete leaveRoom.dataset.turn;
+    turned = 0;
     parking = undefined;
     $("leaveText").textContent = "";
   };
@@ -3310,7 +3395,8 @@ export function createUI(
     const id = closingId,
       target = parking;
     if (detach && !(id && target)) return;
-    const park = !!target && !detach;
+    const park = !!target && !detach,
+      endWork = park && endsWork(rooms.find((r) => r.id === id));
     if (park) releasingId = id;
     confirmLeave.disabled = true;
     leaveRoom.close();
@@ -3325,6 +3411,7 @@ export function createUI(
           key: target.key,
           token: target.token,
           ...(id && (catalog.version ?? 0) >= 10 ? { room: id } : {}),
+          ...(endWork ? { endWork: true as const } : {}),
         });
         if (result?.status !== "parked") throw Error("macExit");
       } else {
@@ -3342,7 +3429,8 @@ export function createUI(
             : msg("已退出会话"),
       );
     } catch (e) {
-      toast(errors[errorCode(e)] || errors.uncertain);
+      if (park && errorCode(e) === "background") keptFor = target.token;
+      else toast(errors[errorCode(e)] || errors.uncertain);
     } finally {
       releasingId = "";
       startLock = false;
@@ -3351,6 +3439,12 @@ export function createUI(
         onPresence();
       }
     }
+    // The host knows of background work this page did not. Ask once more.
+    if (park && keptFor === target.token && !endWork)
+      beginExit(
+        rooms.find((r) => r.id === id),
+        target,
+      );
   }
   confirmLeave.onclick = () => void finishExit();
   $("detachOnly").onclick = () => void finishExit(true);

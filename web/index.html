@@ -103,6 +103,10 @@
  </div>
 </main>
 <div id="shell" hidden>
+  <div id="notices">
+    <button id="pushLost" hidden type="button" aria-haspopup="dialog" aria-controls="center"><svg aria-hidden="true"><use href="#notifyIcon"/></svg><span>这台设备收不到通知</span><strong>查看</strong><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <div id="alertAsk" hidden role="group" aria-labelledby="alertAskTitle" aria-describedby="alertAskText"><svg aria-hidden="true"><use href="#notifyIcon"/></svg><p><strong id="alertAskTitle">通知里可以写出任务内容了</strong><small id="alertAskText">会显示会话名、步骤和结果，锁屏也能看到，包括其中的人名和金额</small></p><div><button type="button" id="alertAskNo">不用</button><button type="button" id="alertAskYes">开启</button></div></div>
+  </div>
   <div id="station" hidden></div>
   <div id="deviceStrip" aria-hidden="true">
     <img src="/omp/favicon.svg" width="25" height="25" alt="">
@@ -163,7 +167,7 @@
       <button class="square" id="openInfo" aria-label="会话详情与设置" title="会话详情与设置"><svg aria-hidden="true" class=""><use href="#more"/></svg></button>
       </nav>
     </header>
-    <button type="button" hidden id="progress" aria-controls="traceSheet" aria-haspopup="dialog" title="查看任务进度"><i class="pulse"></i><time id="progressTime"></time><span id="progressCount"></span><span id="progressLabel" role="status"></span><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <button type="button" hidden id="progress" aria-controls="traceSheet" aria-haspopup="dialog" title="查看任务进度"><i class="pulse"></i><time id="progressTime"></time><span id="progressLine"><span id="progressCount"></span><span id="progressLabel" role="status"></span><span id="progressMore"></span></span><svg aria-hidden="true"><use href="#right"/></svg></button>
     <div id="reviewBar" hidden>
       <button id="reviewLaunch" type="button" aria-haspopup="dialog" aria-controls="reviewDialog"><svg aria-hidden="true"><use href="#annotate"/></svg><span id="reviewLabel"></span></button>
       <button id="reviewBuild" type="button" aria-haspopup="dialog" aria-controls="reviewDialog"><span>整理为草稿</span><svg aria-hidden="true"><use href="#right"/></svg></button>
@@ -458,6 +462,7 @@
   <div class="rcHead"><h2 id="questionHeading">回答 OMP</h2><span id="questionType"></span><button type="button" id="questionClose" aria-label="稍后回答">稍后</button></div>
   <div id="questionScroll" class="sheet-scroll">
     <h3 id="questionTitle" aria-live="polite" aria-atomic="true"></h3>
+    <p id="questionWhy" hidden></p>
     <div id="questionChoices" role="group" aria-labelledby="questionTitle"></div>
     <textarea id="questionText" hidden rows="4" placeholder="输入回答" aria-labelledby="questionTitle" maxlength="2000" autocomplete="off" spellcheck="false"></textarea>
   </div>
@@ -665,9 +670,14 @@
     <section id="getView" hidden><p id="getLocation"></p><div id="getContent"></div><div id="recentFiles"></div></section>
     <section id="notifyView" hidden>
       <div id="pushOptions" role="group" aria-label="此设备的通知">
-        <button data-push="all"><span>关键节点和进度<small>长任务运行 90 秒后提醒，之后每 3 分钟一次</small></span></button>
-        <button data-push="important"><span>仅关键节点<small>等待处理、失败、停止和完成</small></span></button>
+        <button data-push="all"><span>关键节点和进度<small>运行 3 分钟时提醒一次，之后有新进展至少隔 10 分钟，没有新进展隔 30 分钟到 2 小时</small></span></button>
+        <button data-push="important"><span>仅关键节点<small>等你处理、失败、停止和完成</small></span></button>
         <button data-push="off"><span>仅应用内<small>关闭这台设备的系统通知</small></span></button>
+      </div>
+      <p id="pushContentLabel" hidden>通知里写什么</p>
+      <div id="pushContent" role="group" aria-labelledby="pushContentLabel" hidden>
+        <button data-detail="on"><span>写明内容<small>会话名、第几步、问题、结果第一句</small></span></button>
+        <button data-detail="off"><span>只写状态<small>例如「任务已完成」</small></span></button>
       </div>
       <p id="pushDetail"></p>
       <button id="pushTest" type="button">发送测试通知</button>

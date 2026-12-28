@@ -11,7 +11,10 @@ import { roomRef, displayTitle } from "../src/shared.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
 import { el, glyph, toast, $ } from "./render.ts";
-import { isEnglish, onLanguageChange, uiLocale } from "./locale.ts";
+import { isEnglish, msg, onLanguageChange, uiLocale } from "./locale.ts";
+import { approvalLine, asks, ran, stateWord, whyLine, workLine } from "./brief.ts";
+import { waiting } from "./hub-model.ts";
+import { askingTicket } from "./inbox.ts";
 
 type Tab = "hub" | "team" | "home" | "sessions" | "files" | "settings" | "hosts" | "work" | "new";
 type Phase = "all" | "actions" | "live" | "past";
@@ -26,7 +29,7 @@ const t = (zh: string, en: string) => (isEnglish() ? en : zh);
 const recent = (v: number) =>
   v ? new Date(v).toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
 const when = (v: number) =>
-  Date.now() - v > 86400000
+  v && Date.now() - v > 86400000
     ? new Date(v).toLocaleDateString(uiLocale(), { month: "short", day: "numeric" })
     : recent(v);
 const amount = (n: number, zh: string, en: string) =>
@@ -71,21 +74,26 @@ function action(label: string, run: () => void, kind = "") {
   return b;
 }
 const finished = (i: DashboardItem) => ["failed", "finished", "stopped"].includes(i.state);
-const attention = (i: DashboardItem) => ["approval", "question", "paused"].includes(i.state) || !!i.unread;
+const attention = (i: DashboardItem) => waiting(i) || !!i.unread;
 const running = (i: DashboardItem) => ["queued", "working"].includes(i.state);
 function state(i: DashboardItem) {
-  return {
-    saved: t("已存", "Saved"),
-    question: t("等你回答", "Reply needed"),
-    approval: t("需在电脑确认", "Check the host"),
-    queued: t("排队中", "Queued"),
-    paused: t("队列已暂停", "Queue paused"),
-    working: t("进行中", "Running"),
-    ready: t("就绪", "Ready"),
-    finished: t("已完成", "Completed"),
-    failed: t("失败", "Failed"),
-    stopped: t("已停止", "Stopped"),
-  }[i.state];
+  switch (i.state) {
+    case "saved":
+      return t("已存", "Saved");
+    case "approval":
+      // An answer on its way to OMP, a command with its name, anything else.
+      return i.waitingKey ? msg("等待 Mac 确认") : stateWord(i.tool === undefined ? "waiting" : "approval");
+    case "queued":
+      return t("排队中", "Queued");
+    case "paused":
+      return t("队列已暂停", "Queue paused");
+    case "working":
+      return t("进行中", "Running");
+    case "ready":
+      return t("就绪", "Ready");
+    default:
+      return stateWord(i.state);
+  }
 }
 function phaseLabel(s: WorkState) {
   return {
@@ -94,11 +102,11 @@ function phaseLabel(s: WorkState) {
     sending: t("等回执", "Sending"),
     observed: t("已送达", "Received"),
     running: t("执行中", "Running"),
-    waiting: t("等待处理", "Waiting"),
+    waiting: stateWord("waiting"),
     uncertain: t("送达待核对", "Check delivery"),
-    failed: t("执行失败", "Failed"),
-    finished: t("已完成", "Completed"),
-    stopped: t("已停止", "Stopped"),
+    failed: stateWord("failed"),
+    finished: stateWord("finished"),
+    stopped: stateWord("stopped"),
     dismissed: "",
   }[s];
 }
@@ -123,10 +131,13 @@ function busyLabel(h: Machine) {
           : amount(h.board.host.sessions, "个会话", "session");
 }
 function localBoard(rooms: Room[], catalog: Catalog, demo: boolean): HostBoard {
+  const done = catalog.library?.completed ?? [],
+    asked = new Map(rooms.map((r) => [askingTicket(r, done), r.id]));
   const items: DashboardItem[] = rooms
     .filter((r) => !r.lab)
     .map((r) => {
       const ref = roomRef(r);
+      const waits = r.waiting && !(r.question && !r.question.sent);
       return {
         id: r.id,
         room: r.id,
@@ -150,6 +161,11 @@ function localBoard(rooms: Room[], catalog: Catalog, demo: boolean): HostBoard {
         files: catalog.library?.outputs?.[r.id]?.total ?? 0,
         queue: r.queue?.items.length,
         waitingKey: r.question?.id,
+        step: r.now?.step,
+        note: waits ? r.now?.approve?.doing : r.working ? r.now?.doing : undefined,
+        tool: waits ? r.now?.approve?.tool : undefined,
+        // The result carries the question. Without one it is the session itself.
+        asks: (asks(r) && !askingTicket(r, done)) || undefined,
       };
     });
   for (const a of (catalog.archive ?? [])
@@ -167,11 +183,12 @@ function localBoard(rooms: Room[], catalog: Catalog, demo: boolean): HostBoard {
       files: 0,
     });
   }
-  for (const q of catalog.library?.completed ?? []) {
+  for (const q of done) {
     const match = items.find((i) => i.room === q.room || (i.ref && i.ref === q.ref));
     items.push({
       id: q.id,
-      room: q.room,
+      // The question is answered in the session as it is open now.
+      room: asked.get(q) ?? q.room,
       ref: q.ref,
       title: match?.title || "#" + q.ref.slice(2),
       state: q.kind,
@@ -179,6 +196,7 @@ function localBoard(rooms: Room[], catalog: Catalog, demo: boolean): HostBoard {
       steps: q.steps,
       files: q.count,
       unread: q.unread,
+      asks: asked.has(q) || undefined,
     });
   }
   return {
@@ -542,7 +560,7 @@ export function station(o: Props) {
     if (!active) {
       source = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       for (const el of shell.children)
-        if (el instanceof HTMLElement && el !== root && !el.inert) {
+        if (el instanceof HTMLElement && el !== root && el.id !== "notices" && !el.inert) {
           keepInert.add(el);
           el.inert = true;
         }
@@ -768,7 +786,9 @@ export function station(o: Props) {
       .sort((a, b) => b.item.at - a.item.at);
   function visit({ host, item: i }: Entry) {
     if (i.state === "saved") return travel(host, { type: "saved", id: i.ref.slice(2) });
-    if (finished(i)) return travel(host, { type: "task", id: i.id });
+    // The question is answered in the session. Among the files the result itself is wanted.
+    const files = tab === "files" || (tab === "hub" && hub.place()?.lane === "results");
+    if (finished(i)) return travel(host, { type: "task", id: i.asks && !files ? i.room : i.id });
     if (host !== local) return travel(host, { type: "session", id: i.room });
     if (!o.rooms().some((s) => s.id === i.room)) {
       void refresh(true);
@@ -781,33 +801,53 @@ export function station(o: Props) {
   }
   function row(e: Entry) {
     const { host: h, item: i } = e;
+    // An open session says the same as its result.
+    const asking =
+      i.asks ||
+      (i.state === "ready" &&
+        (h === local
+          ? o.rooms().some((r) => r.id === i.room && asks(r))
+          : h.board?.items.some((x) => x.asks && x.ref === i.ref)));
     const button = el("button", "mc-row");
     button.type = "button";
     button.dataset.job = i.id;
     button.dataset.state = i.state;
+    button.classList.toggle("mc-asks", !!asking);
     const sign = el("span", "mc-sign");
     sign.append(
       glyph(
-        {
-          saved: "clock",
-          question: "prompt",
-          approval: "lock",
-          queued: "clock",
-          paused: "pauseMark",
-          working: "activityIcon",
-          finished: i.files ? "documents" : "tick",
-          failed: "warningMark",
-          stopped: "stopBlock",
-          ready: "shellIcon",
-        }[i.state] || "shellIcon",
+        asking
+          ? "prompt"
+          : {
+              saved: "clock",
+              question: "prompt",
+              approval: "lock",
+              queued: "clock",
+              paused: "pauseMark",
+              working: "activityIcon",
+              finished: i.files ? "documents" : "tick",
+              failed: "warningMark",
+              stopped: "stopBlock",
+              ready: "shellIcon",
+            }[i.state] || "shellIcon",
       ),
     );
     const block = el("span", "mc-label");
-    const review = i.state === "finished" && i.unread;
+    const review = i.state === "finished" && i.unread && !asking;
+    // One line of content first. The counters only fill in when there is none.
+    const words =
+      i.state === "approval" && i.tool !== undefined
+        ? approvalLine(i.tool, i.note)
+        : i.state === "working"
+          ? workLine({ step: i.step, doing: i.note })
+          : i.why
+            ? whyLine(i.why, i.until)
+            : i.note;
     const tags = [
       hosts.size > 1 ? hostLabel(h) : "",
       review ? state(i) : "",
-      i.topic ? i.title : i.project,
+      i.topic ? i.title : words ? "" : i.project,
+      words,
       i.agents?.active
         ? t(
             i.agents.active + "/" + i.agents.total + " 子任务运行中",
@@ -817,13 +857,16 @@ export function station(o: Props) {
           ? t(i.agents.failed + " 个子任务中断", i.agents.failed + " agents interrupted")
           : "",
       i.files ? amount(i.files, "个文件", "file") : "",
-      i.steps ? amount(i.steps, "步", "step") : "",
+      i.steps && !words ? amount(i.steps, "步", "step") : "",
       i.queue ? amount(i.queue, "条待发", "queued message") : "",
     ].filter(Boolean);
     if (!tags.length) tags.push(i.ref ? "#" + i.ref.slice(2) : hostLabel(h));
     block.append(el("strong", "", i.topic || i.title), el("small", "", tags.join(" · ")));
     const right = el("span", "mc-when");
-    right.append(el("b", "", review ? t("待查看", "Review") : state(i)), el("time", "", when(i.at)));
+    right.append(
+      el("b", "", asking ? stateWord("question") : review ? t("待查看", "Review") : state(i)),
+      el("time", "", i.state === "working" ? ran(Date.now() - i.at) : when(i.at)),
+    );
     button.append(sign, block, right, glyph("right"));
     if (i.unread) sign.append(el("i", "mc-dot"));
     if (h === local) {
@@ -1733,7 +1776,18 @@ export function station(o: Props) {
     const key = JSON.stringify([
       o
         .rooms()
-        .map((s) => [s.id, s.working, s.waiting, s.queue?.revision, s.progress?.steps, s.agentTick, s.alias]),
+        .map((s) => [
+          s.id,
+          s.working,
+          s.waiting,
+          s.asks,
+          s.queue?.revision,
+          s.progress?.steps,
+          s.agentTick,
+          s.alias,
+          s.now?.step?.n,
+          s.now?.said?.at,
+        ]),
       o.catalog().library?.completed.map((c) => [c.id, c.unread]),
       tab === "hub" ? o.catalog().catalogId : undefined,
     ]);

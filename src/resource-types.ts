@@ -27,6 +27,8 @@ export type ProcessRow = MemorySample & {
   idleMs?: number;
   runtimeMs?: number;
   linkedMs?: number;
+  // Only background work keeps this window: closing it by hand would end it.
+  leftover?: number;
   eligible?: true;
   finishClose?: "running" | "settling";
 };

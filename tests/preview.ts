@@ -1,7 +1,15 @@
 import { fixturePolicy } from "./search-policy.ts";
 import { join } from "node:path";
 // Browser test fixture ONLY. Fresh private Unix origin and synthetic identity, no cloud calls.
-import { copyFileSync, readFileSync, mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  readFileSync,
+  mkdirSync,
+  writeFileSync,
+  mkdtempSync,
+  rmSync,
+} from "node:fs";
 import { request } from "node:http";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createService } from "../src/service.ts";
@@ -9,6 +17,7 @@ import { authorize, HOST, ISSUER } from "../src/access.ts";
 import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
 import { makeBridge } from "../src/collab.ts";
+import { savedSessions } from "../src/mac-catalog.ts";
 import { privatePanes, procStamp } from "../src/mac-windows.ts";
 import { checkLease } from "../src/native-picker.ts";
 import { launchFixture, until, pause } from "../scripts/fixture.ts";
@@ -379,6 +388,20 @@ for await (const l of rl) {
     if (l === "change-cell") writeFileSync(csv, "类别,名称,状态,金额,备注\n样例,项目 A,更新完毕,1280,复核\n");
     else (await import("node:fs")).unlinkSync(csv);
     console.log("fixture-" + l);
+    continue;
+  }
+  // One line in the conversation file, as OMP writes it.
+  if (nativeNew && fixture && l.startsWith("journal ")) {
+    for (const { file } of savedSessions(fixture.agent).values()) appendFileSync(file, l.slice(8) + "\n");
+    console.log("fixture-journal");
+    continue;
+  }
+  // One host frame, for states a scripted turn cannot reach.
+  if (nativeNew && fixture && l.startsWith("frame ")) {
+    const target = [...internal.bridge.sessions.values()].find((r) => r.live && r.info?.windowId);
+    if (!target) throw Error("no native test window");
+    target.receive(JSON.parse(l.slice(6)));
+    console.log("fixture-frame");
     continue;
   }
   if (nativeNew && fixture && ["run-start", "run-settle", "run-end"].includes(l)) {

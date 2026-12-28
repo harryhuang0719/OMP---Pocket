@@ -1,5 +1,6 @@
 """Only generated directories and release archives. No network or real installs."""
 
+import contextlib
 import hashlib
 import io
 import json
@@ -49,6 +50,12 @@ class Maintenance(unittest.TestCase):
                 out.writestr(extra, b"unrelated")
         data.seek(0)
         return data
+
+    def test_every_place_shows_the_version_of_the_package(self):
+        version, _ = updates.identity(APP)  # the updater refuses a package whose menu app has another version
+        self.assertIn(f'" · {version}"', (APP / "web/viewport.ts").read_text(encoding="utf-8"))
+        for page in ("Open Pocket.html", "进入手机终端.html"):
+            self.assertIn(f"<small>OMP Pocket {version} · ", (APP / page).read_text(encoding="utf-8"), page)
 
     def test_edition_and_safe_unpack(self):
         updates.unpack(self.bundle(), self.root / "fresh")
@@ -121,8 +128,8 @@ class Maintenance(unittest.TestCase):
             if updates.identity(path)[0] == "2.0.0":
                 raise RuntimeError("test")
 
-        with patch.object(selfhost, "connected", lambda _: False):
-            with self.assertRaises(RuntimeError):
+        with patch.multiple(selfhost, LANGUAGE="zh", connected=lambda _: False):
+            with self.assertRaisesRegex(ValueError, "已换回 1.11.0"):
                 updates.exchange(path, candidate, record, True, failed)
         self.assertEqual(updates.identity(path)[0], "1.11.0")
         self.assertFalse(record.exists())
@@ -135,6 +142,150 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(x.read_text(), "unchanged")
         (newer / "extra").write_text("unexpected")
         self.assertNotEqual(updates.fingerprint(newer), json.loads(record.read_text())["hash"])
+
+    def test_update_clears_interrupted_downloads_and_only_names_older_copies(self):
+        app, config, outside = (self.root / n for n in ("omp-pocket", "config", "outside"))
+        config.mkdir()
+        outside.mkdir()
+        (outside / "note").write_text("mine")
+        updates.unpack(self.bundle("1.11.0"), app)
+        stale = self.root / ".pocket-update-ab_12xyz"
+        (stale / "candidate").mkdir(parents=True)
+        for name in ("OMP-Pocket-2.0.0.zip", "SHA256SUMS"):
+            (stale / name).write_text("x")
+        # An older copy may hold a file of the owner, and a name alone proves nothing.
+        older = ".omp-pocket.previous-" + "a" * 12
+        others = [
+            older,
+            ".other.previous-" + "a" * 12,
+            ".omp-pocket.previous-notes",
+            ".pocket-update-",
+            ".pocket-update-personal",
+            "omp-pocket-data",
+        ]
+        for name in others:
+            (self.root / name).mkdir()
+            (self.root / name / "file").write_text("x")
+        link = self.root / (".omp-pocket.previous-" + "b" * 12)
+        link.symlink_to(outside)
+
+        def release(version):
+            def fetch(_repo, _private, _version, _assets, folder):
+                archive = folder / "app.zip"
+                archive.write_bytes(self.bundle(version).read())
+                return archive
+
+            return (
+                patch.object(updates, "latest", lambda *_: (version, {})),
+                patch.object(updates, "fetch", fetch),
+                patch.object(updates.sp, "run", lambda *_, cwd, **__: (cwd / "node_modules").mkdir()),
+                patch.object(updates.sp, "check_output", lambda *_, cwd, **__: "OMP Pocket " + updates.identity(cwd)[0]),
+            )
+
+        with (
+            patch.multiple(
+                selfhost,
+                APP=app,
+                ROOT=config,
+                HOME=self.root / "home",
+                other_installation=lambda: False,
+                read=lambda: None,
+                tool=lambda _: "bun",
+                connected=lambda _: False,
+            ),
+            patch.object(updates.sys.stdin, "isatty", lambda: True),
+            patch("builtins.input", lambda _: "yes"),
+            contextlib.redirect_stdout(io.StringIO()) as told,
+        ):
+            for args, version, kept in (
+                ([], "2.0.0", "1.11.0"),
+                ([], "2.1.0", "2.0.0"),
+                (["--rollback"], "2.0.0", "2.1.0"),
+            ):
+                (app / "node_modules").mkdir(exist_ok=True)
+                with contextlib.ExitStack() as stack:
+                    for item in release("2.1.0" if version == "2.1.0" else "2.0.0"):
+                        stack.enter_context(item)
+                    self.assertEqual(updates.update(args, "owner/project", False, lambda: {}), 0)
+                self.assertEqual(updates.identity(app)[0], version)
+                name = json.loads((config / "version-backup.json").read_text())["name"]
+                self.assertEqual(updates.identity(self.root / name)[0], kept)
+                # The latest one can be switched back to. The others are listed once, by their full path.
+                lines = told.getvalue().splitlines()
+                told.seek(0)
+                told.truncate()
+                self.assertTrue(any(line.endswith(str(self.root / name)) for line in lines))
+                copies = sorted(self.root.glob(".omp-pocket.previous-" + "[0-9a-f]" * 12))
+                self.assertIn(older, [p.name for p in copies])
+                self.assertEqual(
+                    [line.strip() for line in lines if line.startswith("  ")],
+                    [str(p) for p in copies if p.name != name and not p.is_symlink()],
+                )
+        self.assertFalse(stale.exists())
+        for name in others:
+            self.assertEqual((self.root / name / "file").read_text(), "x")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual((outside / "note").read_text(), "mine")
+        self.assertEqual([p.name for p in self.root.glob(".pocket-update-?*")], [".pocket-update-personal"])
+
+    def test_only_a_service_that_does_not_answer_is_a_failed_update(self):
+        app, config = self.root / "omp-pocket", self.root / "config"
+        config.mkdir()
+        updates.unpack(self.bundle("1.11.0"), app)
+        (app / "node_modules").mkdir()
+        up, broken, starts = [True], [], []
+
+        def run(argv, cwd, check, **_):
+            if argv[-1] != "start":
+                (cwd / "node_modules").mkdir()
+                return None
+            starts.append(updates.identity(cwd)[0])
+            up[0] = starts[-1] not in broken
+            done = sp.CompletedProcess(argv, 1)  # it also ends with 1 while the tunnel is still connecting
+            if check:
+                done.check_returncode()
+            return done
+
+        def fetch(_repo, _private, version, _assets, folder):
+            archive = folder / "app.zip"
+            archive.write_bytes(self.bundle(version).read())
+            return archive
+
+        def update(version):
+            with patch.object(updates, "latest", lambda *_: (version, {})):
+                return updates.update([], "owner/project", False, lambda: {})
+
+        with (
+            patch.multiple(
+                selfhost,
+                APP=app,
+                ROOT=config,
+                HOME=self.root / "home",
+                LANGUAGE="zh",
+                other_installation=lambda: False,
+                read=lambda: None,
+                tool=lambda _: "bun",
+                connected=lambda path: path == selfhost.CONTROL and up[0],
+                manage=lambda *_: up.clear() or up.append(False),
+            ),
+            patch.object(updates, "fetch", fetch),
+            patch.object(updates.sp, "run", run),
+            patch.object(updates.sp, "check_output", lambda *_, cwd, **__: "OMP Pocket " + updates.identity(cwd)[0]),
+            patch.object(updates.sys.stdin, "isatty", lambda: True),
+            patch("builtins.input", lambda _: "yes"),
+            contextlib.redirect_stdout(io.StringIO()) as told,
+        ):
+            self.assertEqual(update("2.0.0"), 0)
+            self.assertIn("已切换。", told.getvalue())
+            self.assertEqual((updates.identity(app)[0], starts, up), ("2.0.0", ["2.0.0"], [True]))
+            broken.append("2.1.0")
+            with self.assertRaisesRegex(ValueError, "^新版没有启动，已换回 2.0.0 并重新启动。$"):
+                update("2.1.0")
+            self.assertEqual((updates.identity(app)[0], starts[1:], up), ("2.0.0", ["2.1.0", "2.0.0"], [True]))
+            broken.append("2.0.0")  # and when the old one doesn't come back either
+            with self.assertRaisesRegex(ValueError, "^Pocket 没有启动。"):
+                update("2.1.0")
+            self.assertEqual((updates.identity(app)[0], up), ("2.0.0", [False]))
 
     def test_cached_files_stay_untouched_and_unsafe_backup_never_stops_host(self):
         source = self.root / "app"
