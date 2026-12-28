@@ -2,6 +2,7 @@ import { excerpt, outlineRow } from "./outline.ts";
 import { testRoomLabel } from "./system-copy.ts";
 import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, glyph, toast } from "./render.ts";
+import { waitsFor, waitWord } from "./brief.ts";
 import { displayTitle, roomRef, type Organize, type Match } from "../src/shared.ts";
 import type { Transport } from "./downloads.ts";
 import type { Catalog, Room } from "./ui.ts";
@@ -211,9 +212,10 @@ export function recent(o: {
           : read
             ? msg("Pocket · 只读")
             : msg("隔离 · YOLO"));
-    const flag = r.waiting
-      ? msg("待处理")
-      : r.stopping
+    const held = waitWord(r);
+    const flag =
+      held ||
+      (r.stopping
         ? msg("停止中")
         : r.working
           ? msg("运行中")
@@ -229,7 +231,7 @@ export function recent(o: {
                     ? msg("新消息")
                     : current
                       ? msg("当前")
-                      : msg("就绪");
+                      : msg("就绪"));
     return {
       id: r.id,
       ref: roomRef(r) || (o.demo ? "d:" + r.id : ""),
@@ -238,7 +240,7 @@ export function recent(o: {
       title: testRoomLabel(r),
       sub:
         count &&
-        (r.waiting ||
+        (held ||
           r.working ||
           r.stopping ||
           r.queue?.items.length ||
@@ -253,7 +255,7 @@ export function recent(o: {
       local: true,
       exit: () => o.exitAction(r),
       current,
-      attention: r.waiting || !!count,
+      attention: !!waitsFor(r) || !!count,
       search: [stamp(r), r.info?.macKey].join(" "),
       choose: () => {
         if (tab === "unread") o.openUnread(r.id);

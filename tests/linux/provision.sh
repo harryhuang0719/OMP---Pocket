@@ -7,7 +7,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
 NODE_VERSION=26.0.0 # node --version on the macOS host
-BUN_VERSION=1.3.14  # bun --version on the macOS host; @types/bun in package.json
+BUN_VERSION=1.4.5  # bun --version on the macOS host; @types/bun in package.json
 OMP_REF=v19.6.1     # README: curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.6.1
 CLOUDFLARED_MIN=2025.4.0
 CONVERTERS="/usr/bin/magick /usr/local/bin/magick /usr/bin/convert /usr/local/bin/convert"

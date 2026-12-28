@@ -3,7 +3,7 @@ import { MacCatalog } from "../src/mac-catalog.ts";
 import type { DashboardItem } from "../src/work-items.ts";
 import type { MacRecord } from "../src/commands.ts";
 import type { HubProject } from "../src/project-hub.ts";
-import { projectGroups, projectMatches, projectSearch, readProjectPins } from "../web/hub-model.ts";
+import { projectGroups, projectMatches, projectSearch, readProjectPins, waiting } from "../web/hub-model.ts";
 function project(id: string, ...keys: string[]): HubProject {
   return { id, name: "Shared", available: true, keys };
 }
@@ -91,6 +91,23 @@ test("questions, approvals and paused work precede more recent results and worki
   expect(first.saved).toHaveLength(0);
   expect(first.last).toBe(99);
   expect(second.last).toBe(362);
+});
+test("a result that ends with a question needs the owner, read or not", () => {
+  const [g] = projectGroups(
+    [project("a", "one", "two")],
+    [
+      session("one", "ready"),
+      { ...session("two", "finished", 9), unread: true },
+      { ...session("one", "finished", 5), asks: true },
+      session("one", "finished", 4),
+    ],
+    [],
+    {},
+  );
+  expect(g.attention.map((i) => [i.ref, i.at, waiting(i)])).toEqual([
+    ["m:one", 5, true],
+    ["m:two", 9, false],
+  ]);
 });
 test("a saved result has no stale live pointer, search follows personal titles, not contents or old aliases", () => {
   const result = { ...session("abc", "finished"), room: "expired", topic: "private hint" };

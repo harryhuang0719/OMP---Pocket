@@ -12,7 +12,7 @@ Open `OMP-Pocket.html` from the extracted ZIP. The examples run offline. Reload 
 2. Tap **Next** in the heading. Choose iPad in the device question, then tap **Next** again to inspect the spreadsheet.
 3. Use the back arrow to return to **To do**. Reopen the date question. Your draft is still there. Review it, then choose **Submit answer** to send it to the original session.
 
-<img src="showcase/flow-en.webp" width="345" alt="The date question has an unsent answer. The left arrow returns to To do and Next shows three other items.">
+<img src="showcase/flow-en.webp" width="345" alt="The date question has an unsent answer. The left arrow returns to To do and Next shows four other items.">
 
 **Next never submits an answer, grants approval or resumes a paused queue.** Text and single-choice drafts stay in this page for the same question and controller. Multi-select changes sync individually with OMP. Check the state it confirms.
 

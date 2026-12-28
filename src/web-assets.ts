@@ -13,6 +13,8 @@ const layers = [
   "diagram-export",
   "diagram-markup",
   "long-replies",
+  "usage",
+  "voice",
   "collections",
   "station",
   "hub",

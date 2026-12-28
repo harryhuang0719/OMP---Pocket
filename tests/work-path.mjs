@@ -123,14 +123,14 @@ for (const engine of [webkit, chromium]) {
         }
         stage = "first answer";
         await shot("draft");
-        await advance(3);
+        await advance(4);
         await $("#questionChoices button").first().waitFor();
         assert(!(await $("#questionTitle").innerText()).includes("A03"));
         await $("#questionChoices button").first().tap();
         await p.waitForTimeout(585);
         await shot("second");
         stage = "second question";
-        await advance(2);
+        await advance(3);
         await $("#reference").waitFor();
         await p.waitForFunction(
           () =>
@@ -141,8 +141,15 @@ for (const engine of [webkit, chromium]) {
         if (!(await $("#shell.overlay").count())) await tap("#refFull");
         await $(".path-preview:visible").waitFor();
         await p.waitForTimeout(580);
-        await advance(1);
+        await advance(2);
         await $("#reference").waitFor();
+        await p.waitForTimeout(580);
+        stage = "a result that asks";
+        // Its answer belongs in the session, so the round ends there and not in the result.
+        await advance(1);
+        await $("#reference").waitFor({ state: "hidden" });
+        assert.equal(await $("#name").textContent(), en ? "Release notes" : "发布说明");
+        assert.equal(await $("#hostState").textContent(), en ? "Reply needed" : "等你回复");
         await p.waitForTimeout(170);
         assert.equal(await path.locator("[data-step]:visible").count(), 0);
         stage = "return to Home";
@@ -154,6 +161,11 @@ for (const engine of [webkit, chromium]) {
         await back();
         await waitHome();
         assert.equal(await rows.count(), 2);
+        assert.equal(await $("#station .mc-row").count(), 3, "seen, but nobody answered it");
+        assert.equal(
+          await $("#station .mc-row.mc-asks .mc-when b").innerText(),
+          en ? "Reply needed" : "等你回复",
+        );
         await rows.filter({ hasNotText: "A03" }).first().tap();
         await $('#questionChoices [aria-pressed="true"]').waitFor();
         await back();
@@ -199,7 +211,7 @@ for (const engine of [webkit, chromium]) {
         await tasks.locator(".inboxLine[data-room]").filter({ hasText: "A03" }).first().tap();
         await field.waitFor();
         assert.equal(await field.inputValue(), "A03 only, keep this draft");
-        await advance(1);
+        await advance(2);
         await $("#questionChoices button").first().waitFor();
         await back();
         await $("#center").waitFor();

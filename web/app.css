@@ -1111,7 +1111,16 @@ body.wrap #workspace pre,
 .neg {
   color: var(--red);
 }
-#stream .text::after {
+/* What OMP says between tools is quieter than its reply. */
+#stream.said .text {
+  color: var(--muted);
+}
+#stream.said small {
+  display: block;
+  color: var(--dim);
+  font: 11px/1.7 var(--ui);
+}
+#stream:not(.said) .text::after {
   content: "";
   vertical-align: -1px;
   display: inline-block;
@@ -2839,6 +2848,8 @@ dialog,
   display: none;
 }
 #shell.in-ribbon #actionRail {
+  --rail-height: calc(var(--usable-height) + var(--inT) - var(--safe-top));
+  margin-top: calc(var(--safe-top) - var(--inT));
   margin-right: calc(-1 * var(--inR));
   width: var(--inR);
   padding-top: 0;
@@ -2847,10 +2858,10 @@ dialog,
 }
 #shell.in-ribbon #toolsNav {
   position: absolute;
-  top: clamp(119px, calc(var(--usable-height) * 0.4 - 141px), 194px);
+  top: clamp(119px, calc(var(--rail-height) * 0.4 - 141px), 194px);
 }
 #shell.in-ribbon #actionRail.compact #toolsNav {
-  top: clamp(116px, calc(var(--usable-height) * 0.59 - 92px), 162px);
+  top: clamp(116px, calc(var(--rail-height) * 0.59 - 92px), 162px);
 }
 #shell.has-tools:not(.book) {
   --rail: clamp(184px, 21vw, 246px);
@@ -3316,8 +3327,9 @@ body.type-mode #shell #actionRail #toolsNav {
 /* The display clips its own corners. Protect only foreground controls in the
    first and last lines. Artwork, backgrounds and scroll surfaces stay full size. */
 body.installed #shell {
-  --capL: max(0px, min(42px, 7vw) - var(--inL) - var(--inT) * 1.3);
-  --capR: max(0px, min(42px, 7vw) - var(--inR) - var(--inT) * 1.3);
+  --cap: calc(max(0px, var(--safe-top, var(--inT)) - var(--corner-band, 0px)) * 1.3);
+  --capL: max(0px, min(42px, 7vw) - var(--inL) - var(--cap));
+  --capR: max(0px, min(42px, 7vw) - var(--inR) - var(--cap));
   --footL: max(0px, min(39px, 7vw) - var(--inL) - var(--inB) * 1.3);
   --footR: max(0px, min(39px, 7vw) - var(--inR) - var(--inB) * 1.3);
 }
@@ -3825,4 +3837,16 @@ body:not(.type-mode) #composer:focus-within {
   #actionRail #toolsNav #create svg {
     color: var(--on-accent);
   }
+}
+
+/* Who waits for the owner is said in words here too, in place of where it runs. */
+#drawer .room.held .room-detail {
+  display: flex;
+}
+#drawer .room.held .room-state {
+  display: inline;
+  color: var(--accent);
+}
+#drawer .room.held :is(.room-id, .room-origin) {
+  display: none;
 }

@@ -25,6 +25,8 @@
 
 ## 1. 下载项目，找到 Mac 终端
 
+> **这份说明对应 2.9.2，还没有发布安装包。** 下载到的是 2.8.0，请改看压缩包里自带的说明。
+
 如果要用终端解压，可用 `ditto -x -k "/路径/源码包.zip" "/路径/空目录"`，避免中文文件名乱码。
 
 1. 下载本版的 [OMP-Pocket-2.8.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) 到「下载」文件夹。如果浏览器自动解压，请保留原始 ZIP。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.8.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
@@ -56,19 +58,21 @@ xcode-select --install
 
 安装结束后，**照终端末尾 `Next steps` 的提示执行添加 PATH 的命令**。重新打开终端，再次运行 `brew --version`，应能看到版本号。[Homebrew 安装说明](https://docs.brew.sh/Installation)
 
-**安装依赖**　[Bun](https://bun.com/docs/installation) 运行网页和服务，[Python](https://formulae.brew.sh/formula/python@3.14) 负责安装向导，[tmux](https://formulae.brew.sh/formula/tmux) 管理后台窗口，[cloudflared](https://formulae.brew.sh/formula/cloudflared) 连接隧道，[qrencode](https://formulae.brew.sh/formula/qrencode) 显示手机二维码。
+**安装依赖**　[Bun](https://bun.com/docs/installation) 运行网页和服务，需要 1.4.5 或更新，[Python](https://formulae.brew.sh/formula/python@3.14) 负责安装向导，[tmux](https://formulae.brew.sh/formula/tmux) 管理后台窗口，[cloudflared](https://formulae.brew.sh/formula/cloudflared) 连接隧道，[qrencode](https://formulae.brew.sh/formula/qrencode) 显示手机二维码。
 
 ```sh
 brew install python tmux cloudflared qrencode
-brew install oven-sh/bun/bun
+brew install bun
 cd ~/omp-pocket
 chmod +x ./omp-pocket ./*.command ./macos/build.sh
 bun install --frozen-lockfile --ignore-scripts
 ```
 
+提示 `bun was installed from the oven-sh/bun tap`，或其他项目还要用旧版 Bun 时，先看[更新 Bun](RESTORE.md#更新-bun)。后一种情况可以只给 Pocket 换新版。
+
 ## 3. 安装 OMP，先让电脑能回答问题
 
-先运行 `omp --version`。若提示 `command not found`，继续安装。本机测试覆盖 19.6.1、19.7.0 和 19.8.6。已经有可用的独立版就跳过安装，保留自己的版本和登录。首次安装请先查看[上游安装脚本](https://omp.sh/install)。下面的命令选择 [OMP 19.6.1 独立版](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md)。
+先运行 `omp --version`。若提示 `command not found`，继续安装。本机测试覆盖 19.6.1、19.7.0、19.8.6 和 19.8.15。其他版本可以先运行 `bun run omp:check`，约半分钟，不联网，也不读你的会话。它说对不上的部分，以电脑上显示的为准。已经有可用的独立版就跳过安装，保留自己的版本和登录。首次安装请先查看[上游安装脚本](https://omp.sh/install)。下面的命令选择 [OMP 19.6.1 独立版](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md)。
 
 ```sh
 curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.6.1
@@ -200,7 +204,12 @@ cd ~/omp-pocket
 
 1. 从主屏幕图标进入 Pocket，输入 `/notify`，或点铃铛 →「通知」。
 2. 选「关键节点和进度」或「仅关键节点」，出现系统弹窗时点「允许」。
-3. 点 **「发送测试通知」**，在系统通知中心找 OMP Pocket 的「通知已开启」。这一步可以在前台测试。日常任务在 Pocket 退到后台时才发系统通知。
+3. 点 **「发送测试通知」**，在系统通知中心找 OMP Pocket 的「通知已开启」。这一步可以在前台测试。日常任务的结果，在 Pocket 里看过的不再推送。页面在前台满 3 秒，就算看过。
+4. 在「通知里写什么」选一项，每台设备单独选。没选过时按「只写状态」，例如「任务已完成」。选「写明内容」后，会写出会话名、第几步、问题和结果第一句。
+
+已经开了通知、还没选过的设备，页面顶部会问一次「通知里可以写出任务内容了」，点「开启」或「不用」。写明内容时，锁屏上也能看到，人名、公司名和金额照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。
+
+[推送服务能看到什么](../SECURITY.md#通知)
 
 修改任务结束后，发现候选新版时会提醒发起批注的设备。点通知回到这一轮验收。每台设备需单独开启通知，未开启也可以从 `/tasks` 查看。[通知设置](glass/notifications.png) · [提醒频率和排查](USAGE.md#任务和通知)
 
@@ -286,7 +295,7 @@ cd ~/omp-pocket
 - **整理会话**　点时钟，按「项目」分组。点会话旁的「…」修改显示名、置顶或归档。用 `/search 关键词` 搜消息正文。
 - **常用技能**　点技能旁的星号收藏。收藏两项后点「排序」，用上下箭头调整。`/shortcut` 可以把 `brief` 设为某个技能的快捷命令。换设备并接手控制后，收藏和快捷命令随 Mac 同步。
 - **诊断**　输入 `/health` 看设备往返时间、OMP 版本和可用工具。列出的工具仍需各自的账号和访问权限。
-- **调通知**　输入 `/notify`。选「关键节点和进度」后，长任务满 90 秒首次提醒，之后每 3 分钟提醒一次。
+- **调通知**　输入 `/notify`。选「关键节点和进度」后，长任务运行 3 分钟提醒一次，之后有新进展才提醒，至少隔 10 分钟。一直没有新进展时，隔 30、60、120 分钟再报，以后每 120 分钟一次。进度提醒都不响。
 - **拿到成果**　可直接告诉 OMP「把最终文件保存到当前项目的 Pocket-Out 文件夹」。完成后输入 `/get`，选择文件，等「校验通过」再保存或分享。隔离工作区也支持取回根目录里的常见文档。
 - **加入 iPad**　在 iPad 申请编号，在 Mac 项目目录运行 `./omp-pocket add iPad` 并核对。原手机保留。新设备先同步查看，要发指令时点「接手控制」并确认。
 
@@ -298,16 +307,16 @@ cd ~/omp-pocket
 | --- | --- |
 | 确认版本 | Mac 项目目录运行 `./omp-pocket --version`，手机点会话标题，在详情底部查看版本 |
 | 继续改上一条问题 | 点消息右侧「…」，选「重新编辑」或「引用到草稿」。点回复的「重新生成回复」会先写入草稿 |
-| 减少后台窗口 | 点 Mac →「Pocket 后台」检查空闲时间和内存。输入 `/close`，选「关闭后台」才会立即结束对应窗口 |
-| 手机直接开工 | 手机输入 `/new 项目名`，再发任务。`/context` 查用量，`/command` 看命令，回形针上传文件 |
+| 减少后台窗口 | 点 Mac →「Pocket 后台」检查空闲时间和内存。输入 `/close`，选「关闭后台」才会立即结束对应窗口。不管它，空闲满 5 分钟也会自动收起。还有后台任务，或者 OMP 问了你一句、还没等到回答时，窗口会留着 |
+| 手机直接开工 | 手机输入 `/new 项目名`，再发任务。`/usage` 看用量，`/context` 查上下文，`/voice` 转写语音，`/command` 看命令 |
 | 只分享一个电脑窗口 | 在手机输入 `/attach`，选择控制或只读。把包含地址的命令粘贴到 Mac 的 OMP，停止用 `/collab stop`。[分享图解](SHARING.md) |
 | 手机查 Mac 历史 | 安装时选了 `y` 才有 `/mac`。点历史先预览，再点「继续会话」才启动后台窗口 |
 | 回电脑继续 | 原生后台用 `./omp-pocket mac` 查找窗口。隔离工作区用 `/handoff` 交接。[详细步骤](USAGE.md#交给-mac-继续) |
-| 关闭 Pocket 后台 | 点会话旁的 × 或输入 `/close`，确认「关闭后台」。聊天和文件保留。点 Mac →「[Pocket 后台](glass/managed-only.png)」可只列出仍在运行的托管窗口 |
+| 关闭 Pocket 后台 | 点会话旁的 × 或输入 `/close`，确认「关闭后台」。聊天和文件保留。里面还有后台任务时，点「先不关」留着，或点「停掉并关窗」一起结束。点 Mac →「[Pocket 后台](glass/managed-only.png)」可只列出仍在运行的托管窗口 |
 | 保留窗口 | 选「仅断开手机，保留后台」。原来就在 Mac 打开的终端始终保留。`/stop` 用于中断任务，`/disconnect` 断开整台设备 |
 | Mac 重启后恢复 | 登录、联网后，在项目目录运行 `./omp-pocket start`。需要自动启动可选装[菜单栏程序](RESTORE.md#登录时自动启动) |
 | 查看状态或暂停外网 | Mac 终端在项目目录运行 `./omp-pocket status`。处理完任务和草稿后运行 `./omp-pocket stop` |
-| 手机丢了 | 在 Mac 运行 `./omp-pocket devices` 查看 ID，`./omp-pocket revoke 设备ID` 只撤销丢失的设备。不加 ID 撤销全部设备，同时在 Cloudflare [撤销该用户的 Access 登录](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) |
+| 手机丢了 | 马上在 Mac 运行 `./omp-pocket devices` 查看 ID，`./omp-pocket revoke 设备ID` 只撤销丢失的设备。撤销之前，通知照常送到那台手机，Access 登录到期也不会停。不加 ID 撤销全部设备，同时在 Cloudflare [撤销该用户的 Access 登录](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) |
 
 ## 卡住了先查哪里
 
@@ -321,7 +330,7 @@ cd ~/omp-pocket
 | 看见 502 或无法回到 Mac | 对照 `./omp-pocket address`，检查 UNIX 路径和 `pocket.sock`。确认 `./omp-pocket status` 能看到本机服务 |
 | 技能找不到或工具运行失败 | 确认标题为 `MAC`，用 `/skills 关键词` 查看。Mac 在项目目录执行 `./omp-pocket skills 关键词`，核对登录、安装位置与当前项目权限 |
 | iPad 能看却不能发消息 | 在同步查看提示中选「接手控制」并确认。原生只读会话仍只读 |
-| 页面只显示「仅应用内」或收不到推送 | 先确认是从主屏幕图标进入，再检查系统通知权限、专注模式和 `/notify`，按[通知测试步骤](#开启并测试通知)看通知中心 |
+| 页面只显示「仅应用内」，或顶部提示「这台设备收不到通知」 | 先确认是从主屏幕图标进入，再检查系统通知权限和专注模式。点「查看」或输入 `/notify`，重新选一次提醒方式，按[通知测试步骤](#开启并测试通知)看通知中心 |
 | 发送时网络中断 | 先核对 Mac 是否收到，不要连续重发。仅上传中断且原附件仍在时，可在原页面点发送续传 |
 
 [完整用法与截图](USAGE.md) · [修改配置、自动启动、更新和备份](RESTORE.md) · [版本记录](RELEASE.md) · [测试方法](QA.md) · [OMP 图标来源及许可](../web/omp/SOURCE.md)

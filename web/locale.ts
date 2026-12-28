@@ -82,6 +82,7 @@ const singular = {
   " 行": " line",
   " 份成果": " file",
   " 条批注": " comment",
+  " 项后台任务在运行": " background task running",
   " 项": " task",
   " 条会话": " session",
   " 条在线会话": " live session",

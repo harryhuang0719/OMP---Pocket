@@ -1429,6 +1429,69 @@ body:not(.shallow) #workspace #choices {
   font-size: 14px;
   color: var(--text);
 }
+#finishOption {
+  margin-block: -6px 12px;
+}
+#finishHint {
+  margin: 0 0 12px;
+  font: 14px/1.45 var(--ui);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#finishClose,
+#traceFinish {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: 100%;
+  gap: 8px;
+  padding: 7px 10px;
+  font: 570 14px/1.4 var(--ui);
+  color: var(--text);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+#traceFinish {
+  margin-block: 4px;
+  text-align: start;
+  background: var(--lens-muted);
+}
+#traceFinish span {
+  flex: 1;
+}
+#traceFinish svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+#finishClose {
+  justify-content: center;
+  background: var(--accent-bg);
+  color: var(--on-accent);
+  border-radius: 22px;
+}
+#finishClose[data-cancel] {
+  background: var(--lens-muted);
+  color: var(--text);
+}
+#finishClose:disabled {
+  color: var(--dim);
+  background: var(--lens-muted);
+}
+#finishClose:focus-visible,
+#traceFinish:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  #traceFinish:hover,
+  #finishClose[data-cancel]:enabled:hover {
+    background: var(--hover);
+  }
+  #finishClose:not([data-cancel]):enabled:hover {
+    background: var(--pressed);
+  }
+}
 .leaveActions {
   display: flex;
   gap: 8px;
@@ -1440,13 +1503,22 @@ body:not(.shallow) #workspace #choices {
   font-size: 14px;
   background: var(--lens-muted);
 }
-.leaveActions #confirmLeave:not(:disabled) {
+/* The main button is on the right. It keeps the window when closing would stop work. */
+#leaveRoom.stops .leaveActions {
+  flex-direction: row-reverse;
+}
+#leaveRoom:not(.stops) #confirmLeave:not(:disabled),
+#leaveRoom.stops #cancelLeave {
   background: var(--accent-bg);
   color: var(--on-accent);
   font-weight: 600;
 }
-.leaveActions #confirmLeave:active:not(:disabled) {
+#leaveRoom:not(.stops) #confirmLeave:active:not(:disabled),
+#leaveRoom.stops #cancelLeave:active {
   background: var(--pressed);
+}
+#leaveRoom.stops #confirmLeave:not(:disabled) {
+  color: var(--red);
 }
 .leaveActions button:focus-visible {
   outline-width: 1px;
@@ -1828,7 +1900,7 @@ body.installed.portrait-limited.type-mode #shell.has-tools:not(.dual) #workspace
 }
 body.installed.portrait-limited #shell.has-tools:not(.dual) #workspace > #sessionHeader {
   position: fixed;
-  inset: var(--dy, 0px) 0 auto;
+  inset: calc(var(--dy, 0px) + var(--inT)) 0 auto;
   width: 100vw;
   height: var(--title-strip);
   padding-inline-end: 76px;
@@ -1871,7 +1943,7 @@ body.installed.portrait-limited #shell.has-tools.docked:not(.dual) #drawer .bran
   display: flex;
   align-items: center;
   padding: 0 150px 0 max(45px, 7vw);
-  height: var(--corner-band);
+  height: var(--safe-top);
   z-index: 4;
   gap: 8px;
   color: var(--dim);

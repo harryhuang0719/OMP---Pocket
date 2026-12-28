@@ -36,6 +36,19 @@ for (const engine of [webkit, chromium]) {
         page.setDefaultTimeout(7000);
         await page.goto(url);
         assert.equal(await page.locator("html").getAttribute("lang"), en ? "en-US" : "zh-CN");
+        await issue("/usage");
+        await el("usageAccounts")
+          .getByText(en ? /Low quota/ : /额度较低/)
+          .first()
+          .waitFor();
+        assert.match(await el("usageTitle").innerText(), en ? /Offline demo/ : /离线示例/);
+        await tap("usageClose");
+        await issue("/voice");
+        await el("voiceKeyboard").waitFor();
+        assert(await el("voiceStart").isHidden());
+        assert(await el("voiceChoose").isHidden());
+        assert.match(await el("voiceStatus").innerText(), en ? /demo won’t record/ : /演示模式不会录音/);
+        await tap("voiceClose");
         await issue("/review");
         await el("reviewPrimary")
           .getByText(en ? "Choose file" : "选择文件")

@@ -38,7 +38,7 @@ for (const engine of [webkit, chromium]) {
       await tap("inboxTry");
       await $("jobList").getByText("日期", { exact: false }).first().waitFor();
       await shot("inbox");
-      assert.equal(await $("inboxCount").textContent(), "4");
+      assert.equal(await $("inboxCount").textContent(), "5");
       const active = async () => {
         await $("center").waitFor();
         await $("openJobs").waitFor();
@@ -47,6 +47,8 @@ for (const engine of [webkit, chromium]) {
         assert(await $("centerContent").evaluate((d) => d.clientWidth >= d.scrollWidth), "overflow " + width);
       await visible();
       const entry = (label) => p.locator("#tasksView .inboxLine").filter({ hasText: label }).first();
+      const headings = () => p.locator("#tasksView .inboxHead > span").allTextContents();
+      assert.deepEqual(await headings(), ["等你回复", "新成果"]);
       await entry("如何处理").tap();
       await $("questionText").fill("单独保存缺少日期的两条记录。");
       await tap("questionClose");
@@ -57,7 +59,7 @@ for (const engine of [webkit, chromium]) {
       await entry("看表格").tap();
       await p.locator(".sheet-grid").waitFor();
       await shot("sheet");
-      await p.waitForFunction(() => document.getElementById("quickCount").textContent === "3");
+      await p.waitForFunction(() => document.getElementById("quickCount").textContent === "4");
       await tap("taskQuick");
       await active();
       await entry("续答").tap();
@@ -81,6 +83,37 @@ for (const engine of [webkit, chromium]) {
         .waitFor();
       await shot("patch");
       await tap("refClose");
+      // A finished session that ends with a question is one thing to do. It opens the session.
+      await $("input").fill("/inbox");
+      await tap("send");
+      await active();
+      assert.deepEqual(await headings(), ["等你回复"]);
+      assert.equal(await $("inboxCount").textContent(), "1");
+      const asking = entry("发布说明");
+      assert.match(await asking.innerText(), /回复$/);
+      await shot("asking");
+      await tap("projectJobs");
+      assert.match(await entry("发布说明").innerText(), /等你回复/);
+      assert.equal(await p.locator("#tasksView .inboxReceipt").filter({ hasText: "等你回复" }).count(), 1);
+      await visible();
+      await shot("asking-projects");
+      await tap("openJobs");
+      await asking.tap();
+      await $("center").waitFor({ state: "hidden" });
+      assert.equal(await $("name").textContent(), "发布说明");
+      assert.equal(await $("hostState").textContent(), "等你回复");
+      const cut = await $("hostState").evaluate((node) => {
+        const text = document.createRange();
+        text.selectNodeContents(node);
+        const right = (box) => Math.ceil(box.getBoundingClientRect().right);
+        return right(text) - Math.min(right(node), right(node.parentElement));
+      });
+      assert(cut <= 1, "the header hides " + cut + " px of what the session waits for at " + width);
+      assert.equal(await $("quickCount").textContent(), "1", "looking is no answer");
+      await shot("asking-session");
+      await $("input").fill("放到最前面。");
+      await tap("send");
+      await p.waitForFunction(() => document.getElementById("taskQuick").hidden);
       await $("input").fill("/inbox");
       await tap("send");
       await active();
@@ -88,13 +121,13 @@ for (const engine of [webkit, chromium]) {
       await tap("projectJobs");
       await visible();
       await shot("projects");
-      assert.equal(await p.locator(".inboxReceipt").count(), 2);
+      assert.equal(await p.locator(".inboxReceipt").count(), 3);
       await p.locator(".reviewToggle").first().tap();
       await tap("openJobs");
       assert.equal(await p.locator("#pastJobs .receipt-row").count(), 1);
       await tap("allJobs");
       await visible();
-      assert.equal(await p.locator("#pastJobs .receipt-row").count(), 2);
+      assert.equal(await p.locator("#pastJobs .receipt-row").count(), 3);
       assert.deepEqual(errors, []);
     } catch (e) {
       await shot("failure");
@@ -124,7 +157,7 @@ for (const engine of [webkit, chromium]) {
       await verify(w, h, mode);
     console.log(
       name,
-      "PASS 4 inbox sizes, two pending questions, CSV and verified patch workflows, draft return, project grouping and read/unread toggles",
+      "PASS 4 inbox sizes, two pending questions, a finished session that asks, CSV and verified patch workflows, draft return, project grouping and read/unread toggles",
     );
   } finally {
     await browser.close();

@@ -180,9 +180,8 @@ class Machine:
     umask: Optional[int] = field(default_factory=shell_umask)
 
     def find(self, name: str) -> Optional[str]:
-        if self.which is not None:
-            return self.which(name)
-        return shutil.which(name, path=selfhost.service_path("linux"))
+        which = self.which or (lambda n: shutil.which(n, path=selfhost.service_path("linux")))
+        return selfhost.find(name, self.home / selfhost.PROFILE_DIR, which)
 
     def path(self, absolute: str) -> Path:
         return self.root / absolute.lstrip("/")
@@ -221,6 +220,8 @@ def check_tools(m: Machine, tools: Sequence[tuple] = TOOLS) -> Iterator[str]:
     for name, arg in tools:
         if name=="cloudflared" and selfhost.is_private(m.home):
             name, arg = "caddy", "version"
+        if name == "bun" and (note := selfhost.own_bun_note(m.home / selfhost.PROFILE_DIR)):
+            yield note
         try:
             binary = m.find(name)
             if not binary:
@@ -243,6 +244,8 @@ def check_tools(m: Machine, tools: Sequence[tuple] = TOOLS) -> Iterator[str]:
                 raise ValueError(ui("无法运行 ", "Cannot run ") + name)
             version = p.stdout.strip().splitlines()[0]
             yield "  " + name.ljust(12) + version[:80] + "  " + binary
+            if name == "bun":
+                selfhost.require_bun(binary, version)
             if name == "omp":
                 with open(binary, "rb") as f:
                     if f.read(2) == b"#!":
@@ -277,6 +280,8 @@ def check_tools(m: Machine, tools: Sequence[tuple] = TOOLS) -> Iterator[str]:
                         )
                     )
         except (ValueError, OSError, subprocess.SubprocessError) as err:
+            if name == "bun" and isinstance(err, OSError):
+                err = ValueError(selfhost.bad_bun(binary))
             yield "  × " + (str(err) if isinstance(err, ValueError) else ui("无法检查 ", "Cannot check ") + name)
 
 

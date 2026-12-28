@@ -17,8 +17,8 @@ export function visitKey(x: Pick<Visit, "id" | "state">) {
 export function snapshotRow(x: DashboardItem, rooms: Room[]): Visit | undefined {
   const { id, state, ref, room, waitingKey } = x;
   if (!id) return;
-  if (resultRow(x)) return x.unread && ref ? { id, state, ref, room } : undefined;
-  if (!["approval", "paused", "question"].includes(state)) return;
+  if (resultRow(x)) return (x.unread || x.asks) && ref ? { id, state, ref, room } : undefined;
+  if (!["approval", "paused", "question"].includes(state) && !x.asks) return;
   const r = rooms.find((s) => s.id === room);
   if (!r || r.access !== "control" || r.lab || r.stopping || roomRef(r) !== ref || id !== r.id) return;
   // A sent reply can briefly look like a pending approval between polls.

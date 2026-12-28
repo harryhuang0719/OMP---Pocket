@@ -72,7 +72,7 @@ export function turns(o: {
       return {
         manual: msg("队列已暂停。核对后点继续。"),
         takeover: msg("控制设备已更换。请核对待发任务。"),
-        failed: msg("上一轮未完成，请先核对结果。"),
+        failed: msg("上一轮失败，请先核对结果。"),
         stopped: msg("本轮已停止，未发出的任务已保留。"),
         uncertain: msg("送达状态不明。请先核对 Mac 上一轮的结果。"),
       }[q.paused];

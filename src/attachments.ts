@@ -10,7 +10,6 @@ import {
   writeFileSync,
   unlinkSync,
   rmdirSync,
-  mkdtempSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +17,7 @@ import type { ImageContent } from "@oh-my-pi/pi-wire";
 import { Fault, requireThat, type Session, type Action } from "./session.ts";
 import { privateFolder } from "./workspace.ts";
 import { HOST, type HostOS } from "./platform.ts";
+import { stagingFolder } from "./staging.ts";
 import { blockSize, bulkSize, batchLimit, countLimit, singleLimit, isPhoto, type Piece } from "./transfer.ts";
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 type Draft = {
@@ -142,7 +142,6 @@ export function convertArgs(tool: string, coder: ImageCoder, dir: string, size: 
 export function convertEnv(dir: string): Record<string, string> {
   return { PATH: "/usr/bin:/bin", MAGICK_TEMPORARY_PATH: dir, TMPDIR: dir, LC_ALL: "C" };
 }
-const STAGING = "/tmp/pocket-image-";
 export const CONVERT_TIMEOUT_MS = 7500;
 export async function convertForModel(
   bytes: Buffer,
@@ -153,7 +152,7 @@ export async function convertForModel(
   if (!coder) throw new Fault(400, "image");
   const tool = findImageConverter(converters);
   if (!tool) throw new Fault(503, "imageTool");
-  const d = mkdtempSync(STAGING);
+  const d = stagingFolder("image");
   const out = join(d, "preview.jpg");
   try {
     writeFileSync(join(d, "photo"), bytes, { flag: "wx", mode: 0o600 });
@@ -200,7 +199,7 @@ export async function imageForModel(
   if (os !== "darwin") return convertForModel(blob.bytes, converters);
   // Decode only an explicitly submitted photo. Use a separate private staging
   // directory so neither a project nor a tool can replace the input pathname.
-  const d = mkdtempSync(join(tmpdir(), "pocket-image-"));
+  const d = stagingFolder("image", tmpdir());
   const input = join(d, "photo." + blob.name.split(".").at(-1)),
     out = join(d, "preview.jpg");
   try {

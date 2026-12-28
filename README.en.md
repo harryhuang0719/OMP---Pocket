@@ -10,6 +10,8 @@ OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh
 
 **[v2.8.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0)
 
+> **The source and guides here are at 2.9.2, which has no release yet.** The download is 2.8.0, so follow the guides inside the ZIP. Alerts with task details, voice input, `bun run omp:check` and other new features come with the next release.
+
 ![A dark terminal on an iPhone and a spreadsheet revision on an iPad in OMP Pocket](docs/showcase/cover-en.webp)
 
 **New in v2.8.0.** Mark regions on full-screen diagrams and add notes. Choose **Ask** to put the image and questions in a draft. Send only when ready. Load long replies on demand. [User guide](docs/WORKSPACE.en.md#diagram-markup-and-long-replies) · [Diagram preview](docs/showcase/diagrams-en.webp)
@@ -23,7 +25,7 @@ OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh
 3. Tap the back arrow to return to **To do**. Reopen the first question. Your text is still there. Review it, then tap **Submit answer**.
 
 <p align="center">
-  <a href="docs/showcase/home-en.webp"><img width="31%" src="docs/showcase/home-en.webp" alt="Home lists two questions and two results to review"></a>
+  <a href="docs/showcase/home-en.webp"><img width="31%" src="docs/showcase/home-en.webp" alt="Home lists three items that need a reply and two results to review"></a>
   <a href="docs/showcase/flow-en.webp"><img width="31%" src="docs/showcase/flow-en.webp" alt="Your first draft stays in the answer field while Next is available above it"></a>
   <a href="docs/showcase/sheet-en.webp"><img width="31%" src="docs/showcase/sheet-en.webp" alt="Check the missing dates against the original spreadsheet"></a>
 </p>
@@ -42,7 +44,7 @@ Next stays within the list you started on that host. It never submits an answer,
 | Get back to a session | Use `/resume`. If the host allows history discovery, `/mac` previews saved sessions. Only **Resume session** starts a background window. |
 | Work in a registered project | Enter [`/hub`](docs/HUB.en.md). The host must allow session discovery and native creation. To share just one window you can keep both off. |
 
-**When you finish**, use `/close` to close an idle window that Pocket started. Your files and history remain. A terminal you opened on the computer stays open. To end a share, type `/collab stop` in that OMP session.
+**When you finish**, use `/close` to close an idle window that Pocket started. Your files and history remain. If background work is still running there, you decide whether to keep the window or stop the work with it. A terminal you opened on the computer stays open. To end a share, type `/collab stop` in that OMP session.
 
 ## What you need
 
@@ -97,7 +99,7 @@ Use `./omp-pocket add iPad` for a second device. One device controls a host at a
 
 ### Test a notification
 
-Enter `/notify` from the Home Screen app. Choose critical alerts or include progress updates, allow notifications and tap **Send test notification**. You can always check `/tasks`. Tap the session title to [switch languages](docs/INSTALL.en.md#language) or change text size with **A− / A+**. Choose 11–18 px or tap the number to reset to 12 px.
+Enter `/notify` from the Home Screen app. Choose key events or include progress updates, allow notifications and tap **Send test notification**. Alerts show only a status until you choose **Details** on that device. Then they give the session name, the step, the question and the first line of the result, on the Lock Screen too, including names and amounts. You can always check `/tasks`. Tap the session title to [switch languages](docs/INSTALL.en.md#language) or change text size with **A− / A+**. Choose 11–18 px or tap the number to reset to 12 px.
 
 ### Use your computer’s tools
 
@@ -105,12 +107,12 @@ Check the host with `./omp-pocket native status`. A native session can use the s
 
 ## Update or roll back
 
-Save unsent work and back up your configuration and data. Finish tasks, approvals and uploads, disconnect live sessions and clear pending pairing requests. Keep the original account, address and Home Screen icon.
+Save unsent work and back up your configuration and data. Finish tasks, approvals and uploads, disconnect live sessions and clear pending pairing requests. Keep the original account, address and Home Screen icon. Version 2.9.2 and later need Bun 1.4.5 or newer, so [update Bun first](docs/INSTALL.en.md#update-or-stop).
 
 - **Dedicated ZIP install, version 2.x.** Run `./omp-pocket update --check` in the current install folder. If a newer version is available, run `./omp-pocket update` and review the version before confirming. `./omp-pocket update --rollback` restores the previous unmodified program folder. Back up your data separately.
 - **Older versions, Git checkouts or managed installs.** Follow your original deployment process. See [Mac updates](docs/INSTALL.en.md#update-or-stop) or [Ubuntu and WSL2 updates](docs/LINUX.en.md#update-and-roll-back). Check any login items and the optional Mac menu bar app.
 
-Run `./omp-pocket check` on the host. Open the original icon, tap the session title and refresh at the bottom of the details. Use `/health` to confirm that both Web and Host show `2.8.0`.
+Run `./omp-pocket check` on the host. Open the original icon, tap the session title and refresh at the bottom of the details. Use `/health` to confirm that Web and Host show the same new version.
 
 ## Keep the work with the project
 
@@ -205,7 +207,7 @@ In **Import review**, enter `/quote`. Select the last reply, then the first ques
   <a href="docs/showcase/resources-en.webp"><img width="31%" src="docs/showcase/resources-en.webp" alt="Memory estimates and idle windows eligible for release"></a>
 </p>
 
-`/health` can copy a redacted report. `/resources` shows processes Pocket can verify. If discovery is enabled you can release idle windows together. Running work, pending questions and approvals keep their windows open.
+`/health` can copy a redacted report. `/resources` shows processes Pocket can verify. If discovery is enabled you can release idle windows together. Running work, background work, pending questions and approvals keep their windows open.
 
 </details>
 
@@ -213,7 +215,9 @@ In **Import review**, enter `/quote`. Select the last reply, then the first ques
 
 ## Help improve Pocket
 
-“I tapped Send on the train and lost signal. Did I need to send it again?” A report like that helps us reproduce the problem. Include your device, steps, expected behavior and what you saw. Use demo data and [report security issues privately](SECURITY.md).
+“I tapped Send on the train and lost signal. Did I need to send it again?” A report like that helps us reproduce the problem. Include your device, steps, expected behavior and what you saw. Use demo data.
+
+[Report security issues privately](SECURITY.md).
 
 [Contributing](CONTRIBUTING.md) · [Development and tests in Chinese](docs/QA.md) · **Harry Huang** · [harryhhx@gmail.com](mailto:harryhhx@gmail.com)
 

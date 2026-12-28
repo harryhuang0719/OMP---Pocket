@@ -112,6 +112,8 @@ EXIT_RUNNING = 3
 EXIT_TEMPFAIL = 75
 TMUX_MIN = (3, 2)
 TMUX_TOO_OLD = ui("需要 tmux 3.2 或更新版本（Ubuntu 22.04 起自带）。", "Install tmux 3.2 or newer (included with Ubuntu 22.04 and later).")
+# The oldest Bun without a published advisory. 1.5.0 lists more fixes without numbers. Checked before each release (docs/QA.md).
+BUN_MIN = (1, 4, 5)
 
 
 class Busy(ValueError):
@@ -224,8 +226,46 @@ def route(data):
     print(ui("完整形式  unix:", "Full URL     unix:") + str(INGRESS))
 
 
+def own_bun(root=None):
+    """<config folder>/bin/bun, for a computer whose other Bun has to stay as it is. Returns the path and what is
+    wrong with it: "mode", "file" or None. The service runs this file, so nobody else may be able to change it."""
+    path = (root or ROOT) / "bin/bun"
+    if not os.path.lexists(path):
+        return None, None
+    try:
+        s = path.stat()
+    except OSError:
+        return path, "file"
+    if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid():
+        return path, "file"
+    return path, None if not s.st_mode & 0o022 and os.access(path, os.X_OK) else "mode"
+
+
+def own_bun_note(root=None):
+    """For both doctors: a copy that is there and not used."""
+    path, fault = own_bun(root)
+    if not fault:
+        return None
+    name = short(path)
+    if fault == "mode":
+        return ui(f"  提醒  没有使用 {name}，它的权限不对。请执行 chmod 700 {name}", f"  Note  {name} is not used because of its permissions. Run chmod 700 {name}.")
+    return ui(
+        f"  提醒  没有使用 {name}，它不是当前用户的文件，或链接已失效。请删掉它，需要时重新放一份。",
+        f"  Note  {name} is not used. It is not a file of this user, or its link is broken. Remove it, then add your own copy if you need one.",
+    )
+
+
+def find(name, root=None, which=None):
+    """The file of a program, or None. The service, the doctors, the wizard and the updater all ask here, so they agree on Bun."""
+    if name == "bun":
+        path, fault = own_bun(root)
+        if path and not fault:
+            return str(path)
+    return which(name) if which else shutil.which(name, path=PATH)
+
+
 def tool(name, system=None):
-    binary = shutil.which(name, path=PATH)
+    binary = find(name)
     if not binary:
         guide = "docs/LINUX.md" if (system or SYSTEM) == "linux" else "README"
         raise ValueError(ui("未找到 " + name + "，请按 " + guide + " 安装。", f"Missing {name}. See {guide} for installation."))
@@ -234,7 +274,7 @@ def tool(name, system=None):
 
 # Keep the onboarding guide and doctor aligned with the standalone OMP versions
 # checked in a clean home. Other versions receive a warning, not a hard block.
-TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6")
+TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6", "19.8.15")
 
 
 def omp_version_hint():
@@ -244,6 +284,66 @@ def omp_version_hint():
 def known_omp_version(value):
     label = value.strip().partition(" ")[0].removeprefix("omp/")
     return label in TESTED_OMP
+
+
+def bun_version(text):
+    found = re.match(r"(\d+)\.(\d+)\.(\d+)", text)
+    return tuple(map(int, found.groups())) if found else None
+
+
+def short(path):
+    return str(path).replace(str(HOME), "~", 1)
+
+
+def bun_upgrade(binary):
+    """The command that gets Pocket a newer Bun than this copy."""
+    own, fault = own_bun()
+    if fault == "mode":
+        return "chmod 700 " + short(own)
+    keg = Path(os.path.realpath(binary)).parent.parent
+    try:
+        tap = json.loads((keg / "INSTALL_RECEIPT.json").read_text(encoding="utf-8"))["source"]["tap"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return short(binary) + " upgrade"
+    # Homebrew silently skips a tap it doesn't trust and builds from one only with current Command Line Tools.
+    return "brew upgrade bun" if tap in (None, "homebrew/core") else "brew uninstall bun && brew install bun"
+
+
+def bad_bun(binary):
+    """Built for another processor, damaged, or a saved web page."""
+    name = short(binary)
+    return ui(f"{name} 运行不了。请删掉它，再放一份适合这台电脑的。", f"{name} can't run. Delete it, then add the right build.")
+
+
+def read_bun(binary):
+    try:
+        p = subprocess.run([binary, "--version"], env=ENV, cwd=HOME, capture_output=True, text=True, timeout=12, check=False)
+    except OSError:
+        raise ValueError(bad_bun(binary)) from None
+    return p.stdout.strip().partition("\n")[0]
+
+
+def require_bun(binary, found=None):
+    # pocket.py prints at most 80 characters of an error.
+    found = read_bun(binary) if found is None else found
+    version = bun_version(found)
+    if version is None or version < BUN_MIN:
+        need, now = ".".join(map(str, BUN_MIN)), found[:12] if version else "?"
+        raise ValueError(ui(f"需要 Bun {need} 或更新，现为 {now}。请运行 ", f"Bun {need}+ needed, found {now}. Run ") + bun_upgrade(binary))
+
+
+def bun_note(running):
+    """For status and check: a service keeps the Bun it started with until it restarts."""
+    try:
+        binary = tool("bun")
+        found = read_bun(binary)
+        require_bun(binary, found)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    except ValueError as e:
+        return ui("  提醒  ", "  Note  ") + str(e)
+    if isinstance(running, str) and bun_version(running) and running != found:
+        return ui(f"  提醒  服务仍在用 Bun {running} 运行，本机已装 {found}。请重启 Pocket 服务。", f"  Note  The service still runs Bun {running}; {found} is installed. Restart the Pocket service.")
 
 
 # Same order as LSOF_CANDIDATES in src/desktop.ts (tests/linux_cli.py compares them).
@@ -275,6 +375,8 @@ def doctor():
     ):
         if name == "cloudflared" and is_private():
             name, arg = "caddy", "version"
+        if name == "bun" and (note := own_bun_note()):
+            print(note)
         try:
             binary = tool(name)
             p = subprocess.run(
@@ -284,6 +386,8 @@ def doctor():
                 raise ValueError(ui("无法运行 ", "Cannot run ") + name)
             version = p.stdout.strip().splitlines()[0]
             print("  " + name.ljust(12) + version[:80] + "  " + binary)
+            if name == "bun":
+                require_bun(binary, version)
             if name == "omp":
                 with open(binary, "rb") as f:
                     if f.read(2) == b"#!":
@@ -301,6 +405,8 @@ def doctor():
                 if b"--token-file" not in help_text:
                     raise ValueError(ui("请用 brew upgrade cloudflared 更新连接器。", "Run brew upgrade cloudflared to update the connector."))
         except (ValueError, OSError, subprocess.SubprocessError) as err:
+            if name == "bun" and isinstance(err, OSError):
+                err = ValueError(bad_bun(binary))
             print("  ×", err if isinstance(err, ValueError) else ui("无法检查 ", "Cannot check ") + name)
             ok = False
     if not all(
@@ -445,6 +551,7 @@ def prepare(data, system=None):
     for name in ("omp", "caddy" if local else "cloudflared", "tmux"):
         tool(name)
     require_lsof(system)
+    require_bun(tool("bun"))
     if (system or SYSTEM) == "linux":
         require_tmux(tool("tmux"))
     port = data.get("relayPort", 17864)
@@ -623,6 +730,8 @@ def check(api, data):
         raise ValueError(ui("本机入口未运行。请执行 ./omp-pocket start。", "Local service offline. Run ./omp-pocket start."))
     state = api()
     print(ui("本机服务正常，", "Service ready. ") + (ui("设备已绑定。", "Device paired.") if state["enrolled"] else ui("尚未绑定设备。", "No device paired.")))
+    if note := bun_note(state.get("bun")):
+        print(note)
     if data.get("network")=="private":
         import network
         return network.check(data)

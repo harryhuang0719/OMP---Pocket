@@ -114,7 +114,7 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
   assert.match(await latest(), /压缩标题/);
   await local("revised-files");
   await p.waitForFunction(
-    () => document.querySelector("#acceptBar.ready")?.textContent?.includes("待验收"),
+    () => document.querySelector("#acceptBar.ready")?.textContent?.includes("等你验收"),
     null,
     { timeout: 19000 },
   );

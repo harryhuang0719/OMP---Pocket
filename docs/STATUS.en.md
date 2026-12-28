@@ -15,8 +15,8 @@ In v2.3.0 you can check a mobile receipt, diagnose a connection and release idle
 | Queued on host | Wait for the previous turn. A restored queue stays paused until you check the order and resume it. |
 | Received by host | Pocket recorded your request. Give OMP time to acknowledge it. |
 | Acknowledged by OMP | The matching message appeared in OMP. Start and acknowledgment appear in the order observed. |
-| Waiting for input | Answer in the original session. Some approvals require the computer. |
-| Completed | Review the reply and files. Unread marks a result awaiting review. |
+| Needs you | Answer in the original session. Some approvals require the computer. |
+| Done | Review the reply and files. Unread marks a result awaiting review. |
 | Uncertain, failed or stopped | Check the original session and files. Part of the work may already have run. Recoverable text opens as a draft. |
 
 Mobile receipts belong to the original paired device in control. The host retains up to 256 entries for up to seven days. A timeline includes only observed events and the last 12 pause or resume transitions. Clock differences can hide the device timestamp. Earlier versions may have fewer time points. Desktop tasks remain in their original sessions and the task center.
@@ -38,13 +38,17 @@ Tool counts describe the visible registry. Optional services still require your 
 
 ## Can I free memory from the phone?
 
-Open **Settings → Host resources** or use `/resources`. The list covers linked or verified processes only. RSS estimates resident memory and can count shared pages twice. A dash means a reliable measurement is unavailable. Use Refresh for a new sample.
+Open **Settings → Host resources** or use `/resources`. The service, session processes, child processes and temporary speech worker are shown separately. Session totals count only the session processes. Mac prefers physical footprint. RSS measures resident memory and may count shared pages twice. Incomplete samples are labeled. The last sampled speech peak is not current usage.
 
-- **One session.** Tap × or enter `/close`. You can close a Pocket window or leave it running. Disconnecting a terminal you started on the computer leaves that terminal open.
+The countdown estimates remaining idle time from a snapshot. Check why a window is being kept, then refresh after a change or when the snapshot expires.
+
+- **One session.** Tap × or enter `/close`. You can close a Pocket window or leave it running. If background work is still running there, Pocket tells you first. Keep the window, or stop the work and close it. While OMP is still working or waits for a command to end, stop it first. Disconnecting a terminal you started on the computer leaves that terminal open.
+- **After one task.** In a native window started by Pocket, tap progress or enter `/close`, select **Close after this task succeeds**, then leave the session. With background work left, Pocket waits until it ends and OMP reports on it. A reply that ends with a question keeps the window. Open `/tasks` for the saved result.
 - **Idle windows.** Switch away from the session first. Choose **Release idle windows**, check the names and confirm up to four windows at a time. Pocket skips windows whose activity changed. Refresh after an unconfirmed result.
 - **More time.** The default idle period is five minutes. Choose 15, 30 or 60 minutes and confirm to restart idle observation on this host. Sleep and long gaps between observations do not count.
+- **A command that never ends,** such as a development server. As long as it runs, its window stays open and keeps its memory. Pocket won't close it for you. Open the session and close it when you're done.
 
-Batch release and timing controls require host session discovery. Active views, running work, queued messages, approvals, questions, transfers, reported drafts and attached terminals protect a window. Use `/close` separately for isolated workspaces. History and files remain available through `/resume`.
+Batch release and timing controls require host session discovery. Active views, running work, queued messages, approvals, questions, transfers, reported drafts and attached terminals protect a window. So do background work and a turn that OMP hasn't reported as over. A reply that ends with a question keeps its window until you answer, for up to 24 hours. You can still close these windows yourself. Use `/close` separately for isolated workspaces. History and files remain available through `/resume`.
 
 <img src="showcase/resources-en.webp" width="320" alt="Two managed windows. Only one is idle. This example uses a 15-minute idle period.">
 

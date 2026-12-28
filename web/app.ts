@@ -1,4 +1,5 @@
 import { linkStats } from "./connection-log.ts";
+import { lifecycleVersion } from "../src/lifecycle.ts";
 import { gateText, msg, setHostName } from "./locale.ts";
 import type { Auxiliary } from "./center.ts";
 import type { Activity } from "../src/activity.ts";
@@ -20,6 +21,7 @@ import { createUI, $, type Send } from "./ui.ts";
 import {
   call,
   sleeping,
+  voicePart,
   pair,
   enterTrial,
   Ended,
@@ -180,27 +182,31 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
   if (!keys || stopped) throw new Error("closed");
   try {
     const timeout = AbortSignal.timeout(
-      q.op === "releaseIdle"
-        ? 60000
-        : q.op === "send" && q.files
-          ? 45000
-          : q.op === "health"
-            ? 55000
-            : q.op === "search"
-              ? 45000
-              : q.op === "result"
-                ? 35000
-                : q.op === "upload" || q.op === "download"
+      q.op === "voice"
+        ? 105000
+        : q.op === "releaseIdle"
+          ? 60000
+          : q.op === "send" && q.files
+            ? 45000
+            : q.op === "health"
+              ? 55000
+              : q.op === "search"
+                ? 45000
+                : q.op === "result"
                   ? 35000
-                  : q.op === "project"
-                    ? 45000
-                    : q.op === "command"
-                      ? q.line.startsWith("/compact")
-                        ? 185000
-                        : 40000
-                      : 15000,
+                  : q.op === "upload" || q.op === "download"
+                    ? 35000
+                    : q.op === "project"
+                      ? 45000
+                      : q.op === "command"
+                        ? q.line.startsWith("/compact")
+                          ? 185000
+                          : 40000
+                        : 15000,
     );
-    const result = await call(keys, q, signal ? AbortSignal.any([timeout, signal]) : timeout);
+    const stop = signal ? AbortSignal.any([timeout, signal]) : timeout;
+    const result =
+      q.op === "voice" && q.kind === "part" ? await voicePart(keys, q, stop) : await call(keys, q, stop);
     if (q.op !== "receipt" && result.status === "unknown") throw new Error("unknown");
     return result;
   } catch (e) {
@@ -251,6 +257,8 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         "inbox",
         "earlier",
         "replyPart",
+        "usage",
+        "voice",
         "locate",
         "runLog",
         "question",
@@ -327,6 +335,8 @@ async function poll() {
         selected: result.selected,
         version: result.version,
         hostVersion: result.hostVersion,
+        voice: result.voice === true,
+        finishClose: result.finishClose,
         nativeNew: result.nativeNew === true,
         client: result.client,
         activity,
@@ -610,7 +620,10 @@ async function dailyConnect() {
   } catch {}
 }
 function away() {
-  if (daily && !stopped && keys?.kid) void sleeping(keys).catch(() => {});
+  if (daily && !stopped && keys?.kid) {
+    const hold = ui.version() >= lifecycleVersion ? ui.presence().hold : undefined;
+    void sleeping(keys, hold).catch(() => {});
+  }
 }
 window.addEventListener("pagehide", () => {
   ui.persist();

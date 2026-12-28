@@ -2,6 +2,7 @@ import type { Milestone, TaskHistory } from "../src/task-history.ts";
 import type { Ticket } from "../src/shared.ts";
 import { isEnglish, uiLocale } from "./locale.ts";
 import { el } from "./render.ts";
+import { stateWord } from "./brief.ts";
 
 const t = (zh: string, en: string) => (isEnglish() ? en : zh);
 export function milestoneLabel(type: Milestone["kind"]) {
@@ -18,16 +19,10 @@ export function milestoneLabel(type: Milestone["kind"]) {
       return t("开始执行", "Started");
     case "steering":
       return t("补充到当前任务", "Added to running turn");
-    case "waiting":
-      return t("等待回答或审批", "Waiting for input");
     case "resumed":
       return t("继续执行", "Resumed");
-    case "finished":
-      return t("已完成", "Completed");
-    case "stopped":
-      return t("已停止", "Stopped");
-    case "failed":
-      return t("未完成", "Failed");
+    default:
+      return stateWord(type);
   }
 }
 

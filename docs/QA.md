@@ -6,9 +6,14 @@
 
 先在独立目录解压测试包，确认能找到独立版 OMP、Python、Bun 和 tmux。新装入口与首次配对需要一起验证。
 
+- `bun run omp:check` 在临时用户目录启动本机安装的 OMP，用固定脚本代替模型，核对手机会显示什么，约半分钟。不联网，不读自己的会话。要先看还没安装的版本，把那个 OMP 文件的路径写在后面。有一项不过就先别发版。它只由人运行，约占 800 MB 内存，后台服务、`/health` 和 `doctor` 都不会启动它。
 - `bun run check` 包含类型检查、单元测试和独立域名测试。`tests/deployment.test.ts` 在本地生成临时签名，通过真正的 UNIX 入口模拟 Access，核对域名、团队、邮箱、应用 AUD、请求来源、设备签名和管理命令隔离。
 - `bun run setup:test` 在临时 HOME 中通过伪终端填写安装向导，用本地替身代替 cloudflared，并让 Pocket 使用临时端口。覆盖取消、令牌隐藏和权限、首次启动、重复启动、设备拒绝与撤销、停服、修改历史可见性和旧版保护。外网跳转用模拟响应。这个测试不会新增 Cloudflare 配置。
 - 要核对真实外网，先在自己的 Cloudflare 账号上配置 Access，确认 Tunnel 显示 Healthy，再执行 `./omp-pocket check`。用未登录的 Safari 首次访问时应出现指定团队的登录页。最后在选定的浏览器完成配对和 `/lab` 收发。测试过网页和本机入口不等于验证过每个读者的 DNS、证书和邮件投递。
+
+## 发布前核对运行环境
+
+看一遍 [Bun 安全公告](https://github.com/oven-sh/bun/security/advisories)、[Bun 新版说明](https://bun.com/blog)的 Security 一节和 [cloudflared 版本说明](https://github.com/cloudflare/cloudflared/releases)。Bun 有些安全修复只写在新版说明里，没有公告。有新的高危修复时，提高 `scripts/selfhost.py` 里的 `BUN_MIN`。换 Bun 版本要同时改 `scripts/toolchain.json`、`package.json` 的 `@types/bun`、`bun.lock`、`tests/linux/provision.sh` 和安装文档，`bun run linux:cli` 会核对它们一致。再用新版 Bun 跑完下面的测试，并执行 `bun run demo` 重建离线 HTML。
 
 ## 运行测试
 
@@ -22,9 +27,15 @@
 bun install --frozen-lockfile --ignore-scripts
 bun run format:check
 bun run check
+bun run omp:check
 bun run setup:test
 bun run install:test
 bun run station:test
+bun run diagrams:test
+bun run depth:test
+bun run results:test
+bun run inputs:test
+bun run lifecycle:test
 bun run menu:test
 bun run project:test
 bun run mac:questions
@@ -89,6 +100,28 @@ bun run browser:webkit
 
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
+## 2.9.2 运行状态与通知
+
+- `bun test tests/run-state.test.ts tests/activity.test.ts tests/finish-close.test.ts tests/safe-stop.test.ts`：OMP 还在等命令时不报完成、不关窗，自动重试不误报失败，还有几项后台任务，进度隔多久报一次，看过就不推，离线和重启后补发，待发记录里没有文字。
+- `bun test tests/brief.test.ts`：从待办、回复和问题里取哪一句，遮掉链接、路径和像密钥的字符，中英文通知的写法。例子都是自拟的，不要放真实会话里的句子。
+- `bun run delivery:test` 最后一步是 `tests/alert-choice.mjs`，走一遍顶部提示、「写明内容」和「只写状态」。`bun run lifecycle:test` 里的 `tests/run-state.mjs` 检查状态行，以及还有后台任务时的关窗确认；`tests/owner-states.mjs` 核对「等你回复」「等你批准」「失败」和还有后台任务时，每个页面写法一致、标题栏放得下，你回话之后也跟着变。
+- `bun run linux:cli` 核对只给 Pocket 用的 Bun：什么时候用、什么时候不用并说明原因，以及 Mac 和 Linux 指南里的下载地址和校验值与 `scripts/toolchain.json` 一致。
+- `bun run omp:check` 要对安装文档列出的每个 OMP 版本各跑一次，一次只跑一个。
+- 真机补验，两种「通知里写什么」各走一遍：发一个十几秒的任务后马上锁屏，只响一次。让 OMP 给三个选项，再让它答完后反问一句，点通知都回到原会话。开飞行模式十几分钟后关掉，补到一条并写着几点发生。给一个超过 5 分钟、有待办清单的任务，进度不响，写着第几步。把「显示预览」设为「解锁时」，确认锁屏上看不到内容。
+- 还没有验证：真 iPhone、苹果真实的推送服务、Linux 上的 OMP。
+
+## 2.9.1 进程退出与内存
+
+- `bun test tests/finish-close.test.ts tests/reliability.test.ts tests/safe-stop.test.ts`：逐轮授权、回执缺失、新工作、撤权、关闭复核时的竞态、菜单停止保护和进程采样边界。
+- `bun run lifecycle:test`：离线示例、旧版主机、双语进度与取消、保留原因和倒计时。用隔离 OMP 核实退出、写锁释放、重开已保存结果不启动新进程。
+- `bun run inputs:test`：关窗、离线、换设备接手、整页退出。配置合成语音后检查识别结束的采样峰值和当前占用分开显示。Mac 另查菜单栏「取消」默认选中；仅使用隔离安装测试停服和恢复。
+
+## 2.9.0 用量中心与语音输入
+
+- `bun test tests/usage-provider.test.ts tests/usage.test.ts tests/deployment.test.ts`：多账号脱敏、缺失和重置窗口、缓存、快照与主动分享边界、临时签名设备、控制权切换。
+- `bun test tests/voice-capture.test.ts tests/voice.test.ts tests/speech-engine.test.ts`：单声道转换、越界和静音处理、加密分片顺序、过期、取消、内存管道、进程回收与草稿保护。
+- `bun run inputs:test`：WebKit 和 Chromium 上的手机与平板。使用隔离的双主机、合成音频和测试识别器。两种浏览器都用合成音轨模拟麦克风输入，实际测试媒体编码、解码和停止音轨；不申请系统麦克风权限。设置 `POCKET_QA_VOICE_WAV` 为合成中文测试 WAV 的绝对路径，可在配置好本地识别的主机上测试实转写。同时指定 `POCKET_QA_VOICE_M4A` 可在 WebKit 验证 M4A 格式。测试句包含「工作进度」或「测试报告」。不要使用私人录音。
+- 真机补验：Safari 和主屏应用分别检查拒绝麦克风、录音后取消、切后台释放、已有附件和草稿、编辑后手动发送。确认旁观设备不能读取账号用量，原生会话查看用量不触发模型对话。
 
 ## 2.8.0 图表批注与长回复
 
@@ -224,7 +257,7 @@ bun run browser:webkit
 ## 1.5.1 语言切换
 
 - `bun run language:test` 在 WebKit 和 Chromium 的窄屏、Duo 折叠与展开宽度、平板上，覆盖自动语言、手动覆盖、刷新、光标、技能搜索、跨语言批注和配对中的设备编号。使用合成会话，核对切换不创建额外窗口或模型请求。
-- `bun run readme:test` 对中英文样表及代码引用分别断网演练。`bun run check` 验证通知仅从本机设置读取语言，锁屏保留固定文案。
+- `bun run readme:test` 对中英文样表及代码引用分别断网演练。`bun run check` 验证通知仅从本机设置读取语言，没有选「写明内容」的设备只收到状态。
 - `bun run setup:test` 和 `bun run menu:test` 分别验证中英文向导、令牌无回显、菜单选择及重复项目保护。真正的通知送达和设备外观还需在自己的主屏幕 App 验证。
 
 ## 首页演练
@@ -343,7 +376,7 @@ bun run browser:webkit
 - `bun run duo:cover` 回放 466 × 678 外屏、84 像素右侧状态区、折回、按键中心和不同键盘高度。对照没有右侧状态区的窄窗口及普通双侧安全区。`bun run duo:pwa` 单独验证内屏横向的状态栏与系统边缘控件之间仍有足够余量。
 - 在 Xcode 27.3 的独立 iPhone Duo 模拟器中，由 Safari 添加合成演示到主屏幕，核对 1398 × 2034 外屏。打开 Web App 后逐一触发新建、查找、对照、命令、代码、Mac、任务和详情，试用英文软键盘、光标和 Esc，再切换系统外观。首次启动报告系统数据迁移告警，之后 Safari 与主屏幕 Web App 均能打开。只清理本次创建的设备。[浅色外屏](glass/duo-cover.png) · [深色键盘](glass/duo-cover-keys.png)
 - 对 10 MiB 合成文件测量加密分块请求正文。原方式 54 个分块、17.81 MiB，新方式 14 个分块、13.34 MiB。对同一段 3,000 字中文分 60 次追加，在同一测试信封下完整发送约 411 KiB，增量发送约 68 KiB。数字不含 HTTP/TLS、额外握手、最终提示或真实网络耗时。
-- 在另一台设备复验时，需要设备授权和实际提供商网络。用主屏幕图标进入 `/notify`，点击「发送测试通知」，先确认通知中心收到，再让任务在后台运行超过 90 秒并检查进度与最终提醒。Mac 端收到推送服务的成功响应无法单独证明锁屏已呈现。
+- 在另一台设备复验时，需要设备授权和实际提供商网络。用主屏幕图标进入 `/notify`，点击「发送测试通知」，先确认通知中心收到，再让任务在后台运行超过 3 分钟并检查进度与最终提醒。两种「通知里写什么」各看一遍锁屏。Mac 端收到推送服务的成功响应无法单独证明锁屏已呈现。
 
 ## 0.8.3 跨屏适配
 

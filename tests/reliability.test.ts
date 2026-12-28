@@ -1,11 +1,12 @@
 import { test, expect, afterEach } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratchRoot } from "./scratch.mjs";
+import { commandProcesses, linuxMemory, measureMemory, type MemoryRoot } from "../src/memory.ts";
 import {
   IdlePolicy,
-  elapsedSeconds,
   matchesCandidate,
+  sampleSpeechPeak,
   scanResources,
   releaseChecked,
   type WindowSample,
@@ -113,9 +114,6 @@ test("an extended grace period is observed continuously and ignores host suspens
   expect(tick(grace + 120000)).toHaveLength(0);
   expect(tick(1)).toHaveLength(0);
   expect(timer.elapsed(w, 1)).toBe(0);
-  expect(elapsedSeconds("2-02:11:01")).toBe(180661);
-  expect(elapsedSeconds("09:59")).toBe(599);
-  expect(elapsedSeconds("12:61")).toBeUndefined();
 });
 
 test("scan projects no ownership evidence and cannot release a shared, held, queued, waiting or active process", async () => {
@@ -188,6 +186,97 @@ test("scan projects no ownership evidence and cannot release a shared, held, que
     ).toEqual({ closed: 0, kept: 0, unknown: 1 });
   } finally {
     s.close();
+  }
+});
+
+function procTree() {
+  const root = tmp();
+  function add(pid: number, parent: number, kb: number, children = "", birth = 100) {
+    const base = join(root, String(pid));
+    const task = join(base, "task", String(pid));
+    mkdirSync(task, { recursive: true });
+    writeFileSync(join(task, "children"), children);
+    writeFileSync(join(base, "stat"), `${pid} (private ) name) S ${parent} ${"0 ".repeat(17)}${birth}\n`);
+    writeFileSync(
+      join(base, "status"),
+      `Tgid:\t${pid}\nPPid:\t${parent}\nVmRSS:\t${kb} kB\nVmHWM:\t8192 kB\n`,
+    );
+  }
+  return { root, add, source: linuxMemory(root) };
+}
+
+test("Linux knows a command of OMP by its mark, not by being a child process", () => {
+  const { root, add, source } = procTree();
+  writeFileSync(join(root, "stat"), "cpu  1 2 3\nbtime 1700000000\n");
+  add(40, 1, 2048, "41 42 43 44 45 ", 250);
+  for (const pid of [41, 42, 43, 44]) add(pid, 40, 512); // 45 has exited.
+  writeFileSync(join(root, "41/environ"), "PATH=/bin\0OMP_BASH_SESSION=s@40\0");
+  writeFileSync(join(root, "42/environ"), "PATH=/bin\0"); // A language server.
+  writeFileSync(join(root, "43/environ"), "OMP_BASH_SESSION=s@7\0"); // Of another OMP.
+  const seen = commandProcesses(40, source)!;
+  expect([...seen.children]).toEqual([41, 42, 43, 44]);
+  expect(seen.commands).toBe(2); // 41, and 44 whose environment is closed to us.
+  expect(seen.since).toBe(1_700_000_002_500);
+  expect([41, 42, 45].map(seen.alive)).toEqual([true, true, false]);
+  expect(commandProcesses(46, source)).toBeUndefined();
+});
+
+test("memory separates nested OMP and speech trees, includes nonleader children and rounds only the sum", () => {
+  const { root, add, source } = procTree();
+  add(40, 1, 2048, "41 42 43 ");
+  add(41, 40, 4096, "44 ");
+  add(42, 40, 6144);
+  add(43, 40, 512, "45 ");
+  add(44, 41, 800);
+  add(45, 43, 256);
+  add(46, 40, 256);
+  const thread = join(root, "40/task/88");
+  mkdirSync(thread);
+  writeFileSync(join(thread, "children"), "46 ");
+  const roots = new Map<number, MemoryRoot>([
+    [40, { sample: {} }],
+    [41, { sample: {}, birth: "100" }],
+    [42, { sample: {}, parent: 40 }],
+  ]);
+  measureMemory(roots, 1000, source);
+  expect(roots.get(40)?.sample).toEqual({ memoryMB: 2, children: 3, childMemoryMB: 1 });
+  expect(roots.get(41)?.sample).toEqual({ memoryMB: 4, children: 1, childMemoryMB: 1 });
+  expect(roots.get(42)?.sample).toEqual({ memoryMB: 6, children: 0 });
+  expect(source.read(42, 40)).toEqual({ peak: 8192 * 1024 });
+  expect(source.read(42, 41)).toBeUndefined();
+});
+
+test("memory rejects reused roots, reparented and vanished children, and unknown or truncated readings", () => {
+  const { add, source } = procTree();
+  add(50, 1, 2048, "51 52 53 ");
+  add(51, 49, 9999);
+  add(52, 50, 0);
+  add(54, 1, 9999, "", 101);
+  add(55, 1, 800, "56 ".repeat(4000));
+  add(56, 55, 2048);
+  const roots = new Map<number, MemoryRoot>([
+    [50, { sample: {} }],
+    [54, { sample: {}, birth: "100" }],
+    [55, { sample: {} }],
+  ]);
+  measureMemory(roots, 1000, source);
+  expect(roots.get(50)?.sample).toEqual({ memoryMB: 2, children: 1, partial: true });
+  expect(roots.get(54)?.sample).toEqual({ partial: true });
+  expect(roots.get(55)?.sample).toEqual({ memoryMB: 1, partial: true });
+});
+
+test("resource scans isolate worker peaks and never expose process handles", () => {
+  const speech = { state: "idle" as const, pid: process.pid, peakMB: 38, peakKind: "footprint" as const };
+  const { page } = scanResources([], [], undefined, new Set(), 123, speech);
+  expect(page.at).toBe(123);
+  expect(page.speech).toEqual({ state: "idle", peakMB: 38, peakKind: "footprint" });
+  expect(JSON.stringify(page)).not.toMatch(/pid|birth|parent|private|since|runtimeMs/);
+  expect(sampleSpeechPeak(process.pid)).toBeUndefined();
+  expect(sampleSpeechPeak(2 ** 32 + process.pid)).toBeUndefined();
+  if (process.platform === "darwin" || process.platform === "linux") {
+    expect(page.host?.memoryMB).toBeGreaterThan(0);
+    if (process.platform === "darwin") expect(page.host?.footprintMB).toBeGreaterThan(0);
+    else expect(page.host?.footprintMB).toBeUndefined();
   }
 });
 

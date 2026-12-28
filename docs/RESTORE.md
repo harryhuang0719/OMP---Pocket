@@ -11,7 +11,7 @@ Ubuntu 或 WSL2 上的开机自启、更新、停用和备份，见 [Linux 与 W
 | 命令 | 用途 |
 | --- | --- |
 | `./omp-pocket --version` | 查看本地源码版本。手机点会话标题，在详情底部核对网页版本 |
-| `./omp-pocket doctor` | 检查后台能找到的 Bun、独立版 OMP、tmux、cloudflared 和项目依赖。不会读取模型密码或发起推理 |
+| `./omp-pocket doctor` | 检查后台会用的 Bun、独立版 OMP、tmux、cloudflared 和项目依赖，并显示每个程序的路径。不会读取模型密码或发起推理 |
 | `./omp-pocket start` | 后台启动本机服务和专用连接器。服务已在运行时复用它，连接器退出时可用此命令重新启动 |
 | `./omp-pocket address` | 查看网址、UNIX 路径及二维码。二维码只编码入口网址，建议先核对网址。没有安装 qrencode 时使用文字网址 |
 | `./omp-pocket check` | 确认服务、连接器首次注册和匿名请求的 Access 登录跳转。最终以手机成功登录、配对和收到 `/lab` 回复为准 |
@@ -39,7 +39,7 @@ Ubuntu 或 WSL2 上的开机自启、更新、停用和备份，见 [Linux 与 W
 
 **令牌泄漏**　立即到 Cloudflare 轮换本隧道的令牌并断开旧连接器。用上面的步骤更新 Mac，不要把新令牌写进命令行或聊天。[Cloudflare 隧道令牌和轮换](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/)
 
-**遗失手机**　先用 `./omp-pocket devices` 核对，再用 `./omp-pocket revoke 设备ID` 撤销该台。如果不确定是哪台，执行 `./omp-pocket revoke` 撤销全部，并在 Cloudflare 撤销用户的 Access 会话。无法及时操作 Mac 时，先在 Cloudflare 停用到这个应用的访问策略或移除该隧道路由，保留登录保护。检查 Mac 上是否仍有任务运行。
+**遗失手机**　马上用 `./omp-pocket devices` 核对，再用 `./omp-pocket revoke 设备ID` 撤销该台。撤销之前，通知照常送到那台手机。那台选了「写明内容」时，锁屏上还能看到会话名、问题和结果。如果不确定是哪台，执行 `./omp-pocket revoke` 撤销全部，并在 Cloudflare 撤销用户的 Access 会话。无法及时操作 Mac 时，先在 Cloudflare 停用到这个应用的访问策略或移除该隧道路由，保留登录保护。检查 Mac 上是否仍有任务运行。
 
 ## 原生新建与工具排查
 
@@ -70,17 +70,59 @@ fi
 open "$HOME/Applications/OMP Pocket.app"
 ```
 
-点菜单栏 OMP 图标，打开「登录时自动启动」。也可执行 `./omp-pocket autostart on`，用 `./omp-pocket autostart status` 检查。显示 `approval` 时按系统提示在「系统设置 → 通用 → 登录项与扩展」允许。登录前、关机或睡眠时无法连接。若登录时断网，网络恢复后点「检查并启动服务」。
+点菜单栏 OMP 图标，打开「登录时自动启动」。也可执行 `./omp-pocket autostart on`，用 `./omp-pocket autostart status` 检查。显示 `approval` 时按系统提示在「系统设置 → 通用 → 登录项与扩展」允许。登录前、关机或睡眠时无法连接。若登录时断网，网络恢复后点「检查并启动服务」。菜单显示「连接未完成」时，在终端运行 `cd ~/omp-pocket` 和 `./omp-pocket doctor` 看原因，例如 Bun 版本不够。
 
-关闭自启动用 `./omp-pocket autostart off`。退出菜单栏程序不会停掉服务。要暂停外网，先结束工作，再执行 `./omp-pocket stop`。
+关闭自启动用 `./omp-pocket autostart off`。菜单栏有两个不同的退出方式：
+
+- 「退出菜单栏，保留服务」只关图标，手机连接和任务继续。
+- 「停止 Pocket 服务…」会二次确认，默认取消。先保存手机草稿，处理任务、待发消息、审批和配对申请，等传输和转写结束。有未完成工作或无法核对时不会强制停止。停止后手机断开，专用连接器停止，历史、文件、配对、登录启动设置和原有 OMP 终端保留。要释放 Pocket 原生后台，请先在 `/resources` 核对并释放。要恢复连接，选择「检查并启动服务」。
 
 ## 通知与设备
 
 - 系统推送使用 [Web Push](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)。Mac 需要能通过 HTTPS 访问对应的推送服务。通知脚本 `/notify.js` 也应留在 Access 保护的同一域名内。
-- 推送私钥和各设备的订阅只保存在运行目录的 `notifications.secret`，首次开启时写入。不要公开文件或订阅地址。换域名或重置订阅后，请在每台要接收的设备重新开启并测试。
-- 关推送时在手机 `/notify` 里选「仅应用内」。`/disconnect` 断开当前通道，设备信任和已开启的系统通知保留。Mac 端撤销设备会同时取消该设备接收后续通知的资格。
+- 推送私钥、各设备的订阅和「通知里写什么」的选择只保存在运行目录的 `notifications.secret`，首次开启时写入。还没送出的提醒也记在这里，最多留 24 小时，只有设备、编号、状态和时间，没有文字。不要公开文件或订阅地址。换域名或重置订阅后，请在每台要接收的设备重新开启并测试。
+- 关推送时在手机 `/notify` 里选「仅应用内」。`/disconnect` 断开当前通道，设备信任和已开启的系统通知保留。Access 登录到期不会停止通知。Mac 端撤销设备会同时取消该设备接收后续通知的资格，已交给推送服务的仍可能在 24 小时内到达。
+
+## 更新 Bun
+
+2.9.2 起需要 Bun 1.4.5 或更新，更早的版本有已公开的安全问题，`./omp-pocket start` 不接受。先更新 Bun，再更新 Pocket。
+
+[为什么需要这个版本](../SECURITY.md#运行环境)
+
+先运行 `./omp-pocket doctor`，`bun` 那一行写着后台用的版本和路径。从 2.9.2 起，版本不够时它会直接给出命令。按路径选一种做法。
+
+**Homebrew 装的**　路径是 `/opt/homebrew/bin/bun`，或是指向它的链接。执行 `brew upgrade bun`，再用 `bun --version` 核对。来自 `oven-sh/bun`、又没有在 Homebrew 里信任这个来源的，升级会直接跳过，也不提示。这时改用 Homebrew 自带的版本，先留一份旧程序：
+
+```sh
+mkdir -p ~/.local/bin
+cp -c "$(readlink -f "$(command -v bun)")" ~/.local/bin/bun-old
+brew uninstall bun && brew install bun
+bun --version
+```
+
+要退回旧版，先把 Pocket 退回 2.9.1 或更早的版本，执行 `brew unlink bun` 和 `ln -s ~/.local/bin/bun-old "$(brew --prefix)/bin/bun"`，再重启 Pocket。用几天没有问题，就删除 `~/.local/bin/bun-old`。
+
+**官方脚本或 Pocket 向导装的**　路径是 `~/.bun/bin/bun` 或 `~/.local/bin/bun`。用这一份自己更新，例如 `~/.local/bin/bun upgrade`。旧程序会留在 `$TMPDIR` 下以版本号命名的文件夹里，约 60 MB，可以删除。Homebrew 装的不要用这个命令，它会改掉文件，Homebrew 仍记着旧版本号。
+
+**只给 Pocket 换新版**　其他项目还要用旧版 Bun 时，原来那份不用动。把新版放到 `~/.config/omp-pocket/bin/bun`，Pocket 会先用它。在 Apple 芯片的 Mac 上逐行执行：
+
+```sh
+cd "$(mktemp -d)"
+curl -fLO https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip
+echo "b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10  bun-darwin-aarch64.zip" | shasum -a 256 -c
+mkdir -p -m 700 ~/.config/omp-pocket ~/.config/omp-pocket/bin
+unzip -jo bun-darwin-aarch64.zip '*/bun' -d ~/.config/omp-pocket/bin
+chmod 700 ~/.config/omp-pocket/bin/bun
+~/.config/omp-pocket/bin/bun --version
+```
+
+第三行看到 `OK` 才继续，最后一行应显示 `1.4.5`。文件要属于你自己，其他用户不能改写，否则 Pocket 不用它，`doctor` 会说明原因。以后用 `~/.config/omp-pocket/bin/bun upgrade` 更新。想改回共用的那一份，删掉这个文件，再重启 Pocket。2.9.1 和更早的版本不看这个位置，退回后用的仍是原来那份。
+
+正在运行的 Pocket 仍用旧版 Bun，重启后才换。接着更新 Pocket 时会重启。只更新 Bun 时，处理完任务后执行 `./omp-pocket stop` 和 `./omp-pocket start`。还没换上时，`./omp-pocket status` 会提醒。
 
 ## 更新与回退
+
+**升级到 2.9.2**　先[更新 Bun](#更新-bun)，再更新 Pocket，然后从原图标刷新页面。开了通知的设备，顶部会问一次通知里要不要写出任务内容，点「开启」或「不用」，每台各选一次。退回更早的版本后，通知回到只写状态，还没送出的提醒会丢，再升级时可能要重新选。
 
 **升级到 2.8.0**　先保存未发内容，等任务、审批和上传结束。沿用原图标和绑定。更新主机后点会话标题，在详情底部刷新，输入 `/health` 确认 Web 和 Host 都显示 `2.8.0`。在已完成的图表回复里进入全屏，点「标注」试用。旧会话只有在主机仍持有完整回复时才可展开。早于 2.6.0 的安装还需要按新版锁文件安装本地绘图依赖。
 
@@ -88,7 +130,7 @@ open "$HOME/Applications/OMP Pocket.app"
 
 **回退前**　结束需要汇总的任务，核对所有「待核对」和「未发送」记录，再按下文备份。2.0 没有协作界面，无法还原 2.1 的分组视图。回退后避免重新发送状态不明的指令。
 
-**已经是 2.0 或更新的 ZIP 安装**　先运行 `./omp-pocket update --check`。有新版时，在原程序目录执行 `./omp-pocket update`。更新器核对正式版本、安装标识、两个附件的摘要和 ZIP 内容，在旁边准备新程序。确认设备申请、会话、任务、审批和上传都已处理后，按提示确认切换。原程序留在同级备份目录。可用 `./omp-pocket update --rollback` 切回上一次完好备份，用户数据独立保留。备份被改动时请先核实，勿强行覆盖。更新后执行 `./omp-pocket check`，并核对原有登录项及菜单栏应用。Git 工作副本和受管安装继续走各自原流程。
+**已经是 2.0 或更新的 ZIP 安装**　先运行 `./omp-pocket update --check`。有新版时，在原程序目录执行 `./omp-pocket update`。更新器核对正式版本、安装标识、两个附件的摘要和 ZIP 内容，在旁边准备新程序。确认设备申请、会话、任务、审批和上传都已处理后，按提示确认切换。原程序留在同级备份目录。再早的副本不会自动删除，更新后会列出位置，确认里面没有自己的文件就可以删。可用 `./omp-pocket update --rollback` 切回上一次完好备份，用户数据独立保留。备份被改动时请先核实，勿强行覆盖。更新后执行 `./omp-pocket check`，并核对原有登录项及菜单栏应用。Git 工作副本和受管安装继续走各自原流程。
 
 升级会保留当前域名、绑定、历史及原生模式开关。首次添加电脑、从另一台设备续写或在内网新装，见[工作台说明](WORKSPACE.md)。
 
@@ -152,7 +194,7 @@ PDF.js 以及标准字体、字形映射随依赖安装，直接从自己的受�
 | 路径 | 内容与处理 |
 | --- | --- |
 | `~/omp-pocket/` | 源码、演示和操作图例。Git 备份只包含项目文件 |
-| `~/.config/omp-pocket/` | 新安装的设置、隧道令牌、设备信任和 `notifications.secret`（推送凭据与订阅）。目录只允许自己访问，文件权限为 600。不要上传整个目录 |
+| `~/.config/omp-pocket/` | 新安装的设置、隧道令牌、设备信任和 `notifications.secret`（推送凭据、订阅、各设备的通知选择和还没送出的提醒）。目录只允许自己访问，文件权限为 600。[只给 Pocket 用的 Bun](#更新-bun) 放在里面的 `bin/bun`。不要上传整个目录 |
 | `~/.local/share/omp-pocket/` | Pocket 索引、会话正文和 Mac 会话的已发附件。只在可信的加密备份里保留 |
 | `~/.local/share/omp-pocket/projects-v1.json` | 本机项目名、路径、目录标识和启动偏好。文件仅限当前用户读取，换机后重新登记，不进仓库 |
 | `~/.local/share/omp-pocket/mac-start-*.json` | 启动时指定过模型或推理强度的 Pocket 窗口的进程号和选项。供核对窗口归属，正常关闭后清理，请勿迁移 |
@@ -185,7 +227,7 @@ Mac 目录是单用户功能。启用后，已通过 Access 和设备签名的�
 - 设备签名通过后，按需列出标题、项目简称、时间、状态和编号。只有选中的窗口才交给 Pocket 接续。可见历史只投影最近 60 行对话文字，不会把工具参数、模型推理、原始日志或 Collab 控制链接发给前端。消息或标题本身可能含有敏感文字。
 - 若要让新开的交互式 OMP 自动分享，请先确认确实需要对所有新窗口生效。把 `collab.relayUrl` 设为 `ws://127.0.0.1:17864`，核对回环地址后再把 `collab.autoStart` 设为 `control`。自动分享也会出现在仅接入已分享窗口的部署中。需要全局只读可设为 `view`，停用自动接入可设为 `off`。修改配置时不要改变 `tools.approvalMode`。见 [OMP 原生 Collab](https://github.com/can1357/oh-my-pi/blob/v19.6.1/docs/collab.md)。
 - Mac 历史按本机索引匹配，手机无法提供任意日志路径或运行命令。二次检查持有状态后，从原工作目录用原生 `omp --resume` 恢复。项目的常规工具审批仍由 OMP 决定。日志没有记录的临时命令行选项无法回放。Mac 原本的目录权限和工具范围可能比手机独立工作区更广。
-- 从手机恢复的 Mac 窗口运行在本机专用 tmux，系统终端运行 `./omp-pocket mac` 列出窗口，`./omp-pocket mac 编号` 接入。手机离开后仍在运行或等待审批的窗口会保留。长期空闲、未连接桌面用户的 Pocket 后台可由会话列表关闭，也会在连续空闲 5 分钟后自动收起。恢复历史只在显式确认后才启动。
+- 从手机恢复的 Mac 窗口运行在本机专用 tmux，系统终端运行 `./omp-pocket mac` 列出窗口，`./omp-pocket mac 编号` 接入。手机离开后仍在运行或等待审批的窗口会保留。长期空闲、未连接桌面用户的 Pocket 后台可由会话列表关闭，也会在连续空闲 5 分钟后自动收起。还有后台任务，或者 OMP 问了你一句、还没等到回答时，不会自动收起。恢复历史只在显式确认后才启动。
 - 清除浏览器站点数据可能丢失设备私钥。丢失设备时从原 Mac 撤销信任，并处理外层 Access 登录。不要上传私有运行目录、实际日志、控制链接、模型凭据或设备密钥。
 
 ## 附件和窗口归属

@@ -1,6 +1,7 @@
 # Connect OMP Pocket to your Mac
 
-[简体中文](INSTALL.md) · [Back to the README](../README.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Troubleshooting](#troubleshooting) · [Security](../SECURITY.md)
+[简体中文](INSTALL.md) · [Back to the README](../README.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Troubleshooting](#troubleshooting)
+· [Security](../SECURITY.md)
 
 **Try the offline demo first.** Unzip the project and open `OMP-Pocket.html` on your computer. The demo works without OMP, a model account or a domain. To run real tasks from a phone, set up your own installation below. There is no shared service or default login.
 
@@ -21,6 +22,8 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
+> **This guide is for 2.9.2, which has no release yet.** The download is 2.8.0, so follow the guide inside the ZIP.
+
 Download [OMP-Pocket-2.8.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) into Downloads. Keep the original ZIP even if the browser extracts it. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.8.0.zip: OK`. If the check fails, download both files again from the same release.
 
 Double-click the ZIP in Finder. To preserve Chinese filenames from Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
@@ -38,11 +41,11 @@ You should see all three names. If you see “No such file”, look for an extra
 
 Run `brew --version`. If it's missing, install Apple's command line tools with `xcode-select --install`, wait for the installer to finish, then follow the [Homebrew installer](https://brew.sh/). Run the PATH commands under **Next steps** and reopen Terminal. [Homebrew installation guide](https://docs.brew.sh/Installation)
 
-Python runs the setup wizard, [Bun](https://bun.com/docs/installation) runs Pocket, tmux manages its terminal windows, cloudflared connects the tunnel, and qrencode lets you scan the site address.
+Python runs the setup wizard, [Bun](https://bun.com/docs/installation) 1.4.5 or newer runs Pocket, tmux manages its terminal windows, cloudflared connects the tunnel, and qrencode lets you scan the site address.
 
 ```sh
 brew install python tmux cloudflared qrencode
-brew install oven-sh/bun/bun
+brew install bun
 cd ~/omp-pocket
 chmod +x ./omp-pocket ./*.command ./macos/build.sh
 bun install --frozen-lockfile --ignore-scripts
@@ -50,7 +53,7 @@ bun install --frozen-lockfile --ignore-scripts
 
 ## 3. Get an answer on the Mac first
 
-Check `omp --version`. If you already use a working standalone OMP binary, keep your installation and login. The workspace checks require a standalone executable. Local tests cover OMP 19.6.1, 19.7.0 and 19.8.6. The following command uses the [upstream installer](https://omp.sh/install) and the [19.6.1 baseline](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md) used by the compatibility check. Review the installer before running it. Run these three lines only for a new installation.
+Check `omp --version`. If you already use a working standalone OMP binary, keep your installation and login. The workspace checks require a standalone executable. Local tests cover OMP 19.6.1, 19.7.0, 19.8.6 and 19.8.15. For any other version, run `bun run omp:check` first. It takes half a minute, stays offline and leaves your sessions alone. If it names a mismatch, trust the computer for that part. The following command uses the [upstream installer](https://omp.sh/install) and the [19.6.1 baseline](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md) used by the compatibility check. Review the installer before running it. Run these three lines only for a new installation.
 
 ```sh
 curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.6.1
@@ -155,7 +158,11 @@ Look for **Access login redirect verified**. Check in a fresh, signed-out browse
 
 **For a real task**, use `/new First task`. A fresh installation runs tools automatically (YOLO) in a separate workspace. This uses your model account and can incur charges. Keep access limited to devices you control.
 
-**Optional notifications.** From the Home Screen app, enter `/notify`, choose critical events or progress as well, allow notifications and tap **Send test notification**. Repeat on each device. See [WebKit's Home Screen push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+**Optional notifications.** From the Home Screen app, enter `/notify`, choose key events or progress as well, allow notifications and tap **Send test notification**. Progress starts after 3 minutes. The next one comes when there is something new, at least 10 minutes later, or after 30, 60 and 120 minutes without news. Progress never rings. A Pocket page that stays in front for 3 seconds counts as seen, and what you have seen isn't sent.
+
+Alerts show only a status until you choose **Details**, which adds the session name, the current step, the question and the first line of the result. A title then reads like “Done · Sample check”. Pocket asks about this once at the top of the page, on every device. OMP writes that text, and it can include file names. Names of people, companies and amounts stay as written. Pocket removes links, paths and anything that looks like a key, and once a line mentions a password or a code it leaves out that line and everything after it. It still can't catch everything, so keep passwords and codes out of the chat. Repeat on each device. See [WebKit's Home Screen push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+[What the push service can see](../SECURITY.md#notifications)
 
 ## Language
 
@@ -188,8 +195,8 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | Continue a project | With native creation enabled and control of the host, open `/hub` to review tasks, preview sessions and file materials. [Project hub](HUB.en.md) |
 | Choose a workspace | `/isolated` requests a separate workspace. With native creation enabled, `/project` can create an empty project. Register existing folders on the Mac using `./omp-pocket project add "$HOME/omp-pocket" --name "OMP Pocket"` with your own path and name |
 | Retrieve files | Ask OMP to save the result in the current project's `Pocket-Out` folder. Use `/preview` to read it and `/get` for originals |
-| End or leave a session | `/stop` interrupts a task. `/close` can close an idle Pocket-owned window and keep its files and history. Closing the phone app alone can leave a task running |
-| Lost a device | On the Mac use `./omp-pocket devices`, then `./omp-pocket revoke DEVICE_ID` with the ID shown. [Revoke the Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) as well |
+| End or leave a session | `/stop` interrupts a task. `/close` can close an idle Pocket-owned window and keep its files and history. If background work is still running there, you decide whether to keep the window or stop the work with it. Pocket never closes a window by itself while background work runs or while OMP's question to you is open. Closing the phone app alone can leave a task running |
+| Lost a device | Revoke it right away. Until you do, its alerts keep arriving, even after the Access login expires. On the Mac use `./omp-pocket devices`, then `./omp-pocket revoke DEVICE_ID` with the ID shown. [Revoke the Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/) as well |
 
 Native mode can use the Mac's signed-in tools and files outside the workspace. External services require your own installation and permissions. Turning native creation off leaves existing sessions and history access unchanged.
 
@@ -248,12 +255,39 @@ With an external keyboard, hold **Command + Option** or **Ctrl + Alt** and press
 | Command or executable missing | Run `cd ~/omp-pocket` and `./omp-pocket doctor`. Use a current Homebrew Python and the standalone OMP executable |
 | Setup detects an older installation | Stop here and verify the Mac user, config and backups. Do not delete settings, session data or device keys to bypass the check |
 | No PIN or a 403 after login | Check the full allowed email, team, hostname, One-time PIN and AUD. Copy the new AUD if you recreated the application |
+| The menu bar app shows “Connection incomplete” | Run `./omp-pocket doctor` in the Pocket folder. It says what is missing, for example a Bun that is too old |
 | Tunnel offline or 502 | Keep the Mac awake. Compare the route with `./omp-pocket address`, including the exact UNIX path. Check `./omp-pocket status` |
 | A tool appears but cannot run | Confirm the same project works in OMP on that Mac. A registration does not grant access to the service |
-| Only in-app notifications | Launch the Home Screen icon, check iOS notification settings and Focus, then send another test with `/notify` |
+| Only in-app notifications, or “Alerts can't reach this device” | Launch the Home Screen icon, check iOS notification settings and Focus. Then enter `/notify`, choose an alert mode again and send another test |
 | Connection dropped on send | Check whether the Mac received it before resending. Preserve unsent drafts before changing the app or clearing data |
 
 ## Update or stop
+
+**Update Bun first.** Version 2.9.2 and later need Bun 1.4.5 or newer. Older versions have published security problems. The `bun` line of `./omp-pocket doctor` shows the version and path Pocket uses. From 2.9.2 on it also prints the command for your copy.
+
+[Why this version](../SECURITY.md#runtime)
+
+- **From Homebrew.** Run `brew upgrade bun` and check `bun --version`. If Bun came from `brew install oven-sh/bun/bun` and that tap isn't trusted in Homebrew, the upgrade skips it without a message. Replace it with Homebrew's own build using `brew uninstall bun && brew install bun`.
+- **From Bun's own script or the Pocket installer.** Let the copy in `~/.bun/bin` or `~/.local/bin` update itself, for example with `~/.local/bin/bun upgrade`. Don't use this for a Homebrew copy.
+- **Only for Pocket.** If other projects still need your current Bun, leave it alone and put the new one at `~/.config/omp-pocket/bin/bun`. Pocket uses that file first. Run these lines one at a time on a Mac with Apple silicon.
+
+```sh
+cd "$(mktemp -d)"
+curl -fLO https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip
+echo "b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10  bun-darwin-aarch64.zip" | shasum -a 256 -c
+mkdir -p -m 700 ~/.config/omp-pocket ~/.config/omp-pocket/bin
+unzip -jo bun-darwin-aarch64.zip '*/bun' -d ~/.config/omp-pocket/bin
+chmod 700 ~/.config/omp-pocket/bin/bun
+~/.config/omp-pocket/bin/bun --version
+```
+
+Continue only if the third line prints `OK`. The last one should print `1.4.5`. The file has to belong to you and other users must not be able to change it. Otherwise Pocket ignores it and `doctor` says why. Update it later with `~/.config/omp-pocket/bin/bun upgrade`. To go back to the shared Bun, delete the file and restart Pocket. Version 2.9.1 and earlier don't look there.
+
+A running Pocket keeps the old Bun until you stop and start it. `./omp-pocket status` shows a note until then.
+
+**After the update to 2.9.2,** refresh the page from the original icon. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**, on each device. If you go back to an earlier version, alerts show only a status again and the ones not sent yet are lost.
+
+**Quit Menu Bar and Keep Service Running** exits the menu app only. **Stop Pocket Services…** asks for confirmation and defaults to Cancel. Resolve tasks, approvals, pairing requests and drafts first. Wait for transfers and transcription. Release any idle Pocket windows in `/resources` before stopping if desired. Stopping disconnects phones and the dedicated connector without changing Open at Login, pairings or saved files. Use **Check and Start Service** to reconnect.
 
 Back up your private data separately from the source. This includes `~/.config/omp-pocket/`, `~/.local/share/omp-pocket/`, `~/Workspaces/OMP-Pocket/`, your projects and OMP's own records. Keep backups encrypted. Preserve browser data and copy unsent drafts. Wait for running tasks, approvals and uploads to finish before using `./omp-pocket stop`.
 
@@ -261,4 +295,5 @@ Unzip a reviewed version into a separate folder. Retain the old source as a roll
 
 To decommission, revoke devices and disable any login item before stopping Pocket. Remove the Pocket route and its DNS record, verify the site is unreachable, then remove its dedicated tunnel and Access application. Handle domain renewal and model subscriptions with their providers.
 
-[Back to the README](../README.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Security](../SECURITY.md) · [Mac management in Chinese](RESTORE.md)
+[Back to the README](../README.en.md) · [Ubuntu and WSL2](LINUX.en.md) · [Mac management in Chinese](RESTORE.md)
+· [Security](../SECURITY.md)

@@ -548,6 +548,7 @@
 #station .mc-row[data-state="question"] .mc-sign,
 #station .mc-row[data-state="paused"] .mc-sign,
 #station .mc-row[data-state="approval"] .mc-sign,
+#station .mc-row.mc-asks :is(.mc-sign, .mc-when b),
 #station .mc-row:has(.mc-dot) .mc-sign {
   color: var(--accent);
 }
@@ -1067,6 +1068,13 @@ body:is(.type-mode, .shallow, .focus) #sessionHeader #stationOpen {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+#station .mc-row:is([data-state="working"], [data-state="approval"]) .mc-label small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 /* A side-by-side status has to leave enough room for the question,
    including wide fallback fonts. Measure the lane in reading-size units. */

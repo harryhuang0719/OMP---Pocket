@@ -1,22 +1,22 @@
 {
   "bun": {
     "repo": "oven-sh/bun",
-    "tag": "bun-v1.3.14",
+    "tag": "bun-v1.4.5",
     "platforms": {
       "linux-arm64": {
         "asset": "bun-linux-aarch64.zip",
-        "size": 35700603,
-        "sha256": "a27ffb63a8310375836e0d6f668ae17fa8d8d18b88c37c821c65331973a19a3b"
+        "size": 51133631,
+        "sha256": "18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84"
       },
       "linux-x64": {
         "asset": "bun-linux-x64-baseline.zip",
-        "size": 35595658,
-        "sha256": "a063908ae08b7852ca10939bbdc6ceed3ddabce8fb9402dce83d65d73b36e6c7"
+        "size": 51336091,
+        "sha256": "dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463"
       },
       "darwin-arm64": {
         "asset": "bun-darwin-aarch64.zip",
-        "size": 23586433,
-        "sha256": "d8b96221828ad6f97ac7ac0ab7e95872341af763001e8803e8267652c2652620"
+        "size": 39827261,
+        "sha256": "b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10"
       }
     }
   },

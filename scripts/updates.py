@@ -262,8 +262,32 @@ def exchange(app, next_dir, record, restart, start, quiesce=None):
         finally:
             if restart:
                 start()
+        if restart and recorded:
+            raise ValueError(
+                ui(
+                    f"新版没有启动，已换回 {old_version} 并重新启动。",
+                    f"The new version did not start. {old_version} is back and running.",
+                )
+            ) from None
         raise
     return old
+
+
+def tidy(app, keep):
+    """With update.lock held: a killed update cleans up nothing. Its folder holds a download and nothing else.
+    Older copies of the program may hold a file of the owner, so they are only returned."""
+    older = []
+    for path in sorted(app.parent.iterdir()):
+        info = path.lstat()
+        if path.name in keep or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            continue
+        if re.fullmatch(re.escape("." + app.name) + r"\.previous-[0-9a-f]{12}", path.name):
+            older.append(path)
+        elif re.fullmatch(r"\.pocket-update-[a-z0-9_]{8}", path.name) and all(
+            re.fullmatch(r"candidate|SHA256SUMS|OMP-Pocket-[\d.]+\.zip", p.name) for p in path.iterdir()
+        ):
+            shutil.rmtree(path, ignore_errors=True)
+    return older
 
 
 def update(args, repo, private, api):
@@ -366,11 +390,26 @@ def update(args, repo, private, api):
                 selfhost.manage("stop", api)
 
             def start():
-                sp.run([str(app / "omp-pocket"), "start"], cwd=app, check=True, timeout=80)
+                # Exit code 1 also means that it runs and the tunnel is still connecting.
+                done = sp.run([str(app / "omp-pocket"), "start"], cwd=app, check=False, timeout=80)
+                if done.returncode and not selfhost.connected(selfhost.CONTROL):
+                    raise ValueError(
+                        ui("Pocket 没有启动。请运行 ./omp-pocket doctor。", "Pocket did not start. Run ./omp-pocket doctor.")
+                    )
 
             os.chdir(app.parent)
             old = exchange(app, next_dir, record, restart, start, stop)
             print(ui("已切换。保留的上一版位于", "Switched. Previous installation saved in"), old)
+            older = tidy(app, (old.name, scratch.name))
+            if older:
+                print(
+                    ui(
+                        "更早的副本还在。确认里面没有自己的文件，就可以删除：",
+                        "Older copies are still there. Delete them if they hold no files of yours:",
+                    ),
+                    *older,
+                    sep="\n  ",
+                )
             if selfhost.SYSTEM == "linux":
                 print(
                     ui(

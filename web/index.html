@@ -50,6 +50,8 @@
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
 <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 <symbol id="folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+<symbol id="micIcon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></symbol>
+<symbol id="quotaIcon" viewBox="0 0 24 24"><path d="M4 18a10 10 0 1 1 16 0H4ZM12 14l4-6"/><circle cx="12" cy="14" r="1.5"/></symbol>
 <symbol id="notifyIcon" viewBox="0 0 24 24"><path d="M5.7 10a6.3 6.3 0 0 1 12.6 0c0 5.1 2.2 5.1 2.2 7H3.5c0-1.9 2.2-1.9 2.2-7ZM10 20a2.25 2.25 0 0 0 4 0M12 3.7V2"/></symbol>
 <symbol id="saveIcon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
 <symbol id="activityIcon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
@@ -101,6 +103,10 @@
  </div>
 </main>
 <div id="shell" hidden>
+  <div id="notices">
+    <button id="pushLost" hidden type="button" aria-haspopup="dialog" aria-controls="center"><svg aria-hidden="true"><use href="#notifyIcon"/></svg><span>这台设备收不到通知</span><strong>查看</strong><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <div id="alertAsk" hidden role="group" aria-labelledby="alertAskTitle" aria-describedby="alertAskText"><svg aria-hidden="true"><use href="#notifyIcon"/></svg><p><strong id="alertAskTitle">通知里可以写出任务内容了</strong><small id="alertAskText">会显示会话名、步骤和结果，锁屏也能看到，包括其中的人名和金额</small></p><div><button type="button" id="alertAskNo">不用</button><button type="button" id="alertAskYes">开启</button></div></div>
+  </div>
   <div id="station" hidden></div>
   <div id="deviceStrip" aria-hidden="true">
     <img src="/omp/favicon.svg" width="25" height="25" alt="">
@@ -161,7 +167,7 @@
       <button class="square" id="openInfo" aria-label="会话详情与设置" title="会话详情与设置"><svg aria-hidden="true" class=""><use href="#more"/></svg></button>
       </nav>
     </header>
-    <button type="button" hidden id="progress" aria-controls="traceSheet" aria-haspopup="dialog" title="查看任务进度"><i class="pulse"></i><time id="progressTime"></time><span id="progressCount"></span><span id="progressLabel" role="status"></span><svg aria-hidden="true"><use href="#right"/></svg></button>
+    <button type="button" hidden id="progress" aria-controls="traceSheet" aria-haspopup="dialog" title="查看任务进度"><i class="pulse"></i><time id="progressTime"></time><span id="progressLine"><span id="progressCount"></span><span id="progressLabel" role="status"></span><span id="progressMore"></span></span><svg aria-hidden="true"><use href="#right"/></svg></button>
     <div id="reviewBar" hidden>
       <button id="reviewLaunch" type="button" aria-haspopup="dialog" aria-controls="reviewDialog"><svg aria-hidden="true"><use href="#annotate"/></svg><span id="reviewLabel"></span></button>
       <button id="reviewBuild" type="button" aria-haspopup="dialog" aria-controls="reviewDialog"><span>整理为草稿</span><svg aria-hidden="true"><use href="#right"/></svg></button>
@@ -223,6 +229,7 @@
         <form id="composer">
           <button type="button" id="miniKeys" aria-label="切换触屏快捷键" aria-expanded="false" aria-controls="keys" title="展开或收起快捷栏"><svg aria-hidden="true"><use href="#allKeys"/></svg></button><button hidden id="pickAttachment" type="button" title="添加图片或文件 · 最多 4 个，单个 16 MB，共 24 MB" aria-label="添加图片或文件"><svg aria-hidden="true"><use href="#clip"/></svg></button><span class="prompt" aria-hidden="true"><svg aria-hidden="true" class=""><use href="#prompt"/></svg></span>
           <textarea id="input" maxlength="2000" aria-label="消息" rows="1" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="send" placeholder="输入消息或 / 命令" aria-controls="choices" aria-autocomplete="list"></textarea>
+          <button type="button" id="voiceKey" aria-label="语音输入" title="语音输入" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#micIcon"/></svg></button>
           <button type="button" id="kbdDown" aria-label="收起系统键盘" title="收起系统键盘"><svg aria-hidden="true"><use href="#dismissKeys"/></svg></button>
           <button type="submit" id="send" aria-label="发送" disabled><svg aria-hidden="true" class=""><use href="#up"/></svg></button>
         </form>
@@ -243,7 +250,7 @@
           <button id="foldSessions"><svg aria-hidden="true"><use href="#sidebar"/></svg>会话</button>
           <button id="foldNext"><svg aria-hidden="true"><use href="#down"/></svg>最新</button>
         </div>
-        <div id="statusBar"><button type="button" title="工作台" aria-label="工作台" id="statusHome"><svg aria-hidden="true"><use href="#homeIcon"/></svg></button><button id="modelKey" type="button" aria-label="模型与推理设置"><svg aria-hidden="true" class=""><use href="#modelIcon"/></svg><span id="model"></span><span id="effort"></span></button><button id="usageKey" type="button" aria-label="查看上下文"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10Z"/><path d="M14 3.1A9 9 0 0 1 20.9 10H14Z"/></svg><span class="track" aria-hidden="true"><i id="meter"></i></span><span id="usage"></span></button><span id="hint"></span></div>
+        <div id="statusBar"><button type="button" title="工作台" aria-label="工作台" id="statusHome"><svg aria-hidden="true"><use href="#homeIcon"/></svg></button><button id="modelKey" type="button" aria-label="模型与推理设置"><svg aria-hidden="true" class=""><use href="#modelIcon"/></svg><span id="model"></span><span id="effort"></span></button><button id="usageKey" type="button" aria-label="用量中心" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10Z"/><path d="M14 3.1A9 9 0 0 1 20.9 10H14Z"/></svg><span class="track" aria-hidden="true"><i id="meter"></i></span><span id="usage"></span></button><span id="hint"></span></div>
       </div>
     </footer>
   </section>
@@ -455,6 +462,7 @@
   <div class="rcHead"><h2 id="questionHeading">回答 OMP</h2><span id="questionType"></span><button type="button" id="questionClose" aria-label="稍后回答">稍后</button></div>
   <div id="questionScroll" class="sheet-scroll">
     <h3 id="questionTitle" aria-live="polite" aria-atomic="true"></h3>
+    <p id="questionWhy" hidden></p>
     <div id="questionChoices" role="group" aria-labelledby="questionTitle"></div>
     <textarea id="questionText" hidden rows="4" placeholder="输入回答" aria-labelledby="questionTitle" maxlength="2000" autocomplete="off" spellcheck="false"></textarea>
   </div>
@@ -517,6 +525,7 @@
     <ol id="traceCalls"></ol>
     <div id="traceFiles"></div>
   </div>
+  <button type="button" id="traceFinish" aria-controls="leaveRoom" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#clock"/></svg><span></span><svg aria-hidden="true"><use href="#right"/></svg></button>
   <button id="traceTasks" type="button"><svg aria-hidden="true"><use href="#notifyIcon"/></svg>任务中心<svg aria-hidden="true"><use href="#right"/></svg></button>
 </dialog>
 <dialog id="outlineSheet" class="pocket-sheet" aria-labelledby="outlineName">
@@ -583,6 +592,8 @@
   <button id="agentsInfo" type="button" class="reader-action"></button>
   <button id="pickupInfo" type="button" class="reader-action" hidden></button>
   <button id="healthInfo" type="button" hidden><svg aria-hidden="true"><use href="#pulseIcon"/></svg>连接与工具状态<kbd>/health</kbd></button>
+  <button id="usageInfo" type="button" class="reader-action" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#quotaIcon"/></svg>用量中心<kbd>/usage</kbd></button>
+  <button id="voiceInfo" type="button" class="reader-action" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#micIcon"/></svg>语音输入<kbd>/voice</kbd></button>
   <button class="reader-action" type="button" id="bookInfo" aria-haspopup="dialog" aria-controls="books" hidden><svg aria-hidden="true"><use href="#bookmarkIcon"/></svg>消息收藏<kbd>/bookmarks</kbd></button>
   <button class="reader-action" type="button" id="traceInfo" aria-haspopup="dialog" aria-controls="traceSheet" hidden><svg aria-hidden="true"><use href="#activityIcon"/></svg>任务进度<kbd>/progress</kbd></button>
   <button class="reader-action" type="button" id="tryUnread" hidden><svg aria-hidden="true"><use href="#firstNew"/></svg>体验新消息跳转<kbd>/unread</kbd></button>
@@ -659,9 +670,14 @@
     <section id="getView" hidden><p id="getLocation"></p><div id="getContent"></div><div id="recentFiles"></div></section>
     <section id="notifyView" hidden>
       <div id="pushOptions" role="group" aria-label="此设备的通知">
-        <button data-push="all"><span>关键节点和进度<small>长任务运行 90 秒后提醒，之后每 3 分钟一次</small></span></button>
-        <button data-push="important"><span>仅关键节点<small>等待处理、失败、停止和完成</small></span></button>
+        <button data-push="all"><span>关键节点和进度<small>运行 3 分钟时提醒一次，之后有新进展至少隔 10 分钟，没有新进展隔 30 分钟到 2 小时</small></span></button>
+        <button data-push="important"><span>仅关键节点<small>等你处理、失败、停止和完成</small></span></button>
         <button data-push="off"><span>仅应用内<small>关闭这台设备的系统通知</small></span></button>
+      </div>
+      <p id="pushContentLabel" hidden>通知里写什么</p>
+      <div id="pushContent" role="group" aria-labelledby="pushContentLabel" hidden>
+        <button data-detail="on"><span>写明内容<small>会话名、第几步、问题、结果第一句</small></span></button>
+        <button data-detail="off"><span>只写状态<small>例如「任务已完成」</small></span></button>
       </div>
       <p id="pushDetail"></p>
       <button id="pushTest" type="button">发送测试通知</button>
@@ -679,6 +695,10 @@
 <dialog id="leaveRoom" aria-labelledby="leaveTitle" aria-describedby="leaveText">
   <h2 id="leaveTitle">退出当前会话</h2>
   <p id="leaveText"></p>
+  <div id="finishOption" hidden>
+    <p id="finishHint"></p>
+    <button type="button" id="finishClose" aria-describedby="finishHint"></button>
+  </div>
   <button type="button" id="detachOnly" hidden>仅断开手机，保留后台</button>
   <div class="leaveActions"><button type="button" id="cancelLeave">取消</button><button type="button" id="confirmLeave">确认退出</button></div>
 </dialog>

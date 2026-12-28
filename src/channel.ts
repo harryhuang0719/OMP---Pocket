@@ -1,6 +1,7 @@
 // Shared by Bun and Safari. JWE is the message format, HTTPS is still required off loopback.
 // Never accept a peer-selected algorithm or transmit an OMP capability.
 import { validOrigin } from "./work-items.ts";
+import type { VoiceRequest } from "./voice-types.ts";
 import { CompactEncrypt, compactDecrypt, base64url } from "jose";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -17,8 +18,13 @@ export async function importKey(key: string, usages: KeyUsage[] = ["encrypt", "d
 }
 export async function box(key: CryptoKey, value: object, kid?: string) {
   // Binary data lives inside authenticated ciphertext, avoiding a second base64 pass.
-  const packet = value as { message?: { data?: unknown; op?: string }; value?: { bytes?: unknown } };
-  const input = packet.message?.op === "upload" && packet.message?.data instanceof Uint8Array;
+  const packet = value as {
+    message?: { data?: unknown; op?: string; kind?: string };
+    value?: { bytes?: unknown };
+  };
+  const input =
+    (packet.message?.op === "upload" || (packet.message?.op === "voice" && packet.message.kind === "part")) &&
+    packet.message.data instanceof Uint8Array;
   const bytes = input ? packet.message?.data : packet.value?.bytes;
   let type = "omp-pocket-v1",
     plain: Uint8Array<ArrayBuffer>;
@@ -56,7 +62,11 @@ export async function unbox(key: CryptoKey, body: string) {
   const obj = JSON.parse(decoder.decode(binary ? plaintext.subarray(4, len + 4) : plaintext));
   if (binary) {
     const bytes = plaintext.subarray(4 + len);
-    if (typ === "omp-piece-v2" && obj.message?.op === "upload" && obj.message.data === null)
+    if (
+      typ === "omp-piece-v2" &&
+      (obj.message?.op === "upload" || (obj.message?.op === "voice" && obj.message.kind === "part")) &&
+      obj.message.data === null
+    )
       obj.message.data = bytes;
     else if (typ === "omp-file-v1" && obj.value?.bytes === null) obj.value.bytes = bytes;
     else throw Error("type");
@@ -90,7 +100,17 @@ async function post(
   if (peer && (!validOrigin(peer) || path !== "/v1")) throw new Error("origin");
   const id = crypto.randomUUID();
   const body = await box(out, { id, at: Date.now(), message }, kid);
-  const response = await fetch(peer ? peer + "/peer/v1" : path, {
+  const response = await transmit(path, body, keepalive, peer, signal);
+  if (response.status === 401) throw new Ended("expired");
+  if (response.status === 429) throw new Error("rate");
+  if (!response.ok) throw new Error("network");
+  const data = await unbox(input, await response.text());
+  if (data.reply !== id) throw new Error("wrong reply");
+  if (data.error) throw new Refused(data.error);
+  return data.value;
+}
+function transmit(path: string, body: string, keepalive: boolean, peer?: string, signal?: AbortSignal) {
+  return fetch(peer ? peer + "/peer/v1" : path, {
     method: "POST",
     headers: { "Content-Type": peer ? "text/plain" : "application/jose" },
     body,
@@ -101,13 +121,25 @@ async function post(
     referrerPolicy: "no-referrer",
     signal,
   });
-  if (response.status === 401) throw new Ended("expired");
-  if (response.status === 429) throw new Error("rate");
-  if (!response.ok) throw new Error("network");
-  const data = await unbox(input, await response.text());
-  if (data.reply !== id) throw new Error("wrong reply");
-  if (data.error) throw new Refused(data.error);
-  return data.value;
+}
+
+// WebKit may suspend crypto before an unload handler's first await. Seal a
+// one-use, audio-free cancellation while the page is still in the foreground.
+export async function voicePart(keys: Keys, q: Extract<VoiceRequest, { kind: "part" }>, signal: AbortSignal) {
+  if (keys.peer && !validOrigin(keys.peer)) throw Error("origin");
+  const { op, id, room, scope, epoch } = q;
+  const message = { op, id, room, scope, epoch, kind: "cancel" } satisfies VoiceRequest;
+  const cancel = await box(keys.out, { id: crypto.randomUUID(), at: Date.now(), message }, keys.kid);
+  signal.throwIfAborted();
+  const stop = () => {
+    void transmit("/v1", cancel, true, keys.peer, AbortSignal.timeout(4000)).catch(() => {});
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await call(keys, q, signal);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
 }
 export async function pair(invite: string, origin = "", signal?: AbortSignal): Promise<Keys> {
   const key = await importKey(invite);
@@ -122,8 +154,8 @@ export async function pair(invite: string, origin = "", signal?: AbortSignal): P
     expires,
   };
 }
-export const sleeping = (keys: Keys) =>
-  post("/v1", keys.input, keys.out, { op: "away" }, undefined, keys.kid, true, keys.peer);
+export const sleeping = (keys: Keys, hold?: string[]) =>
+  post("/v1", keys.input, keys.out, { op: "away", hold }, undefined, keys.kid, true, keys.peer);
 export const call = (keys: Keys, message: object, signal?: AbortSignal, origin = "") =>
   post(origin + "/v1", keys.input, keys.out, message, signal, keys.kid, false, keys.peer);
 

@@ -74,7 +74,7 @@
 }
 .link-summary,
 .process-summary,
-.process-line,
+.resource-reading,
 #resourceBody h3 {
   display: flex;
   gap: 9px;
@@ -89,7 +89,7 @@
 }
 .link-summary b,
 .process-summary span,
-.process-line b {
+.resource-reading b {
   flex-shrink: 0;
   color: var(--strong);
   font: 530 12px/1.4 var(--term);
@@ -124,9 +124,21 @@
   color: var(--strong);
 }
 .process-summary {
+  flex-wrap: wrap;
+  gap: 3px 8px;
   padding: 8px 4px;
   font-size: 13px;
   border-block: 1px solid var(--line);
+}
+.process-summary time {
+  font: 12px/1.3 var(--term);
+  color: var(--muted);
+}
+.process-summary span {
+  margin-inline-start: auto;
+}
+#center :is(#resourceStatus, .resource-note) {
+  padding: 0;
 }
 #resourceBody h3 {
   margin: 17px 4px 4px;
@@ -177,29 +189,50 @@
   padding-block: 6px;
   border-block-end: 1px solid var(--line);
 }
-.process-line {
-  padding: 9px 4px;
+.process-line,
+.resource-host,
+.resource-speech {
+  padding: 8px 4px;
   border-bottom: 1px solid var(--line);
   font: 13px/1.4 var(--ui);
 }
-.process-line span {
+.resource-reading {
+  align-items: baseline;
+}
+.resource-reading strong {
   min-width: 0;
-}
-.process-line strong,
-.process-line small {
-  display: block;
-  color: var(--text);
   overflow-wrap: anywhere;
-  font-weight: 540;
+  font-weight: 550;
 }
-.process-line small {
-  margin-block-start: 3px;
-  font-size: 12px;
-  font-weight: 450;
-  color: var(--dim);
+.resource-reading b {
+  max-width: 63%;
+  text-align: end;
+  text-wrap: balance;
 }
-.process-line:is([data-state="waiting"], [data-state="busy"]) small {
+.resource-reading + .resource-reading {
+  margin-top: 3px;
+}
+.resource-reading + .resource-reading strong,
+.speech-state b {
+  color: var(--muted);
+  font: 450 12px/1.45 var(--ui);
+}
+.process-children {
+  padding-inline-start: 10px;
+}
+#center .process-facts {
+  font-variant-numeric: tabular-nums;
+}
+.idle-countdown {
+  display: inline-block;
+  color: var(--text);
+}
+#center .process-line:is([data-state="waiting"], [data-state="busy"]) .process-facts,
+#center .finish-close {
   color: var(--accent);
+}
+#center .sample-partial {
+  color: var(--gold);
 }
 #resourceBody .resource-note {
   margin-block-start: 12px;
@@ -261,13 +294,4 @@
     font-size: 12px;
     padding-inline: 2px;
   }
-}
-
-.process-summary time {
-  margin-inline-end: auto;
-  font: 11px/1.3 var(--term);
-  color: var(--dim);
-}
-.process-summary {
-  flex-wrap: wrap;
 }

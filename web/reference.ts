@@ -1,4 +1,6 @@
 import { quantity, msg, onLanguageChange } from "./locale.ts";
+import { noteLine, stateWord } from "./brief.ts";
+import { askingTicket } from "./inbox.ts";
 import { capture } from "./review-proof.ts";
 import { reviews } from "./review.ts";
 import type { Anchor, Annotation } from "./review-model.ts";
@@ -671,6 +673,12 @@ export function reference(o: {
       }
     } else note(current.lab ? msg("测试环境只支持回复预览。") : msg("文件需在可控制的会话里查看。"));
   }
+  // The same word as in its row.
+  function wordOf(t: Ticket) {
+    const room = o.rooms().find((x) => roomRef(x) === t.ref),
+      asks = !!room && askingTicket(room, o.catalog().library?.completed ?? [])?.id === t.id;
+    return stateWord(asks ? "question" : t.kind);
+  }
   async function task(t: Ticket, fast = false) {
     if (!o.allowed()) {
       toast(msg("请先接手控制。"));
@@ -688,8 +696,7 @@ export function reference(o: {
       title.title = r.title;
       if (r.files.length && roomRef(o.current()) === t.ref)
         seen.set(owner, o.catalog().library?.outputs?.[owner]?.stamp ?? "");
-      status.textContent =
-        t.kind === "failed" ? msg("失败") : t.kind === "stopped" ? msg("停止") : msg("已完成");
+      status.textContent = wordOf(t);
       body.replaceChildren();
       if (fast && t.kind === "finished" && !r.missing && t.count === 1 && r.files.length === 1)
         return await receive(r.files[0]);
@@ -711,8 +718,9 @@ export function reference(o: {
         }
       }
       files(r.files);
+      if (r.notice) note(noteLine(r.notice, r.until));
       if (r.answer) text(r.answer);
-      else if (!r.files.length) note(msg("该任务没有可读取的最终回复。可从历史预览原会话。"));
+      else if (!r.files.length && !r.notice) note(msg("该任务没有可读取的最终回复。可从历史预览原会话。"));
       if (r.missing) note(msg("部分原始内容已变化或无法访问。"));
       return !r.missing && (!!r.answer || !!r.files.length || t.kind !== "finished");
     } catch {
@@ -860,6 +868,9 @@ export function reference(o: {
   function update(changed = false) {
     const s = o.current();
     if (active && !valid(generation)) close(false);
+    // The owner may answer below the page, which stays open.
+    if (active && mode === "task" && ticket && status.textContent === stateWord("question"))
+      status.textContent = wordOf(ticket);
     if (changed && active && mode === "reply" && clip?.more) {
       const latest = o.rows().find((row) => row.id === clip!.id);
       if (!latest?.more || (part !== undefined && clip.text !== latest.text)) close(false);

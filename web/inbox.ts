@@ -1,19 +1,42 @@
 import { testRoomLabel } from "./system-copy.ts";
 import { quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, glyph, hhmm } from "./render.ts";
-import { displayTitle, roomRef, type Ticket, type InboxHints, type Organize } from "../src/shared.ts";
+import {
+  displayTitle,
+  roomRef,
+  spokenTitle,
+  type Ticket,
+  type InboxHints,
+  type Organize,
+} from "../src/shared.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
 import { returnDigest } from "./away.ts";
+import { approvalLine, asks, stateWord, waitsFor, waitWord, workLine } from "./brief.ts";
 
 const emptyHints = (): InboxHints => ({ questions: [], projects: [], filenames: {} });
 export type InboxMode = "attention" | "projects" | "all";
 type Section = InboxMode;
 type Block = { key: string; name: string; open?: string; buttons: HTMLElement[] };
+// The result with the question this session waits with, by the same rule as the workbench:
+// Session.carries, and the oldest one of these.
+export function askingTicket(r: Room, tasks: Ticket[]) {
+  if (!asks(r)) return;
+  const ref = roomRef(r),
+    asked = r.askedAt ?? 0;
+  return tasks.findLast(
+    (t) =>
+      t.kind === "finished" &&
+      asked >= t.start - 150 &&
+      asked <= t.at &&
+      (t.room === r.id || (!!ref && t.ref === ref)),
+  );
+}
 export function inboxCount(rooms: Room[], tasks: Ticket[]) {
+  const asked = new Set(rooms.map((r) => askingTicket(r, tasks)));
   return (
-    rooms.filter((r) => (r.waiting ? !r.question?.sent : !!r.queue?.paused)).length +
-    tasks.filter((t) => t.unread).length
+    rooms.filter((r) => waitsFor(r) || (!r.waiting && r.queue?.paused)).length +
+    tasks.filter((t) => t.unread && !asked.has(t)).length
   );
 }
 export function ticketVerb(t: Ticket, fast: boolean) {
@@ -63,7 +86,14 @@ export function createInbox(o: {
     modes = $("inboxModes");
   const quick = $("taskQuick"),
     number = $("inboxCount");
-  const digest = returnDigest({ open: o.open, demo: o.demo });
+  const digest = returnDigest({
+    open: o.open,
+    demo: o.demo,
+    name: (id, ref) => {
+      const r = o.rooms().find((r) => r.id === id || (!!ref && roomRef(r) === ref));
+      return spokenTitle(displayTitle(o.catalog().library?.marks[ref], givenName(ref, r) ?? ""));
+    },
+  });
   let mode: Section = "attention",
     hints = emptyHints(),
     generation = 0,
@@ -128,16 +158,18 @@ export function createInbox(o: {
     const name = /^Mac-[a-f0-9]{8}$/i.test(label) ? msg("Pocket 原生") : label;
     return { name, key: "unregistered/" + name };
   }
-  function alias(ref: string, r?: Room) {
+  function givenName(ref: string, r?: Room) {
     const c = o.catalog(),
       key = ref.slice(2);
-    const base =
+    return (
       (r ? testRoomLabel(r) : undefined) ??
       (ref.startsWith("m:")
         ? c.desktop?.find((x) => x.key === key)?.alias
-        : c.archive?.find((x) => x.short === key)?.alias) ??
-      msg("会话 ") + key;
-    return displayTitle(c.library?.marks[ref], base);
+        : c.archive?.find((x) => x.short === key)?.alias)
+    );
+  }
+  function alias(ref: string, r?: Room) {
+    return displayTitle(o.catalog().library?.marks[ref], givenName(ref, r) ?? msg("会话 ") + ref.slice(2));
   }
   function line(title: string, desc: string, action: string, icon: string, kind: string, run: () => void) {
     const btn = el("button", "jobEntry inboxLine");
@@ -174,9 +206,12 @@ export function createInbox(o: {
       issuer = project(ref, r).name;
     const q = r.question;
     const hint = q && !q.sent ? hints.questions.find((a) => a.room === r.id && a.key === q.id) : undefined;
+    const need = waitsFor(r);
     const ready = !!q && !q.sent && r.access === "control";
     const draft = ready && o.hasDraft(r);
-    const queue = !!r.queue?.paused && !r.waiting;
+    const asked = askingTicket(r, tasks());
+    const reply = asks(r);
+    const queue = !!r.queue?.paused && !r.waiting && !reply;
     const run = () => (queue ? o.openQueue(r.id) : o.visit(r.id));
     let state = r.waiting
       ? ready
@@ -186,25 +221,33 @@ export function createInbox(o: {
         : q?.sent
           ? msg("等待 Mac 确认")
           : msg("需在 Mac 处理")
-      : queue
-        ? msg("队列暂停 · ") + r.queue!.items.length + msg(" 条待发")
-        : r.stopping
-          ? msg("停止中")
-          : r.background
-            ? msg("后台运行")
-            : r.tool
-              ? msg("执行 ") + (r.info?.executing || msg("工具"))
-              : r.working
-                ? msg("运行中")
-                : r.pending
-                  ? msg("排队中")
-                  : msg("就绪");
-    if (r.working && !r.waiting && !queue && r.progress?.steps)
+      : reply
+        ? asked
+          ? when(asked.at)
+          : ""
+        : queue
+          ? msg("队列暂停 · ") + r.queue!.items.length + msg(" 条待发")
+          : r.stopping
+            ? msg("停止中")
+            : r.background
+              ? msg("后台运行")
+              : r.tool
+                ? msg("执行 ") + (r.info?.executing || msg("工具"))
+                : r.working
+                  ? msg("运行中")
+                  : r.pending
+                    ? msg("排队中")
+                    : msg("就绪");
+    const doing = r.working && !r.waiting && !queue && !r.stopping ? workLine(r.now) : "";
+    if (doing) state = doing;
+    else if (r.now?.approve) state = approvalLine(r.now.approve.tool, r.now.approve.doing);
+    else if (r.working && !r.waiting && !queue && r.progress?.steps)
       state += " · " + quantity(r.progress.steps, " 次工具");
-    const parts = grouped ? [] : [issuer];
+    // Elsewhere the heading above the row says what it waits for.
+    const parts = grouped ? [need && stateWord(need)].filter(Boolean) : [issuer];
     if (hint && name !== issuer) parts.push(name);
     const describeOnly = ready && !!hint && parts.length > 0;
-    if (!describeOnly) parts.push(state);
+    if (!describeOnly && state) parts.push(state);
     if (r.access === "view") parts.push(msg("只读"));
     const action = ready
       ? draft
@@ -216,18 +259,21 @@ export function createInbox(o: {
             : msg("回答")
       : queue
         ? msg("看队列")
-        : r.waiting
-          ? msg("查看")
-          : msg("进入");
+        : reply && r.access === "control"
+          ? msg("回复")
+          : need
+            ? msg("查看")
+            : msg("进入");
     const btn = line(
       hint?.title || name,
       parts.join(" · "),
       action,
-      ready ? "enter" : queue ? "list" : r.waiting ? "pc" : r.working ? "activityIcon" : "clock",
-      r.waiting || queue ? "waiting" : r.working ? "live" : "idle",
+      ready || reply ? "enter" : queue ? "list" : r.waiting ? "pc" : r.working ? "activityIcon" : "clock",
+      r.waiting || reply || queue ? "waiting" : r.working ? "live" : "idle",
       run,
     );
     btn.dataset.room = r.id;
+    if (asked) btn.dataset.ticket = asked.id;
     if (describeOnly) btn.querySelector(".jobLabel")!.append(el("span", "inboxAssist", state));
     if (r.working && r.progress && !r.waiting && !queue) {
       const time = el("time", "inboxTime");
@@ -240,19 +286,19 @@ export function createInbox(o: {
     const r = o.rooms().find((r) => roomRef(r) === t.ref),
       name = alias(t.ref, r);
     const filename = hints.filenames[t.id];
-    const state =
-      t.kind === "failed"
-        ? msg("失败")
-        : t.kind === "stopped"
-          ? msg("已停止")
-          : t.count
-            ? quantity(t.count, " 份成果")
-            : t.format === "patch"
-              ? msg("代码改动")
-              : msg("回复");
+    const asking = !!r && askingTicket(r, tasks()) === t;
+    const state = asking
+      ? stateWord("question")
+      : t.kind !== "finished"
+        ? stateWord(t.kind)
+        : t.count
+          ? quantity(t.count, " 份成果")
+          : t.format === "patch"
+            ? msg("代码改动")
+            : msg("回复");
     const projectName = project(t.ref, r).name;
     const source = grouped || (!filename && name === projectName) ? "" : projectName;
-    const showState = t.kind !== "finished" || t.count > 1 || (!source && !filename);
+    const showState = asking || t.kind !== "finished" || t.count > 1 || (!source && !filename);
     const desc = [source, filename && name !== source ? name : "", showState ? state : "", when(t.at)]
       .filter(Boolean)
       .join(" · ");
@@ -314,7 +360,7 @@ export function createInbox(o: {
         }
         entry.buttons.push(button);
       };
-      for (const r of [...rooms].sort((a, b) => Number(b.waiting) - Number(a.waiting)))
+      for (const r of [...rooms].sort((a, b) => Number(!!waitWord(b)) - Number(!!waitWord(a))))
         add(project(roomRef(r), r), roomButton(r, true));
       for (const t of results)
         add(
@@ -340,24 +386,22 @@ export function createInbox(o: {
           host.append(...items);
         }
       };
-      const open = results.filter((t) => t.unread);
-      section(
-        jobs,
-        msg("等你回答"),
-        rooms.filter((r) => r.waiting && r.question && !r.question.sent).map((r) => roomButton(r, false)),
-      );
-      section(
-        jobs,
-        msg("需要处理"),
-        rooms
-          .filter((r) => (r.waiting && !r.question) || (!r.waiting && r.queue?.paused))
-          .map((r) => roomButton(r, false)),
-      );
-      section(
-        past,
-        msg("未完成"),
-        open.filter((t) => t.kind !== "finished").map((t) => receipt(t, false)),
-      );
+      const asked = new Set(rooms.map((r) => askingTicket(r, results)));
+      const open = results.filter((t) => t.unread && !asked.has(t));
+      for (const need of ["question", "approval", "waiting"] as const)
+        section(
+          jobs,
+          stateWord(need),
+          rooms
+            .filter((r) => (waitsFor(r) || (!r.waiting && r.queue?.paused && "waiting")) === need)
+            .map((r) => roomButton(r, false)),
+        );
+      for (const kind of ["failed", "stopped"] as const)
+        section(
+          past,
+          stateWord(kind),
+          open.filter((t) => t.kind === kind).map((t) => receipt(t, false)),
+        );
       section(
         past,
         msg("新成果"),

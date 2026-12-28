@@ -12,7 +12,7 @@ export type ProjectGroup = {
   last: number;
 };
 export const waiting = (i: DashboardItem) =>
-  i.state === "question" || i.state === "approval" || i.state === "paused";
+  i.state === "question" || i.state === "approval" || i.state === "paused" || !!i.asks;
 export const working = (i: DashboardItem) => i.state === "queued" || i.state === "working";
 const recent = (a: DashboardItem, b: DashboardItem) => b.at - a.at;
 const rank = (i: DashboardItem) => (waiting(i) ? 0 : working(i) ? 1 : 2);
@@ -68,7 +68,7 @@ export function projectGroups(
     const title = displayTitle(marks[item.ref], names.get(item.ref) ?? item.title);
     const receipt = { ...item, title, room: online.get(item.ref)?.room ?? "" };
     group.results.push(receipt);
-    if (item.unread) group.attention.push(receipt);
+    if (item.unread || item.asks) group.attention.push(receipt);
     group.last = Math.max(group.last, item.at);
   }
   for (const g of groups) {

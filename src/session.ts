@@ -1,5 +1,9 @@
 import { Delegates } from "./delegates.ts";
+import { HostJobs, type Source } from "./host-jobs.ts";
+import type { Processes } from "./memory.ts";
 import { RunLog } from "./run-log.ts";
+import { NativeUsage } from "./session-usage.ts";
+import type { SessionUsage } from "./usage-types.ts";
 import { Transcript } from "./transcript.ts";
 import { compactText } from "./reply-parts.ts";
 import {
@@ -20,6 +24,7 @@ import {
   type SessionState,
 } from "@oh-my-pi/pi-wire";
 import { answer, question, type Prompt } from "./questions.ts";
+import { Brief, byPerson, clip, isolatedText, outward, trouble, troubleText, type Reason } from "./brief.ts";
 import { createHash } from "node:crypto";
 
 import type { ImageContent } from "@oh-my-pi/pi-wire";
@@ -27,6 +32,7 @@ export type Mode = "view" | "control";
 export type Action = "followUp" | "steer" | "stop";
 export type Outbound = Extract<GuestFrame, { t: "prompt" | "abort" | "ui-response" }>;
 export type Role = "phone" | "mac" | "assistant" | "command" | "output" | "tool" | "error";
+type Run = { kind: string; start: number; at: number; reply: boolean };
 export type RoomInfo = {
   kind: "workspace" | "share" | "lab";
   short: string;
@@ -135,11 +141,78 @@ export class Session {
   readonly id = crypto.randomUUID();
   readonly started = Date.now();
   expires = this.started + 60 * 60 * 1000;
+  // How long an unused link to a session on this computer stays. Counted from
+  // the last finished task, and never cutting off one that is still going.
+  static readonly linkMs = 12 * 3600_000;
+  private static readonly longestMs = 7 * 86400_000;
   info?: RoomInfo;
   private actions = 0;
   private result: "failed" | "stopped" | undefined;
   private steps = 0;
   private readonly log = new RunLog();
+  private readonly brief = new Brief();
+  get outcome() {
+    return this.brief.outcome;
+  }
+  // When a person last wrote here, by whatever means. History does not count.
+  wrote = 0;
+  // The last run ended with a question to the owner, who has not written since. Alerts,
+  // the workbench and everything that closes a window by itself read this one state.
+  get asks() {
+    // A message on its way is the answer already.
+    const answered =
+      !!this.pending || this.queuedOnHost > 0 || (this.queue.items.length > 0 && !this.queue.paused);
+    return !answered && this.brief.asks(this.tasking ? this.turnBegan : undefined);
+  }
+  // Is this the run in which OMP asked what is still open? Then its result carries the
+  // question, whatever OMP has said or done by itself since.
+  carries({ kind, start, at }: Omit<Run, "reply">) {
+    const { askedAt } = this.brief;
+    return kind === "finished" && this.asks && askedAt >= start - 150 && askedAt <= at;
+  }
+  // One line about the latest finished run, for the home page.
+  summary(run: Run, asks = this.carries(run)): { why?: Reason; until?: number; note?: string; asks?: true } {
+    const { kind, start, at, reply } = run;
+    const { outcome } = this.brief,
+      cause = kind === "failed" && this.brief.cause(start, at);
+    if (cause) return { why: cause.kind, until: cause.until };
+    if (kind !== "finished") return {};
+    const { line, ask, note } = this.say(kind, 0);
+    // While an earlier result has the question, this one has only what its own run said.
+    const from = asks || !this.asks ? 0 : start - 150;
+    // OMP may have said more since, in a run of its own that is still going on.
+    const said =
+      reply && outcome && outcome.at <= at
+        ? [outcome.at >= from ? line : "", (outcome.noted ?? 0) <= at ? note : ""]
+        : [];
+    const text = [asks ? ask : "", ...said]
+      .filter((s) => s && /[\p{L}\p{N}]/u.test(s))
+      .join(" ")
+      .replace(/([。？！]) /g, "$1");
+    return { ...(text ? { note: clip(text, 120) } : {}), ...(asks ? { asks } : {}) };
+  }
+  // Why a run failed and what to do now.
+  advice(run: Run): { notice?: string; until?: number } {
+    const { why, until } = this.summary(run);
+    return why ? { notice: this.reasonText(why), ...(until ? { until } : {}) } : {};
+  }
+  // Read only while an alert is being written. push.ts decides which device may see it.
+  say(kind: string, start: number, extra?: { leftover?: number; still?: number }) {
+    const open = this.pendingQuestion()?.entry;
+    const words = this.brief.say(kind, start, open && !open.sent ? open.public : undefined, extra);
+    return words.ask && kind === "finished" && !this.asks ? { ...words, ask: "" } : words;
+  }
+  private nativeUsage?: NativeUsage;
+  sessionUsage(): SessionUsage {
+    this.expire();
+    requireThat(this.live && !this.ended && this.allowReplies, 410, "closed");
+    const totals = this.nativeUsage?.summary(this.selectedMac ? undefined : this.started);
+    return {
+      ...(totals ?? { source: "unavailable" }),
+      context: this.info?.tokens,
+      window: this.info?.window,
+    };
+  }
   private readonly delegates = new Delegates();
   private get canInspectAgents() {
     return this.live && !this.ended && !this.lab && this.info?.kind === "share" && this.access === "control";
@@ -183,6 +256,8 @@ export class Session {
   }
   private waitForParent() {
     if (
+      this.run ||
+      this.loop ||
       this.wake ||
       this.working ||
       !this.canInspectAgents ||
@@ -201,6 +276,7 @@ export class Session {
   }
   private newTurn() {
     this.resuming = false;
+    this.brief.go();
     this.delegates.begin();
     this.log.begin();
     this.result = undefined;
@@ -208,60 +284,141 @@ export class Session {
     this.turnBegan = Date.now();
   }
   private turnBegan = 0;
-  // Native OMP can detach a long bash tool and end the assistant turn before
-  // the job completes. Keep only opaque job IDs. Never forward payloads or args.
-  private backgroundJobs = new Set<string>();
+  // OMP ends every model loop with agent_end and says whether the run is over.
+  // "open": a retry, a continuation or outside work resumes it. "over": nothing
+  // will. undefined: a loop is active, or an older OMP that does not say.
+  private run?: "open" | "over";
+  // An error or abort OMP has recorded but may still recover from.
+  private verdict?: "failed" | "stopped";
+  private retry = 0;
+  // Start of the finished run after which OMP went on by itself.
+  private after = 0;
+  // Whether it did, or the owner wrote on the Mac, shows in the frame after the start.
+  private unclear = false;
+  // Compaction between two runs is upkeep, not a task of the owner.
+  private upkeep = false;
+  private get tasking() {
+    return this.running && !this.upkeep;
+  }
+  // Never forward commands, arguments or output.
+  private readonly jobs = new HostJobs();
+  watchProcesses(read: () => Processes | undefined) {
+    this.jobs.processes = read;
+  }
   private get running() {
-    return this.working || this.backgroundJobs.size > 0 || this.agentJobs > 0 || !!this.wake;
+    if (this.working || this.run === "open" || this.loop) return true;
+    return this.run !== "over" && (this.jobs.waiting > 0 || this.agentJobs > 0 || !!this.wake);
   }
-  private trackJob(details: unknown) {
-    const job = (details as { async?: { state?: unknown; jobId?: unknown } } | null)?.async;
-    if (job?.state !== "running" || typeof job.jobId !== "string" || !job.jobId || job.jobId.length > 512)
-      return false;
-    this.backgroundJobs.add(job.jobId);
-    return true;
+  // Commands and child agents that go on although the run is over.
+  get leftover() {
+    if (this.running || !this.live || this.info?.kind !== "share" || this.lab) return 0;
+    return this.jobs.left() + this.agentJobs;
   }
-  private jobResults(details: unknown) {
-    if (this.canInspectAgents) this.delegates.jobs(details);
-    const jobs = (details as { jobs?: unknown } | null)?.jobs;
-    if (!Array.isArray(jobs)) return;
-    for (const item of jobs) {
-      if (!item || typeof item.jobId !== "string" || !this.backgroundJobs.has(item.jobId)) continue;
-      if (
-        ![
-          "completed",
-          "failed",
-          "cancelled",
-          "canceled",
-          "timed_out",
-          "timeout",
-          "aborted",
-          "error",
-        ].includes(item.status)
-      )
-        continue;
-      this.backgroundJobs.delete(item.jobId);
-      const ok = item.status === "completed",
-        stopped = ["cancelled", "canceled", "aborted"].includes(item.status);
-      if (!ok) {
+  // What goes on in the background, as the agent describes it.
+  get backgroundWork() {
+    return this.running ? this.jobs.work(true) : this.leftover ? this.jobs.work() : [];
+  }
+  private get awaited() {
+    return this.jobs.expected + this.agentJobs;
+  }
+  // Once a second, for what OMP does not say: `/clear` on the Mac drops a
+  // waiting run with its jobs, and a quick command just ends. A Stop during the
+  // wait takes effect at once, so never keep the phone locked for long.
+  private paused = 0;
+  private pausedFor = 0;
+  private unnamed = false; // OMP waits for something it gave no id.
+  // A model loop began and OMP has not sent its end. After a job's report OMP
+  // calls itself idle before its stop hooks run, and a hook can go on working.
+  private loop = false;
+  // The run was given up without its end from OMP, which may still be at work.
+  unended = false;
+  private shownLeftover = 0;
+  tick() {
+    const endless = this.retry || this.agentJobs || this.unnamed,
+      limit = this.stopRequested ? 10_000 : endless ? Infinity : this.jobs.patience,
+      same = (this.run === "open" || this.loop) && !this.working && this.awaited === this.pausedFor;
+    // Counted in ticks, so the time this computer sleeps is left out. When a job
+    // ends, OMP goes on in a moment or never, so the count starts again.
+    this.paused = same ? this.paused + 1 : 0;
+    this.pausedFor = this.awaited;
+    if (this.paused * 1000 > limit) {
+      const lost = this.loop && !this.stopRequested; // Its last word stands.
+      this.unended = this.loop || this.stopRequested;
+      this.run = "over";
+      this.loop = false;
+      if (lost) this.finishRun();
+      else this.judge("stopped");
+      this.scheduleQueued(); // No frame may come any more to do it.
+    } else if (this.leftover === this.shownLeftover) return;
+    this.shownLeftover = this.leftover;
+    this.change();
+  }
+  private jobDetails(details: unknown, source: Source) {
+    const { started, settled } = this.jobs.note(details, source),
+      live = source.at === undefined;
+    const helpers =
+      live && settled.length && this.canInspectAgents ? this.delegates.jobs({ jobs: settled }) : undefined;
+    for (const { jobId, status } of settled) {
+      const known = this.jobs.settle(jobId);
+      // A child agent has its own list. OMP's report names it all the same.
+      if (status === "failed" && (known || source.delivered || helpers?.has(jobId))) this.brief.broke = true;
+      if (!known || !live) continue;
+      const ok = status === "completed",
+        stopped = status === "cancelled";
+      // The agent reads this outcome and has the last word on the task. Only
+      // an OMP that ended its turn without saying more leaves it to the job.
+      if (!ok && !this.working && !this.run && !this.loop) {
         this.result = stopped ? "stopped" : "failed";
         this.interrupted(this.result);
       }
       if (this.selectedMac) this.append("tool", "后台任务  " + (ok ? "完成" : stopped ? "已停止" : "失败"));
       this.actions++;
     }
+    return started;
+  }
+  // OMP retries an overloaded model, and goes on after an interjection. The
+  // outcome of a task is what stands when its run is over.
+  private judge(verdict: "failed" | "stopped") {
+    this.verdict = verdict;
+    if (!this.working && this.run !== "open" && !this.loop) this.finishRun();
+  }
+  private finishRun() {
+    this.log.stop(Date.now());
+    // An error that OMP was about to retry when the owner stopped it is no failure.
+    const verdict = this.stopRequested ? "stopped" : this.verdict;
+    this.brief.end(!verdict);
+    this.verdict = undefined;
+    this.stopRequested = false;
+    this.retry = 0;
+    if (this.run === "over") this.jobs.release(verdict === "stopped");
+    if (!this.lab && this.info?.kind === "share")
+      this.expires = Math.max(this.expires, Date.now() + Session.linkMs);
+    if (!verdict) return;
+    this.result = verdict;
+    this.interrupted(verdict);
+    this.notice = verdict === "stopped" ? "本轮已停止。" : this.reasonText(this.brief.failure?.kind);
+  }
+  private reasonText(kind: Reason = "other") {
+    return (this.info?.kind === "workspace" && isolatedText[kind]) || troubleText[kind];
   }
   get taskState() {
     return {
       id: this.id,
-      working: this.running,
+      working: this.tasking,
       waiting: this.needsInput,
       stopping: this.stopRequested,
       result: this.result,
       steps: this.steps,
       start: this.turnBegan,
+      after: this.after,
+      unclear: this.unclear,
+      asks: this.asks,
+      adds: this.brief.adds,
+      leftover: this.leftover,
+      backgroundWork: this.backgroundWork,
       tool: this.info?.executing,
       live: this.live && !this.ended,
+      mark: this.brief.mark,
     };
   }
   runLog() {
@@ -288,6 +445,9 @@ export class Session {
   get needsInput() {
     return this.waiting.size > 0;
   }
+  get hasUnsettledInput() {
+    return !!(this.pending || this.saved || this.turnGuard || this.queue.items.length || this.queuedOnHost);
+  }
   get resourceState(): "waiting" | "queued" | "busy" | undefined {
     if (this.needsInput) return "waiting";
     if (this.queue.items.length || this.queuedOnHost) return "queued";
@@ -303,6 +463,10 @@ export class Session {
       !this.saved &&
       this.queuedOnHost === 0
     );
+  }
+  // Closing the window now would cut nothing short, and take no question away.
+  get closable() {
+    return this.releasable && !this.leftover && !this.unended && !this.asks;
   }
   receiptFor(tx: string) {
     return this.receipts.get(tx)?.status ?? "unknown";
@@ -327,7 +491,10 @@ export class Session {
   }
   clearLines(onlyTail = false) {
     if (onlyTail) this.items.clearTail();
-    else this.items.clear();
+    else {
+      this.items.clear();
+      this.brief.begin(); // A question goes with its conversation.
+    }
     this.stream = "";
     this.saved = null;
     this.notice = "";
@@ -377,10 +544,17 @@ export class Session {
   warning(text: string) {
     if (this.working || this.queue.items.length || this.turnGuard) {
       this.result = text === "本轮已停止。" ? "stopped" : "failed";
+      this.brief.end(false);
       this.interrupted(this.result);
     }
     this.notice = text;
     this.change();
+  }
+  // Failures that OMP reports beside the messages, not in one.
+  private overflow = false;
+  failed(cause: unknown) {
+    this.brief.fails(cause);
+    this.warning(this.reasonText(this.brief.failure?.kind));
   }
   private welcomed = false;
   get awaitingWelcome() {
@@ -440,6 +614,8 @@ export class Session {
   private lastSend = { at: 0, hash: "" };
   live = false;
   ended = false;
+  // The title in OMP, "" for none. The alias of a session on the Mac may be its folder with a number.
+  called?: string;
   constructor(
     public alias: string,
     readonly access: Mode,
@@ -452,7 +628,14 @@ export class Session {
   ) {}
   beforeClose?: () => void;
   expire() {
-    if (Date.now() >= this.expires) this.close();
+    const now = Date.now();
+    if (now < this.expires) return;
+    const inUse =
+      this.live &&
+      !this.lab &&
+      (this.running || this.needsInput || this.hasUnsettledInput || !!this.leftover || this.asks);
+    if (inUse && now < this.started + Session.longestMs) this.expires = now + 10 * 60_000;
+    else this.close();
   }
   close() {
     if (this.ended) return;
@@ -470,13 +653,14 @@ export class Session {
     this.live = false;
     this.ended = true;
     this.items.clear();
+    this.nativeUsage = undefined;
     this.stream = "";
     this.pending = null;
     this.receipts.clear();
     this.seen.clear();
     this.waiting.clear();
     this.runningTools.clear();
-    this.backgroundJobs.clear();
+    this.jobs.clear();
     this.cancelWake();
     this.drop();
     this.change();
@@ -484,6 +668,7 @@ export class Session {
   private state(s: SessionState) {
     if (this.queuedOnHost !== s.queuedMessageCount) this.actions++;
     this.queuedOnHost = s.queuedMessageCount;
+    this.called = typeof s.sessionName === "string" ? s.sessionName : "";
     const m = s.model;
     const safe = (v: unknown) =>
       typeof v === "string" && /^[a-zA-Z0-9_.:@/+~-]{1,108}$/.test(v) ? v : undefined;
@@ -501,45 +686,59 @@ export class Session {
       window: numeric(s.contextUsage?.contextWindow),
       yolo: this.lab ? true : undefined,
     };
-    if (!this.working && !this.wake && !this.agentJobs && (s.isStreaming || s.isCompacting || s.isRetrying)) {
+    const idle = !this.tasking;
+    // A new link knows of no run. Unless OMP was at work already, there was none.
+    this.upkeep =
+      this.run !== "open" &&
+      !this.loop &&
+      (!this.working || this.upkeep) &&
+      !!s.isCompacting &&
+      !s.isStreaming &&
+      !s.isRetrying;
+    if (idle && !this.upkeep && (s.isStreaming || s.isCompacting || s.isRetrying)) {
       this.turnBegan = Date.now();
       this.result = undefined;
       this.steps = 0;
       this.log.begin();
     }
-    if (s.isStreaming) this.resetGuard();
-    this.working = s.isStreaming || !!s.isCompacting || !!s.isRetrying || !!s.isAborting;
-    if (s.isAborting) {
-      this.result = "stopped";
-      this.interrupted("stopped");
+    if (s.isStreaming) {
+      this.resetGuard();
+      this.loop = true; // Its end is still to come, also when Pocket has linked in the middle.
     }
+    this.working = s.isStreaming || !!s.isCompacting || !!s.isRetrying || !!s.isAborting;
+    if (s.isAborting) this.verdict = "stopped";
     if (!this.working) {
-      if (this.turnBegan && !this.running) this.log.stop(Date.now());
       this.info.executing = undefined;
       this.stream = "";
       this.runningTools.clear();
-      this.stopRequested = false;
+      if (this.run !== "open" && !this.loop) {
+        this.stopRequested = false;
+        if (this.verdict) this.finishRun();
+        else if (this.turnBegan && !this.running) this.log.stop(Date.now());
+      }
     }
   }
   private entry(e: SessionEntry, historical = false) {
     if (!e.id || this.seen.has(e.id)) return;
     this.seen.add(e.id);
-    if (!historical && e.type === "custom_message" && e.customType === "async-result") {
-      this.jobResults(e.details);
-      this.resuming = false;
-      if (!this.delegates.awaitingResult) this.cancelWake();
+    // The journal shows what was started before this link was opened.
+    const written = historical ? Date.parse(e.timestamp) || 0 : undefined;
+    if (e.type === "custom_message" && e.customType === "async-result") {
+      this.jobDetails(e.details, { at: written, delivered: true });
+      if (!historical) {
+        this.resuming = false;
+        if (!this.delegates.awaitingResult) this.cancelWake();
+      }
     }
-    if (
-      !historical &&
-      e.type === "message" &&
-      e.message.role === "toolResult" &&
-      e.message.toolName === "bash"
-    )
-      this.trackJob(e.message.details);
+    if (e.type === "message" && e.message.role === "assistant") this.jobs.calls(e.message.content);
+    if (e.type === "message" && e.message.role === "toolResult")
+      this.jobDetails(e.message.details, { at: written, call: e.message.toolCallId });
     if (this.seen.size > 2048) this.seen.delete(this.seen.values().next().value!);
     let text = "",
       role: Role | undefined,
       receipt: string | undefined;
+    const at = historical ? Date.parse(e.timestamp) : Date.now();
+    this.brief.entry(e, at || Date.now(), historical);
     if (
       e.type === "custom_message" &&
       e.customType === COLLAB_PROMPT_MESSAGE_TYPE &&
@@ -569,11 +768,16 @@ export class Session {
         role = "mac";
       }
       if (m.role === "assistant") {
+        if (this.nativeUsage && !("synthetic" in m && m.synthetic)) this.nativeUsage.record(m);
         this.stream = "";
-        if (!historical && (m.stopReason === "error" || m.stopReason === "aborted")) {
-          this.result = m.stopReason === "aborted" ? "stopped" : "failed";
-          this.interrupted(this.result);
-          this.notice = m.stopReason === "aborted" ? "本轮已停止。" : "OMP 返回错误，请在 Mac 查看详情。";
+        if (!historical) {
+          this.resuming = false;
+          if (m.stopReason === "error" || m.stopReason === "aborted")
+            this.judge(m.stopReason === "aborted" ? "stopped" : "failed");
+          else {
+            this.verdict = undefined;
+            this.retry = 0;
+          }
         }
         if (m.stopReason === "stop" || m.stopReason === "length") {
           text = textOnly(m.content);
@@ -581,21 +785,20 @@ export class Session {
         }
       }
     }
+    if (!historical && (e.type === "message" || e.type === "custom_message")) this.unclear = false;
+    if (byPerson(e)) {
+      if (!historical) {
+        this.wrote = Date.now();
+        this.after = 0;
+        if (this.resuming) this.newTurn();
+      }
+      // On native re-attach the last message from a person is a better
+      // estimate than the time the guest socket was opened. A verified upgrade
+      // receipt, if present, will supply the exact clock.
+      else if (this.working && at > 0 && at <= Date.now()) this.turnBegan = at;
+    }
     if (!role || !text) return;
-    if (!historical && this.resuming && (role === "mac" || role === "phone")) this.newTurn();
-    const at = historical ? Date.parse(e.timestamp) : Date.now();
-    // On native re-attach the last non-synthetic human message is a better
-    // estimate than the time the guest socket was opened. A verified upgrade
-    // receipt, if present, will supply the exact clock.
-    if (
-      historical &&
-      this.working &&
-      role !== "assistant" &&
-      Number.isFinite(at) &&
-      at > 0 &&
-      at <= Date.now()
-    )
-      this.turnBegan = at;
+    if (role !== "assistant") this.nativeUsage?.prompt();
     const synthetic = e.type === "message" && "synthetic" in e.message && e.message.synthetic;
     this.items.record(
       role,
@@ -633,6 +836,7 @@ export class Session {
       this.left = f.entryCount;
       this.live = this.left === 0;
       this.state(f.state);
+      if (this.allowReplies) this.nativeUsage = new NativeUsage();
       this.change();
       return;
     }
@@ -645,7 +849,15 @@ export class Session {
       if (this.selectedMac) {
         for (const entry of f.entries)
           if (entry.type === "message" || entry.type === "custom_message") this.entry(entry, true);
-      }
+      } else
+        // A window shared from the Mac shows no history here. Only the opaque job numbers are read.
+        for (const e of f.entries) {
+          const at = Date.parse(e.timestamp) || 0;
+          if (e.type === "custom_message" && e.customType === "async-result")
+            this.jobDetails(e.details, { at, delivered: true });
+          else if (e.type === "message" && e.message.role === "toolResult")
+            this.jobDetails(e.message.details, { at, call: e.message.toolCallId });
+        }
       this.left -= f.entries.length;
       if (f.final !== (this.left === 0)) return this.close();
       this.live = this.left === 0;
@@ -674,21 +886,33 @@ export class Session {
             ? question(f.request)
             : undefined,
         );
+        this.brief.asked(f.request, this.waiting.get(f.request.reqId)?.public);
         break;
       case "ui-request-end":
         this.actions++;
         this.waiting.delete(f.reqId);
+        this.brief.answered(f.reqId);
         break;
       case "entry":
         this.entry(f.entry);
         break;
       case "event": {
         const e = f.event;
+        this.brief.event(e);
         switch (e.type) {
           case "agent_start":
-            this.resuming = (!!this.wake || hadChildren) && !this.pending;
+            this.resuming = !this.pending && (this.run ? this.run === "open" : !!this.wake || hadChildren);
+            this.after = this.run === "over" && !this.pending ? this.turnBegan : 0;
+            this.unclear = this.after > 0;
+            this.run = undefined;
+            this.unnamed = false;
+            this.paused = 0;
+            this.loop = true;
+            this.upkeep = false;
+            this.stopRequested = false;
             this.cancelWake();
-            if (!this.resuming) this.newTurn();
+            if (this.resuming) this.log.resume();
+            else this.newTurn();
             this.runningTools.clear();
             if (this.info) this.info.executing = undefined;
             this.resetGuard();
@@ -696,23 +920,51 @@ export class Session {
             this.working = true;
             this.notice = "";
             break;
-          case "agent_end":
-            this.resuming = false;
+          case "agent_end": {
+            // Sent on every link, see docs/rpc.md of OMP, but not in its wire types.
+            const { isTerminal } = e as { isTerminal?: boolean };
+            // No loop was active and work OMP would report on still runs: the
+            // owner pressed Esc on the Mac to end the wait.
+            if (isTerminal && !this.working && this.awaited) this.verdict = "stopped";
+            this.resuming = this.unclear = this.unended = false;
+            this.loop = false;
             this.delegates.settle();
-            this.log.stop(Date.now());
             if (this.info) this.info.executing = undefined;
             this.actions++;
             this.working = false;
-            this.stopRequested = false;
             this.stream = "";
             this.runningTools.clear();
+            this.run = isTerminal === false ? "open" : isTerminal === true ? "over" : undefined;
+            this.unnamed = this.run === "open" && !this.awaited;
+            if (this.run !== "open") this.finishRun();
             break;
+          }
+          case "auto_retry_start" as string:
+            this.retry = Number((e as { attempt?: unknown }).attempt) || 1;
+            break;
+          case "auto_retry_end" as string: {
+            const { success, finalError } = e as { success?: unknown; finalError?: unknown };
+            // Esc on the Mac between two attempts. OMP has no other sign of it.
+            if (finalError === "Retry cancelled") this.verdict = "stopped";
+            else if (success === false && !this.verdict) {
+              // The model sent nothing several times. OMP gives up without an error entry.
+              this.brief.fails(finalError);
+              this.verdict = "failed";
+            }
+            break;
+          }
           case "tool_execution_start":
+            this.unclear = false;
             if (this.canInspectAgents && e.toolName === "task") this.delegates.open(e.toolCallId);
             this.actions++;
             if (!this.runningTools.has(e.toolCallId)) this.steps++;
             if (!this.runningTools.has(e.toolCallId)) this.runningTools.set(e.toolCallId, Date.now());
-            this.log.start(e.toolCallId, e.toolName, this.runningTools.get(e.toolCallId)!);
+            this.log.start(
+              e.toolCallId,
+              e.toolName,
+              this.runningTools.get(e.toolCallId)!,
+              outward(e.intent, 100),
+            );
             if (this.info) this.info.executing = this.log.executing;
             break;
           case "tool_execution_update": {
@@ -727,7 +979,7 @@ export class Session {
               this.delegates.tool(e.toolCallId, e.result, true, e.isError);
             const background =
               (e.toolName === "task" && this.agentJobs > 0) ||
-              (e.toolName === "bash" && this.trackJob((e.result as { details?: unknown } | null)?.details));
+              this.jobDetails((e.result as { details?: unknown } | null)?.details, { call: e.toolCallId });
             const began = this.runningTools.get(e.toolCallId);
             this.runningTools.delete(e.toolCallId);
             this.log.finish(
@@ -762,12 +1014,26 @@ export class Session {
           }
           case "message_update":
             if (e.message.role !== "assistant") return;
+            this.retry = 0; // The model answers again.
+            this.unclear = false;
             this.stream = compactText(textOnly(e.message.content), true);
             break;
           case "message_end":
             if (e.message.role !== "assistant") return;
             this.stream = "";
             break;
+          case "auto_compaction_start":
+            this.overflow = e.reason === "overflow";
+            return;
+          case "auto_compaction_end":
+            // The model refused the conversation and this way to shorten it did
+            // not work. OMP tries the next one, or the run ends without an error
+            // entry. So the end of the run decides, and an answer clears it.
+            if (this.overflow && !e.willRetry && !e.aborted) {
+              this.brief.fails("maximum context");
+              this.judge("failed");
+            }
+            return;
           default:
             return;
         }
@@ -977,8 +1243,13 @@ export class Session {
   }
   snapshot() {
     const prompt = this.pendingQuestion()?.entry;
-    const jobs = this.backgroundJobs.size + this.agentJobs;
+    // A paused run may also wait for something that has no id of its own.
+    const jobs = this.awaited || (this.run === "open" && !this.retry ? 1 : 0);
+    const leftover = this.leftover,
+      backgroundWork = this.backgroundWork;
     const agents = this.canInspectAgents ? this.delegates.counts() : undefined;
+    const now = this.brief.view(this.tasking),
+      asks = this.asks;
     return {
       ...(prompt ? { question: { id: prompt.public.id, sent: prompt.sent } } : {}),
       id: this.id,
@@ -988,10 +1259,15 @@ export class Session {
       expires: this.expires,
       lab: this.lab,
       working: this.running,
-      ...(!this.working && jobs ? { background: jobs } : {}),
+      ...(!this.working && this.running && jobs ? { background: jobs } : {}),
+      ...(this.run === "open" ? { resumes: true } : {}),
+      ...(leftover ? { leftover } : {}),
+      ...(backgroundWork.length ? { backgroundWork } : {}),
+      ...(this.running && this.retry ? { retry: this.retry } : {}),
       ...(agents ? { agents, agentTick: this.delegates.tick } : {}),
       waiting: this.waiting.size > 0,
-      ...(this.running && this.turnBegan ? { progress: { start: this.turnBegan, steps: this.steps } } : {}),
+      ...(asks ? { asks, askedAt: this.brief.askedAt } : {}),
+      ...(this.tasking && this.turnBegan ? { progress: { start: this.turnBegan, steps: this.steps } } : {}),
       tool: this.runningTools.size > 0,
       stopping: this.stopRequested,
       rows: this.items.tail(),
@@ -1009,6 +1285,10 @@ export class Session {
         : {}),
       saved: this.saved ? { ...this.saved } : null,
       notice: this.notice,
+      ...(now ? { now } : {}),
+      ...(this.notice === this.reasonText("quota") && this.brief.failure?.until
+        ? { until: this.brief.failure.until }
+        : {}),
     };
   }
   send(id: string, action: Action, raw: string, images?: ImageContent[], metadataOnly = false) {
@@ -1037,10 +1317,11 @@ export class Session {
     requireThat(this.receipts.size < 1024, 429, "budget");
     const now = Date.now();
     if (action === "stop") {
-      requireThat(this.working && !this.stopRequested, 409, "idle");
+      requireThat((this.working || this.loop || this.run === "open") && !this.stopRequested, 409, "idle");
       this.interrupted("stopped");
       this.stopRequested = true;
       this.result = "stopped";
+      this.paused = 0;
     } else {
       requireThat(!this.waiting.size && !this.stopRequested, 409, "waiting");
       requireThat(!this.pending, 409, "pending");

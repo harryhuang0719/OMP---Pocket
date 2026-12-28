@@ -71,6 +71,7 @@ export function teamView(desk: Desk, book: Tasks, device: string): TeamView {
       project: s.info.project,
       kind: s.info.kind,
       reason: s.needsInput ? "waiting" : desk.assignable(s) ? undefined : "busy",
+      ...(s.asks ? { asks: true as const } : {}),
       agents: s.agentReport(),
     });
   }

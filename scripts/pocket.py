@@ -19,13 +19,14 @@ class Local(http.client.HTTPConnection):
         s=SOCK.lstat()
         if not stat.S_ISSOCK(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077:raise OSError("permissions")
         self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
-        self.sock.settimeout(185);self.sock.connect(str(SOCK))
+        self.sock.settimeout(self.timeout);self.sock.connect(str(SOCK))
 def api(path="/state",**data):
-    c=Local('pocket.local')
+    c=Local('pocket.local',timeout=5 if path.startswith('/shutdown/') else 185)
     try:
         c.request("GET" if path=="/state" else "POST",path,body=None if path=="/state" else json.dumps(data))
         r=c.getresponse()
         d=json.loads(r.read(3000000))
+        if path.startswith('/shutdown/') and not isinstance(d,dict):raise ValueError("local")
         if r.status!=200:raise ValueError(d.get("error","local"))
         return d
     finally:c.close()
@@ -91,6 +92,7 @@ def status(st):
     if 'connector' in st: print(ui("连接器    ", "Connector    ")+{'private':ui("内网 HTTPS","Private HTTPS"),'registered':ui('已注册', "Registered"),'starting':ui('连接中', "Connecting"),'stopped':ui('已退出', "Stopped")}[st['connector']])
     print(ui("设备信任  ", "Trust        ")+(ui("已绑定", "Paired") if st["enrolled"] else ui("未绑定", "Unpaired"))+ui("   当前连接  ", "   Connections  ")+(ui("已配对", "Paired") if st['paired'] else ui("等待手机", "Waiting")))
     if "nativeNew" in st:print(host_ui("手机新建  ", "New sessions  ")+(host_ui("Mac 原生   单独隔离用 /isolated", "Native Mac   Use /isolated for a separate workspace") if st["nativeNew"] else host_ui("隔离工作区", "Isolated workspace")))
+    if note:=selfhost.bun_note(st.get("bun")):print(note)
     if "keepAwake" in st:print(ui("长任务保活  ", "Keep awake   ")+(ui("生效中", "Active") if st.get("awake") else ui("待命", "Standby") if st["keepAwake"] else ui("关闭", "Off"))+ui("   手机 /health 可调整", "   Change with /health on your phone"))
     if st["pending"]:print(ui("有新设备申请。运行 ./omp-pocket pair 核对。", "New device request. Verify with ./omp-pocket pair."))
     if st.get("devices"):print(ui("已信任    ", "Trusted    ")+str(len(st["devices"]))+"/4    ./omp-pocket devices")
@@ -141,6 +143,35 @@ def terminal(selector):
                     api('/command',id=x['id'],line=line.strip())
                 else:api('/input',id=x['id'],text=line.rstrip('\n'))
             except ValueError as e:print(ui("操作未执行", "Action not performed"),safe(e))
+class StopBusy(ValueError):
+    pass
+
+def stop_request(action,**data):
+    try:
+        return api('/shutdown/'+action,**data)
+    except ValueError as error:
+        if str(error)=="busy":
+            raise StopBusy(ui("请先处理任务、审批、待发消息、传输和语音转写。", "Resolve tasks, approvals, queued drafts, transfers and transcription first.")) from None
+        raise
+
+def menu_stop():
+    # Never pass an extra flag to an older "stop" command. Both the CLI and
+    # the running host must understand this guarded operator action.
+    check=stop_request("check")
+    selfhost.private(BASE/"pocket.sock",stat.S_ISSOCK)
+    instance=check.get("instance")
+    if not isinstance(instance,str) or not instance or check.get("managed") is not True:
+        raise ValueError("local")
+    accepted=False
+    def checked(path,*,confirm):
+        nonlocal accepted
+        if path!="/shutdown" or confirm is not True:raise ValueError("local")
+        reply=stop_request("checked",confirm=True,instance=instance)
+        if reply.get("ok") is not True:raise ValueError("local")
+        accepted=True
+    result=selfhost.manage("stop",checked)
+    return result if accepted else 1
+
 def manual(action):
     return selfhost.manage(action,api)
 def mac_panes(selector=''):
@@ -275,7 +306,13 @@ def main():
     if op=='setup':return selfhost.setup()
     if op=='address':
         return manual(op)
-    if op in ("version","--version","-v"):print(version());return 0
+    if op in ("version","--version","-v"):
+        # The installed version's updater runs this in its staging folder before it stops anything.
+        # Without the version it prints "Release self-check failed" and leaves the service running.
+        if selfhost.APP.parent.name.startswith(".pocket-update-"):
+            try:selfhost.require_bun(selfhost.tool("bun"))
+            except ValueError as e:print(e,file=sys.stderr);return 0
+        print(version());return 0
     if op in ('-h','--help','help'):
         if selfhost.SYSTEM=="darwin":
             print(ui("./omp-pocket  intake on/off/status   从 iCloud 收件", "./omp-pocket  intake on/off/status   iCloud intake"))
@@ -303,6 +340,9 @@ def main():
         return 0
     if op=='native' and len(args)<=2:return native_mode(args[1] if len(args)==2 else 'status')
     if op=='mac' and len(args)<=2:return mac_panes(args[1] if len(args)==2 else '')
+    if args==['menu-stop'] and selfhost.SYSTEM=='darwin':
+        try:return menu_stop()
+        except StopBusy:return 3
     if op=='login':return manual(op)
     if op=='autostart' and selfhost.SYSTEM=='linux':
         import linux_service

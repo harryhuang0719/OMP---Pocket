@@ -1,12 +1,14 @@
 import {
   idleChoices,
   type IdleMinutes,
+  type MemorySample,
   type ProcessRow,
   type ResourcePage,
   type ResourceRequest,
   type ReleaseResult,
 } from "../src/resource-types.ts";
 import type { Catalog, Room } from "./ui.ts";
+import { stateWord } from "./brief.ts";
 import { $, el, glyph } from "./render.ts";
 import { hostName, isEnglish, uiLocale } from "./locale.ts";
 
@@ -23,12 +25,14 @@ const duration = (ms: number) => {
 function reason(r: ProcessRow) {
   return {
     active: t("正在查看", "In view"),
-    waiting: t("待回答或审批", "Needs input"),
-    busy: t("任务进行中", "Busy"),
-    queued: t("队列有消息", "Queued"),
+    waiting: stateWord("waiting"),
+    busy: r.leftover
+      ? t("后台任务还在运行 · ", "Background work still running · ") + r.leftover
+      : t("任务进行中", "Task running"),
+    queued: t("有消息排队", "Messages queued"),
     protected: t("草稿或传输中", "Draft or transfer"),
-    attached: t("有其他连接", "Attached"),
-    unverified: t("归属待核实", "Unverified"),
+    attached: t("有其他连接或无独占控制权", "Another connection or no exclusive control"),
+    unverified: t("未核实窗口归属", "Window ownership unverified"),
     idle: r.kind === "managed" && r.idleMs ? t("空闲 ", "Idle ") + duration(r.idleMs) : t("空闲", "Idle"),
   }[r.reason];
 }
@@ -53,13 +57,51 @@ function mb(n: number) {
     ? (n / 1024).toLocaleString(uiLocale(), { maximumFractionDigits: 1 }) + " GiB"
     : n + " MiB";
 }
-function ram(rows: ProcessRow[]) {
-  const measured = rows.filter((r) => r.memoryMB !== undefined);
-  return measured.length
-    ? mb(measured.reduce((n, r) => n + r.memoryMB!, 0)) +
-        (measured.length !== rows.length ? t("（部分）", " (partial)") : "")
-    : "—";
+function memory(footprint?: number, rss?: number) {
+  if (footprint !== undefined) return t("占用 ", "Footprint ") + mb(footprint);
+  if (rss !== undefined) return "RSS " + mb(rss);
+  return t("未测得", "Not measured");
 }
+function mainMemory(sample: MemorySample) {
+  return memory(sample.footprintMB, sample.memoryMB);
+}
+function ram(rows: ProcessRow[]) {
+  // Count session roots only. Never substitute an RSS reading into a footprint sum.
+  const field = rows.some((r) => r.footprintMB !== undefined) ? "footprintMB" : "memoryMB";
+  let total = 0,
+    count = 0;
+  for (const r of rows) {
+    const value = r[field];
+    if (value === undefined) continue;
+    total += value;
+    count++;
+  }
+  if (!count) return memory();
+  return (
+    (field === "footprintMB" ? memory(total) : memory(undefined, total)) +
+    (count < rows.length ? t("（部分）", " (partial)") : "")
+  );
+}
+function reading(cls: string, title: string, value: string) {
+  const row = el("div", "resource-reading " + cls);
+  row.append(el("strong", "", title), el("b", "", value));
+  return row;
+}
+function children(line: HTMLElement, sample: MemorySample) {
+  const n = sample.children;
+  if (n === 0 && !sample.partial) {
+    line.append(el("small", "process-children", t("无子进程", "No child processes")));
+  } else if (n || sample.childMemoryMB !== undefined || sample.childFootprintMB !== undefined) {
+    const label =
+      n === undefined
+        ? t("子进程", "Child processes")
+        : t(n + " 个子进程", n + (n === 1 ? " child process" : " child processes"));
+    line.append(reading("process-children", label, memory(sample.childFootprintMB, sample.childMemoryMB)));
+  }
+  if (sample.partial) line.append(el("small", "sample-partial", t("部分数据缺失", "Partial sample")));
+}
+type Snapshot = Omit<ResourcePage, "check" | "at">;
+type Live = Pick<ResourcePage, "check" | "at"> & { current: () => boolean; age: () => number };
 export function resourceView(o: {
   catalog: () => Catalog;
   rooms: () => Room[];
@@ -75,15 +117,18 @@ export function resourceView(o: {
     message = $("resourceStatus"),
     content = $("centerContent");
   let round = 0,
-    busy = false;
+    busy = false,
+    stopClock: (() => void) | undefined;
   function clear() {
     round++;
     busy = false;
+    stopClock?.();
     sheet.replaceChildren();
     message.textContent = "";
     sheet.removeAttribute("aria-busy");
   }
   const label = (r: ProcessRow) => {
+    if (o.demo) return r.room || kindLabel(r.kind);
     const room = o.rooms().find((x) => x.id === r.room);
     return (
       (room && o.nameOf(room)) ||
@@ -91,11 +136,11 @@ export function resourceView(o: {
       (r.key ? "#" + r.key : kindLabel(r.kind))
     );
   };
-  function display(page: ResourcePage, current: () => boolean) {
-    const seen = performance.now();
+  function display(page: Snapshot, live?: Live) {
+    const received = live?.age() ?? 0;
     // The phone also protects the open room before its next presence
     // update. This hold alone does not mean a draft or transfer exists.
-    const focused = o.current()?.id;
+    const focused = live && o.current()?.id;
     const rows = page.rows.map((r) =>
       r.reason === "protected" && focused && r.room === focused ? { ...r, reason: "active" as const } : r,
     );
@@ -103,18 +148,60 @@ export function resourceView(o: {
     const eligible = rows.filter((r) => r.eligible);
     const actions = el("div", "resource-actions");
     const info = el("div", "process-summary");
-    const at = new Date(page.at).toLocaleTimeString(uiLocale(), {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    });
-    info.append(
-      el("strong", "", t("已接入 ", "Connected ") + rows.length),
-      el("time", "", at),
-      el("span", "", "RSS  " + ram(rows)),
-    );
+    info.append(el("strong", "", t("OMP 主进程 × ", "OMP main × ") + rows.length));
+    if (live) {
+      const at = new Date(live.at).toLocaleTimeString(uiLocale(), {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      });
+      info.append(el("time", "", at));
+    }
+    if (rows.length) info.append(el("span", "", ram(rows)));
     sheet.replaceChildren(info);
+    if (page.host) {
+      const host = el("div", "resource-host");
+      host.append(
+        reading("process-main", t("Pocket 主机服务", "Pocket host service"), mainMemory(page.host)),
+      );
+      children(host, page.host);
+      sheet.append(host);
+    }
+    const speech = page.speech;
+    if (speech) {
+      const line = el("div", "resource-speech");
+      line.dataset.state = speech.state;
+      const state = {
+        unavailable: t("不可用", "Unavailable"),
+        idle: t("未运行", "Not running"),
+        receiving: t("接收中", "Receiving"),
+        running: t("识别中", "Transcribing"),
+        stopping: t("退出中", "Stopping"),
+      }[speech.state];
+      line.append(reading("speech-state", t("临时语音识别", "Temporary speech worker"), state));
+      if (speech.current || speech.state === "running" || speech.state === "stopping") {
+        line.append(
+          reading(
+            "speech-current",
+            t("当前", "Current"),
+            speech.current ? mainMemory(speech.current) : memory(),
+          ),
+        );
+        if (speech.current) children(line, speech.current);
+      }
+      if (speech.peakMB !== undefined && speech.peakKind) {
+        const active = speech.state === "running" || speech.state === "stopping";
+        line.append(
+          reading(
+            "speech-peak",
+            active ? t("本次采样峰值", "Sampled peak this run") : t("上次采样峰值", "Last sampled peak"),
+            speech.peakKind === "footprint" ? memory(speech.peakMB) : memory(undefined, speech.peakMB),
+          ),
+        );
+      }
+      sheet.append(line);
+    }
     function renderControls() {
       actions.replaceChildren();
       if (!page.minutes) return;
@@ -141,13 +228,20 @@ export function resourceView(o: {
       if (eligible.length === 4 && managed.filter((x) => x.reason === "idle").length > 4)
         actions.append(note(t("每次最多释放 4 个窗口。", "Release up to four windows at a time.")));
     }
-    async function apply(n?: IdleMinutes) {
-      if (!current() || busy) return;
-      if (performance.now() - seen > 55000) {
-        void load(t("快照已更新。请重新确认。", "Snapshot refreshed. Confirm again."));
-        return;
+    // The host consumes a one-minute plan. Expire sooner if an idle window comes due.
+    let expires = 55000;
+    function ready() {
+      if (!live?.current() || busy || document.hidden) return false;
+      if (live.age() >= expires) {
+        void load(t("快照已过期，请核对后重新确认。", "Snapshot expired. Review and confirm again."));
+        return false;
       }
+      return true;
+    }
+    async function apply(n?: IdleMinutes) {
+      if (!live || !ready()) return;
       busy = true;
+      stopClock?.();
       const epoch = o.catalog().client?.epoch;
       if (epoch === undefined) {
         clear();
@@ -155,7 +249,7 @@ export function resourceView(o: {
       }
       actions.querySelectorAll("button").forEach((b) => (b.disabled = true));
       message.textContent = n ? t("正在保存…", "Saving…") : t("正在逐一核对窗口…", "Rechecking each window…");
-      const check = page.check;
+      const check = live.check;
       try {
         let text = "";
         if (n) {
@@ -170,12 +264,12 @@ export function resourceView(o: {
             result.kept +
             (result.unknown ? t(" · 未确认 ", " · Unconfirmed ") + result.unknown : "");
         }
-        if (current()) {
+        if (live.current()) {
           busy = false;
           void load(text);
         }
       } catch {
-        if (!current()) return;
+        if (!live.current()) return;
         busy = false;
         sheet.replaceChildren();
         message.textContent = t(
@@ -186,7 +280,7 @@ export function resourceView(o: {
       }
     }
     function confirm(n?: IdleMinutes) {
-      if (!current() || busy || (n && n === page.minutes)) return;
+      if ((n && n === page.minutes) || !ready()) return;
       const title = el(
         "strong",
         "",
@@ -200,7 +294,7 @@ export function resourceView(o: {
       actions.replaceChildren(title);
       if (!n) {
         const list = el("ul", "release-list");
-        for (const item of eligible) list.append(el("li", "", label(item) + "  ·  " + mbOrDash(item)));
+        for (const item of eligible) list.append(el("li", "", label(item) + "  ·  " + mainMemory(item)));
         actions.append(list);
       }
       actions.append(
@@ -228,10 +322,7 @@ export function resourceView(o: {
       cancel.focus({ preventScroll: true });
       actions.scrollIntoView({ block: "nearest" });
     }
-    function mbOrDash(r: ProcessRow) {
-      return r.memoryMB === undefined ? "—" : mb(r.memoryMB);
-    }
-    if (page.minutes) {
+    if (live && page.minutes) {
       sheet.append(actions);
       renderControls();
     } else if (page.minutes === null)
@@ -244,38 +335,94 @@ export function resourceView(o: {
         ),
       );
     if (!rows.length) sheet.append(note(t("暂无已接入的 OMP 进程。", "No connected OMP processes.")));
+    const clocks: { node: HTMLElement; remaining: number }[] = [];
     for (const kind of ["managed", "shared", "workspace", "lab"] as const) {
       const group = rows.filter((r) => r.kind === kind);
       if (!group.length) continue;
       const heading = el("h3", "", kindLabel(kind) + " · " + group.length);
-      if (kind !== "managed") heading.append(el("span", "", t("不自动释放", "Kept open")));
+      if (kind !== "managed") heading.append(el("span", "", t("不按空闲回收", "No idle release")));
       sheet.append(heading);
       for (const r of group) {
-        const line = el("div", "process-line"),
-          facts = el("span", "");
+        const line = el("div", "process-line");
         line.dataset.state = r.reason;
+        line.append(reading("process-main", label(r), t("主进程 · ", "Main · ") + mainMemory(r)));
+        children(line, r);
         const runtime =
           r.runtimeMs !== undefined
             ? t("运行 ", "Up ") + duration(r.runtimeMs)
             : r.linkedMs !== undefined
               ? t("接入 ", "Linked ") + duration(r.linkedMs)
               : "";
-        facts.append(
-          el("strong", "", label(r)),
-          el("small", "", [reason(r), runtime].filter(Boolean).join(" · ")),
-        );
-        line.append(facts, el("b", "", mbOrDash(r)));
+        const facts = el("small", "process-facts", [reason(r), runtime].filter(Boolean).join(" · "));
+        if (r.finishClose) {
+          const finish = el(
+            "small",
+            "finish-close",
+            r.finishClose === "settling"
+              ? t("成功后关闭 · 正在核对退出条件", "Close on success · Checking before exit")
+              : t("已选择成功后关闭", "Close on success enabled"),
+          );
+          finish.dataset.state = r.finishClose;
+          line.append(finish);
+        } else if (kind === "managed" && r.reason === "idle" && page.minutes) {
+          if (r.eligible && r.idleMs !== undefined) {
+            const remaining = page.minutes * 60000 - r.idleMs;
+            if (remaining > 0) expires = Math.min(expires, received + remaining);
+            const node = el("span", "idle-countdown");
+            clocks.push({ node, remaining });
+            facts.append(" · ", node);
+          } else if (!r.eligible) {
+            facts.append(
+              eligible.length === 4
+                ? t(" · 不在本批 4 个窗口内", " · Outside this batch of four")
+                : t(" · 待主机核实", " · Awaiting host check"),
+            );
+          }
+        }
+        line.append(facts);
         sheet.append(line);
       }
     }
     sheet.append(
       note(
         t(
-          "仅统计 Pocket 已接入或核实的进程。RSS 是驻留内存估计，共享内存可能重复计入。",
-          "Only connected or verified processes are shown. RSS estimates resident memory and may count shared pages twice.",
+          "合计仅含已接入或核实的 OMP 主进程。占用指 macOS 物理内存占用。无法读取时显示 RSS（驻留内存），共享页可能重复计入。",
+          "Only linked or verified OMP main processes count toward the total. If macOS physical footprint is unavailable, RSS shows resident memory and may count shared pages twice.",
         ),
       ),
     );
+    if (!clocks.length) return;
+    // Estimate locally. Only the host can verify uninterrupted idle time and release a window.
+    let timer: number;
+    function tick() {
+      window.clearTimeout(timer);
+      if (live && (!live.current() || document.hidden)) return;
+      const age = live?.age() ?? 0;
+      let pending = false;
+      for (const { node, remaining } of clocks) {
+        const seconds = Math.ceil((remaining - (age - received)) / 1000);
+        if (age >= expires) {
+          node.textContent = t("快照已过期，请刷新", "Snapshot expired. Refresh.");
+        } else if (seconds <= 0) {
+          node.textContent = t("等待主机复核，请刷新", "Due for a host check. Refresh.");
+        } else {
+          const mmss = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+          node.textContent = t("约 " + mmss + " 后自动释放", "Auto-release in ~" + mmss);
+          pending = true;
+        }
+      }
+      if (live && pending) timer = window.setTimeout(tick, Math.min(1000, expires - age));
+      else stopClock?.();
+    }
+    if (live) {
+      document.addEventListener("visibilitychange", tick);
+      stopClock = () => {
+        window.clearTimeout(timer);
+        document.removeEventListener("visibilitychange", tick);
+        stopClock = undefined;
+      };
+    }
+    tick();
   }
   async function load(status = "") {
     if (!o.visible() || busy) return;
@@ -283,9 +430,33 @@ export function resourceView(o: {
     content.scrollTop = 0;
     if (o.demo) {
       message.textContent = t(
-        "演示没有连接主机。连接后可查看进程与内存。",
-        "Connect a host to see processes and memory.",
+        "离线示例 · 以下为示例数据，未连接主机，不能释放窗口。",
+        "Offline example · Sample data only. No host is connected and windows cannot be released.",
       );
+      display({
+        host: { footprintMB: 83 },
+        speech: { state: "idle", peakMB: 1218, peakKind: "footprint" },
+        minutes: 15,
+        rows: [
+          {
+            kind: "managed",
+            room: t("导出复核", "Export review"),
+            reason: "idle",
+            idleMs: 164000,
+            eligible: true,
+            footprintMB: 326,
+            children: 2,
+            childFootprintMB: 79,
+          },
+          {
+            kind: "managed",
+            room: t("夜间测试", "Nightly tests"),
+            reason: "busy",
+            finishClose: "running",
+            footprintMB: 412,
+          },
+        ],
+      });
       return;
     }
     if ((o.catalog().version ?? 0) < 25) {
@@ -297,7 +468,11 @@ export function resourceView(o: {
     }
     const epoch = o.catalog().client?.epoch;
     if (epoch === undefined) return;
-    const id = round;
+    const id = round,
+      start = performance.now(),
+      wall = Date.now();
+    // Include time in transit and device sleep without comparing phone and host clocks.
+    const age = () => Math.max(performance.now() - start, Date.now() - wall);
     const current = () => id === round && o.visible() && o.catalog().client?.epoch === epoch;
     message.textContent =
       status || t("正在核对 " + hostName() + " 上的进程…", "Checking processes on " + hostName() + "…");
@@ -306,7 +481,7 @@ export function resourceView(o: {
       const page: ResourcePage = await o.send({ op: "resources", epoch, keep: o.keep() });
       if (!current()) return;
       message.textContent = status;
-      display(page, current);
+      display(page, { check: page.check, at: page.at, current, age });
     } catch {
       if (current())
         message.textContent = [

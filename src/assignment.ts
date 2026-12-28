@@ -26,6 +26,7 @@ export type Target = {
   project?: string;
   kind: "workspace" | "share";
   reason?: "busy" | "waiting" | "draft";
+  asks?: true;
   agents?: AgentReport;
 };
 export type WorkPart = { room: string; mark: string; role: RoleKey; text: string };

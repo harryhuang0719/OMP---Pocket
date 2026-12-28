@@ -50,6 +50,13 @@ test("new arrivals wait for the next visit, and read or resolved rows fall away"
   expect(remaining(steps, [{ ...done, room: "reconnected" }], [])).toHaveLength(1);
   expect(remaining(steps, [{ ...done, ref: "m:11111111-0000" }], rooms)).toHaveLength(0);
 });
+test("a result that ends with a question stays in the round after it was opened", () => {
+  const asks = { ...done, unread: undefined, asks: true as const };
+  const steps = beginRound([question, asks], question, rooms);
+  expect(steps.map((x) => x.id)).toEqual(["file"]);
+  expect(remaining(steps, [asks], rooms)).toHaveLength(1);
+  expect(remaining(steps, [{ ...asks, asks: undefined }], rooms)).toHaveLength(0);
+});
 test("a newer question or queue revision never inherits the old jump", () => {
   const list = [approval, question, queue],
     steps = beginRound(list, approval, rooms);

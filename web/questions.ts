@@ -1,4 +1,5 @@
 import { msg, isEnglish } from "./locale.ts";
+import { stateWord } from "./brief.ts";
 import type { Question } from "../src/questions.ts";
 import { $, el, glyph } from "./render.ts";
 import type { Room, Catalog } from "./ui.ts";
@@ -26,6 +27,7 @@ export function questions(o: {
   const button = $<HTMLButtonElement>("questionOpen"),
     dialog = $<HTMLDialogElement>("questionDialog"),
     title = $("questionTitle"),
+    why = $("questionWhy"),
     list = $("questionChoices"),
     field = $<HTMLTextAreaElement>("questionText"),
     note = $("questionNote"),
@@ -109,7 +111,8 @@ export function questions(o: {
     live = choice = undefined;
     phase = "idle";
     key = "";
-    title.textContent = type.textContent = note.textContent = field.value = "";
+    title.textContent = why.textContent = type.textContent = note.textContent = field.value = "";
+    why.hidden = true;
     list.replaceChildren();
     field.hidden = true;
     field.readOnly = false;
@@ -205,7 +208,7 @@ export function questions(o: {
       sent = !!r?.question?.sent;
     button.hidden = !t;
     button.disabled = sent;
-    $("questionStatus").textContent = sent ? msg("已提交，等待 Mac 确认") : msg("OMP 正在等你回答");
+    $("questionStatus").textContent = sent ? msg("已提交，等待 Mac 确认") : stateWord("question");
     $("questionGo").textContent = sent ? "" : r && hasDraft(r) ? msg("续答") : msg("回答");
 
     if (!t || sent) {
@@ -232,6 +235,8 @@ export function questions(o: {
   function draw(q: Question, draft?: Draft) {
     live = q;
     title.textContent = q.title;
+    why.textContent = q.why ?? "";
+    why.hidden = !q.why;
     phase = "ready";
     field.hidden = q.kind !== "editor";
     if (q.kind === "editor") {
@@ -272,6 +277,8 @@ export function questions(o: {
               ? msg("讨论一下")
               : label;
         name.append(el("strong", "", display));
+        // A hint only. Nothing is chosen until the owner taps.
+        if (q.pick === i && !/推荐|recommended/i.test(label)) name.append(el("em", "", msg("推荐")));
         if (detail) name.append(el("small", "", detail));
         const number = el("span", "question-number");
         if (toggle) {

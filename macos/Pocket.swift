@@ -27,7 +27,7 @@ private func switchLogin(_ value: Bool) throws {
         try service.unregister()
     }
 }
-private func invoke(_ command: String) -> Bool {
+private func invoke(_ command: String) -> Int32 {
     let p = Process()
     p.executableURL = root.appendingPathComponent("omp-pocket")
     p.arguments = [command]
@@ -36,15 +36,30 @@ private func invoke(_ command: String) -> Bool {
     p.standardInput = FileHandle.nullDevice
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
-    do { try p.run(); p.waitUntilExit(); return p.terminationStatus == 0 } catch { return false }
+    do { try p.run(); p.waitUntilExit(); return p.terminationReason == .exit ? p.terminationStatus : -1 }
+    catch { return -1 }
 }
 @MainActor
-private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegate {
+private func stopConfirmation() -> NSAlert {
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = localized("停止 Pocket 服务？", "Stop Pocket Services?")
+    alert.informativeText = localized(
+        "手机将断开，直到你选择「检查并启动服务」。请先保存手机上的草稿。\n\n已保存的记录、文件和设备配对都会保留。原有的 OMP 终端不受影响，登录启动设置不变。",
+        "Your phone will disconnect until you choose Check and Start Service. Save any drafts on your phone first.\n\nSaved history, files and device pairings stay on this Mac. Existing OMP terminals stay open. Open at Login won’t change."
+    )
+    alert.addButton(withTitle: localized("取消", "Cancel")).keyEquivalent = "\r"
+    alert.addButton(withTitle: localized("停止服务", "Stop Services")).keyEquivalent = ""
+    return alert
+}
+@MainActor
+private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private let projects = ProjectMenu(base: root)
     private var item: NSStatusItem!
     private var indicator: NSMenuItem!
     private var toggle: NSMenuItem!
     private var launch: NSMenuItem!
+    private var stop: NSMenuItem!
     private var busy = false
     private var stage = "启动中"
     private var started = Date()
@@ -73,7 +88,7 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         else {item.button?.title="π"}
         item.button?.toolTip=title
         rebuildMenu()
-        launchService()
+        runService("login")
     }
     private func rebuildMenu() {
         let menu=NSMenu()
@@ -87,7 +102,8 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         entry(localized("核对手机编号…", "Verify Device Code…"),#selector(pair),"",menu)
         entry(localized("复制 Mac 分享命令", "Copy Mac Sharing Command"),#selector(copyShare),"",menu)
         menu.addItem(.separator())
-        launch=entry(localized("启动 Pocket 服务", "Start Pocket Service"),#selector(launchService),"",menu)
+        launch=entry(localized("检查并启动服务", "Check and Start Service"),#selector(launchService),"",menu)
+        stop=entry(localized("停止 Pocket 服务…", "Stop Pocket Services…"),#selector(stopService),"",menu)
         toggle=entry(localized("登录时自动启动", "Open at Login"),#selector(toggleLogin),"",menu)
         let chooser = entry(localized("语言", "Language"), nil, "", menu)
         let submenu = NSMenu()
@@ -113,6 +129,9 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         switch stage {
         case "启动中": return localized(stage, "Starting")
         case "已停止": return localized(stage, "Stopped")
+        case "正在停止": return localized(stage, "Stopping")
+        case "服务忙碌": return localized(stage, "Service busy")
+        case "状态未确认": return localized(stage, "Status unknown")
         case "连接中": return localized(stage, "Connecting")
         case "运行中": return localized(stage, "Running")
         case "连接未完成": return localized(stage, "Connection incomplete")
@@ -120,17 +139,24 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !busy {launchService()}
+        if !busy && stage != "已停止" {runService("login")}
+        return true
+    }
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem === stop { return !busy && stage != "已停止" }
+        if menuItem === launch { return !busy }
         return true
     }
     func menuWillOpen(_ menu:NSMenu) {
         let enabled=loginState()
         toggle.title=enabled=="approval" ? localized("登录时自动启动（待系统允许）", "Open at Login (Approval Needed)"):localized("登录时自动启动", "Open at Login")
         toggle.state=enabled=="enabled" ? .on : .off
-        if !busy && !FileManager.default.fileExists(atPath:control.appendingPathComponent("control.sock").path){stage="已停止"}
+        if !busy {
+            let socket = FileManager.default.fileExists(atPath: control.appendingPathComponent("control.sock").path)
+            if (stage == "已停止" && socket) || (stage == "运行中" && !socket) { stage = "状态未确认" }
+        }
         indicator.title=title+" · "+visibleStage
-        launch.title=busy ? localized("正在连接…", "Connecting…") : localized("检查并启动服务", "Check and Start Service")
-        launch.isEnabled = !busy
+        item.button?.toolTip=indicator.title
         record()
     }
     @objc func addProject() { projects.presentAdd() }
@@ -150,19 +176,53 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
             if service.status == .requiresApproval {systemSettings()}
         } catch {NSAlert(error:error).runModal()}
     }
-    @objc func launchService(){
-        if busy {return}
-        busy=true;stage="连接中";attempts+=1;record()
-        DispatchQueue.global(qos:.utility).async { [weak self] in
-            let ok=invoke("login")
+    @objc func launchService() { runService("start") }
+    @objc func stopService() {
+        guard !busy else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        guard stopConfirmation().runModal() == .alertSecondButtonReturn else { return }
+        runService("menu-stop")
+    }
+    private func runService(_ command: String) {
+        guard !busy else { return }
+        busy = true
+        let stopping = command == "menu-stop"
+        if !stopping { attempts += 1 }
+        stage = stopping ? "正在停止" : "连接中"
+        item.button?.toolTip = title + " · " + visibleStage
+        record()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = invoke(command)
             DispatchQueue.main.async { [weak self] in
-                guard let self else {return}
-                self.busy=false
-                self.stage=ok ? "运行中":"连接未完成"
-                self.item.button?.toolTip=title+" · "+self.visibleStage
+                guard let self else { return }
+                self.busy = false
+                if stopping {
+                    self.stage = result == 0 ? "已停止" : (result == 3 ? "服务忙碌" : "状态未确认")
+                } else {
+                    self.stage = result == 0 ? "运行中" : "连接未完成"
+                }
+                self.item.button?.toolTip = title + " · " + self.visibleStage
                 self.record()
+                if stopping { self.showStopResult(result) }
             }
         }
+    }
+    private func showStopResult(_ result: Int32) {
+        let alert = NSAlert()
+        switch result {
+        case 0:
+            alert.messageText = localized("Pocket 服务已停止", "Pocket Services Stopped")
+            alert.informativeText = localized("要恢复手机连接，请在菜单栏选择「检查并启动服务」。", "Choose Check and Start Service in the menu bar to reconnect your phone.")
+        case 3:
+            alert.messageText = localized("仍有工作，未停止服务", "Pocket Is Busy and Wasn’t Stopped")
+            alert.informativeText = localized("请先处理审批和待发消息，等任务、文件传输和语音转写结束后再试。", "Resolve approvals and queued drafts. Wait for tasks, transfers and transcription to finish, then try again.")
+        default:
+            alert.messageText = localized("无法确认服务已停止", "Couldn’t Confirm That Pocket Stopped")
+            alert.informativeText = localized("未强制结束进程。请核对 Mac 上的 Pocket 版本和服务状态。要恢复连接，请选择「检查并启动服务」。", "No service was forced to quit. Check the Pocket version and service status on this Mac. To reconnect, choose Check and Start Service.")
+        }
+        alert.addButton(withTitle: localized("好", "OK"))
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
     @objc func quit(){NSApp.terminate(nil)}
 }

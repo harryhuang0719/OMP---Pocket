@@ -49,6 +49,8 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
+> **这份说明对应 2.9.2，还没有发布安装包。** 下载到的是 2.8.0，请改看压缩包里自带的说明。
+
 从 [v2.8.0 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0) 的 **Assets** 下载 [OMP-Pocket-2.8.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
 
 把文件放进 Linux 主目录。WSL 用户可以从 Windows 的下载目录复制，先把 `example` 换成自己的 Windows 用户名。普通 Ubuntu 用户跳过这一步。
@@ -102,10 +104,10 @@ sudo apt-get update && sudo apt-get install cloudflared
 
 如果你已经配过旧的软件源，请对照官方页面核对签名密钥和源地址。
 
-Bun 的安装脚本要用 unzip，上面已经装过：
+Bun 需要 1.4.5 或更新。安装脚本要用 unzip，上面已经装过。已有旧版的，执行同一行命令即可更新：
 
 ```sh
-curl -fsSL https://bun.com/install | bash
+curl -fsSL https://bun.com/install | bash -s bun-v1.4.5
 ```
 
 装完重新打开终端，让 `bun` 命令生效，再安装项目依赖：
@@ -221,7 +223,7 @@ Pocket 不改 Windows 的设置。`./omp-pocket autostart on` 在 WSL 上会打�
 
 同时有多个会话时，输入 `/unread all` 查看未读列表。查看上文时，点新消息数或输入 `/unread`，从第一条新消息读起。点「返回原处」看刚才那一行。点「最新」回到末尾。
 
-需要释放后台时，先确认任务已经结束。在 Pocket 启动的空闲会话中，点会话标题 →「关闭会话和后台」，看到「后台窗口已关闭，历史已保留」再切换控制设备。只想让手机离开时选「仅断开手机，保留后台」。已有终端继续由原来的操作者管理。
+需要释放后台时，先确认任务已经结束。在 Pocket 启动的空闲会话中，点会话标题 →「关闭会话和后台」，看到「后台窗口已关闭，历史已保留」再切换控制设备。里面还有后台任务时会先提醒，点「先不关」留着，点「停掉并关窗」一起结束。只想让手机离开时选「仅断开手机，保留后台」。已有终端继续由原来的操作者管理。
 
 ### 照片
 
@@ -261,6 +263,22 @@ cd ~/omp-pocket
 在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.8.0 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
 
 ## 更新与回退
+
+2.9.2 起需要 Bun 1.4.5 或更新。先更新 Bun，再更新 Pocket。用 `./omp-pocket doctor` 看后台用的是哪一份 Bun。路径是 `~/.bun/bin/bun` 的，执行[安装依赖](#安装依赖)里的 Bun 安装命令。路径是 `~/.local/bin/bun` 的，由 Pocket 向导安装，执行 `~/.local/bin/bun upgrade`。
+
+其他项目还要用旧版 Bun 时，原来那份不用动，把新版放到 `~/.config/omp-pocket/bin/bun`，Pocket 会先用它。逐行执行：
+
+```sh
+cd "$(mktemp -d)"
+curl -fLO https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-baseline.zip
+echo "dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463  bun-linux-x64-baseline.zip" | sha256sum -c -
+mkdir -p -m 700 ~/.config/omp-pocket ~/.config/omp-pocket/bin
+unzip -jo bun-linux-x64-baseline.zip '*/bun' -d ~/.config/omp-pocket/bin
+chmod 700 ~/.config/omp-pocket/bin/bun
+~/.config/omp-pocket/bin/bun --version
+```
+
+第三行看到 `OK` 才继续，最后一行应显示 `1.4.5`。arm64 把文件名换成 `bun-linux-aarch64.zip`，校验值换成 `18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84`。文件要属于你自己，其他用户不能改写，否则 Pocket 不用它，`./omp-pocket doctor` 会说明原因。以后用 `~/.config/omp-pocket/bin/bun upgrade` 更新。
 
 1. 保留未发的草稿、附件和审批内容，等进行中的任务结束。按[数据位置与备份](#数据位置与备份)保存一份私密备份。继续使用原来的 Ubuntu 用户。
 2. 按[下载并校验](#下载并校验)核对新版。只做校验，先不要执行首次安装的解压命令。
@@ -318,7 +336,7 @@ bun install --frozen-lockfile --ignore-scripts
 
   `provision` 的图片选项：`--no-imagemagick`；`--imagemagick`（24.04、26.04 连 HEIC 插件一起装）；`--imagemagick-no-heif`（只用于 24.04、26.04）。不写时保持现状。
 - 全量复验：在 detached、干净（未跟踪的文件也算）、目录名若是 12 位提交号就与 HEAD 一致的检出里运行 `python3 -I tests/linux/verify.py run --suite <mac|linux|image|facts|systemd> --target <mac|opk-2204|opk-2404|opk-2604> [--config <noim|im|im-heic>] --base <基线提交> --out <结果目录> [--only <正则>]`，各平台跑完后用 `python3 -I tests/linux/verify.py merge --out <结果目录>` 汇总。实测事实和 systemd 场景写在 `tests/linux/checks.py` 里，只在三台测试虚拟机里由 `verify.py` 运行：事实以虚拟机用户的身份跑，个别检查在内部用 `sudo -n`；systemd 场景经 `sudo -n` 以 root 跑。`tests/linux/vm.sh` 要在装了 Lima 的 Apple 芯片 Mac 上、从仓库的 Git 检出里运行；ZIP 解出的副本没有 Git，`sync` 不了。
-- 核心清单：`format:check`、`check`、`setup:test`、`install:test`、`station:test`、`public:test`、`readme:test`、`quotes:test`、`outline:test`、`reading:test`、`reading:live`、`language:test`、`linux:real`、`linux:e2e`、`mac:picker`、`share:test`、`mac:catalog`、`mac:approval`、`mac:idle`、`mac:questions`、`project:test`、`workspace:pages`、`terminal:test`、`upgrade:test`、`e2e`、`catalog:payload`、`demo`、`lab` 冒烟，以及带 preview 后端的全部浏览器套件 `workflows`、`mobile:work`、`materials:test`、`mobile:continuity`、`delivery:test`、`inbox:test`、`review:test`、`approval:test`、`privacy:test`、`native:mobile`、`mac:browser`、`duo:identity`、`duo:reopen`、`browser`、`browser:webkit`、`terminal:chrome`、`terminal:webkit`。没有 ImageMagick、有 ImageMagick 各跑一遍；24.04 和 26.04 上再分有、没有 HEIC 插件。
+- 核心清单：`format:check`、`check`、`omp:check`、`setup:test`、`install:test`、`station:test`、`diagrams:test`、`depth:test`、`results:test`、`inputs:test`、`lifecycle:test`、`public:test`、`readme:test`、`quotes:test`、`outline:test`、`reading:test`、`reading:live`、`language:test`、`linux:real`、`linux:e2e`、`mac:picker`、`share:test`、`mac:catalog`、`mac:approval`、`mac:idle`、`mac:questions`、`project:test`、`workspace:pages`、`terminal:test`、`upgrade:test`、`e2e`、`catalog:payload`、`demo`、`lab` 冒烟，以及带 preview 后端的全部浏览器套件 `workflows`、`mobile:work`、`materials:test`、`mobile:continuity`、`delivery:test`、`inbox:test`、`review:test`、`approval:test`、`privacy:test`、`native:mobile`、`mac:browser`、`duo:identity`、`duo:reopen`、`browser`、`browser:webkit`、`terminal:chrome`、`terminal:webkit`。没有 ImageMagick、有 ImageMagick 各跑一遍；24.04 和 26.04 上再分有、没有 HEIC 插件。
 - systemd 行为：autostart on、off、status；linger；重启虚拟机后服务自己起来；`systemctl --user restart omp-pocket` 后原生 tmux 会话还在；kill -9 bun 后自动重启，孤儿 cloudflared 被清掉，RPC 和 /lab 的 OMP 不残留；连接器退避重启；单元文件路径含空格、`%`、`$` 时能正常启动。
 - WSL 实机验收（Windows 工作站，真 iPhone，约半小时）：
   1. 从 zip 安装，依次运行 doctor、setup，再配对。

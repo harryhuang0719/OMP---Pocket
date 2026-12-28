@@ -1,5 +1,6 @@
 import { locationLabel } from "./quote.ts";
 import { quantity, msg, uiLocale } from "./locale.ts";
+import { stateWord } from "./brief.ts";
 import { $, el, toast, glyph } from "./render.ts";
 import { roomRef, displayTitle } from "../src/shared.ts";
 import type { Catalog, Room, Send } from "./ui.ts";
@@ -199,7 +200,7 @@ export function reviews(o: {
           b,
           r,
           name: displayTitle(o.catalog().library?.marks[roomRef(room)], room.alias),
-          status: ready(b, r) ? msg("待验收") : msg("核对改稿"),
+          status: ready(b, r) ? stateWord("review") : msg("核对改稿"),
         });
     }
     rows.sort((a, b) => b.r.at - a.r.at);
@@ -300,7 +301,7 @@ export function reviews(o: {
     accept.classList.toggle("ready", updated);
     accept.querySelector("span")!.textContent = accept.hidden
       ? ""
-      : (updated ? msg("改稿待验收") : msg("已提交批注")) +
+      : (updated ? stateWord("review") : msg("已提交批注")) +
         (count ? " · " + count + msg(" 条") : msg(" · 已逐条核对"));
     accept.querySelector("strong")!.textContent = updated ? msg("验收") : msg("查看");
     drawInbox();

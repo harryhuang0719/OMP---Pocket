@@ -2,6 +2,8 @@ import type { Delivery } from "./transfer.ts";
 
 export type CallReceipt = {
   name: string;
+  // OMP's own one-line intent for this call. Never the command or its result.
+  note?: string;
   at: number;
   end?: number;
   state: "running" | "done" | "ended" | "failed" | "background" | "interrupted";
@@ -32,10 +34,10 @@ export class RunLog {
     this.skipped = 0;
     this.end = undefined;
   }
-  start(id: string, name: string, at: number) {
+  start(id: string, name: string, at: number, note?: string) {
     if (this.busy.has(id)) return;
     const label = typeof name === "string" && /^[a-zA-Z0-9_.:-]{1,48}$/.test(name) ? name : "tool";
-    const entry: CallReceipt = { name: label, at, state: "running" };
+    const entry: CallReceipt = { name: label, ...(note ? { note } : {}), at, state: "running" };
     this.busy.set(id, entry);
     this.calls.push(entry);
     if (this.calls.length > 80) {
@@ -54,6 +56,10 @@ export class RunLog {
     let last: string | undefined;
     for (const call of this.busy.values()) last = call.name;
     return last;
+  }
+  // The same task goes on after a retry or a background job.
+  resume() {
+    this.end = undefined;
   }
   stop(at: number) {
     for (const id of this.busy.keys()) this.finish(id, "interrupted", at);

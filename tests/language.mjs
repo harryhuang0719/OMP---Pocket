@@ -48,6 +48,14 @@ async function rehearsal(engine, browser, width, height, locale) {
     await $("input").waitFor();
     const initial = locale.startsWith("zh") ? "zh-CN" : "en-US";
     assert.equal(await page.locator("html").getAttribute("lang"), initial);
+    await command("/health");
+    await tap("viewResources");
+    await $("resourceStatus")
+      .getByText(initial === "zh-CN" ? /离线示例/ : /Offline example/)
+      .waitFor();
+    assert.equal(await page.locator("#resourceBody button, #copyDiagnostics:visible").count(), 0);
+    assert.equal(await page.locator('.resource-speech[data-state="idle"] .speech-peak').count(), 1);
+    await tap("centerClose");
     await command("/skills");
     await page.locator("#clientOut .directory-item").first().waitFor();
     await page.locator("#clientOut .directory-head button[aria-expanded]").tap();
@@ -169,10 +177,8 @@ async function pairing(engine, browser) {
       .last()
       .waitFor();
     await command("/usage");
-    await $("entries")
-      .getByText(/Session · tokens/)
-      .last()
-      .waitFor();
+    await $("usageSession").getByText(/Input/i).first().waitFor();
+    await tap("usageClose");
     await $("input").fill(phrase);
     const before = await counts();
     await tap("openInfo");

@@ -1,11 +1,14 @@
 import { diagnostics } from "./diagnostics.ts";
 import { testRoomLabel } from "./system-copy.ts";
 import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
-import { createInbox, type InboxMode } from "./inbox.ts";
+import { askingTicket, createInbox, type InboxMode } from "./inbox.ts";
+import { stateWord, waitsFor, waitWord } from "./brief.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { ReplyRequest } from "../src/reply-parts.ts";
+import type { UsageRequest } from "../src/usage-types.ts";
+import type { VoiceRequest } from "../src/voice-types.ts";
 import { alerts } from "./alerts.ts";
 import { downloads } from "./downloads.ts";
 import { roomRef, displayTitle, type Ticket, type Organize } from "../src/shared.ts";
@@ -16,10 +19,20 @@ export type Peer = {
   epoch: number;
   writer: string;
   connected: number;
-  push?: { mode: "off" | "all" | "important"; key: string; failed: boolean };
+  // `detail` is null until this device's owner chose. Older hosts leave it out.
+  push?: {
+    mode: "off" | "all" | "important";
+    key: string;
+    failed: boolean;
+    detail?: boolean | null;
+    lost?: "all" | "important";
+  };
 };
 export type Auxiliary =
   | ReplyRequest
+  | UsageRequest
+  | VoiceRequest
+  | import("../src/lifecycle.ts").FinishRequest
   | import("../src/project-hub.ts").HubRequest
   | import("../src/resource-types.ts").ResourceRequest
   | import("../src/material-types.ts").MaterialRequest
@@ -70,16 +83,17 @@ export type Auxiliary =
   | { op: "download"; room: string; key: string; offset: number }
   | { op: "take"; epoch: number }
   | { op: "push"; mode: string; subscription: PushSubscriptionJSON | null }
+  | { op: "pushDetail"; detail: boolean }
   | { op: "pushTest" };
 type Panel = "tasks" | "get" | "notify" | "health";
 const labels: Record<Stage, string> = localizedLabels({
   started: "已开始",
   progress: "进行中",
-  waiting: "等待处理",
+  waiting: "等你处理",
   resumed: "已继续",
   finished: "已完成",
   stopped: "已停止",
-  failed: "未完成",
+  failed: "失败",
 });
 function elapsed(ms: number) {
   const sec = Math.max(0, Math.floor(ms / 1000));
@@ -115,6 +129,7 @@ export function createCenter(o: {
     claim = $<HTMLButtonElement>("claimControl");
   const peer = () => o.catalog().client;
   const allowed = () => peer()?.control !== false;
+  const tickets = () => o.catalog().library?.completed ?? [];
   const note = (text: string) => {
     result.textContent = text;
     result.hidden = !text;
@@ -141,9 +156,13 @@ export function createCenter(o: {
       $(id).classList.toggle("attention", show);
   };
   function visit(id: string) {
-    if (!o.rooms().some((r) => r.id === id)) return;
+    const r = o.rooms().find((r) => r.id === id);
+    if (!r) return;
     panel.close();
     o.choose(id);
+    // The answer goes into the session, so this is where its result is read.
+    const asked = askingTicket(r, tickets());
+    if (asked?.unread && allowed()) void o.manage({ kind: "reviewTask", id: asked.id, read: true });
     const q = o.current()?.question;
     if (q && !q.sent && allowed()) o.answer();
   }
@@ -226,7 +245,7 @@ export function createCenter(o: {
           "small",
           "",
           [
-            labels[t.kind],
+            current && askingTicket(current, lib.completed) === t ? stateWord("question") : labels[t.kind],
             t.steps ? quantity(t.steps, " 步") : "",
             t.count ? quantity(t.count, " 份成果") : "",
             elapsed(t.at - t.start),
@@ -276,7 +295,12 @@ export function createCenter(o: {
         r.alias,
         r.working,
         r.background,
+        r.leftover,
+        r.backgroundWork,
+        r.retry,
         r.waiting,
+        r.asks,
+        r.now?.approve,
         r.question?.id,
         r.question?.sent,
         r.progress?.steps,
@@ -313,7 +337,7 @@ export function createCenter(o: {
     }
     past();
     const active = (r: Room) => r.working || r.waiting || r.stopping || r.pending;
-    const priority = (r: Room) => (r.waiting ? 0 : active(r) ? 1 : last.has(r.id) ? 2 : 3);
+    const priority = (r: Room) => (waitWord(r) ? 0 : active(r) ? 1 : last.has(r.id) ? 2 : 3);
     const sorted = [...list].sort(
       (a, b) => priority(a) - priority(b) || (last.get(b.id)?.at ?? 0) - (last.get(a.id)?.at ?? 0),
     );
@@ -324,16 +348,13 @@ export function createCenter(o: {
       b.type = "button";
       b.dataset.room = r.id;
       const end = job?.kind;
-      b.dataset.kind = r.waiting ? "waiting" : live ? "live" : (end ?? "idle");
+      const held = waitWord(r);
+      b.dataset.kind = held ? "waiting" : live ? "live" : (end ?? "idle");
       b.setAttribute("aria-current", String(r.id === o.current()?.id));
       const title = el("span", "jobLabel");
-      const state = r.waiting
-        ? r.question && allowed()
-          ? r.question.sent
-            ? msg("等待 Mac 确认")
-            : msg("可在手机回答")
-          : msg("在 Mac 等待处理")
-        : r.stopping
+      const state =
+        held ||
+        (r.stopping
           ? msg("正在停止")
           : r.background
             ? msg("后台运行 · ") + quantity(r.background, " 项")
@@ -351,7 +372,7 @@ export function createCenter(o: {
                     ? msg("整理结果")
                     : end
                       ? labels[end]
-                      : msg("就绪");
+                      : msg("就绪"));
       const source = r.lab
         ? "LAB"
         : r.access === "view"
@@ -386,7 +407,7 @@ export function createCenter(o: {
       .filter(
         (e) =>
           list.some((r) => r.id === e.room) &&
-          !o.catalog().library?.completed.some((t) => t.room === e.room && t.start === e.start),
+          !tickets().some((t) => t.room === e.room && t.start === e.start),
       )
       .slice(0, 12);
     if (known.length) {
@@ -466,16 +487,25 @@ export function createCenter(o: {
         here &&
         (latest.kind === "waiting" || latest.kind === "resumed") &&
         (!!r.question || $("questionDialog").hasAttribute("open"));
-      if (r && latest.kind !== "started" && !answering && !document.hidden && !panel.open) {
+      // What OMP adds to a finished answer is no second result.
+      const quiet = latest.kind === "started" || latest.adds || answering;
+      if (r && !quiet && !document.hidden && !panel.open) {
         const inTeam = !$("station").hidden && $("station").dataset.tab === "team";
         const whom = !inTeam && o.current()?.id === r.id ? "" : nameOf(r) + " · ";
         const detail = latest.kind === "progress" ? " · " + elapsed(latest.at - latest.start) : "";
         const review = latest.kind === "finished" && o.catalog().library?.reviewScopes?.[latest.room]?.ready;
-        toast(whom + (review ? msg("改稿已返回，可在任务中验收") : labels[latest.kind]) + detail);
+        const need = (latest.kind === "waiting" || latest.kind === "finished") && waitsFor(r);
+        toast(
+          whom +
+            (review ? msg("改稿回来了，等你验收") : need ? stateWord(need) : labels[latest.kind]) +
+            detail,
+        );
       }
       if (!panel.open && latest.kind !== "started") mark(true);
     }
     inbox.sync();
+    notification.sync();
+    void notification.check();
     if (supported) {
       high = latest?.seq ?? 0;
       started = true;
@@ -508,6 +538,7 @@ export function createCenter(o: {
   for (const name of ["dockTasks", "taskSide", "taskInfo", "taskRecent", "takeHere"])
     $(name).onclick = () => open();
   $("getInfo").onclick = () => open("get");
+  $("pushLost").onclick = () => open("notify");
   $("centerClose").onclick = () => panel.close();
   $("centerRefresh").onclick = () => (tab === "health" ? health.refresh() : void files.list());
   for (const b of Array.from(panel.querySelectorAll<HTMLButtonElement>("[data-panel]")))
@@ -531,10 +562,12 @@ export function createCenter(o: {
     sync,
     open,
     allowed,
+    // A result, an open session, or what a session that is gone finished last.
     link(id: string, fast = false) {
-      const saved = id && o.catalog().library?.completed.find((t) => t.id === id);
+      const here = o.rooms().some((r) => r.id === id),
+        saved = tickets().find((t) => t.id === id || (!here && t.room === id));
       if (saved && allowed()) return showResult(saved, fast);
-      if (id && o.rooms().some((r) => r.id === id)) {
+      if (here) {
         o.dismiss();
         visit(id);
       } else open();

@@ -212,6 +212,11 @@ for (const [name, runtime] of Object.entries({ webkit, chromium })) {
     assert.match(await $("#projectHint").textContent(), /示例项目/);
     await tap("#projectLaunch");
     await $("#questionDialog[open]").waitFor();
+    // The sheet says why OMP asks and what it suggests. Choosing stays with the owner.
+    assert.match(await $("#questionWhy").innerText(), /主要改了分栏/);
+    assert.deepEqual(await $("#questionChoices em").allInnerTexts(), ["推荐"]);
+    assert.match(await $("#questionChoices button:has(em)").innerText(), /iPad/);
+    assert.equal(await $("#questionChoices [aria-pressed=true]").count(), 0);
     await $("#questionChoices").getByText("iPad", { exact: true }).tap();
     for (const [width, height] of [
       [320, 568],

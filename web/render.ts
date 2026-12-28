@@ -45,7 +45,7 @@ export function dismissToast() {
   watchToast?.disconnect();
   $("toast").hidden = true;
 }
-export function toast(text: string) {
+export function toast(text: string, time = 2300) {
   clearTimeout(hide);
   const node = $("toast"),
     feed = $("feed");
@@ -68,7 +68,7 @@ export function toast(text: string) {
     node.hidden = true;
     watchToast?.disconnect();
     watchToast = undefined;
-  }, 2300);
+  }, time);
 }
 let copyTimer = 0;
 export async function copy(text: string) {

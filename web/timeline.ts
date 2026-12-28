@@ -6,6 +6,7 @@ import type { Delivery } from "../src/transfer.ts";
 import type { Auxiliary } from "./center.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import { msg, quantity, localizedLabels, isEnglish } from "./locale.ts";
+import { stepCount, waitWord } from "./brief.ts";
 
 const labels = localizedLabels({
   running: "运行中",
@@ -15,7 +16,7 @@ const labels = localizedLabels({
   ended: "结束",
   interrupted: "已中断",
   started: "已开始",
-  waiting: "等待处理",
+  waiting: "等你处理",
   resumed: "已继续",
   stopped: "已停止",
   finished: "已完成",
@@ -112,7 +113,9 @@ export function timeline(o: {
     const ms = c.end === undefined ? undefined : Math.max(0, c.end - c.at);
     const duration = ms === undefined ? "" : ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s";
     const li = step(c.at, c.name, c.state, duration, c.state === "running");
-    li.querySelector(".trace-label")!.append(el("small", "", labels[c.state]));
+    const label = li.querySelector(".trace-label")!;
+    label.append(el("small", "", labels[c.state]));
+    if (c.note) label.append(el("span", "trace-why", c.note));
     return li;
   }
   async function file(key: string, name: string) {
@@ -150,9 +153,8 @@ export function timeline(o: {
     const end = final?.at ?? log.end;
     const stage = r.stopping
       ? msg("正在停止…")
-      : r.waiting
-        ? msg("等待处理")
-        : r.working
+      : waitWord(r) ||
+        (r.working
           ? msg("运行中")
           : log.result
             ? labels[log.result]
@@ -160,7 +162,7 @@ export function timeline(o: {
               ? labels[final.kind]
               : end
                 ? msg("已结束")
-                : msg("暂无进行中的任务");
+                : msg("暂无进行中的任务"));
     status.textContent = stage;
     const count = el("strong", "", quantity(log.steps, " 次工具"));
     const duration = el(
@@ -222,11 +224,14 @@ export function timeline(o: {
       window.clearInterval(clock);
       clock = 0;
     } else if (!clock) clock = window.setInterval(tick, 1000);
-    $("progressCount").textContent = r?.agents?.active
-      ? r.agents.active + "/" + r.agents.total + (isEnglish() ? " agents" : " 子任务")
-      : r?.progress
-        ? quantity(r.progress.steps, " 次工具")
-        : "";
+    const count = r?.now?.step
+      ? stepCount(r.now.step)
+      : r?.agents?.active
+        ? r.agents.active + "/" + r.agents.total + (isEnglish() ? " agents" : " 子任务")
+        : r?.progress
+          ? quantity(r.progress.steps, " 次工具")
+          : "";
+    $("progressCount").textContent = count && count + " · ";
     time.textContent = r?.progress ? elapsed(now() - r.progress.start) : "";
     tick();
     if (!r || !panel.open || !session || scope !== session) return;

@@ -337,7 +337,11 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
       s.expire();
     }
   }
-  const timer = setInterval(sweep, 1000);
+  const timer = setInterval(() => {
+    sweep();
+    // It counts seconds. An open phone page asks for a snapshot several times a second, so not in sweep.
+    for (const s of sessions.values()) s.tick();
+  }, 1000);
   timer.unref();
   return {
     relay,

@@ -47,7 +47,9 @@ const uuidRx = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 const cleanName = (name: string) => /^[\p{L}\p{N} _·().-]{1,34}$/u.test(name) && name === name.trim();
 import { Deliveries } from "./deliveries.ts";
 import { Organizer } from "./organizer.ts";
+import { roomRef } from "./shared.ts";
 import { Check } from "./health.ts";
+import type { SessionUsage } from "./usage-types.ts";
 import { KnowledgeAccess, protectedName, protectedInput } from "./knowledge.ts";
 import { ReviewWatch } from "./review-watch.ts";
 export class Desk {
@@ -85,6 +87,7 @@ export class Desk {
   private starting = false;
   private stopping = false;
   private inCommand = new Set<string>();
+  transferActive?: (room: string) => boolean;
   private index: string;
   private desktop?: MacCatalog;
   readonly projects: Projects;
@@ -150,7 +153,7 @@ export class Desk {
         data: opts.data,
         agent: opts.picker.agent,
         ignore: () => opts.lab?.pid(),
-        protect: (id) => this.inCommand.has(id) || this.uploads.protected(id),
+        protect: (id) => this.inCommand.has(id) || this.uploads.protected(id) || !!this.transferActive?.(id),
         ...(opts.fixture
           ? {
               testArgs: [
@@ -260,9 +263,20 @@ export class Desk {
     requireThat(this.desktop, 409, "host");
     return this.desktop.preview(key, current);
   }
-  park(key: string, token: string, current: () => boolean) {
-    requireThat(this.desktop, 409, "host");
-    return this.desktop.park(key, token, current);
+  park(key: string, token: string, current: () => boolean, automatic = false, endWork = false) {
+    requireThat(this.desktop && !this.stopping, 409, "host");
+    const live = () => !this.stopping && current();
+    return this.desktop.park(key, token, live, automatic, undefined, endWork);
+  }
+  savedName(ref: string) {
+    return ref.startsWith("m:") ? this.desktop?.nameOf(ref.slice(2)) : undefined;
+  }
+  // Undefined when this computer has no list of OMP windows.
+  get asking() {
+    return this.desktop?.asking;
+  }
+  protectedRoom(room: string) {
+    return !this.desktop || this.stopping || this.desktop.protectedRoom(room);
   }
   async restoreGuest(key: string, expected: { pid: number; id: string; access: string }) {
     requireThat(this.desktop, 409, "host");
@@ -329,13 +343,15 @@ export class Desk {
   async macSkills(filter: string) {
     return summarize(await this.inspectSkills(filter), filter);
   }
-  resources(keep: ReadonlySet<string>) {
+  resources(keep: ReadonlySet<string>, speech?: Parameters<typeof scanResources>[5]) {
     requireThat(!this.stopping, 410, "closed");
     return scanResources(
       this.bridge.sessions.values(),
       this.desktop?.samples() ?? [],
       this.desktop?.minutes,
       keep,
+      Date.now(),
+      speech,
     );
   }
   releaseIdle(targets: ParkTarget[], keep: ReadonlySet<string>, current: () => boolean) {
@@ -349,6 +365,23 @@ export class Desk {
   }
   usage() {
     return this.desktop?.usage() ?? [];
+  }
+  async sessionUsage(s: Session): Promise<SessionUsage> {
+    requireThat(!this.stopping && this.bridge.sessions.get(s.id) === s, 410, "closed");
+    const current = s.sessionUsage();
+    if (s.info?.kind !== "workspace") return current;
+    const rpc = this.workers.get(s.info.short);
+    if (!rpc || rpc.session !== s) return current;
+    const stats = await rpc.sessionUsage();
+    requireThat(
+      !this.stopping &&
+        s.live &&
+        this.bridge.sessions.get(s.id) === s &&
+        this.workers.get(s.info.short) === rpc,
+      410,
+      "closed",
+    );
+    return { ...stats, window: stats.window ?? current.window };
   }
   private createdProjects = new Map<string, { name: string; id: string }>();
   createProject(name: string, tx: string, active: () => boolean) {
@@ -658,13 +691,14 @@ export class Desk {
     const old = this.cache.get(tx);
     if (old) {
       requireThat(old.hash === hash, 409, "conflict");
-      // A previous directory must never stand in for a new permission check.
+      // A cached directory or usage read cannot stand in for a fresh permission check.
       if (
-        !/^[/／](?:skills|tools)(?:\s|$)/i.test(line.trim()) ||
-        this.bridge.sessions.get(room)?.info?.kind !== "share"
+        /^[/／]usage(?:\s|$)/i.test(line.trim()) ||
+        (this.bridge.sessions.get(room)?.info?.kind === "share" &&
+          /^[/／](?:skills|tools)(?:\s|$)/i.test(line.trim()))
       )
-        return old.work;
-      return this.execute(room, tx, line, active, confirmed, requestedNative, projectId);
+        return this.execute(room, tx, line, active, confirmed, requestedNative, projectId);
+      return old.work;
     }
     requireThat(this.cache.size < 4096, 429, "budget");
     const work = this.execute(room, tx, line, active, confirmed, requestedNative, projectId);
@@ -762,6 +796,30 @@ export class Desk {
     requireThat(s && s.live, 410, "closed");
     const info = s.info!;
     this.lastSelected = room;
+    // The terminal client can also issue /usage. Keep this read private to
+    // the caller: never append account or session totals to shared history.
+    if (name === "usage") {
+      requireThat(!args || args.toLowerCase() === "show", 400, "args");
+      requireThat(s.access === "control" && !s.lab, 403, "view");
+      const stats = await this.sessionUsage(s);
+      requireThat(active() && s.live && this.bridge.sessions.get(room) === s, 410, "closed");
+      if (stats.source === "unavailable") return { status: "ok", text: "会话未报告用量。" };
+      return {
+        status: "ok",
+        text: [
+          stats.source === "workspace"
+            ? "工作区统计 · token"
+            : stats.source === "attached"
+              ? "接入后统计 · token"
+              : "可见记录统计 · token",
+          "输入    " + (stats.input ?? "—"),
+          "输出    " + (stats.output ?? "—"),
+          "缓存读  " + (stats.cacheRead ?? "—"),
+          "缓存写  " + (stats.cacheWrite ?? "—"),
+          "工具    " + (stats.tools ?? "—"),
+        ].join("\n"),
+      };
+    }
     if (
       name === "skills" ||
       (name === "tools" && info.kind === "share" && !args && s.access === "control" && this.opts.mac)
@@ -847,7 +905,6 @@ export class Desk {
         "model",
         "context",
         "tools",
-        "usage",
         "effort",
         "rename",
         "compact",
@@ -890,6 +947,10 @@ export class Desk {
         const v = s.snapshot();
         switch (name) {
           case "rename":
+            // A managed window can now close before the phone returns. Keep its
+            // explicit Pocket name on the same identity as the saved results.
+            if (info.kind === "share" && info.windowId && info.macKey)
+              await this.organizer.edit({ kind: "title", ref: roomRef(s), title: args }, active);
             s.alias = args;
             output = "已更新本机别名 · " + args;
             break;
@@ -911,7 +972,6 @@ export class Desk {
             output = (name === "model" ? info.model : info.effort) || "主机未报告";
             break;
           case "context":
-          case "usage":
             output =
               "context  " +
               (info.tokens ?? "—") +
@@ -945,9 +1005,9 @@ export class Desk {
       !this.starting &&
       !this.stopping &&
       !this.inCommand.size &&
-      [...this.bridge.sessions.values()].every(
-        (s) => !s.live || (s.releasable && !this.uploads.protected(s.id)),
-      )
+      !this.desktop?.changingWindows &&
+      !this.uploading() &&
+      [...this.bridge.sessions.values()].every((s) => s.ended || s.releasable)
     );
   }
   async shutdown() {
