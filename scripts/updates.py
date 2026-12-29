@@ -1,7 +1,9 @@
 """Update one operator-owned ZIP install. No HTTP endpoint can start this."""
 
+import contextlib
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -54,6 +56,15 @@ def inspect_release(r):
     if len(info) != 2:
         raise ValueError("Expected a release ZIP and SHA256SUMS")
     return version, info
+
+
+@contextlib.contextmanager
+def explained(zh, en):
+    """A step that needs GitHub, the package registry or disk space. pocket.py would blame the running service."""
+    try:
+        yield
+    except (OSError, http.client.HTTPException, sp.SubprocessError):
+        raise ValueError(ui(zh, en)) from None
 
 
 def latest(repo, private):
@@ -223,7 +234,7 @@ def fingerprint(root):
 
 def exchange(app, next_dir, record, restart, start, quiesce=None):
     old = app.with_name("." + app.name + ".previous-" + secrets.token_hex(6))
-    old_version = identity(app)[0]
+    old_version, new_version = identity(app)[0], identity(next_dir)[0]
     previous = fingerprint(app)
     last_record = record.read_bytes() if record.is_file() else None
     moved = installed = recorded = False
@@ -265,8 +276,8 @@ def exchange(app, next_dir, record, restart, start, quiesce=None):
         if restart and recorded:
             raise ValueError(
                 ui(
-                    f"新版没有启动，已换回 {old_version} 并重新启动。",
-                    f"The new version did not start. {old_version} is back and running.",
+                    f"{new_version} 没有启动，已换回 {old_version} 并重新启动。",
+                    f"{new_version} did not start. {old_version} is back and running.",
                 )
             ) from None
         raise
@@ -295,9 +306,17 @@ def update(args, repo, private, api):
         return 2
     app = selfhost.APP
     ver, app_id = identity(app)
+    inside = False
+    with contextlib.suppress(OSError):  # a terminal can outlive its folder
+        inside = app in (Path.cwd(), *Path.cwd().parents)
     rollback = args == ["--rollback"]
     if not rollback:
-        new, assets = latest(repo, private)
+        with explained(
+            "查不到最新版本。请检查网络，" + ("运行 gh auth status 看登录是否有效。" if private else "看能不能打开 GitHub。"),
+            "Can't look up the latest version. Check your network and "
+            + ("run gh auth status." if private else "access to GitHub."),
+        ):
+            new, assets = latest(repo, private)
         print(ui("已安装", "Installed"), ver, " · ", ui("稳定版", "Stable"), new)
         if args or number(new) <= number(ver):
             return 0
@@ -314,7 +333,15 @@ def update(args, repo, private, api):
         selfhost.private(record)
     fd = os.open(selfhost.ROOT / "update.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError(
+                ui(
+                    "另一个更新还没结束。请先在那个终端窗口完成或取消。",
+                    "Another update is still open. Finish or cancel it in its own window first.",
+                )
+            ) from None
         with tempfile.TemporaryDirectory(dir=app.parent, prefix=".pocket-update-") as d:
             scratch = Path(d)
             if rollback:
@@ -331,15 +358,19 @@ def update(args, repo, private, api):
                     raise ValueError("Check the original files before rolling back")
             else:
                 next_dir = scratch / "candidate"
-                unpack(fetch(repo, private, new, assets, scratch), next_dir)
-                if identity(next_dir) != (new, app_id):
-                    raise ValueError("Wrong release or edition")
-                sp.run(
-                    [selfhost.tool("bun"), "--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts"],
-                    cwd=next_dir,
-                    check=True,
-                )
-                secure_dependencies(next_dir)
+                with explained(
+                    "新版没有准备好，现在的版本没有改动。请检查网络和磁盘空间，再试一次。",
+                    "Nothing changed, the new version isn't ready. Check network and disk space.",
+                ):
+                    unpack(fetch(repo, private, new, assets, scratch), next_dir)
+                    if identity(next_dir) != (new, app_id):
+                        raise ValueError("Wrong release or edition")
+                    sp.run(
+                        [selfhost.tool("bun"), "--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts"],
+                        cwd=next_dir,
+                        check=True,
+                    )
+                    secure_dependencies(next_dir)
             candidate_hash = fingerprint(next_dir)
             result = sp.check_output(
                 [str(next_dir / "omp-pocket"), "--version"], cwd=next_dir, text=True, timeout=25
@@ -348,11 +379,18 @@ def update(args, repo, private, api):
                 raise ValueError("Release self-check failed")
             if selfhost.connected(selfhost.CONTROL):
                 status = api()
-                if status.get("live") or status.get("pending"):
+                if status.get("pending"):
                     raise ValueError(
                         ui(
-                            "请先完成任务、断开会话并核对待配对设备。",
-                            "Finish tasks and disconnect sessions and pending enrollments before updating.",
+                            "有新设备等着绑定。先运行 ./omp-pocket pair 绑定，或 ./omp-pocket reject 拒绝。",
+                            "A device is waiting to pair. Run ./omp-pocket pair or ./omp-pocket reject first.",
+                        )
+                    )
+                if status.get("live"):
+                    raise ValueError(
+                        ui(
+                            "还有打开的会话。先运行 ./omp-pocket stop，再更新。",
+                            "A session is still open. Run ./omp-pocket stop, then update.",
                         )
                     )
             print(ver, "→", new, app)
@@ -369,6 +407,7 @@ def update(args, repo, private, api):
                 )
             )
             if input(ui("输入 yes 继续 › ", "Type yes to continue › ")).strip() != "yes":
+                print(ui("已取消，没有改动。", "Canceled. Nothing changed."))
                 return 1
             # A package installed from a cached tarball can have writable
             # dependency files. Never relax the backup validation for those.
@@ -400,6 +439,22 @@ def update(args, repo, private, api):
             os.chdir(app.parent)
             old = exchange(app, next_dir, record, restart, start, stop)
             print(ui("已切换。保留的上一版位于", "Switched. Previous installation saved in"), old)
+            if inside:
+                # The terminal went along with the renamed folder. Its next ./omp-pocket would be the old program.
+                there = selfhost.enter(app)
+                print(
+                    ui(
+                        f"这个终端窗口还在旧程序的文件夹里。先运行 {there}，再用其他命令。",
+                        f"This terminal is still in the old program folder. Run {there} first, then use other commands.",
+                    )
+                )
+            if not restart:
+                print(
+                    ui(
+                        "Pocket 没有在运行。先进入新文件夹，再运行 ./omp-pocket start。",
+                        "Pocket isn't running. Go to the new folder, then run ./omp-pocket start.",
+                    )
+                )
             older = tidy(app, (old.name, scratch.name))
             if older:
                 print(

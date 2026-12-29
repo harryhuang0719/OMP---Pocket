@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -57,6 +58,20 @@ PASS_THROUGH = (
     "XDG_RUNTIME_DIR",
     "DBUS_SESSION_BUS_ADDRESS",
 )
+
+
+def replaced():
+    """An update or a rollback renames this folder under the terminal that stands in it. The new program is where it was."""
+    was = re.fullmatch(r"\.(.+)\.previous-[0-9a-f]{12}", APP.name)
+    new = APP.with_name(was[1]) if was else None
+    return new if new and (new / "omp-pocket").is_file() else None
+
+
+def enter(app):
+    """The command that takes a terminal into this folder."""
+    if app.parent == HOME and re.fullmatch(r"[\w.-]+", app.name):
+        return "cd ~/" + app.name
+    return "cd " + shlex.quote(str(app))
 
 
 def system_name(platform=None):
@@ -278,7 +293,7 @@ TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6", "19.8.15")
 
 
 def omp_version_hint():
-    return ui("  提醒  本机测试覆盖 OMP ", "  Note  Local tests cover OMP ") + ui("、", ", ").join(TESTED_OMP) + ui("。其他版本请先在项目目录用 bun run lab 验证收发。", ". For other versions, test with bun run lab from the project folder first.")
+    return ui("  提醒  本机测试覆盖 OMP ", "  Note  Local tests cover OMP ") + ui("、", ", ").join(TESTED_OMP) + ui("。其他版本请先在项目目录运行 bun run omp:check。", ". For other versions, run bun run omp:check from the project folder first.")
 
 
 def known_omp_version(value):

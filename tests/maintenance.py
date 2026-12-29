@@ -1,6 +1,8 @@
 """Only generated directories and release archives. No network or real installs."""
 
 import contextlib
+import errno
+import fcntl
 import hashlib
 import io
 import json
@@ -14,6 +16,7 @@ import tempfile
 import unittest
 import zipfile
 from unittest.mock import patch
+from urllib.error import URLError
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "scripts"))
@@ -188,6 +191,7 @@ class Maintenance(unittest.TestCase):
                 APP=app,
                 ROOT=config,
                 HOME=self.root / "home",
+                LANGUAGE="zh",
                 other_installation=lambda: False,
                 read=lambda: None,
                 tool=lambda _: "bun",
@@ -203,6 +207,7 @@ class Maintenance(unittest.TestCase):
                 (["--rollback"], "2.0.0", "2.1.0"),
             ):
                 (app / "node_modules").mkdir(exist_ok=True)
+                os.chdir(app / "macos" if args else app)
                 with contextlib.ExitStack() as stack:
                     for item in release("2.1.0" if version == "2.1.0" else "2.0.0"):
                         stack.enter_context(item)
@@ -215,6 +220,9 @@ class Maintenance(unittest.TestCase):
                 told.seek(0)
                 told.truncate()
                 self.assertTrue(any(line.endswith(str(self.root / name)) for line in lines))
+                # The terminal moved away with the old folder, and nothing runs that wasn't running before.
+                self.assertIn(f"这个终端窗口还在旧程序的文件夹里。先运行 cd {app}，再用其他命令。", lines)
+                self.assertIn("Pocket 没有在运行。先进入新文件夹，再运行 ./omp-pocket start。", lines)
                 copies = sorted(self.root.glob(".omp-pocket.previous-" + "[0-9a-f]" * 12))
                 self.assertIn(older, [p.name for p in copies])
                 self.assertEqual(
@@ -275,17 +283,97 @@ class Maintenance(unittest.TestCase):
             patch("builtins.input", lambda _: "yes"),
             contextlib.redirect_stdout(io.StringIO()) as told,
         ):
+            gone = self.root / "gone"  # the terminal's own folder may have been deleted since
+            gone.mkdir()
+            os.chdir(gone)
+            gone.rmdir()
             self.assertEqual(update("2.0.0"), 0)
             self.assertIn("已切换。", told.getvalue())
+            for hint in ("旧程序的文件夹", "没有在运行"):  # called from elsewhere, and it runs again
+                self.assertNotIn(hint, told.getvalue())
             self.assertEqual((updates.identity(app)[0], starts, up), ("2.0.0", ["2.0.0"], [True]))
             broken.append("2.1.0")
-            with self.assertRaisesRegex(ValueError, "^新版没有启动，已换回 2.0.0 并重新启动。$"):
+            with self.assertRaisesRegex(ValueError, "^2.1.0 没有启动，已换回 2.0.0 并重新启动。$"):
                 update("2.1.0")
             self.assertEqual((updates.identity(app)[0], starts[1:], up), ("2.0.0", ["2.1.0", "2.0.0"], [True]))
             broken.append("2.0.0")  # and when the old one doesn't come back either
             with self.assertRaisesRegex(ValueError, "^Pocket 没有启动。"):
                 update("2.1.0")
             self.assertEqual((updates.identity(app)[0], up), ("2.0.0", [False]))
+
+    def test_what_stops_an_update_is_named_and_nothing_has_changed(self):
+        app, config = self.root / "omp-pocket", self.root / "config"
+        config.mkdir()
+        updates.unpack(self.bundle("1.11.0"), app)
+        (app / "node_modules").mkdir()
+        before, status, answer = updates.fingerprint(app), {}, ["y"]
+
+        def fetch(_repo, _private, version, _assets, folder):
+            archive = folder / "app.zip"
+            archive.write_bytes(self.bundle(version).read())
+            return archive
+
+        def run(argv, cwd, **_):
+            (cwd / "node_modules").mkdir()
+
+        def fails(error):
+            return lambda *_, **__: (_ for _ in ()).throw(error)
+
+        def update(private=False):
+            return updates.update([], "owner/project", private, lambda: status)
+
+        no_network, no_space = URLError("offline"), OSError(errno.ENOSPC, "full")
+        refused = sp.CalledProcessError(1, "tool")
+        for language in ("zh", "en"):
+            with (
+                patch.multiple(
+                    selfhost,
+                    APP=app,
+                    ROOT=config,
+                    HOME=self.root / "home",
+                    LANGUAGE=language,
+                    other_installation=lambda: False,
+                    read=lambda: None,
+                    tool=lambda _: "tool",
+                    connected=lambda path: path == selfhost.CONTROL,
+                ),
+                patch.object(updates, "latest", lambda *_: ("2.0.0", {})),
+                patch.object(updates, "fetch", fetch),
+                patch.object(updates.sp, "run", run),
+                patch.object(updates.sp, "check_output", lambda *_, cwd, **__: "OMP Pocket " + updates.identity(cwd)[0]),
+                patch.object(updates.sys.stdin, "isatty", lambda: True),
+                patch("builtins.input", lambda _: answer[0]),
+                contextlib.redirect_stdout(io.StringIO()) as told,
+            ):
+                for where, name, error, private, zh, en in (
+                    (updates, "latest", no_network, False, "GitHub", "GitHub"),
+                    (updates, "latest", refused, True, "gh auth status", "gh auth status"),
+                    (updates, "fetch", no_network, False, "网络和磁盘空间", "network and disk space"),
+                    (updates, "unpack", no_space, False, "网络和磁盘空间", "network and disk space"),
+                    (updates.sp, "run", refused, False, "网络和磁盘空间", "network and disk space"),
+                ):
+                    with (
+                        self.subTest(name=name, error=error, language=language),
+                        patch.object(where, name, fails(error)),
+                        self.assertRaisesRegex(ValueError, zh if language == "zh" else en) as caught,
+                    ):
+                        update(private)
+                    self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+                for busy, command in (({"live": [{}]}, "stop"), ({"live": [{}], "pending": "ABCD1234"}, "reject")):
+                    status.update(busy)
+                    with self.assertRaisesRegex(ValueError, r"\./omp-pocket " + command) as caught:
+                        update()
+                    self.assertLessEqual(len(str(caught.exception)), 80)
+                    status.clear()
+                with (config / "update.lock").open("w") as other:
+                    fcntl.flock(other, fcntl.LOCK_EX)
+                    with self.assertRaisesRegex(ValueError, "另一个更新" if language == "zh" else "Another update") as caught:
+                        update()
+                    self.assertLessEqual(len(str(caught.exception)), 80)
+                self.assertEqual(update(), 1)
+                self.assertTrue(told.getvalue().endswith("已取消，没有改动。\n" if language == "zh" else "Canceled. Nothing changed.\n"))
+        self.assertEqual(updates.fingerprint(app), before)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["config", "omp-pocket"])
 
     def test_cached_files_stay_untouched_and_unsafe_backup_never_stops_host(self):
         source = self.root / "app"

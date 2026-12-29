@@ -16,6 +16,7 @@ import { HostJobs, LATE_MS, UNSEEN_MS } from "../src/host-jobs.ts";
 import { MacCatalog } from "../src/mac-catalog.ts";
 import { windowState, type WindowEntry } from "../src/mac-windows.ts";
 import { commandProcesses, type Processes } from "../src/memory.ts";
+import { trackProcess } from "../src/resources.ts";
 import { createService } from "../src/service.ts";
 import { NAME, Session, type Outbound } from "../src/session.ts";
 import { unseal, worker } from "./lock-screen.ts";
@@ -719,6 +720,22 @@ test("nothing automatic closes such a window either, and what is in doubt stays 
     ]);
     // OMP wrote on while the file was read.
     expect((catalog as any).unattended(host, { file, last: 1 })).toEqual({ leftover: 1 });
+    // Once the clock was set on, as in WSL2 after the computer slept, Linux dates the start of OMP
+    // later than its jobs. OMP was online before them. One that came online after them never had them.
+    const ago = (hours: number) => Date.now() - hours * 3600_000;
+    const job = said("toolResult", "", { toolName: "bash", toolCallId: "c1", details });
+    for (const [startedAt, left] of [
+      [ago(2), ["busy", 1]],
+      [Date.now(), ["idle", undefined]],
+    ]) {
+      Object.assign(host, { startedAt });
+      write({ ...job, timestamp: new Date(ago(1)).toISOString() });
+      expect(state()).toEqual(left as any);
+    }
+    const room = new Session("demo", "control", "session", ...([() => {}, () => {}, () => {}] as const));
+    trackProcess(room, process.pid, ago(2));
+    expect((room as any).jobs.processes().since).toBeWithin(ago(2) - 5000, ago(2) + 1);
+    room.close();
   } finally {
     which.mockRestore();
     catalog.shutdown();

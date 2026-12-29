@@ -213,20 +213,30 @@ test("Linux knows a command of OMP by its mark, not by being a child process", (
       ((Date.now() - 1_700_000_000_000 - ms) / 1000).toFixed(2) + " 9.00\n",
     );
   writeFileSync(join(root, "stat"), "cpu  1 2 3\nbtime 1700000000\n");
-  boot(600);
   add(40, 1, 2048, "41 42 43 44 45 ", 250);
   for (const pid of [41, 42, 43, 44]) add(pid, 40, 512); // 45 has exited.
   writeFileSync(join(root, "41/environ"), "PATH=/bin\0OMP_BASH_SESSION=s@40\0");
   writeFileSync(join(root, "42/environ"), "PATH=/bin\0"); // A language server.
   writeFileSync(join(root, "43/environ"), "OMP_BASH_SESSION=s@7\0"); // Of another OMP.
+  boot(600); // Last, because the clock runs on while the files above are written.
   const seen = commandProcesses(40, source)!;
   expect([...seen.children]).toEqual([41, 42, 43, 44]);
   expect(seen.commands).toBe(2); // 41, and 44 whose environment is closed to us.
   // "stat" has no fraction of a second. Without it, a command of an OMP that was killed and
   // reopened at once would count as one of the new OMP.
   expect(Math.abs(seen.since - 1_700_000_003_100)).toBeLessThan(100);
-  boot(60_000); // A container that counts from its own start. Then stay within the stated second.
+  // An uptime that does not fit, as in a container that counts from its own start, or none at all.
+  boot(60_000);
   expect(commandProcesses(40, source)!.since).toBe(1_700_000_003_499);
+  boot(-60_000);
+  expect(commandProcesses(40, source)!.since).toBe(1_700_000_002_500);
+  // The clock was set 8 hours on, as in WSL2 after the computer slept. OMP is no younger for it.
+  const online = 1_700_000_004_000;
+  writeFileSync(join(root, "stat"), "btime 1700028800\n");
+  expect(commandProcesses(40, source)!.since).toBeGreaterThan(online);
+  expect(commandProcesses(40, source, online)!.since).toBe(online);
+  rmSync(join(root, "uptime"));
+  expect(commandProcesses(40, source)!.since).toBe(0);
   expect([41, 42, 45].map(seen.alive)).toEqual([true, true, false]);
   expect(commandProcesses(46, source)).toBeUndefined();
 });

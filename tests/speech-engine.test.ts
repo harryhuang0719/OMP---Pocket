@@ -6,12 +6,13 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { localSpeech } from "../src/speech-engine.ts";
 import { voiceAudible, voiceLimit, voiceRate } from "../src/voice-types.ts";
 
@@ -191,6 +192,41 @@ engineTest("rejects redirected venv, base interpreter and alternate model weight
   await expect(engine.transcribe(audio(), signal)).rejects.toThrow(/^voiceUnavailable$/);
   expect(existsSync(f.workspace)).toBe(false);
 });
+
+engineTest("follows uv's own link per minor version, and only to a version beside it", async (f) => {
+  const real = dirname(dirname(f.exe)),
+    link = join(dirname(real), "cpython-3.12-test"),
+    away = join(f.home, "cpython-3.12.11-test");
+  symlinkSync(real, link);
+  writeFileSync(f.cfg, `home = ${join(link, "bin")}\n`);
+  rmSync(f.python);
+  symlinkSync(join(link, "bin/python3.12"), f.python);
+  expect(discover(f.home)).toBeDefined();
+  chmodSync(real, 0o722);
+  expect(discover(f.home)).toBeUndefined();
+  chmodSync(real, 0o700);
+  renameSync(real, away);
+  rmSync(link);
+  symlinkSync(away, link);
+  expect(discover(f.home)).toBeUndefined();
+});
+
+// What uv takes on a plain Ubuntu, where it has no Python of its own.
+if (process.platform === "linux")
+  engineTest("a tool can stand on the system's Python, named directly", async (f) => {
+    const system = "/usr/bin/python3",
+      lib = dirname(dirname(dirname(f.module))),
+      detour = join(f.home, "python3");
+    writeFileSync(f.cfg, "home = /usr/bin\n");
+    renameSync(join(lib, "python3.12"), join(lib, "own"));
+    renameSync(join(lib, "own"), join(lib, basename(realpathSync(system))));
+    symlinkSync(system, detour);
+    for (const link of [system, detour]) {
+      rmSync(f.python);
+      symlinkSync(link, f.python);
+      expect(!!discover(f.home)).toBe(link === system);
+    }
+  });
 
 engineTest("rejects malformed, too short, silent, oversized and cancelled clips before launch", async (f) => {
   const engine = discover(f.home)!;

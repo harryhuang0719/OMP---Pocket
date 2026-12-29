@@ -21,6 +21,7 @@ import {
   IdlePolicy,
   matchesCandidate,
   releaseChecked,
+  started,
   type Candidate as ParkTarget,
   type WindowSample,
 } from "./resources.ts";
@@ -339,7 +340,7 @@ export class MacCatalog {
     if (known?.pid !== h.pid || known.stamp !== saved.last) {
       const jobs = new HostJobs(time),
         brief = new Brief();
-      jobs.processes = () => commandProcesses(h.pid);
+      jobs.processes = () => commandProcesses(h.pid, undefined, started(h.startedAt));
       try {
         const lines = journalTail(saved.file, saved.last);
         jobs.replay(lines);

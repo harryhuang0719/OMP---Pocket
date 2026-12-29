@@ -53,11 +53,12 @@ type Process = { pid: number; since?: number; birth: MemoryRoot["birth"] };
 const linked = new WeakMap<Session, Process>();
 export function trackProcess(s: Session, pid: number | undefined, startedAt?: number | string) {
   if (!pid || !Number.isSafeInteger(pid) || pid <= 1) return;
-  const birth = processBirth(pid) ?? null;
-  linked.set(s, { pid, since: started(startedAt), birth });
-  s.watchProcesses(() => (processBirth(pid) === birth ? commandProcesses(pid) : undefined));
+  const birth = processBirth(pid) ?? null,
+    since = started(startedAt);
+  linked.set(s, { pid, since, birth });
+  s.watchProcesses(() => (processBirth(pid) === birth ? commandProcesses(pid, undefined, since) : undefined));
 }
-function started(input?: number | string) {
+export function started(input?: number | string) {
   if (!input) return;
   const at = typeof input === "string" ? Date.parse(input) : input;
   if (Number.isSafeInteger(at) && at > 1_000_000_000_000 && at <= Date.now()) return at;

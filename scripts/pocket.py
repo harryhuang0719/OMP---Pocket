@@ -285,6 +285,10 @@ def project_menu(args):
 def main():
     args=sys.argv[1:];op=args[0] if args else 'status'
     os.umask(0o077)
+    new=selfhost.replaced()
+    if new and op not in ("version","--version","-v"):
+        there=selfhost.enter(new)
+        print(ui(f"这是换下来的旧程序。先运行 {there}，再用其他命令。", f"This is the replaced program. Run {there} first, then use other commands."));return selfhost.EXIT_CONFIG
     if op=='serve' and selfhost.SYSTEM=='linux':
         if len(args)!=1:print(ui("此操作不接受额外参数。", "No extra arguments allowed."),file=sys.stderr);return selfhost.EXIT_CONFIG
         return selfhost.serve()

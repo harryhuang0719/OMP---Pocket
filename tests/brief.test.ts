@@ -1511,3 +1511,7 @@ test("the filter stays fast on the longest text it may see", () => {
     expect([text.slice(0, 6), performance.now() - start < 400]).toEqual([text.slice(0, 6), true]);
   }
 });
+
+test("a Linux home folder without a file name is left out", () => {
+  expect(outward("看 /root/ 里的内容", 80)).toBe("");
+});

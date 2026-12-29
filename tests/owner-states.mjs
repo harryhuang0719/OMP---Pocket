@@ -69,12 +69,14 @@ for (const en of [false, true]) {
       Object.defineProperty(document, "hidden", { value: away, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
     }, away);
-  // The words under the name of the session, all of them, on every phone.
+  // The words under the name of the session, all of them, on every phone. The narrowest only with the
+  // iPhone's own font: the one Ubuntu has instead is wider.
+  const widths = [390, 402, 412, 420, 440, 382, ...(process.platform === "darwin" ? [320] : [])];
   const fits = async (name, state) => {
     await p.setViewportSize({ width: 390, height: 844 });
     await enter(name);
     await reads("hostState", state);
-    for (const width of [390, 402, 412, 420, 440, 382, 320]) {
+    for (const width of widths) {
       await p.setViewportSize({ width, height: 844 });
       await p.waitForTimeout(150);
       const [needed, seen] = await $("hostState").evaluate((n) => {

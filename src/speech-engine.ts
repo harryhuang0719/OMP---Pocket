@@ -159,8 +159,14 @@ function interpreter(uv: string, tool: string, version: string) {
   } else if (process.platform === "linux" && bin === "/usr/bin") {
     directory("/", "usr/bin");
   } else {
+    // Once uv has a Python, it starts tools through a link per minor version in the same folder:
+    // cpython-3.13-… → cpython-3.13.11-….
+    const own = directory(uv, "python");
     const build = basename(dirname(bin));
-    if (!/^cpython-[\w.-]+$/.test(build) || bin !== directory(uv, `python/${build}/bin`)) return;
+    const real = realpathSync(join(own, build));
+    if (bin !== join(own, build, "bin") || dirname(real) !== own) return;
+    if (![build, basename(real)].every((name) => /^cpython-[\w.-]+$/.test(name))) return;
+    target = join(directory(own, `${basename(real)}/bin`), version);
   }
   regular(target, true);
   const python = join(directory(tool, "bin"), "python");

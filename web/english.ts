@@ -1256,7 +1256,7 @@ export const english = {
   团队邮件: "Team mail",
   团队知识库: "Team wiki",
   工作记忆: "Work memory",
-  "知识图谱 · /": "Knowledge graph · /",
+  "私人检索 · /": "Personal search · /",
   团队: "Team",
   技能示例: "Sample skill",
   "Mac 本机技能和工具": "Mac skills and tools",

@@ -190,7 +190,7 @@ for (const engine of [webkit, chromium]) {
     const blobUrl = await $("refSave").getAttribute("href");
     assert.match(blobUrl, /^blob:/);
     await tap("dockSkills");
-    await $("quickFilter").fill("知识图谱");
+    await $("quickFilter").fill("私人检索");
     await quick.getByRole("button", { name: "填入技能 private-search", exact: true }).tap();
     assert.equal(await $("input").inputValue(), "/skill private-search 草稿保留");
     assert.equal(await $("refSave").getAttribute("href"), blobUrl);

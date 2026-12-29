@@ -499,6 +499,38 @@ class BunVersion(unittest.TestCase):
             self.assertEqual(shown.getvalue(), out)
             self.assertTrue(said_why.getvalue().startswith(err) and bool(err) == bool(said_why.getvalue()))
 
+    def test_a_replaced_program_only_says_where_the_new_one_is(self):
+        # An update renames the folder under the terminal it was called from. The updater itself asks for the version.
+        (self.home / "own app").mkdir()
+        for parent, name, command in (
+            (self.home, "omp-pocket", "cd ~/omp-pocket"),
+            (self.home / "own app", "omp-pocket", f"cd '{self.home}/own app/omp-pocket'"),
+        ):
+            app = parent / f".{name}.previous-0123456789ab"
+            app.mkdir()
+            with mock.patch.multiple(selfhost, APP=app):
+                self.assertIsNone(selfhost.replaced())  # with nothing in its old place, this may be all there is
+            (parent / name).mkdir()
+            (parent / name / "omp-pocket").touch()
+            (app / "package.json").write_text('{"version": "2.9.2"}')
+            for args, code, said in (
+                (["start"], 2, f"这是换下来的旧程序。先运行 {command}，再用其他命令。\n"),
+                (["serve"], 2, f"这是换下来的旧程序。先运行 {command}，再用其他命令。\n"),
+                (["update", "--rollback"], 2, f"这是换下来的旧程序。先运行 {command}，再用其他命令。\n"),
+                ([], 2, f"这是换下来的旧程序。先运行 {command}，再用其他命令。\n"),
+                (["--version"], 0, "OMP Pocket 2.9.2\n"),
+            ):
+                with (
+                    self.subTest(parent=parent, args=args),
+                    mock.patch.multiple(selfhost, APP=app, HOME=self.home, LANGUAGE="zh"),
+                    mock.patch.object(pocket, "APP", app),
+                    mock.patch.object(pocket, "api", side_effect=AssertionError("service asked")),
+                    mock.patch.object(sys, "argv", ["omp-pocket", *args]),
+                    contextlib.redirect_stdout(io.StringIO()) as shown,
+                ):
+                    self.assertEqual(pocket.main(), code)
+                self.assertEqual(shown.getvalue(), said)
+
     def test_status_says_when_the_service_still_runs_the_old_bun(self):
         installed = self.bun("1.4.5")
         with mock.patch.object(selfhost, "tool", lambda name: installed):

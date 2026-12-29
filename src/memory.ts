@@ -233,12 +233,14 @@ const meter = HOST === "darwin" ? darwinMemory() : HOST === "linux" ? linuxMemor
 export function processBirth(pid: number) {
   if (validPid(pid)) return meter?.birth(pid);
 }
-// The caller has checked that pid is still the OMP it means.
-export function commandProcesses(pid: number, source = meter): Processes | undefined {
+// The caller has checked that pid is still the OMP it means. `shared`: when OMP went online, by its
+// own clock. Linux counts a start from the boot time, and that moves when the clock is set, as in
+// WSL2 after the computer slept. A command that still runs must not look older than OMP then.
+export function commandProcesses(pid: number, source = meter, shared = Infinity): Processes | undefined {
   const list = validPid(pid) ? source?.children(pid) : undefined;
   if (!list) return;
   return {
-    since: source!.since(pid),
+    since: Math.min(source!.since(pid), shared),
     children: new Set(list.map((p) => p.pid)),
     commands: list.filter((p) => p.command).length,
     alive: (p) => validPid(p) && !!source!.birth(p),

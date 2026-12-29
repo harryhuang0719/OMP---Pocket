@@ -217,31 +217,48 @@ export async function inputFlow({ name, p, local, send, tap, shot, phone, pair }
     .waitFor();
   const tracks = () => p.evaluate(() => navigator.mediaDevices.getUserMedia.states());
   assert.deepEqual(await tracks(), []);
-  await click("voiceStart");
-  await $("voiceError")
-    .getByText(/denied/i)
-    .waitFor();
-  await $("voiceKeyboard").waitFor();
-  await click("voiceStart");
-  await voice("recording");
-  assert.deepEqual(await tracks(), ["live"]);
-  await $("voiceTime")
-    .getByText(/0:0[1-9]/)
-    .waitFor();
-  await shot(p, "recording");
-  await click("voiceStop");
-  await voice("ready");
-  assert.deepEqual(await tracks(), ["ended"]);
-  await click("voiceReset");
-  await voice("idle");
-  await click("voiceStart");
-  await voice("recording");
-  await click("voiceClose");
-  assert.deepEqual(await tracks(), ["ended", "ended"]);
+  const records = await p.evaluate(() => typeof MediaRecorder !== "undefined");
+  // Only WebKit on Linux comes without a recorder. The page then takes a file and says why.
+  assert(records || (name === "webkit" && process.platform === "linux"));
+  if (records) {
+    await click("voiceStart");
+    await $("voiceError")
+      .getByText(/denied/i)
+      .waitFor();
+    await $("voiceKeyboard").waitFor();
+    await click("voiceStart");
+    await voice("recording");
+    assert.deepEqual(await tracks(), ["live"]);
+    await $("voiceTime")
+      .getByText(/0:0[1-9]/)
+      .waitFor();
+    await shot(p, "recording");
+    await click("voiceStop");
+    await voice("ready");
+    assert.deepEqual(await tracks(), ["ended"]);
+    await click("voiceReset");
+    await voice("idle");
+    await click("voiceStart");
+    await voice("recording");
+    await click("voiceClose");
+    assert.deepEqual(await tracks(), ["ended", "ended"]);
+  } else await click("voiceClose");
   assert.equal((await state()).transcriptions, 0);
   await click("voiceKey");
   await voice("idle");
-  console.log(name, "PASS denied permission, native recording, local decode, cancellation and track release");
+  if (records)
+    console.log(
+      name,
+      "PASS denied permission, native recording, local decode, cancellation and track release",
+    );
+  else {
+    await $("voiceError")
+      .getByText(/can’t record/)
+      .waitFor();
+    assert(await $("voiceStart").isHidden());
+    await $("voiceKeyboard").waitFor();
+    console.log(name, "PASS no recorder in this browser: the page says so and takes a file");
+  }
   const source = process.env.POCKET_QA_VOICE_WAV;
   const m4a = name === "webkit" && source && process.env.POCKET_QA_VOICE_M4A;
   if (m4a)

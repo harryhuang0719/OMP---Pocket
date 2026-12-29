@@ -43,7 +43,7 @@ export function skillRows(names: string[], query: string, recent: string[], sear
     .map((name) => {
       const hint =
         name === search?.skill
-          ? msg("知识图谱 · /") + search.alias
+          ? msg("私人检索 · /") + search.alias
           : Object.hasOwn(hints, name)
             ? hints[name]
             : name.startsWith("team-")
