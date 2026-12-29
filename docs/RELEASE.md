@@ -2,39 +2,41 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
-## 2.9.2 · 通知写明内容 / Alerts that say what happened（未发布 / Unreleased）
+## 2.9.2 · 通知写明内容 / Alerts that say what happened
 
-- 通知可以写出会话名、第几步、OMP 问你的问题和结果第一句，失败时写原因和下一步。每台设备单独选，没选过的仍只写状态。文字由 OMP 写，人名、公司名和金额照原样显示。过滤认不全，请不要把密码写进对话。[通知里写什么](USAGE.md#任务和通知)
-- OMP 还在等命令或子任务时，不报「已完成」。一次请求只响一次，很快补的一句并进同一条。运行 3 分钟报第一次进度，之后有新进展才报，至少隔 10 分钟，没有新进展时隔 30、60、120 分钟。进度都不响。
-- Pocket 在前台满 3 秒就算看过，不再推送。手机离线或 Mac 断网时，结果和提问留 24 小时，连上再送，并写明几点发生。
-- 回复以问句结尾时写「等你回复」，窗口留到你回话，最长 24 小时。还有后台任务的窗口不会自动关，自己关时会先提醒。会话顶部也写着第几步。
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/OMP-Pocket-2.9.2.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/SHA256SUMS) · [使用说明](USAGE.md#任务和通知) · [更新与回退](RESTORE.md#更新与回退)
 
-**更新后做一次**　先[更新 Bun](RESTORE.md#更新-bun)到 1.4.5 或更新，再更新 Pocket。旧版 Bun 有已公开的高危漏洞，版本不够时 `start` 和更新都会停下并给出命令。其他项目还要用旧版时，可以只给 Pocket 换新版。然后从原图标刷新页面。开了通知的设备，顶部会问一次要不要写出任务内容，点「开启」或「不用」。不用重新配对。
+- 通知可以写出会话名、第几步、OMP 问你的问题和结果第一句，失败时写原因和下一步。每台设备单独选，没选过的仍只写状态。文字由 OMP 写，没起名的会话用你在手机上发的第一句话作名字。人名、公司名和金额照原样显示。Pocket 会去掉像密钥的字符，但认不全，请不要把密码写进对话。[通知里写什么](USAGE.md#任务和通知)
+- OMP 还在等命令或子任务时，不报「已完成」。一次请求的结果只响一次，很快补的一句并进同一条，中途提问或等你批准时另外响。选「关键节点和进度」的设备，运行 3 分钟报第一次进度，之后有新进展才报，至少隔 10 分钟，没有新进展时隔 30、60、120 分钟。进度都不响。
+- Pocket 在前台满 3 秒就算看过，不再推送。手机离线或 Mac 断网时，结果和提问留 24 小时，连上再送，晚到 10 分钟以上的写明几点发生。iPhone 离线期间有好几条时，通常只会收到最新的一条，末尾写着另有几条没看。
+- 回复以问句结尾时写「等你回复」，Pocket 在电脑上打开的窗口留到你回话，最长 24 小时。还有后台任务的窗口不会自动关，自己关时会先提醒。会话顶部也写着第几步。
 
-**还没有验证**　真 iPhone、苹果真实的推送服务，以及 Linux 上的 OMP。
+**更新后做一次**　先更新 Bun（[Mac](RESTORE.md#更新-bun) · [Ubuntu / WSL2](LINUX.md#更新与回退)），要 1.4.5 或更新，再更新 Pocket。旧版 Bun 有已公开的高危漏洞，版本不够时 `start` 和更新都会停下并给出命令。其他项目还要用旧版时，可以只给 Pocket 换新版。换好后先运行 `cd ~/omp-pocket` 再启动，不然这个窗口用的还是旧版。然后从原图标进入，点会话标题，在详情底部刷新。开了通知的设备，顶部会问一次要不要写出任务内容，点「开启」或「不用」。不用重新配对。
+
+**验证范围**　整套测试在 Mac 和 Ubuntu 22.04、24.04、26.04（arm64 虚拟机）上通过，用的是真实的 OMP。真 iPhone、苹果真实的推送服务、WSL2 和 x86_64 的 Linux 还没有验证。
 
 [推送服务能看到什么](../SECURITY.md#通知)
 
-- Alerts can give the session name, the step, OMP's question and the first line of the result, or the reason for a failure and what to do next. Each device chooses for itself. Without a choice they still show only a status. OMP writes the text, and names of people, companies and amounts stay as written. The filter can't catch everything, so keep passwords out of the chat.
-- Pocket no longer reports “Done” while OMP still waits for a command or a subtask. One request rings once, and a short addition soon after joins the same alert. Progress starts after 3 minutes. After that it comes with something new, at least 10 minutes apart, or after 30, 60 and 120 minutes without news. Progress never rings.
-- A page that stays in front for 3 seconds counts as seen, and what you have seen isn't sent. If the phone is offline or the Mac has no network, results and questions wait for up to 24 hours and then say when they happened.
-- A reply that ends with a question reads “Reply needed”. Its window stays until you answer, for up to 24 hours. A window with background work doesn't close by itself, and Pocket tells you before you close it. The top of the session shows the step as well.
+- Alerts can give the session name, the step, OMP's question and the first line of the result, or the reason for a failure and what to do next. Each device chooses for itself. Without a choice they still show only a status. OMP writes the text, and a session without a name goes by the first message you sent from the phone. Names of people, companies and amounts stay as written. Pocket removes anything that looks like a key, but it can't catch everything, so keep passwords out of the chat.
+- Pocket no longer reports “Done” while OMP still waits for a command or a subtask. The result of a request rings once, and a short addition soon after joins the same alert. Questions and approvals on the way ring as well. On devices set to **Events and progress**, progress alerts start after 3 minutes. The next one comes when there is something new, at least 10 minutes later, or after 30, 60 and 120 minutes without news. Progress alerts never ring.
+- A page that stays in front for 3 seconds counts as seen, and what you have seen isn't sent. If the phone is offline or the Mac has no network, results and questions are kept for up to 24 hours and arrive when the connection is back. One that is more than 10 minutes late says when it happened. If several came while an iPhone was offline, you usually get only the newest, and it says how many more there are to see.
+- A reply that ends with a question reads “Reply needed”. A window that Pocket opened on the computer stays until you answer, for up to 24 hours. A window with background work doesn't close by itself, and Pocket tells you before you close it. The top of the session shows the step as well.
 
-**Once after the update.** [Update Bun](INSTALL.en.md#update-or-stop) to 1.4.5 or newer first, then Pocket. Older versions of Bun have published high-severity vulnerabilities. If yours is too old, `start` and the updater stop and print the command. If other projects still need the old one, you can give only Pocket the new Bun. Then refresh the page from the original icon. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**. You don't need to pair again.
+**Once after the update.** Update Bun to 1.4.5 or newer first ([Mac](INSTALL.en.md#update-or-stop), [Ubuntu and WSL2](LINUX.en.md#update-and-roll-back)), then Pocket. Older versions of Bun have published high-severity vulnerabilities. If yours is too old, `start` and the updater stop and print the command. If other projects still need the old one, you can give only Pocket the new Bun. After the update, run `cd ~/omp-pocket` before you start Pocket, or that window keeps using the old version. Then open Pocket from the original icon, tap the session title and refresh at the bottom of the details. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**. You don't need to pair again.
 
-**Not verified yet.** A real iPhone, Apple's real push service and OMP on Linux.
+**What was tested.** The full test suite passed with the real OMP on a Mac and on Ubuntu 22.04, 24.04 and 26.04 in arm64 virtual machines. A real iPhone, Apple's real push service, WSL2 and x86_64 Linux have not been verified yet.
 
 [What the push service can see](../SECURITY.md#notifications)
 
-## 2.9.1 · 后台与内存 / Background sessions and memory（未发布 / Unreleased）
+## 2.9.1 · 后台与内存 / Background sessions and memory（随 2.9.2 发布 / Released with 2.9.2）
 
 - 点进度或打开 `/close`，为当前任务选择「本轮成功后关闭后台」。仅限 Pocket 启动的原生窗口，离开会话、保存结果并核对空闲后才关闭。用 `/tasks` 查看结果。
-- `/resources` 分开显示主进程、子进程、Pocket 服务和转写内存，并说明空闲回收时间与保留原因。语音识别不再创建音频临时文件，关窗或连接丢失会取消转写。
+- `/resources` 分开显示主进程、子进程、Pocket 服务和转写内存，并说明空闲回收时间与保留原因。录音只经内存传给语音识别，不写临时文件，关窗或连接丢失会取消转写。
 - Mac 菜单栏可只退出图标，也可确认停止 Pocket 服务。需分别更新主机和菜单栏程序。
 
 Use `/close` to opt in for the current task. Only an idle Pocket-managed native window with a saved result can close after success. `/resources` separates host, session, child and speech memory and shows estimated idle time. Voice processing uses a memory pipe and stops on dismissal or disconnection. The updated Mac menu distinguishes quitting the menu from stopping services. Update the host and the menu app separately.
 
-## 2.9.0 · 用量中心与语音输入 / Usage and voice input（未发布 / Unreleased）
+## 2.9.0 · 用量中心与语音输入 / Usage and voice input（随 2.9.2 发布 / Released with 2.9.2）
 
 - 点终端底部用量或用 `/usage`，查看主机报告的账号额度、重置时间、会话消耗和上下文。`/context` 保留原用途。命令菜单按会话类型和权限显示。
 - `/voice` 支持录音或选音频，在已配置的电脑上本地转写。核对后追加到原会话草稿，不自动发送。[设置与隐私](USAGE.md#语音输入)

@@ -4,7 +4,7 @@
 
 **项目工作台**　主机已开启会话发现和原生新建时，可用控制设备打开 [`/hub`](HUB.md)，在同一项目里查看材料、会话和成果。只分享一个窗口时继续用 `/attach`。
 
-**v2.8.0 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
+**v2.9.2 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
 
 校验并解压后，普通用户可用 `./omp-pocket install --terminal` 运行[安装向导](WORKSPACE.md)。已有 VPN 且手机能直达主机时，可选[内网入口](WORKSPACE.md#局域网或已有-vpn)。以下为公网手动流程，先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机显示 Linux 或 WSL2，命令仍可用 `/mac`。
 
@@ -49,14 +49,12 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
-> **这份说明对应 2.9.2，还没有发布安装包。** 下载到的是 2.8.0，请改看压缩包里自带的说明。
-
-从 [v2.8.0 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0) 的 **Assets** 下载 [OMP-Pocket-2.8.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
+从 [v2.9.2 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.9.2) 的 **Assets** 下载 [OMP-Pocket-2.9.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/OMP-Pocket-2.9.2.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
 
 把文件放进 Linux 主目录。WSL 用户可以从 Windows 的下载目录复制，先把 `example` 换成自己的 Windows 用户名。普通 Ubuntu 用户跳过这一步。
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.8.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.9.2.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 在 Ubuntu 终端里安装解压工具，核对文件。看到 `OK` 和 `No errors detected` 才能继续。校验不通过时请重新下载。
@@ -65,14 +63,14 @@ cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.8.0.zip" "/mnt/c/Users/example/D
 sudo apt update
 sudo apt install unzip
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.8.0.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.9.2.zip
 ```
 
 **仅限首次安装**　以下命令只在目标目录不存在时解压。若没有列出四个文件名，请先检查目录。
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.8.0.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.9.2.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -250,7 +248,7 @@ cd ~/omp-pocket
 ./omp-pocket project remove 我的项目
 ```
 
-`./omp-pocket menu` 里按 `d` 也能登记。目录要属于你，组和其他人不可写。登记被拒并提示「组或他人可写时，可执行 chmod go-w <目录>。」时，执行 `chmod go-w <目录>`。手机新建会话提示「主机会话目录暂不可用」时，执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask。
+`./omp-pocket menu` 里按 `d` 也能登记。目录要属于你，组和其他人不可写。登记被拒并提示「组或他人可写时，可执行 chmod go-w <目录>。」时，执行 `chmod go-w <目录>`。手机新建会话提示「会话目录暂不可用」时，执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask。
 
 项目放在 Linux 文件系统里。`/mnt/c` 下的目录过不了检查，登记时会提示放到 Linux 文件系统。Windows 一侧经 `\\wsl$\<发行版名>\home\<用户>\` 访问这些文件。
 
@@ -260,7 +258,7 @@ cd ~/omp-pocket
 
 ### 工具目录无法打开
 
-在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.8.0 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
+在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.9.2 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
 
 ## 更新与回退
 
@@ -278,11 +276,25 @@ chmod 700 ~/.config/omp-pocket/bin/bun
 ~/.config/omp-pocket/bin/bun --version
 ```
 
-第三行看到 `OK` 才继续，最后一行应显示 `1.4.5`。arm64 把文件名换成 `bun-linux-aarch64.zip`，校验值换成 `18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84`。文件要属于你自己，其他用户不能改写，否则 Pocket 不用它，`./omp-pocket doctor` 会说明原因。以后用 `~/.config/omp-pocket/bin/bun upgrade` 更新。
+第三行看到 `OK` 才继续，最后一行应显示 `1.4.5`。做完执行 `cd ~/omp-pocket` 回到程序目录。arm64 把文件名换成 `bun-linux-aarch64.zip`，校验值换成 `18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84`。文件要属于你自己，其他用户不能改写，否则 Pocket 不用它，`./omp-pocket doctor` 会说明原因。以后用 `~/.config/omp-pocket/bin/bun upgrade` 更新。
+
+**已经用 ZIP 装在独立目录的 2.x**　先按下面「其他安装」的第 1 步保存和备份，更新 Bun，再在程序目录逐条运行：
+
+1. `./omp-pocket stop`。没有停下时，按提示处理完再运行。
+2. `./omp-pocket update`，核对版本后输入 `yes`。提示核对安装目录的归属和写入权限时，先运行 `chmod -R go-w ~/omp-pocket`。
+3. `cd ~/omp-pocket`。这个窗口还停在换下来的旧文件夹里，不重新进入，用的还是旧版，登记自启也会登记成旧版。
+4. 开过自启的，运行 `./omp-pocket autostart on`。
+5. `./omp-pocket start`，再运行 `./omp-pocket check`。
+
+最后按 RESTORE 的说明刷新手机页面。要退回上一版，把第 2 步换成 `./omp-pocket update --rollback`，其余相同。
+
+更新最后报错时，先运行 `cd ~/omp-pocket` 和 `./omp-pocket --version`。还是原来的版本号，说明没有换。显示新版本号，说明已经换好。两种情况都可以运行 `./omp-pocket start` 接着用。最后一行是 `Release self-check failed`，说明 Bun 版本不够。写着「本机服务暂不可用」，多半是连不上 GitHub、磁盘满了，或另一个更新还没结束，处理后再更新一次。
+
+**其他安装**　按下面的步骤手动更换。
 
 1. 保留未发的草稿、附件和审批内容，等进行中的任务结束。按[数据位置与备份](#数据位置与备份)保存一份私密备份。继续使用原来的 Ubuntu 用户。
 2. 按[下载并校验](#下载并校验)核对新版。只做校验，先不要执行首次安装的解压命令。
-3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.8.0.zip -d ~/pocket-update-2.8.0`。给旧代码目录改名留作回退，再把 `~/pocket-update-2.8.0/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
+3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.9.2.zip -d ~/pocket-update-2.9.2`。给旧代码目录改名留作回退，再把 `~/pocket-update-2.9.2/omp-pocket` 放到 `~/omp-pocket`。保留原有配置和数据。
 4. 用 Git 安装且跟踪 `main` 的用户可在工作区干净时执行 `git pull --ff-only`。之前使用测试分支的用户请改用上面的 ZIP 步骤。
 5. 在新目录依次执行以下命令。
 
@@ -297,7 +309,7 @@ bun install --frozen-lockfile --ignore-scripts
 
 单元已 enable 的（`./omp-pocket autostart status` 显示 `enabled`），执行 `systemctl --user restart omp-pocket`；没开自启的，执行 `./omp-pocket start`。最后用 `./omp-pocket check` 和 `./omp-pocket --version` 核对，再按 RESTORE 的说明刷新手机页面。
 
-回退时停服，把旧版文件夹放回 `~/omp-pocket`，用旧版自带的 `bun.lock` 重装依赖；开过自启的，同样重新执行 `./omp-pocket autostart on`，再启动。只能回退到同样支持 Linux 的版本。
+回退时停服，把旧版文件夹放回 `~/omp-pocket`，重新执行 `cd ~/omp-pocket`，用旧版自带的 `bun.lock` 重装依赖；开过自启的，同样重新执行 `./omp-pocket autostart on`，再启动。只能回退到同样支持 Linux 的版本。
 
 ## 彻底停用
 
@@ -361,5 +373,5 @@ bun install --frozen-lockfile --ignore-scripts
 | 502 | 先用 `./omp-pocket status`、`./omp-pocket address` 核对服务和 UNIX 路径。只有确认系统级连接器是专为此次重复安装时，才考虑 `sudo cloudflared service uninstall`。保留其他隧道 |
 | 发照片提示缺少图片转换工具 | 按[安装依赖](#安装依赖)装 ImageMagick，不用重启服务 |
 | 每张照片都提示「图片无法读取」 | 运行 `./omp-pocket doctor`，看有没有「转不了图片」一行；有的话，按它说的修好或移走那个转换工具 |
-| 新建会话提示「主机会话目录暂不可用」 | 执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask |
+| 新建会话提示「会话目录暂不可用」 | 执行 `chmod -R go-w ~/.omp/agent/sessions`，再按[开始前](#开始前)检查 umask |
 | 已启用私人检索，手机 `/health` 里没有它的入口 | 运行 `./omp-pocket doctor`；提示 mcp.json 组或他人可写时，执行 `chmod go-w ~/.omp/agent/mcp.json` |

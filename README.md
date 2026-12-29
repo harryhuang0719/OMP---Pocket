@@ -8,13 +8,11 @@
 
 OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任务跑在你自己的 Mac、Ubuntu 或 WSL2 上。用 iPhone 回答问题，用 iPad 并排看文件和对话，回到电脑还能接着做。
 
-**[下载 v2.8.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0)
-
-> **这里的源码和说明已到 2.9.2，还没有发布安装包。** 下载到的是 2.8.0，请看压缩包里自带的说明。通知写明内容、语音输入、`bun run omp:check` 等新功能要等下一次发布。
+**[下载 v2.9.2 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/OMP-Pocket-2.9.2.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.9.2)
 
 ![OMP Pocket 在手机上查看深色代码会话，在平板上核对表格改动](docs/showcase/cover-zh.webp)
 
-**v2.8.0**　全屏看图时点「标注」，框选区域并写备注。点「追问」把标注图和问题放进草稿，确认后再发送。长回复可按需加载全文。[使用说明](docs/USAGE.md#图表标注与长回复) · [手机看图](docs/showcase/diagrams-zh.webp)
+**v2.9.2**　通知可以写明是哪条会话、做到第几步、OMP 问了什么、结果怎么样。OMP 还在等命令时不报「已完成」，一次请求的结果只响一次。用 `/usage` 看账号额度，用 `/voice` 说话写草稿。[使用说明](docs/USAGE.md#任务和通知) · [全部改动](docs/RELEASE.md)
 
 ## 先试一分钟
 
@@ -59,7 +57,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 
 ### 在电脑上安装
 
-把 `OMP-Pocket-2.8.0.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
+把 `OMP-Pocket-2.9.2.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
 
 **Apple 芯片 Mac**
 
@@ -67,7 +65,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 shasum -a 256 -c SHA256SUMS
 ```
 
-从[安装指南](docs/INSTALL.md)开始。准备好 Homebrew 和 Python 3.10 或更新版本，把 `omp-pocket` 文件夹放进个人主目录，双击 `Install Pocket.command`。
+从[安装指南](docs/INSTALL.md)开始。准备好 Homebrew 和 Python 3.10 或更新版本，把 `omp-pocket` 文件夹放进个人主目录，在终端运行 `cd ~/omp-pocket && ./omp-pocket install`。也可以双击 `Install Pocket.command`。macOS 第一次会拦下，指南开头有放行办法。
 
 **用 Ubuntu 或 WSL2**　在同一个 Ubuntu 里运行 OMP 和 Pocket。手机会显示 Linux 或 WSL2。Windows 原生会话需要单独管理。
 
@@ -107,10 +105,10 @@ Linux 的独立工作区提供五个文件工具，不含 Bash，也没有 macOS
 
 ## 更新与回退
 
-先保存未发内容、备份配置和数据，等任务、审批和上传完成，断开在线会话并处理待配对申请。沿用原账号、网址和主屏幕图标。2.9.2 起需要 Bun 1.4.5 或更新，请先[更新 Bun](docs/RESTORE.md#更新-bun)。
+先保存未发内容、备份配置和数据，等任务、审批和上传完成。沿用原账号、网址和主屏幕图标。2.9.2 起需要 Bun 1.4.5 或更新，请先更新 Bun，步骤见 [Mac](docs/RESTORE.md#更新-bun) 或 [Ubuntu / WSL2](docs/LINUX.md#更新与回退) 的指南。
 
-- **独立目录安装的 2.x ZIP**　先在原目录运行 `./omp-pocket update --check`。如有新版，运行 `./omp-pocket update`，确认版本后再切换。`./omp-pocket update --rollback` 可以切回未改动的上一个程序备份，数据需要单独备份。
-- **旧版、Git 或受管安装**　沿用原来的部署方式。查看 [Mac 更新](docs/RESTORE.md#更新与回退)或 [Ubuntu / WSL2 更新](docs/LINUX.md#更新与回退)。使用菜单栏或开机自启的用户还要核对启动项。
+- **独立目录安装的 2.x ZIP**　在原目录运行 `./omp-pocket update --check`。有新版就先运行 `./omp-pocket stop`，再运行 `./omp-pocket update`，核对版本后输入 `yes`。换好后运行 `cd ~/omp-pocket` 和 `./omp-pocket start`。不重新进入文件夹，这个窗口用的还是旧版。`./omp-pocket update --rollback` 可以切回未改动的上一个程序备份，步骤相同，数据需要单独备份。
+- **旧版、Git 或受管安装**　沿用原来的部署方式。Mac 看[更新与回退](docs/RESTORE.md#更新与回退)，Ubuntu / WSL2 看上面那份指南。使用菜单栏或开机自启的用户还要核对启动项。
 
 电脑运行 `./omp-pocket check`。手机从原图标进入，点会话标题，在详情底部刷新。输入 `/health`，确认 Web 和 Host 显示同一个新版本号。
 

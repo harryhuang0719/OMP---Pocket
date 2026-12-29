@@ -8,13 +8,11 @@ You're in the elevator when OMP asks, “Two rows have no dates. Drop them?”
 
 OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh/). Tasks run on your Mac, Ubuntu or WSL2 host. Answer from your iPhone, check a file beside the conversation on iPad and pick up the same session at your desk.
 
-**[v2.8.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/OMP-Pocket-2.8.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.8.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.8.0)
-
-> **The source and guides here are at 2.9.2, which has no release yet.** The download is 2.8.0, so follow the guides inside the ZIP. Alerts with task details, voice input, `bun run omp:check` and other new features come with the next release.
+**[v2.9.2 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/OMP-Pocket-2.9.2.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.9.2)
 
 ![A dark terminal on an iPhone and a spreadsheet revision on an iPad in OMP Pocket](docs/showcase/cover-en.webp)
 
-**New in v2.8.0.** Mark regions on full-screen diagrams and add notes. Choose **Ask** to put the image and questions in a draft. Send only when ready. Load long replies on demand. [User guide](docs/WORKSPACE.en.md#diagram-markup-and-long-replies) · [Diagram preview](docs/showcase/diagrams-en.webp)
+**New in v2.9.2.** Alerts can say which session it is, how far it got, what OMP asked and how it went. No “Done” while OMP still waits for a command, and one ring per result. Check account limits with `/usage`. Dictate a draft with `/voice`. [Set up alerts](docs/INSTALL.en.md#8-install-the-web-app-and-pair-once) · [What's changed](docs/RELEASE.md)
 
 ## Try it in a minute
 
@@ -59,7 +57,7 @@ Your computer hosts Pocket. You don't need to rent a server. Domain registration
 
 ### Install on your computer
 
-Put `OMP-Pocket-2.8.0.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
+Put `OMP-Pocket-2.9.2.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
 
 **Apple silicon Mac**
 
@@ -67,7 +65,7 @@ Put `OMP-Pocket-2.8.0.zip` and `SHA256SUMS` from the same release in an empty fo
 shasum -a 256 -c SHA256SUMS
 ```
 
-Use the [Mac guide](docs/INSTALL.en.md) to prepare Homebrew and Python 3.10 or newer. Move the extracted `omp-pocket` folder into your home directory and double-click `Install Pocket.command`.
+Use the [Mac guide](docs/INSTALL.en.md) to prepare Homebrew and Python 3.10 or newer. Move the extracted `omp-pocket` folder into your home directory and run `cd ~/omp-pocket && ./omp-pocket install` in Terminal. You can also double-click `Install Pocket.command`. macOS blocks it the first time, and the top of the guide says how to allow it.
 
 **Ubuntu or WSL2**
 
@@ -107,9 +105,9 @@ Check the host with `./omp-pocket native status`. A native session can use the s
 
 ## Update or roll back
 
-Save unsent work and back up your configuration and data. Finish tasks, approvals and uploads, disconnect live sessions and clear pending pairing requests. Keep the original account, address and Home Screen icon. Version 2.9.2 and later need Bun 1.4.5 or newer, so [update Bun first](docs/INSTALL.en.md#update-or-stop).
+Save unsent work and back up your configuration and data. Finish tasks, approvals and uploads. Keep the original account, address and Home Screen icon. Version 2.9.2 and later need Bun 1.4.5 or newer, so update Bun first: [Mac](docs/INSTALL.en.md#update-or-stop) or [Ubuntu and WSL2](docs/LINUX.en.md#update-and-roll-back).
 
-- **Dedicated ZIP install, version 2.x.** Run `./omp-pocket update --check` in the current install folder. If a newer version is available, run `./omp-pocket update` and review the version before confirming. `./omp-pocket update --rollback` restores the previous unmodified program folder. Back up your data separately.
+- **Dedicated ZIP install, version 2.x.** Run `./omp-pocket update --check` in the current install folder. If there is a newer version, run `./omp-pocket stop`, then `./omp-pocket update`, check the version and type `yes`. Afterwards run `cd ~/omp-pocket` and `./omp-pocket start`. Without the `cd`, that window keeps using the old version. `./omp-pocket update --rollback` restores the previous unmodified program folder with the same steps. Back up your data separately.
 - **Older versions, Git checkouts or managed installs.** Follow your original deployment process. See [Mac updates](docs/INSTALL.en.md#update-or-stop) or [Ubuntu and WSL2 updates](docs/LINUX.en.md#update-and-roll-back). Check any login items and the optional Mac menu bar app.
 
 Run `./omp-pocket check` on the host. Open the original icon, tap the session title and refresh at the bottom of the details. Use `/health` to confirm that Web and Host show the same new version.

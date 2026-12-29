@@ -39,8 +39,8 @@ Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。
 
 1. 在 Mac 项目目录执行 `./omp-pocket address`，用 Safari 打开自己的地址，完成 Cloudflare Access 登录。邮箱验证码只在登录页填写。
 2. 若计划从主屏幕使用，先在 Safari 的分享菜单中选「添加到主屏幕」，打开「作为网页 App 打开」。在 iPad 上可能要先点「查看更多」。[iPhone 操作指南](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios) · [iPad 操作指南](https://support.apple.com/zh-hans/guide/ipad/ipad8f1f7a29/27/ipados/27)
-3. 从今后要用的图标或浏览器点「申请设备编号」。在 Mac 上运行 `./omp-pocket pair` 或双击 项目文件夹里的 `Mac 配对.command`，核对并输入页面上的 8 位编号。编号 10 分钟有效。
-4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 2.8.0 沿用现有图标和绑定。**
+3. 从今后要用的图标或浏览器点「申请设备编号」。在 Mac 上运行 `./omp-pocket pair` 或双击项目文件夹里的 `Mac 配对.command`，核对并输入页面上的 8 位编号。编号 10 分钟有效。
+4. 已绑定的浏览器点「连接我的 Mac」。更新前先处理未发的文字和附件，再点会话标题 → 详情底部的刷新图标。**升级到 2.9.2 沿用现有图标和绑定。**
 
 ## 语言和显示
 
@@ -113,8 +113,8 @@ Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。
 第一次开启需要点击系统的「允许」。点「发送测试通知」后，在系统通知中心确认收到「通知已开启」。测试按钮可在前台使用。登录或连接已经过期时，点通知后先要重新登录或连接。Mac 睡眠、网络异常、系统专注模式或通知权限可能影响到达时间。
 
 - **看过的不推**　Pocket 的任意一页在前台满 3 秒，这台设备上到那时为止的提醒都算看过，不再推送，锁屏上的也一并清掉。没打开过的结果仍留在「待处理」里。
-- **没送到时**　手机离线或 Mac 断网时，结果和提问保留 24 小时，连上后再送。晚到 10 分钟以上的，末尾写明几点发生，例如「14:05」。还有别的没看时，末尾再写「另有 2 条没看」。每个会话只留最新的一条。
-- **一次请求响一次**　OMP 答完后，15 分钟内又补了一句更短的，和原来那条合成一条。选了「写明内容」时，补的话写在结果下面，以「补充：」开头。原来那条你看过，或者手机上正显示着它，就不再响。补的那句问了你什么，或者报告后台任务失败，会当成新的提醒。原来那条只说了「跑完再汇报」的，后来的结果也是新的提醒。
+- **没送到时**　手机离线或 Mac 断网时，结果和提问保留 24 小时，连上后再送。晚到 10 分钟以上的，末尾写明几点发生，例如「14:05」。还有别的没看时，末尾再写「另有 2 条没看」。每个会话只留最新的一条。iPhone 离线期间有好几条时，苹果通常只保留最新的一条，其余的在 Pocket 里看。
+- **结果只响一次**　OMP 答完后，15 分钟内又补了一句更短的，和原来那条合成一条。选了「写明内容」时，补的话写在结果下面，以「补充：」开头。原来那条你看过，或者手机上正显示着它，就不再响。补的那句问了你什么，或者报告后台任务失败，会当成新的提醒。原来那条只说了「跑完再汇报」的，后来的结果也是新的提醒。
 - **等你回复**　OMP 弹出问题，或者回复以问句结尾，都写「等你回复」。问句下面列了选项，或者后面又补了一两句话，也算。OMP 自己接着回答了的不算。后一种留到你在这个会话里回话，最长 24 小时。在电脑上回了话，还没送出的那条就不再送。
 - **还有后台任务**　选了「写明内容」时，OMP 已经答完、还有命令在后台跑，通知多一行「后台还有 2 项在跑」。
 
@@ -346,7 +346,7 @@ Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。
 3. 点「转写」才通过当前加密连接将音频传给所选电脑。本地识别不调用聊天模型或第三方语音服务。电脑通过内存管道接收录音，不创建音频文件。识别完成或取消后，临时识别进程退出。请保持前台；关闭面板、切换会话、切后台或失去控制权会取消转写并清除未加入草稿的内容。断网后，电脑约 5–6 秒未收到续约就停止转写。页面仍保留录音时可手动重试，不会自动重传。转写过长时请分段录制。
 4. 核对或编辑文字，点「加入草稿」追加到原会话，已有附件保留。合计最多 2,000 字；超长时可编辑，不截断。不会自动发送或执行命令。加入后，文字遵循普通草稿的保存规则。最后由你按发送。
 
-**可选的电脑端安装**：用运行 Pocket 的同一用户操作。Apple 芯片 Mac 使用 `uv tool install mlx-qwen3-asr`；Ubuntu / WSL2 使用 `uv tool install qwen-asr`。已安装对应工具和完整模型可跳过。用 Hugging Face CLI 运行 `hf download Qwen/Qwen3-ASR-0.6B`，保留默认 `~/.cache/huggingface/hub` 目录。安装工具和模型需要联网；Pocket 不会自行安装、下载或启用云端备用服务。重启 Pocket 后使用。只识别默认用户目录下受保护的安装，Mac 入口为 `~/.local/share/uv/tools/mlx-qwen3-asr/bin/python`，Linux 为 `~/.local/share/uv/tools/qwen-asr/bin/python`。
+**可选的电脑端安装**：先装好 [uv](https://docs.astral.sh/uv/getting-started/installation/)，用运行 Pocket 的同一用户操作。Ubuntu 上 `umask` 显示 `0002` 时，先执行 `umask 022`。Apple 芯片 Mac 运行 `uv tool install --managed-python --python 3.12 mlx-qwen3-asr`；Ubuntu / WSL2 运行 `uv tool install --managed-python --python 3.12 qwen-asr`。再运行 `uvx hf download Qwen/Qwen3-ASR-0.6B`，保留默认 `~/.cache/huggingface/hub` 目录。语音已经能用的可跳过。安装工具和模型需要联网；Pocket 不会自行安装、下载或启用云端备用服务。重启 Pocket 后使用。只识别默认用户目录下受保护的安装，「受保护」指组和其他人不可写。Mac 入口为 `~/.local/share/uv/tools/mlx-qwen3-asr/bin/python`，Linux 为 `~/.local/share/uv/tools/qwen-asr/bin/python`。已经装好却仍提示安装的，重新运行上面的安装命令，再执行 `chmod go-w ~/.local ~/.local/share ~/.cache` 和 `chmod -R go-w ~/.local/share/uv ~/.cache/huggingface`，然后重启 Pocket。
 
 没有识别环境、未授权录音或处于离线演示时，也可用 [iPhone 键盘听写](https://support.apple.com/zh-cn/guide/iphone/iph2c0651d2/ios)：点输入框，再点系统键盘的麦克风。系统听写由设备系统处理，和 Pocket 的本地识别是两种方式。
 
@@ -559,7 +559,7 @@ Ubuntu 和 WSL2 的独立工作区只提供五个文件工具，不含 `bash`。
 
 ## 调用 Mac 技能和工具
 
-**遇到 `profileUnavailable`。** 先运行 `./omp-pocket --version` 和 `./omp-pocket skills`。在 2.8.0 中，若 OMP 只列出会话内可用的命令，Pocket 会核对两份清单，显示能确认的 CLI 并提示来源未标明。`技能 0` 或 `MCP 0` 不代表独立服务的登录状态。仍报错时，先确认 Pocket 与 OMP 使用同一个系统用户，且 `omp render-system --no-project` 和 `omp render-system --no-project --tool-prompts` 均能在本机完成。输出可能包含私人上下文，不要把原文发到问题报告里。
+**遇到 `profileUnavailable`。** 先运行 `./omp-pocket --version` 和 `./omp-pocket skills`。在 2.9.2 中，若 OMP 只列出会话内可用的命令，Pocket 会核对两份清单，显示能确认的 CLI 并提示来源未标明。`技能 0` 或 `MCP 0` 不代表独立服务的登录状态。仍报错时，先确认 Pocket 与 OMP 使用同一个系统用户，且 `omp render-system --no-project` 和 `omp render-system --no-project --tool-prompts` 均能在本机完成。输出可能包含私人上下文，不要把原文发到问题报告里。
 
 先选一条可控制的 `MAC` 会话。只读窗口不能发任务，显示「同步查看」时需先接手控制。
 

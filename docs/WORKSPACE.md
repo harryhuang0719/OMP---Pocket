@@ -1,8 +1,8 @@
-# OMP Pocket 2.5 上手
+# OMP Pocket 2.9 上手
 
 [English](WORKSPACE.en.md) · [首页](../README.md) · [Mac](INSTALL.md) · [Ubuntu 与 WSL2](LINUX.md) · [原有安装升级](RESTORE.md#更新与回退)
 
-**只想试一下**　双击解压目录里的 `OMP-Pocket.html`。点工作台里的问题，写几个字，点「稍后」。再点右上角终端图标，用 `/home` 回来。示例都在本地，刷新会重置。离线版不能连接你的电脑。
+**只想试一下**　双击解压目录里的 `OMP-Pocket.html`。点工作台里的问题，写几个字，点「稍后」，再输入 `/home` 回到工作台。示例都在本地，刷新会重置。离线版不能连接你的电脑。
 
 **已经在用**　先保存未发的文字、附件和批注，等任务和审批完成，再按[升级说明](RESTORE.md#更新与回退)替换旧程序。保留原图标和站点数据。首次从 1.x 升级需要手动安装新版程序文件。升级不要求换域名、重新买服务器或重做配对。
 
@@ -10,8 +10,8 @@
 
 1. 准备一台能保持在线的电脑。按 [Mac 指南](INSTALL.md) 或 [Linux 指南](LINUX.md)下载 ZIP 和同一版的 `SHA256SUMS`，校验成功再解压到自己的独立目录。不要把目录放进网盘、其他项目或系统目录。
 2. 打开终端，进入解压出的 `omp-pocket`。先确保有 Python 3.10 或更新版本。Mac 用户按安装指南准备 Homebrew。Ubuntu 使用普通用户，系统包由 apt 安装。WSL2 在同一个 Ubuntu 发行版内操作。
-3. 先选下面一种连接方式。只查看依赖，不安装，可执行 `./omp-pocket install --plan` 或 `./omp-pocket install --plan private`。
-4. Mac 双击 `Install Pocket.command` 或执行 `./omp-pocket install`。向导只在这台电脑的回环地址短暂打开。没有图形桌面时用 `./omp-pocket install --terminal`，按提示选择 `cloud` 或 `private`。浏览器表单无需模型密钥、隧道令牌或登录密码。回到终端核对下载项，输入 `yes` 才安装。已有可执行文件会保留。
+3. 先选下面一种连接方式。用自有域名时，先按 [Mac 指南第 4–6 步](INSTALL.md#4-购买或复用自己的域名)备好网址、团队名、邮箱、AUD 和隧道令牌，向导会问。只查看依赖，不安装，可执行 `./omp-pocket install --plan` 或 `./omp-pocket install --plan private`。
+4. Mac 执行 `./omp-pocket install`，或双击 `Install Pocket.command`。双击第一次会被 macOS 拦下，[Mac 指南](INSTALL.md)开头有放行办法。向导只在这台电脑的回环地址短暂打开。没有图形桌面时用 `./omp-pocket install --terminal`，按提示选择 `cloud` 或 `private`。浏览器表单无需模型密钥、隧道令牌或登录密码。回到终端核对下载项，输入 `yes` 才安装。已有可执行文件会保留。
 5. 向导为支持的平台从上游发布页取得缺少的 Bun、OMP 和连接器，版本和摘要在 [toolchain.json](../scripts/toolchain.json)。当前向导安装 OMP 19.8.6，手动指南另有 19.6.1 的步骤，二选一即可。提示登录时按自己的模型服务商完成。另开终端运行 `omp`，请它只回复 “OK”，确认能用再继续。模型调用可能产生费用。
 6. 配置完成后同意启动，或在程序目录执行 `./omp-pocket start`，然后执行 `./omp-pocket address`。手机用 Safari 登录，在进入 Pocket 后选「分享 → 添加到主屏幕」，开启「作为网页 App 打开」。从这个图标申请设备编号，在电脑上执行 `./omp-pocket pair`，核对屏幕上的编号。第二台设备用 `./omp-pocket add iPad`。配对后用 `/lab` 试收发，再用 `/new` 跑真实任务。
 
