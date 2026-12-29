@@ -172,6 +172,9 @@ try {
   const notices = (rows: any[]) =>
     rows.filter((m: any) => m.role === "tool" && m.text === WORKSPACE_NOTICE).length;
   assert.equal(notices(data.rooms[0].rows), os === "darwin" ? 0 : 1);
+  // The service admits 48 requests a second. Where OMP starts in under a second (the Linux VMs),
+  // the requests above and those below would otherwise share one window. The same goes further down.
+  await pause(1050);
   const before = f.requests.length;
   for (const bad of [
     "/unknown",
@@ -208,8 +211,6 @@ try {
   pass(
     "real /session, /context, /usage, /tools, /effort, /model and /rename execute with zero LLM turns; malformed commands stay local",
   );
-  // The service admits 48 requests a second. Where OMP starts in under a second (the Linux VMs),
-  // the requests above and the polls below would otherwise share one window.
   await pause(1050);
   const projectProbe = { op: "projectHub", epoch: firstIndex.client.epoch };
   for (const probe of [

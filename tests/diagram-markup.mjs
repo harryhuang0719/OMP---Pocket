@@ -180,6 +180,10 @@ for (const engine of [webkit, chromium]) {
         for (const finish of ["touchCancel", "touchEnd"]) {
           await touch("touchStart", from);
           await touch("touchMove", to);
+          // The finger rests before it lifts. After a flick, Chromium on Linux uses up the next tap
+          // to stop the motion.
+          await page.waitForTimeout(120);
+          await touch("touchMove", to);
           await touch(finish);
           if (finish === "touchCancel") await geometry(page, [first]);
         }

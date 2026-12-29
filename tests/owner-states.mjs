@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
+import { hostLabel } from "./host-label.mjs";
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 for (const en of [false, true]) {
@@ -104,8 +105,9 @@ for (const en of [false, true]) {
   };
   const quota = t("模型额度用完", "Quota used up"),
     advice = t(
-      "模型额度用完了，可以到 Mac 上换一个已登录的模型。",
-      "Model quota used up. You can switch to another signed-in model on your Mac.",
+      `模型额度用完了，可以到 ${hostLabel} 上换一个已登录的模型。`,
+      "Model quota used up. You can switch to another signed-in model on your " +
+        (hostLabel === "Mac" ? "Mac." : hostLabel + " host."),
     ),
     until = t(/约 \d\d:\d\d 恢复。$/, / Back around \d\d:\d\d\.$/),
     question = t("缺日期的两份要剔除吗？", "Should I drop the two without a date?");

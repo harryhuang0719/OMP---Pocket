@@ -38,7 +38,9 @@ for (const engine of [webkit, chromium]) {
     backend.stdin.write(s + "\n");
     return JSON.parse((await line)[0]);
   };
-  const b = await engine.launch();
+  // WebKit opens a connection ahead of every page, although the route below answers it. With this
+  // proxy, which is a closed port, that never leaves the computer.
+  const b = await engine.launch({ proxy: { server: "http://127.0.0.1:1" } });
   const shutdown = new AbortController();
   const errors = [];
   let stage = "start",
