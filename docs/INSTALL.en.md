@@ -22,7 +22,7 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
-Download [OMP-Pocket-2.9.2.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/OMP-Pocket-2.9.2.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/SHA256SUMS) into Downloads. If you see a folder but no ZIP, Safari has already extracted it. Look for the ZIP in the Trash and put it back into Downloads first. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.9.2.zip: OK`. If the check fails, download both files again from the same release.
+Download [OMP-Pocket-2.10.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/OMP-Pocket-2.10.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/SHA256SUMS) into Downloads. If you see a folder but no ZIP, Safari has already extracted it. Look for the ZIP in the Trash and put it back into Downloads first. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.10.0.zip: OK`. If the check fails, download both files again from the same release.
 
 Double-click the ZIP in Finder. To preserve Chinese filenames from Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
 
@@ -285,7 +285,9 @@ Continue only if the third line prints `OK`. The last one should print `1.4.5`. 
 
 A running Pocket keeps the old Bun until you stop and start it. From 2.9.2 on, `./omp-pocket status` shows a note until then.
 
-**After the update to 2.9.2,** open Pocket from the original icon, tap the session title and refresh at the bottom of the details. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**, on each device. If you go back to an earlier version, alerts show only a status again and the ones not sent yet are lost.
+**After the update to 2.10.0,** open Pocket from the original icon, tap the session title and refresh at the bottom of the details. If you come from a version before 2.9.2, a device with alerts asks once whether they may show task details. Tap **Turn on** or **No thanks**, on each device. If you go back to a version before 2.9.2, alerts show only a status again and the ones not sent yet are lost.
+
+**If Pocket ends unexpectedly,** it starts again after about 10 seconds and brings back the native Mac sessions that were open on your phone, as long as their OMP still runs. It opens no new window and sends nothing again. After more than 5 exits within 10 minutes it stops trying. Then run `./omp-pocket doctor`. `./omp-pocket status` shows when it last restarted. After a normal stop it stays off. If you start it within 10 minutes, the sessions come back too. Use `./omp-pocket stop` to stop it. A force quit in Activity Monitor counts as unexpected.
 
 **Quit Menu Bar and Keep Service Running** exits the menu app only. **Stop Pocket Services…** asks for confirmation and defaults to Cancel. Resolve tasks, approvals, pairing requests and drafts first. Wait for transfers and transcription. Release any idle Pocket windows in `/resources` before stopping if desired. Stopping disconnects phones and the dedicated connector without changing Open at Login, pairings or saved files. Use **Check and Start Service** to reconnect.
 

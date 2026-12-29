@@ -213,6 +213,13 @@ export function reading(o: {
   function interrupt() {
     if (busy) clearJobs();
   }
+  // Pocket was asked to show one message. The place from last time, still being looked up or due with
+  // the next refresh, must not take the page away from it.
+  function arrive() {
+    clearJobs();
+    resumeAfterPause = false;
+    queue();
+  }
   for (const event of ["pointerdown", "wheel", "keydown", "touchstart"])
     document.addEventListener(event, interrupt, { passive: true, capture: true });
   function pause() {
@@ -695,6 +702,7 @@ export function reading(o: {
     moved,
     holding,
     releaseFirst,
+    arrive,
     alignFirst,
     unread: async (openFromList = false) => {
       const selected = incoming,

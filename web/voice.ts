@@ -45,13 +45,25 @@ export function voiceComposer(o: {
   transcribe: (pcm: Uint8Array, signal: AbortSignal) => Promise<string>;
   insert: (text: string) => string | undefined;
   currentHost: () => string;
+  place: () => string; // The session, also after it was linked again.
 }) {
-  let active: { sync: () => void; close: () => void; render: () => void } | undefined;
+  let active: { sync: () => void; close: () => void; leave: () => void; render: () => void } | undefined;
+  // What happened while nobody was looking is told on return.
+  let news: Label | undefined;
+  // Text that its draft could not take when the sheet had to close. It waits for that session, here only.
+  let held: { place: string; text: string } | undefined;
   onLanguageChange(() => active?.render());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !news) return;
+    toast(msg(news), 5000);
+    news = undefined;
+  });
 
   function open() {
     if (active || document.hidden) return;
     const owner = o.grant(),
+      place = o.place(),
+      kept = held?.place === place ? held.text : "",
       host = o.currentHost(),
       session = new AbortController(),
       { signal } = session,
@@ -134,7 +146,7 @@ export function voiceComposer(o: {
     actions.append(choose, start, stop, reset, send, retry, insert);
     dialog.append(head, body, actions);
 
-    let state: State = help ? "help" : "idle",
+    let state: State = kept ? "review" : help ? "help" : "idle",
       problem: Failure | undefined,
       pcm: Uint8Array | undefined,
       endRecording: (() => void) | undefined,
@@ -206,11 +218,29 @@ export function voiceComposer(o: {
       dialog.close();
       dialog.remove();
     }
-    function valid() {
-      if (signal.aborted) return false;
-      if (dialog.open && !document.hidden && owner === o.grant()) return true;
+    // Text in the sheet goes into the draft. True when the draft cannot take it now: another
+    // message is on its way, or the text would become a command or grow too long.
+    function stuck() {
+      const text = state === "review" ? review.value.trim() : "";
+      if (!text) return false;
+      const issue = o.insert(text);
+      error.textContent = issue ?? "";
+      if (!issue) news = "语音已加入草稿，尚未发送。";
+      return !!issue;
+    }
+    // Not a choice of the owner: the phone was locked, another device took over, a session was
+    // opened. Audio is cleared, text is kept.
+    function leave() {
+      if (signal.aborted || stuck()) return;
+      if (["recording", "decoding", "ready", "sending"].includes(state))
+        news = "离开页面后，未转写的音频已清除。请重新录音或选择。";
+      if (!document.hidden) news = undefined;
       close();
-      return false;
+    }
+    function valid() {
+      if (!signal.aborted && dialog.open && !document.hidden && owner === o.grant()) return true;
+      leave();
+      return !signal.aborted;
     }
     function recording(stop: () => void) {
       if (!valid()) return;
@@ -306,7 +336,7 @@ export function voiceComposer(o: {
       if (state !== "ready" && state !== "review") return;
       forget();
       review.value = "";
-      show("idle");
+      show(help ? "help" : "idle");
     };
     review.oninput = () => {
       insert.disabled = !review.value.trim();
@@ -332,17 +362,38 @@ export function voiceComposer(o: {
     dialog.onkeydown = (e) => e.stopPropagation();
     dialog.oncancel = dialog.onclose = close;
     document.addEventListener("visibilitychange", valid, { signal });
-    window.addEventListener("pagehide", close, { signal });
+    window.addEventListener("pagehide", leave, { signal });
     active = {
       sync() {
         if (valid() && !o.online()) transfer?.abort();
       },
       close,
+      leave() {
+        leave();
+        if (signal.aborted) return;
+        held = { place, text: review.value.trim() };
+        const label = "转写的文字还没进草稿。回到这条会话，再点语音输入可取回。";
+        if (document.hidden) news = label;
+        else toast(msg(label), 5000);
+        close();
+      },
       render,
     };
+    if (kept) {
+      held = undefined;
+      review.value = kept;
+    }
     render();
     document.body.append(dialog);
     dialog.showModal();
   }
-  return { open, sync: () => active?.sync(), close: () => active?.close() };
+  return {
+    open,
+    sync: () => active?.sync(),
+    close() {
+      held = undefined;
+      active?.close();
+    },
+    leave: () => active?.leave(),
+  };
 }

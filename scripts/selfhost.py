@@ -591,9 +591,59 @@ def require_tmux(binary):
         raise ValueError(TMUX_TOO_OLD)
 
 
+def leftovers(root):
+    """PIDs of tunnel and proxy processes of this profile. Only meaningful while no service runs."""
+    ps = shutil.which("ps", path="/bin:/usr/bin")
+    if not ps:
+        return []
+    done = subprocess.run([ps, "-axww", "-o", "pid=,uid=,command="], capture_output=True, text=True, errors="replace")
+    ours = re.compile(
+        r"(?:^|[ /])(?:cloudflared tunnel --config " + re.escape(str(root / "connector.yml"))
+        + "|caddy run --config " + re.escape(str(root / "private.caddy")) + ")(?: |$)"
+    )
+    found = (line.split(None, 2) for line in done.stdout.splitlines())
+    return [int(row[0]) for row in found if len(row) == 3 and row[1] == str(os.getuid()) and ours.search(row[2])]
+
+
+def end_leftovers(root):
+    """A service that was killed leaves its connector running. A second one would join it with every restart."""
+    ended = leftovers(root)
+    for sign, tries in ((signal.SIGTERM, 40), (signal.SIGKILL, 10)):
+        for pid in set(ended) & set(leftovers(root)):
+            try:
+                os.kill(pid, sign)
+            except ProcessLookupError:
+                pass
+        for _ in range(tries):
+            if not leftovers(root):
+                return ended
+            time.sleep(0.1)
+    return ended
+
+
+def stop_guard():
+    import guard
+
+    return guard.stop_waiting(ROOT)
+
+
+def restart_note(root):
+    """For status: when the service last ended by itself and was started again."""
+    import guard
+
+    at = guard.read(root / guard.RECORD).get("last")
+    if type(at) is not int:
+        return None
+    return ui("自动重启  ", "Restarted    ") + time.strftime("%m-%d %H:%M", time.localtime(at)) + ui(
+        "   Pocket 当时意外退出", "   Pocket had ended unexpectedly")
+
+
 def spawn():
+    stop_guard()
+    end_leftovers(ROOT)
     proc = subprocess.Popen(
-        [tool("bun"), "--no-env-file", str(APP / "scripts/live.ts")],
+        [sys.executable, "-I", str(APP / "scripts/guard.py"), str(ROOT), "operator.lock", "own", "--",
+         tool("bun"), "--no-env-file", str(APP / "scripts/live.ts")],
         env=ENV,
         cwd=ROOT,
         start_new_session=True,
@@ -818,6 +868,8 @@ def manage(action, api):
             if not connected(CONTROL):
                 if connected(INGRESS):
                     raise ValueError(ui("入口仍在运行，未强行结束进程。", "Endpoint still running. No process was forced to quit."))
+                stop_guard()  # It may be about to start the service again.
+                end_leftovers(ROOT)
                 print(ui("本机服务已停止。", "Local service stopped."))
                 return 0
             try:

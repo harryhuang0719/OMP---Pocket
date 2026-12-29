@@ -591,6 +591,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "discard",
         "resumeUpload",
         "files",
+        "named",
         "download",
         "preview",
         "windows",
@@ -876,6 +877,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 relay: desk.relay,
                 selected: desk.selected,
                 version: lifecycleVersion,
+                named: true,
                 ...(d.id === writer ? { finishClose: finish?.view() } : {}),
                 ...(voice && d.id === writer ? { voice: true } : {}),
                 hostVersion,
@@ -1219,6 +1221,19 @@ export async function createService(options: { lab?: boolean; now?: () => number
         const r = bridge.sessions.get(m.room);
         requireThat(r, 410, "closed");
         value = desk.organizer.outputFiles(r);
+      } else if (m?.op === "named" && desk && exact(m, ["op", "room", "row", "path"])) {
+        // A file named in a reply: `row` in an open session, "" for the saved reply of a task.
+        requireThat(
+          !!d.id && [m.room, m.row, m.path].every((v) => typeof v === "string" && v.length <= 1200),
+          400,
+          "format",
+        );
+        const r = bridge.sessions.get(m.room);
+        const valid = () => current(d) && d.id === writer && !req.signal.aborted;
+        value = r
+          ? desk.deliveries.named(r, m.row, m.path)
+          : await desk.organizer.named(m.room, m.path, valid);
+        requireThat(valid(), 409, "observer");
       } else if (m?.op === "download" && desk && exact(m, ["op", "room", "key", "offset"])) {
         const r = bridge.sessions.get(m.room);
         const valid = () => current(d) && d.id === writer && !req.signal.aborted;

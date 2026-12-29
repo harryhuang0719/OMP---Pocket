@@ -2,6 +2,28 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.10.0 · 把结果看完、用上 / Use the result
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/OMP-Pocket-2.10.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/SHA256SUMS) · [使用说明](USAGE.md#打开回复里的链接和文件) · [更新与回退](RESTORE.md#更新与回退)
+
+- 回复里的网址和文件点一下就能打开。文件只限这条回复写到、又在这条会话文件夹里的，隐藏文件和名字像密码、密钥的不会打开。[能打开哪些](USAGE.md#打开回复里的链接和文件)
+- 点已完成的任务或完成通知，会话还停在这次结果上、又没有文件或代码改动时，直接进入对话。其余情况仍打开该次结果。
+- 语音转写好的文字，在锁屏、切后台、切换会话或另一台设备接手时自动进入草稿，不会发送。没有转写的录音仍会清除，回来后有提示。
+- Pocket 意外退出后约 10 秒自己重启，再接回手机上开着、OMP 还在运行的 Mac 原生会话。更新和正常重启后也会接回。连续退出多次就停下，不会一直重试。
+
+**更新后做一次**　从原图标进入，点会话标题，在详情底部刷新。不用重新配对。还在用 Bun 1.4.5 以前的版本时，先更新 Bun。
+
+**验证范围**　整套测试在 Mac 和 Ubuntu 22.04、24.04、26.04（arm64 虚拟机）上通过，用的是真实的 OMP。从 2.9.2 和 2.8.0 升级、退回也演练过。真 iPhone 上只做过简单试用。苹果真实的推送服务、WSL2 和 x86_64 的 Linux 还没有验证。
+
+- Tap a web address or a file in a reply to open it. A file opens only if that reply names it and it is inside the session’s folder. Hidden files and files named like passwords or keys don’t open. [What opens](WORKSPACE.en.md#open-links-and-files-in-a-reply)
+- A finished task or its alert opens the conversation when the session still ends with that result and there is no file or code change to show. Otherwise the saved result opens as before.
+- A finished transcript goes into the draft when you lock the phone, leave the page, switch sessions or another device takes over. Nothing is sent. Audio that was not transcribed is still cleared, and Pocket tells you when you return.
+- After an unexpected exit Pocket starts again in about 10 seconds and brings back the native Mac sessions that were open on your phone, as long as their OMP still runs. They come back after updates and normal restarts too. It gives up after repeated exits.
+
+**Once after the update.** Open Pocket from the original icon, tap the session title and refresh at the bottom of the details. You don’t need to pair again. If you still have a Bun older than 1.4.5, update Bun first.
+
+**What was tested.** The full test suite passed with the real OMP on a Mac and on Ubuntu 22.04, 24.04 and 26.04 in arm64 virtual machines. Updating from 2.9.2 and 2.8.0 and going back were rehearsed too. A real iPhone had only a short trial. Apple's real push service, WSL2 and x86_64 Linux have not been verified yet.
+
 ## 2.9.2 · 通知写明内容 / Alerts that say what happened
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/OMP-Pocket-2.9.2.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.9.2/SHA256SUMS) · [使用说明](USAGE.md#任务和通知) · [更新与回退](RESTORE.md#更新与回退)

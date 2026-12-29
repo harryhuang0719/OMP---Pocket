@@ -1,5 +1,6 @@
 import { gateway } from "./gateway.ts";
 import { restoreIdleView } from "./upgrade-view.ts";
+import { openSessions } from "./open-sessions.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, lstatSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
@@ -119,6 +120,7 @@ async function start() {
   } catch {
     console.error("View recovery skipped; saved OMP records remain available.");
   }
+  const open = openSessions(root, app.desk!);
   let closing = false;
   const local = controlSocket(owner, app, devices, () => stats, {
     status: tunnel.status,
@@ -130,6 +132,7 @@ async function start() {
     closing = true;
     // Let an owner-initiated shutdown response flush, then close both endpoints.
     local.stop(false);
+    open.stop();
     const speechStopped = app.drain();
     await Promise.all([app.desk?.shutdown(), tunnel.stop()]);
     await speechStopped;

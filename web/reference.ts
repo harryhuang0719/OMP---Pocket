@@ -6,7 +6,18 @@ import { reviews } from "./review.ts";
 import type { Anchor, Annotation } from "./review-model.ts";
 import type { Room, Catalog, Send } from "./ui.ts";
 import { inspector, patchCounts, snippets, type CodeTab } from "./inspector.ts";
-import { $, codeBox, copy, el, formatText, glyph, paintCode, toast, type Row } from "./render.ts";
+import {
+  $,
+  codeBox,
+  copy,
+  el,
+  formatText,
+  glyph,
+  paintCode,
+  toast,
+  type NamedFile,
+  type Row,
+} from "./render.ts";
 import { diagramKind } from "../src/diagrams.ts";
 import type { viewport } from "./viewport.ts";
 import type { Delivery } from "../src/transfer.ts";
@@ -17,6 +28,20 @@ import { reader } from "./media.ts";
 import { artifactList, type ResultList, type ResultPlace } from "./artifacts.ts";
 import type { OutputFiles } from "./artifact-model.ts";
 import type { ReplyButton } from "./long-replies.ts";
+
+// A file that a reply names, by the words of that reply. `back` returns to where it was tapped.
+type Named = { room: string; row: string; path: string; back?: () => void };
+const refusals: Record<string, Parameters<typeof msg>[0]> = {
+  linkOutside: "文件不在这条会话的文件夹里，手机打不开。可让 OMP 放进 Pocket-Out。",
+  linkPrivate: "隐藏文件和密钥类文件只留在电脑上。",
+  linkType: "这种格式不能在手机上打开。",
+  linkGone: "找不到这个文件，可能已移动或删除。",
+  linkSize: "文件超过 48 MB，请在电脑上打开。",
+  linkCloud: "文件还在 iCloud，请先在电脑上打开一次。",
+  noProject: "这条会话没有可读取的文件夹。",
+  view: "文件需在可控制的会话里查看。",
+  observer: "请先在此设备接手控制。",
+};
 
 export function reference(o: {
   current: () => Room | undefined;
@@ -36,6 +61,7 @@ export function reference(o: {
   send: Transport;
   layout: ReturnType<typeof viewport>;
   leaveMenu: () => void;
+  leaveReading: () => void;
   insert: (text: string) => void;
   forget: (id: string) => Promise<boolean>;
 }) {
@@ -55,6 +81,7 @@ export function reference(o: {
     reading: ReturnType<typeof reader> | undefined,
     clipboard = "",
     source: Delivery | undefined,
+    named: Named | undefined,
     visibleFile: File | undefined;
   let ticket: Ticket | undefined,
     grantRequired = false,
@@ -77,7 +104,8 @@ export function reference(o: {
   const sourcePre = () => body.querySelector<HTMLElement>(".article-doc > pre, .diagram-only pre");
   function offer(h?: Highlight) {
     highlight = h;
-    const canAnnotate = !!h && !!source && mode === "file" && canQuote();
+    // Notes follow the versions of an output. A file that a reply names is not one.
+    const canAnnotate = !!h && !!source && !named && mode === "file" && canQuote();
     review.offer(canAnnotate, h?.where.startsWith("第 ") ? msg("批注此页") : msg("批注"));
     quoteButton.hidden = !h || !canQuote();
     const pre = sourcePre();
@@ -447,7 +475,7 @@ export function reference(o: {
     reading = undefined;
     if (url) URL.revokeObjectURL(url);
     url = clipboard = "";
-    source = undefined;
+    source = named = undefined;
     visibleFile = undefined;
     body.replaceChildren();
     status.textContent = "";
@@ -487,7 +515,13 @@ export function reference(o: {
       paintCode(pre, value, lang);
       node.append(pre);
     } else
-      formatText(node, value, undefined, mode === "reply" && !!clip?.more && value.length < clip.more.total);
+      formatText(
+        node,
+        value,
+        undefined,
+        mode === "reply" && !!clip?.more && value.length < clip.more.total,
+        true,
+      );
     body.append(node);
     clipboard = value;
     offer({ where: where ?? (lang || "最近回复"), excerpt: lang ? undefined : value });
@@ -727,11 +761,18 @@ export function reference(o: {
       if (valid(id)) body.textContent = msg("这条记录当前不可读取。请从最近会话核对。");
     }
   }
-  async function receive(item: Delivery, ready?: File, restore?: ReadingPlace) {
+  async function receive(item: Delivery, ready?: File, restore?: ReadingPlace, from?: Named) {
     if (!canRead()) return toast(msg("请先在此设备接手控制。"));
     const id = show("file", item.name, true),
       job = ticket;
     source = item;
+    named = from;
+    if (from) {
+      backButton.title = msg("返回对话");
+      backButton.setAttribute("aria-label", backButton.title);
+      backButton.classList.add("back-level");
+      backButton.replaceChildren(glyph("right"));
+    }
     const progress = el("progress", "");
     progress.max = item.size;
     progress.value = 0;
@@ -803,7 +844,61 @@ export function reference(o: {
       action(msg("返回目录"), back);
     }
   }
+  // Only the host can say whether a name leads to a file of this session.
+  async function find(q: Named): Promise<Delivery> {
+    if (o.demo) {
+      const item = examples(q.room).find((f) => q.path.endsWith("/" + f.name));
+      if (!item) throw Error("linkGone");
+      return item;
+    }
+    return o.send({ op: "named", room: q.room, row: q.row, path: q.path });
+  }
+  let finding = 0;
+  document.addEventListener("file-named", (e) => {
+    const link = e.target as HTMLElement,
+      { path } = (e as CustomEvent<NamedFile>).detail,
+      room = currentId(),
+      at = generation,
+      turn = ++finding;
+    // The pane shows one reply, a part of one, or the saved reply of a task.
+    const here = body.contains(link),
+      task = here && mode === "task" ? ticket : undefined,
+      shown = here && mode === "reply" ? clip : undefined,
+      row = task
+        ? ""
+        : here
+          ? ((mode === "reply" ? clip : origin)?.id ?? "")
+          : (link.closest<HTMLElement>("[data-row]")?.dataset.row ?? "");
+    if (!o.allowed()) return toast(msg("请先在此设备接手控制。"));
+    if (!o.demo && !o.catalog().named) return toast(msg("请先更新电脑上的 Pocket，再打开文件。"));
+    const code = part,
+      lang = language;
+    const q: Named = {
+      room: task?.id ?? room,
+      row,
+      path,
+      back: shown ? () => display(shown, code, lang) : undefined,
+    };
+    link.setAttribute("aria-busy", "true");
+    void find(q)
+      .then(
+        (item) => {
+          if (turn !== finding || room !== currentId() || at !== generation) return;
+          o.leaveReading();
+          if (!task) ticket = undefined;
+          if (!active) full = document.documentElement.clientWidth < 640;
+          void receive(item, undefined, undefined, q);
+        },
+        (error) => {
+          if (turn !== finding || room !== currentId()) return;
+          const reason = error instanceof Error ? error.message : String(error);
+          toast(msg(refusals[reason] ?? "没能打开这个文件，请重新连接后再试。"));
+        },
+      )
+      .finally(() => link.removeAttribute("aria-busy"));
+  });
   function back() {
+    if (named && !ticket) return named.back ? named.back() : close();
     if (returnTo) return collection("", returnTo);
     if (mode === "code") return codeIndex.back();
     if (ticket) void task(ticket);
@@ -811,8 +906,19 @@ export function reference(o: {
   }
   async function fresh(item: Delivery) {
     const id = generation,
-      position = reading?.place();
+      position = reading?.place(),
+      q = named;
     if (!valid(id) || !canRead()) return;
+    if (q) {
+      try {
+        const next = await find(q);
+        if (valid(id)) void receive(next, undefined, position, q);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        if (valid(id)) toast(msg(refusals[reason] ?? "暂时无法刷新，请重新打开目录。"));
+      }
+      return;
+    }
     if (ticket) return receive(item, undefined, position);
     const place = returnTo;
     if (o.demo) {
@@ -922,6 +1028,7 @@ export function reference(o: {
       mode === "file" &&
       !ticket &&
       source &&
+      !named &&
       summary &&
       summary.count &&
       seen.get(s!.id) !== summary.stamp

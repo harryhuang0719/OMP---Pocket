@@ -437,6 +437,8 @@ def update(args, repo, private, api):
             restart = selfhost.connected(selfhost.CONTROL)
             if not restart and selfhost.connected(selfhost.INGRESS):
                 raise ValueError("The host is still active")
+            if not restart:
+                selfhost.stop_guard()
 
             def stop():
                 current = api()

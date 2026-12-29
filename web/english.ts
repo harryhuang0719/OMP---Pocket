@@ -1097,6 +1097,19 @@ export const english = {
   "当前格式、大小或加密方式不支持内嵌预览。可以保存原件。":
     "This format, size or encryption can’t be previewed. Save the original instead.",
   "文件已更新、会话已关闭或网络中断，请重新选择。": "File, session or connection changed. Select again.",
+  "文件不在这条会话的文件夹里，手机打不开。可让 OMP 放进 Pocket-Out。":
+    "This file is outside the session's folder. Ask OMP to put it in Pocket-Out.",
+  "隐藏文件和密钥类文件只留在电脑上。": "Hidden files and key files stay on the computer.",
+  "这种格式不能在手机上打开。": "This format cannot be opened here.",
+  "找不到这个文件，可能已移动或删除。": "File not found. It may have been moved or deleted.",
+  "文件超过 48 MB，请在电脑上打开。": "File is over 48 MB. Open it on the computer.",
+  "文件还在 iCloud，请先在电脑上打开一次。": "File is still in iCloud. Open it on the computer once.",
+  "这条会话没有可读取的文件夹。": "This session has no readable folder.",
+  "请先更新电脑上的 Pocket，再打开文件。": "Update Pocket on the computer to open files.",
+  "没能打开这个文件，请重新连接后再试。": "Could not open this file. Reconnect and try again.",
+  返回对话: "Back to conversation",
+  "网页文件在这里只显示源码。要看排版，请保存或分享后打开。":
+    "Web pages show as source here. Save or share the file to see the layout.",
   返回目录: "Back to files",
   "原文件已移除或移名，请回到预览目录。": "File removed or renamed. Return to the list.",
   "暂时无法刷新，请重新打开目录。": "Unable to refresh. Reopen the folder.",
@@ -1820,6 +1833,10 @@ export const english = {
     "Dictation is for regular messages. Resolve commands or file references first.",
   "请核对转写文字。": "Check the transcript.",
   "语音已加入草稿，尚未发送。": "Added to draft. Nothing sent.",
+  "转写的文字还没进草稿。回到这条会话，再点语音输入可取回。":
+    "The transcript is not in the draft yet. In this session, open voice input again to get it back.",
+  "离开页面后，未转写的音频已清除。请重新录音或选择。":
+    "Audio that was not transcribed was cleared when you left the page. Record or choose it again.",
   "请在原 OMP 窗口切换模型或推理强度。": "Change the model or reasoning effort in the original OMP window.",
   "查看当前模型（只读）": "Show model (read-only)",
   "查看当前推理强度（只读）": "Show reasoning effort (read-only)",

@@ -192,7 +192,7 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
               ? 55000
               : q.op === "search"
                 ? 45000
-                : q.op === "result"
+                : q.op === "result" || q.op === "named"
                   ? 35000
                   : q.op === "upload" || q.op === "download"
                     ? 35000
@@ -247,6 +247,7 @@ async function submit(q: Send | Auxiliary, signal?: AbortSignal) {
         "discard",
         "resumeUpload",
         "files",
+        "named",
         "download",
         "receipt",
         "health",
@@ -336,6 +337,7 @@ async function poll() {
         version: result.version,
         hostVersion: result.hostVersion,
         voice: result.voice === true,
+        named: result.named === true,
         finishClose: result.finishClose,
         nativeNew: result.nativeNew === true,
         client: result.client,

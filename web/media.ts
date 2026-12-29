@@ -345,6 +345,8 @@ export function reader(
     }
     const node = el("div", "text article-doc");
     if (file.size > limit) node.append(el("p", "file-note", msg("预览内容已截短，请保存原件查看全文。")));
+    if (/^html?$/.test(extension))
+      node.append(el("p", "file-note", msg("网页文件在这里只显示源码。要看排版，请保存或分享后打开。")));
     if (extension === "md") formatText(node, text);
     else if (extension === "txt") node.append(document.createTextNode(text));
     else {

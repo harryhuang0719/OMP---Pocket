@@ -1963,8 +1963,14 @@ def cloudflareds() -> list[Proc]:
     return [p for p in processes(opk_uid()) if any(os.path.basename(a) == "cloudflared" for a in p.argv[:2])]
 
 
+def guards() -> list[Proc]:
+    """The process that starts the service again when nobody else does. Its arguments name live.ts as well."""
+    return [p for p in processes(opk_uid()) if any(a.endswith("scripts/guard.py") for a in p.argv)]
+
+
 def lives() -> list[Proc]:
-    return [p for p in processes(opk_uid()) if any(a.endswith("scripts/live.ts") for a in p.argv)]
+    guarding = {p.pid for p in guards()}
+    return [p for p in processes(opk_uid()) if p.pid not in guarding and any(a.endswith("scripts/live.ts") for a in p.argv)]
 
 
 def one_connector(what: str) -> Proc:
@@ -2874,6 +2880,7 @@ def sd_off(vm: str) -> str:
 
 
 def sd_unsupervised_no_restart(vm: str) -> str:
+    """Started by hand: the connector is not restarted, the service itself comes back after a kill -9, and stop ends both."""
     r = pocket("stop")
     need(r.returncode == 0, "第 1 步 stop 退出码 %d" % r.returncode)
     before = {p.pid for p in lives()}
@@ -2882,6 +2889,7 @@ def sd_unsupervised_no_restart(vm: str) -> str:
     try:
         new = [p for p in lives() if p.pid not in before]
         need(len(new) == 1, "前置不成立：新的 live.ts 进程有 %d 个" % len(new))
+        need(len(guards()) == 1, "手动 start 之后守护进程有 %d 个" % len(guards()))
         pid = new[0].pid
         env = environ(pid)
         cgroup = cgroup_of(pid)
@@ -2899,9 +2907,17 @@ def sd_unsupervised_no_restart(vm: str) -> str:
         if later != count or state != "stopped":
             problems.append("15 秒里 fake-starts %d → %d，connector %s" % (count, later, state))
         need(not problems, "；".join(problems))
+        os.kill(pid, signal.SIGKILL)
+        killed = time.monotonic()
+        back = wait_for(lambda: [p.pid for p in lives() if p.pid != pid] and connector_state() == "registered", 45)
+        need(back, "kill -9 之后 45 秒内没有自己回来：live.ts %s，守护 %s" % ([p.pid for p in lives()], [p.pid for p in guards()]))
+        took = time.monotonic() - killed
+        one_connector("自己回来之后")
     finally:
         stop = pocket("stop")
     need(stop.returncode == 0, "第 3 步 stop 退出码 %d" % stop.returncode)
+    left = [p.pid for p in lives() + guards() + connectors()]
+    need(not left, "stop 之后还有进程：%s" % left)
     supervised = lab_read(SUPERVISED_CGROUP)
     if supervised:
         contrast = "MainPID %s 的 cgroup 为 %s" % tuple(supervised.split(" ", 1))
@@ -2911,8 +2927,9 @@ def sd_unsupervised_no_restart(vm: str) -> str:
         "判别靠两项读数：手动起的 live.ts（%d）环境里没有 POCKET_SUPERVISED；连接器退出后 15 秒内没有重启"
         "（fake-starts %d → %d），connector stopped；cgroup 的读数（%s）不在 omp-pocket.service 里：它能抓到经单元起的"
         "手动 start，但这里 opk 的进程经 runuser 起、没有登录会话，说明不了从 opk 自己的登录手动起的服务会落在哪里；"
-        "对照：on-manual-running 读到的受 systemd 托管的服务 %s"
-    ) % (pid, count, later, cgroup, contrast)
+        "对照：on-manual-running 读到的受 systemd 托管的服务 %s；kill -9 服务后 %.0f 秒自己回来，连接器仍只有一个，"
+        "stop 之后服务、守护和连接器都不在"
+    ) % (pid, count, later, cgroup, contrast, took)
 
 
 def manager_instance() -> tuple[str, str]:

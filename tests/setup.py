@@ -6,6 +6,7 @@ import os
 import pty
 import select
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -212,7 +213,7 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
         self.assertIn("Request device code", self.run_cli("address"))
 
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 2.9.2", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 2.10.0", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", self.run_cli("setup", False))
@@ -283,6 +284,30 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
             self.run_cli("login")
             self.assertEqual(first, (self.base / "daily.pid.json").read_bytes())
             self.assertEqual(connector, (self.base / "connector.pid").read_bytes())
+            # Killed, it comes back by itself, with one connector.
+            self.assertNotIn("自动重启", self.run_cli("status"))
+            os.kill(json.loads(first)["pid"], signal.SIGKILL)
+            for _ in range(300):
+                time.sleep(0.1)
+                if (self.base / "daily.pid.json").read_bytes() != first and selfhost.connected(self.base / "control.sock"):
+                    break
+            self.assertRaises(ProcessLookupError, os.kill, int(connector), 0)
+            self.assertIn("自动重启", self.run_cli("status"))
+            self.assertEqual(len(selfhost.leftovers(self.base)), 1)
+            # Stopped while it waits, it stays stopped.
+            os.kill(json.loads((self.base / "daily.pid.json").read_text())["pid"], signal.SIGKILL)
+            record = self.base / "guard.pid.json"
+            for _ in range(50):
+                if "waiting" in record.read_text():
+                    break
+                time.sleep(0.1)
+            keeper = json.loads(record.read_text())["pid"]
+            self.assertIn("已停止", self.run_cli("stop"))
+            self.assertRaises(ProcessLookupError, os.kill, keeper, 0)
+            self.assertFalse(record.exists())
+            self.assertEqual(selfhost.leftovers(self.base), [])
+            self.run_cli("start")
+            self.assertEqual(len(selfhost.leftovers(self.base)), 1)
             self.assertIn("申请设备编号", self.run_cli("pair"))
             self.run_cli("reject")
             self.run_cli("revoke")

@@ -23,6 +23,7 @@ export type Ticket = {
   reply: boolean;
   unread?: true;
   format?: Artifact;
+  row?: string; // Its answer in the open conversation.
 };
 export type PrivateSearch = { skill: string; alias: string; title: string };
 export type LibraryView = {

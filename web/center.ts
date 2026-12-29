@@ -80,6 +80,7 @@ export type Auxiliary =
   | { op: "receipt"; room: string; tx: string }
   | { op: "resumeUpload"; room: string; ids: string[] }
   | { op: "files"; room: string }
+  | { op: "named"; room: string; row: string; path: string }
   | { op: "download"; room: string; key: string; offset: number }
   | { op: "take"; epoch: number }
   | { op: "push"; mode: string; subscription: PushSubscriptionJSON | null }
@@ -105,6 +106,10 @@ export function createCenter(o: {
   catalog: () => Catalog;
   choose: (id: string) => void;
   answer: () => void;
+  // Select a session and go to the start of one reply.
+  read: (id: string, row: string) => void;
+  // Whether that reply is on the page and nobody has written after it. A cleared screen hides it.
+  shows: (room: Room, row: string) => boolean;
   followInbox: (row: HTMLElement, mode: InboxMode, open: () => void) => void;
   inboxLayout: () => void;
   dismiss: () => void;
@@ -170,12 +175,34 @@ export function createCenter(o: {
     for (const item of Array.from(content.querySelectorAll<HTMLTimeElement>("time[data-began]")))
       item.textContent = elapsed(Date.now() - Number(item.dataset.began));
   }
+  // The conversation ends with this result and there is no file or change to open with it.
+  // A page over the conversation would only repeat what stands there.
+  function endsWith(room: Room, t: Ticket) {
+    const latest = tickets().reduce<Ticket | undefined>(
+      (last, x) => (x.ref === t.ref && (!last || x.at > last.at) ? x : last),
+      undefined,
+    );
+    return (
+      latest?.id === t.id &&
+      t.kind === "finished" &&
+      !t.count &&
+      t.format !== "patch" &&
+      !room.working &&
+      !!t.row &&
+      o.shows(room, t.row)
+    );
+  }
   function showResult(t: Ticket, fast = false) {
     if (!allowed()) return note(msg("请先在这台设备上接手控制。"));
     const epoch = peer()?.epoch;
     panel.close();
     o.dismiss();
     const room = o.rooms().find((r) => roomRef(r) === t.ref && r.access === "control" && !r.waiting);
+    if (room && endsWith(room, t)) {
+      o.read(room.id, t.row!);
+      if (t.unread) void o.manage({ kind: "reviewTask", id: t.id, read: true });
+      return;
+    }
     if (fast && room && room.id !== o.current()?.id) o.choose(room.id);
     void o
       .result(t, fast)

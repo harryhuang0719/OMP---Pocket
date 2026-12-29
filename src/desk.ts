@@ -278,11 +278,22 @@ export class Desk {
   protectedRoom(room: string) {
     return !this.desktop || this.stopping || this.desktop.protectedRoom(room);
   }
-  async restoreGuest(key: string, expected: { pid: number; id: string; access: string }) {
+  async restoreGuest(
+    key: string,
+    expected: { pid: number; id: string; access: string },
+    keepSelection = false,
+  ) {
     requireThat(this.desktop, 409, "host");
     const room = await this.desktop.restoreGuest(key, expected);
-    this.lastSelected = room.id;
+    if (!keepSelection || !this.selected) this.lastSelected = room.id;
     return room;
+  }
+  attached() {
+    const shown = this.bridge.sessions.get(this.selected)?.info?.macKey;
+    return (this.desktop?.attached() ?? []).sort((a, b) => Number(b.key === shown) - Number(a.key === shown));
+  }
+  waiting() {
+    return !!this.desktop && this.bridge.pending() > 0;
   }
   sharing() {
     return this.observer?.status();

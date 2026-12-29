@@ -37,7 +37,7 @@ export function virtualMicrophone() {
   Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: microphone } });
 }
 
-function sample(seconds, silent = false) {
+export function sample(seconds, silent = false) {
   const count = 16000 * seconds;
   const wav = Buffer.alloc(44 + count * 2);
   wav.write("RIFF");
@@ -376,6 +376,63 @@ export async function inputFlow({ name, p, local, send, tap, shot, phone, pair }
     name,
     "PASS immediate dialog cancellation, lease expiry with an open proxy, no silent retry or draft loss",
   );
+  // Text that was made or edited here outlives the lock screen. A recording does not.
+  const away = (page, hidden) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  const says = (page, text) => page.locator("#toast").filter({ hasText: text }).waitFor();
+  const clip = async (page) => {
+    await local("advance home");
+    await local("voice home answer");
+    await tap(page, "voiceKey");
+    const picker = page.waitForEvent("filechooser");
+    await tap(page, "voiceChoose");
+    await (await picker).setFiles({ name: "memo.wav", mimeType: "audio/wav", buffer: sample(1) });
+    await page.locator("#voiceDialog[open][data-state=ready]").waitFor();
+  };
+  const recognise = async (page) => {
+    await clip(page);
+    await tap(page, "voiceTranscribe");
+    await page.locator("#voiceReview").waitFor({ timeout: source ? 95000 : 7200 });
+  };
+  await $("input").fill("First line");
+  await recognise(p);
+  await $("voiceReview").fill("Call the lab first.");
+  await away(p, true);
+  assert.equal(await $("voiceDialog").count(), 0);
+  assert.equal(await $("input").inputValue(), "First line\nCall the lab first.");
+  await p.waitForFunction(() => Object.keys(localStorage).some((k) => k.endsWith(":draft")));
+  assert.doesNotMatch(await p.evaluate(() => JSON.stringify(localStorage)), /Call the lab/);
+  await p.evaluate(() => (document.getElementById("toast").hidden = true));
+  await away(p, false);
+  await says(p, /draft/i);
+  // Text that cannot join the draft waits in the sheet and says why. Closing it is a choice.
+  await recognise(p);
+  await $("voiceReview").fill("Check @/private");
+  await away(p, true);
+  await away(p, false);
+  assert.equal(await $("voiceReview").inputValue(), "Check @/private");
+  await $("voiceError")
+    .getByText(/file references/)
+    .waitFor();
+  await click("voiceClose");
+  assert.equal(await $("input").inputValue(), "First line\nCall the lab first.");
+  // Audio is cleared, and the page says so afterwards.
+  const before = (await state()).transcriptions;
+  await clip(p);
+  await away(p, true);
+  assert.equal(await $("voiceDialog").count(), 0);
+  await away(p, false);
+  await says(p, /audio.*cleared/i);
+  assert.equal((await state()).transcriptions, before);
+  assert.deepEqual((await state()).sent, []);
+  await $("input").fill("");
+  console.log(
+    name,
+    "PASS transcribed text goes into the draft when the page is left; audio is cleared, with a note",
+  );
   const tablet = await phone(1024, 768);
   await pair(tablet, "home", true);
   await tablet.locator("#takeHere").waitFor();
@@ -403,6 +460,23 @@ export async function inputFlow({ name, p, local, send, tap, shot, phone, pair }
     "PASS observer context only; takeover stopped in-flight recognition and discarded the result",
   );
   if (await tablet.locator("#center").isVisible()) await tap(tablet, "centerClose");
+  // Text that is ready when another device takes over stays on this one, as a draft.
+  await recognise(tablet);
+  await tablet.locator("#voiceReview").fill("Ask for the second sample.");
+  await tap(p, "takeHere");
+  await tap(p, "claimControl");
+  await tablet.locator("#voiceDialog").waitFor({ state: "detached" });
+  await tablet.locator("#observing").waitFor();
+  assert.equal(await tablet.locator("#input").inputValue(), "Ask for the second sample.");
+  assert.equal(await $("input").inputValue(), "");
+  await tap(tablet, "takeHere");
+  await tap(tablet, "claimControl");
+  await $("observing").waitFor();
+  if (await tablet.locator("#center").isVisible()) await tap(tablet, "centerClose");
+  assert.equal(await tablet.locator("#input").inputValue(), "Ask for the second sample.");
+  assert.deepEqual((await state()).sent, []);
+  await tablet.locator("#input").fill("");
+  console.log(name, "PASS a takeover leaves transcribed text in the draft of the device that made it");
   await hold(tablet);
   await tablet.close();
   assert.equal((await local("aborted home")).ok, true);

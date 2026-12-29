@@ -64,6 +64,7 @@ bun run preview:test
 bun run workflows
 bun run duo:cover
 bun run delivery:test
+bun run results:use
 bun run terminal:test
 bun run share:test
 bun run upgrade:test
@@ -99,6 +100,15 @@ bun run browser:webkit
 浏览器二进制由 Playwright 提供。未安装对应版本时，可使用 node_modules/.bin/playwright install chromium webkit。线上运行不用 Playwright。源码包不包含本机认证、工作目录、设备公钥、Cloudflare 运维目录与账号配置。
 
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
+
+## 2.10.0 看完结果、用上结果
+
+- `bun run results:use` 在 WebKit、Chromium 上走一遍：回复里的网址和文件怎么认、点之前不访问外网、新窗口拿不到 Pocket 页面、文件预览和刷新、文件夹外和名字像密钥的文件被拒绝、只读设备打不开；再点已完成的任务，没有文件时进入对话，有文件或已经有新一轮时打开结果。
+- `bun run inputs:test` 另验锁屏、换设备接手时转写文字进入草稿，录音清除后有提示。
+- `python3 -I tests/guard.py` 用假的服务程序检查意外退出、正常停止、第一次就没启动、反复退出、等待时执行停止、另一个命令占用锁。`tests/setup.py` 用真实服务强行结束一次，确认只剩一个连接器。
+- `bun run mac:idle` 用真实 OMP 断开 10 秒后接回同一条会话，确认没有新增推理。
+- 真机补验：点回复里的网址和文件各一次；点一个没有文件的已完成任务，页面停在那条回复的开头；转写完先不插入就锁屏，回来后文字在草稿里。
+- 整套测试已在 Mac 和 Ubuntu 22.04、24.04、26.04 的 arm64 虚拟机上跑过。真 iPhone 上只做过简单试用。还没有验证：苹果真实的推送服务、WSL2 和 x86_64 的 Linux。
 
 ## 2.9.2 运行状态与通知
 

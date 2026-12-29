@@ -344,10 +344,15 @@ class StartChecks(unittest.TestCase):
             mock.patch.object(selfhost.subprocess, "Popen", return_value=proc) as popen,
             mock.patch.object(selfhost, "tool", lambda name: "/opt/bun/bin/" + name),
             mock.patch.object(selfhost, "connected", lambda path: True),
+            mock.patch.object(selfhost, "stop_guard") as earlier,
+            mock.patch.object(selfhost, "end_leftovers") as cleared,
         ):
             selfhost.spawn()
+        earlier.assert_called_once_with()
+        cleared.assert_called_once_with(self.root)
         popen.assert_called_once_with(
-            ["/opt/bun/bin/bun", "--no-env-file", str(selfhost.APP / "scripts/live.ts")],
+            [sys.executable, "-I", str(selfhost.APP / "scripts/guard.py"), str(self.root), "operator.lock", "own", "--",
+             "/opt/bun/bin/bun", "--no-env-file", str(selfhost.APP / "scripts/live.ts")],
             env=selfhost.ENV,
             cwd=self.root,
             start_new_session=True,
@@ -688,9 +693,11 @@ class OwnBun(unittest.TestCase):
         with (
             mock.patch.object(selfhost.subprocess, "Popen", return_value=proc) as popen,
             mock.patch.object(selfhost, "connected", lambda path: True),
+            mock.patch.multiple(selfhost, stop_guard=mock.DEFAULT, end_leftovers=mock.DEFAULT),
         ):
             selfhost.spawn()
-        self.assertEqual(popen.call_args.args[0][0], own)
+        line = popen.call_args.args[0]
+        self.assertEqual(line[line.index("--") + 1], own)
 
     def test_the_wizard_checks_the_bun_it_installs_with_once(self):
         os.unlink(self.common)
@@ -1303,6 +1310,7 @@ class SupervisedStart(unittest.TestCase):
             mock.patch.object(selfhost.subprocess, "Popen", return_value=proc),
             mock.patch.object(selfhost, "tool", lambda name: "/usr/bin/" + name),
             mock.patch.object(selfhost, "connected", lambda path: False),
+            mock.patch.multiple(selfhost, stop_guard=mock.DEFAULT, end_leftovers=mock.DEFAULT),
         ):
             with self.assertRaises(ValueError) as manual:
                 selfhost.spawn()
@@ -2847,7 +2855,7 @@ class VerifyRunner(unittest.TestCase):
         ):
             self.assertIn("bun run " + name, verify.LINUX_SUITE)
         qa = verify.qa_commands((APP / "docs/QA.md").read_text())  # PP-21: six phone suites moved over from NOT_RUN
-        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (47, 23, 70))  # 2.9.2 adds the diagram, result, input and lifecycle suites
+        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (48, 23, 71))  # 2.9.2 adds the diagram, result, input and lifecycle suites
         for label in verify.LINUX_SUITE + verify.QA_DESCRIBED + (
             "bun run linux:e2e",
             "bun run linux:real",

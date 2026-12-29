@@ -233,6 +233,16 @@ export class MacCatalog {
   private presenceAt = 0;
 
   private hostRoots = new Map<string, string>();
+  private pids = new Map<string, number>();
+  // Enough to find these running sessions again after a restart of Pocket.
+  attached() {
+    return [...this.connected].flatMap(([id, s]) => {
+      const pid = this.pids.get(id);
+      return pid && s.live && !s.ended && s.info?.macKey === id.slice(0, 13).toLowerCase()
+        ? [{ key: s.info.macKey, pid, id, access: s.access as string }]
+        : [];
+    });
+  }
   matchesRoot(room: string, root: string) {
     return [...this.connected].some(([id, s]) => s.live && s.id === room && this.hostRoots.get(id) === root);
   }
@@ -923,6 +933,7 @@ export class MacCatalog {
       });
       s.expires = time() + Session.linkMs;
       this.connected.set(host.sessionId, s);
+      this.pids.set(host.sessionId, host.pid);
       if (host.cwd || match.saved?.cwd) this.hostRoots.set(host.sessionId, host.cwd ?? match.saved!.cwd);
       if (s.info?.windowId) this.idle.forget(s.info.windowId);
       for (let i = 0; !s.live && !s.ended && i < 180 && isCurrent(); i++) await pause(50);
@@ -940,6 +951,7 @@ export class MacCatalog {
   shutdown() {
     this.closed = true;
     this.connected.clear();
+    this.pids.clear();
     this.hostRoots.clear();
     this.index.clear();
   }

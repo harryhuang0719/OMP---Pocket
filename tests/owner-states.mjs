@@ -111,7 +111,8 @@ for (const en of [false, true]) {
       "Model quota used up. You can switch to another signed-in model on your " +
         (hostLabel === "Mac" ? "Mac." : hostLabel + " host."),
     ),
-    until = t(/约 \d\d:\d\d 恢复。$/, / Back around \d\d:\d\d\.$/),
+    // After 22:30 the time is tomorrow's and carries its date.
+    until = t(/约 .*\d\d:\d\d 恢复。$/, / Back around .*\d\d:\d\d\.$/),
     question = t("缺日期的两份要剔除吗？", "Should I drop the two without a date?");
   try {
     const origin = (await first)[0].split(" ")[1];
@@ -151,7 +152,7 @@ for (const en of [false, true]) {
     await row(check).filter({ hasText: word.question }).waitFor();
     assert.match(
       await says(row(summary).locator(".mc-label small")),
-      new RegExp(quota + t("，约 ", "\\. Back around ") + "\\d\\d:\\d\\d"),
+      new RegExp(quota + t("，约 ", "\\. Back around ") + ".*\\d\\d:\\d\\d"),
     );
     await shot("workbench");
 

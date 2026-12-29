@@ -95,6 +95,7 @@ export type Send =
 export type Catalog = {
   hostVersion?: string;
   voice?: boolean;
+  named?: boolean;
   finishClose?: FinishView;
   serverTime?: number;
   desktop?: MacRecord[];
@@ -391,6 +392,21 @@ export function createUI(
     keep: () => Array.from(new Set([...heldRooms(), ...(selected ? [selected] : [])])),
     records: () => workbench.show("work"),
     answer: () => void inquiry.show(),
+    read: (id, row) => {
+      if (selected !== id) choose(id);
+      requestAnimationFrame(() => {
+        if (selected !== id) return;
+        jumpRow({ id: row });
+      });
+    },
+    shows: (room, row) => {
+      const at = room.rows.findIndex((r) => r.id === row);
+      return (
+        at >= 0 &&
+        !cleared.get(room.id)?.has(row) &&
+        !room.rows.slice(at).some((r) => r.role === "phone" || r.role === "mac")
+      );
+    },
     followInbox: (row, mode, open) => workbench.followInbox(row, mode, open),
     inboxLayout: () => workbench.inboxLayout(),
     hasDraft: (r) => inquiry.hasDraft(r),
@@ -1118,6 +1134,7 @@ export function createUI(
     demo,
     currentHost: activeHost,
     grant: grantKey,
+    place: () => roomRef(current()) || selected,
     supported: () => !!catalog.voice && !demo,
     needsUpdate: () => (catalog.version ?? 0) < lifecycleVersion,
     online: () => !offline,
@@ -1130,14 +1147,8 @@ export function createUI(
       return transcribeVoice(pcm, grant, signal, request, () => !offline && owner === grantKey());
     },
     insert(text) {
-      if (
-        !currentGrant() ||
-        offline ||
-        startLock ||
-        submitted.has(selected) ||
-        uncertain.has(selected) ||
-        files.busy(selected)
-      )
+      // A draft stays on this device. It needs neither a connection nor control.
+      if (startLock || submitted.has(selected) || uncertain.has(selected) || files.busy(selected))
         return msg("请先核对当前操作的回执。");
       let combined: string;
       try {
@@ -1155,7 +1166,7 @@ export function createUI(
   });
   function dismissPrivate() {
     consumption.close();
-    speech.close();
+    speech.leave();
   }
   function openPrivate(name: "usage" | "voice") {
     if (!current()) return toast(msg("请先选择会话"));
@@ -1200,6 +1211,7 @@ export function createUI(
       (item) => item.dataset.row === row.id,
     );
     if (!n) return toast(msg("该内容已不在当前可见记录中"));
+    reader.arrive();
     revealMatch(n);
     const target =
       block === undefined ? n : (n.querySelectorAll<HTMLElement>(".codebox, .table-scroll")[block] ?? n);
@@ -1352,6 +1364,7 @@ export function createUI(
       editorUI.dismiss();
       input.blur();
     },
+    leaveReading: () => dismissReading(),
   });
   $("reviewInfo").onclick = () => {
     info.close();
@@ -2295,6 +2308,14 @@ export function createUI(
         historyMap.delete(id);
         models.delete(id);
       }
+    // The session comes back under another id, or not at all. What was transcribed for it goes into its
+    // draft while it still is the one on the page.
+    if (current() && !rs.some((r) => r.id === selected)) {
+      const before = input.value;
+      speech.leave();
+      if (resuming && input.value !== before && (resuming.draft || !before))
+        resuming.draft = { value: input.value, selection: [input.value.length, input.value.length, "none"] };
+    }
     proof = verified;
     rooms = rs;
     lab = test;
@@ -3817,6 +3838,7 @@ export function createUI(
       });
     },
     clear(text: () => string, retry = false) {
+      speech.close();
       cancelResume();
       dismissReading();
       dismissPrivate();

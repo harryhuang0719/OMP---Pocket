@@ -164,7 +164,7 @@ export function immersive(o: {
         article.dataset.row = reply.id;
         const partial = !!reply.more && reply.text.length < reply.more.total;
         if (reply.more) article.append(o.more(reply));
-        formatText(article, reply.text, undefined, partial);
+        formatText(article, reply.text, undefined, partial, true);
         if (reply.more) article.append(o.more(reply));
         const label = partial ? msg("复制已加载部分") : msg("复制回复原文");
         original.title = label;

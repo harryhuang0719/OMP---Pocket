@@ -7,6 +7,7 @@ import type { Role } from "../src/session.ts";
 import type { Row } from "../src/transcript.ts";
 import type { ReplyButton } from "./long-replies.ts";
 import { blocks, type Block } from "./prose.ts";
+import { pieces } from "../src/links.ts";
 import { skillEcho } from "../src/commands.ts";
 export type { Row };
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -102,14 +103,55 @@ export async function copy(text: string) {
     feedback(ok ? msg("已复制") : msg("请长按文字复制"));
   }
 }
-function inline(field: HTMLElement, src: string, budget: { left: number }) {
-  const segments = src.split(/(`[^`\n]{1,240}`|\*\*[^*\n]{1,240}\*\*)/g);
-  for (const chunk of segments) {
-    if (chunk.startsWith("`") && chunk.endsWith("`") && chunk.length > 2)
-      field.append(el("code", "", chunk.slice(1, -1)));
-    else if (chunk.startsWith("**") && chunk.endsWith("**") && chunk.length > 4)
-      field.append(el("strong", "", chunk.slice(2, -2)));
-    else appendMath(field, chunk, budget);
+// `files`: this text is a reply of an open session, so the host can look up what it names.
+type Budget = { left: number; files: boolean };
+export type NamedFile = { path: string; label: string };
+function webLink(label: string, url: URL) {
+  const link = el("a", "web-link");
+  link.href = url.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  // Show where it leads unless the words are that address already.
+  const start = `${url.protocol}//${url.host}`,
+    rest = label.slice(start.length);
+  if (!label.toLowerCase().startsWith(start) || !/^(?:[/?#]|$)/.test(rest))
+    link.append(" ", el("small", "", url.host));
+  return link;
+}
+function fileLink(label: string, path: string) {
+  const link = el("a", "file-link");
+  link.setAttribute("role", "button");
+  link.tabIndex = 0;
+  link.append(glyph("documents"));
+  const open = () =>
+    link.dispatchEvent(new CustomEvent<NamedFile>("file-named", { bubbles: true, detail: { path, label } }));
+  link.onclick = open;
+  link.onkeydown = (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    open();
+  };
+  return link;
+}
+function inline(field: HTMLElement, src: string, budget: Budget, links = true) {
+  for (const piece of pieces(src, budget.files, links)) {
+    if (typeof piece === "string") appendMath(field, piece, budget);
+    else if (piece.kind === "code") field.append(el("code", "", piece.text));
+    else if (piece.kind === "bold") {
+      const strong = el("strong", "");
+      inline(strong, piece.text, budget, links);
+      field.append(strong);
+    } else {
+      const { label, code } = piece,
+        web = piece.kind === "web",
+        link = web ? webLink(label, piece.url) : fileLink(label, piece.path),
+        words = document.createElement("span");
+      if (code) words.append(el("code", "", label));
+      else inline(words, label, budget, false);
+      if (web) link.prepend(...words.childNodes);
+      else link.append(...words.childNodes);
+      field.append(link);
+    }
   }
 }
 export function paintCode(pre: HTMLElement, src: string, lang: string) {
@@ -151,7 +193,7 @@ export function paintCode(pre: HTMLElement, src: string, lang: string) {
   }
 }
 export type Pin = (row: Row, part?: string, lang?: string) => void;
-function grid(block: Extract<Block, { kind: "grid" }>, budget: { left: number }) {
+function grid(block: Extract<Block, { kind: "grid" }>, budget: Budget) {
   const scroll = el("div", "table-scroll");
   scroll.setAttribute("role", "region");
   scroll.setAttribute(
@@ -185,7 +227,7 @@ function grid(block: Extract<Block, { kind: "grid" }>, budget: { left: number })
   scroll.append(table);
   return scroll;
 }
-function prose(field: HTMLElement, text: string, budget: { left: number }) {
+function prose(field: HTMLElement, text: string, budget: Budget) {
   for (const block of blocks(text)) {
     if (block.kind === "grid") field.append(grid(block, budget));
     else if (block.kind === "list") {
@@ -295,8 +337,8 @@ export function codeBox(src: string, name: string, pin?: PinCode) {
   return box;
 }
 
-export function formatText(node: HTMLElement, text: string, pin?: PinCode, preview = false) {
-  const budget = { left: 24 };
+export function formatText(node: HTMLElement, text: string, pin?: PinCode, preview = false, files = false) {
+  const budget = { left: 24, files };
   const normalized = text.replace(/\r\n?/g, "\n");
   let offset = 0;
   for (const { start, end, source, name, pending } of codeBlocks(normalized, 0, preview)) {
@@ -427,6 +469,7 @@ export function line(
       row.text,
       pin ? (v, n) => pin(row, v, n) : undefined,
       !!row.more && row.text.length < row.more.total,
+      !!messages,
     );
     if (long) {
       const fold = el("button", "reply-fold");

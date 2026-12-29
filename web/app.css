@@ -1001,6 +1001,33 @@ body.times .line time {
   color: var(--gold);
   font-size: 1em;
 }
+/* Something to tap inside a sentence: an address, or a file on the computer. */
+:is(.web-link, .file-link) {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-touch-callout: default;
+}
+:is(.web-link, .file-link) code {
+  color: inherit;
+}
+.web-link small {
+  color: var(--dim);
+  font-size: 0.86em;
+}
+.file-link svg {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2em;
+  vertical-align: -0.12em;
+}
+.file-link[aria-busy] {
+  opacity: 0.6;
+}
 .text .receipt {
   display: inline;
   color: var(--accent);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { sample } from "./usage-voice.mjs";
 
 // Run through station.mjs against real, disposable, signed Pocket servers.
 export async function readingFlow({ name, p, local, send, tap, shot }) {
@@ -163,6 +164,38 @@ export async function readingFlow({ name, p, local, send, tap, shot }) {
       name,
       "PASS network, foreground, signed 503/408 recovery, rotated room ID, delayed return, reading anchor and unsent draft",
     );
+    // A transcript that waits in its sheet while the host restarts comes back with the draft, or in the sheet.
+    const interrupted = async (words) => {
+      await press("voiceKey");
+      const picker = p.waitForEvent("filechooser");
+      await press("voiceChoose");
+      await (await picker).setFiles({ name: "memo.wav", mimeType: "audio/wav", buffer: sample(1) });
+      await press("voiceTranscribe");
+      await $("voiceReview").waitFor();
+      await $("voiceReview").fill(words);
+      await local("offline home");
+      await p.waitForFunction(() => !document.getElementById("banner").hidden);
+      assert.equal(await $("voiceReview").inputValue(), words);
+      await local("restart home");
+      await $("voiceDialog").waitFor({ state: "detached", timeout: 14000 });
+      await local("attach home");
+      await $("banner").waitFor(hide);
+      await anchor.waitFor();
+    };
+    await interrupted("Ask for the second sample.");
+    assert.equal(await $("input").inputValue(), draft + "\nAsk for the second sample.");
+    await interrupted("Check @/private");
+    assert.equal(await $("input").inputValue(), draft + "\nAsk for the second sample.");
+    await press("voiceKey");
+    assert.equal(await $("voiceReview").inputValue(), "Check @/private");
+    await $("voiceReview").fill("Check the private folder.");
+    await press("voiceInsert");
+    assert.equal(
+      await $("input").inputValue(),
+      draft + "\nAsk for the second sample.\nCheck the private folder.",
+    );
+    assert.deepEqual((await state()).sent, []);
+    console.log(name, "PASS a transcript outlives a host restart, in the draft or in its sheet");
     await local("offline home");
     await $("banner").waitFor();
     await local("restart home replace");

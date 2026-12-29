@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { conversation, pointText, type Point, type Changes, type WindowPage } from "./reading.ts";
+import { givesPath } from "./links.ts";
 import { compactText, projectReply, replyPartSize, type ReplyPart } from "./reply-parts.ts";
 import type { Role } from "./session.ts";
 export type Row = {
@@ -52,6 +53,23 @@ export class Transcript {
       this.replyBytes += bytes.length;
     }
     this.push({ id, role, at, text, receipt });
+  }
+  // Whether this reply, as far as the owner can read it, names the file.
+  gives(id: string, path: string) {
+    const row = this.rows[(this.index.get(id) ?? -1) - this.start];
+    if (row?.role !== "assistant") return false;
+    const reply = this.replies.get(id);
+    const text = reply ? row.text.slice(0, reply.offset) + reply.bytes.toString("utf16le") : row.text;
+    return givesPath(text, path);
+  }
+  has(id: string) {
+    return this.index.has(id);
+  }
+  // One of the last replies, by its words.
+  recent(test: (text: string) => boolean) {
+    let left = 30;
+    for (let i = this.rows.length - 1; i >= 0 && left; i--)
+      if (this.rows[i].role === "assistant" && left-- && test(this.rows[i].text)) return this.rows[i].id;
   }
   hasReply(id: string) {
     return this.replies.has(id);

@@ -227,6 +227,7 @@ const test = Bun.serve({
 });
 const rl = createInterface({ input: process.stdin, terminal: false });
 console.log("READY http://127.0.0.1:" + test.port + "/");
+let named: { room: string; folder: string } | undefined;
 let closing = false;
 async function end() {
   if (closing) return;
@@ -387,6 +388,74 @@ for await (const l of rl) {
     const csv = join(fixture.home, "Projects", "Sample", "Pocket-Out", "Table.csv");
     if (l === "change-cell") writeFileSync(csv, "类别,名称,状态,金额,备注\n样例,项目 A,更新完毕,1280,复核\n");
     else (await import("node:fs")).unlinkSync(csv);
+    console.log("fixture-" + l);
+    continue;
+  }
+  // A finished turn whose reply names files in the session's own folder and elsewhere.
+  if (
+    nativeNew &&
+    fixture &&
+    ["named-reply", "named-edit", "named-short", "named-later", "named-output"].includes(l)
+  ) {
+    if (l === "named-reply") {
+      const { hostRoots } = (internal.desk as any).desktop as { hostRoots: Map<string, string> };
+      named = { room: internal.desk!.selected, folder: [...hostRoots].at(-1)![1] };
+    }
+    const { room, folder } = named!,
+      s = internal.bridge.sessions.get(room),
+      docs = join(folder, "docs");
+    if (!s?.live || !s.info?.windowId) throw Error("no test window");
+    mkdirSync(docs, { recursive: true });
+    if (l === "named-reply" || l === "named-edit")
+      writeFileSync(
+        join(docs, "周报 v2.md"),
+        l === "named-edit"
+          ? "# 周报\n\n第二版正文\n"
+          : "# 周报\n\n第一版正文，另见 [附表](docs/附表.csv)。\n",
+      );
+    if (l === "named-later") {
+      // Went on in OMP while Pocket was not linked: no task was recorded for it.
+      s.append("mac", "再看一眼");
+      s.append("assistant", "看过了，没有别的问题。");
+    }
+    if (l === "named-short" || l === "named-output") {
+      s.receive({ t: "event", event: { type: "agent_start" } });
+      await pause(160);
+      if (l === "named-output") {
+        mkdirSync(join(folder, "Pocket-Out"), { recursive: true });
+        writeFileSync(join(folder, "Pocket-Out", "成果.txt"), "成果正文");
+      }
+      s.append("assistant", l === "named-output" ? "成果已放好。" : "这一轮没有文件，只有这句话。");
+      s.receive({ t: "event", event: { type: "agent_end" } });
+    }
+    if (l === "named-reply") {
+      writeFileSync(join(docs, "附表.csv"), "样本,结果\nA01,通过\n");
+      writeFileSync(join(docs, "page.html"), "<h1>标题</h1><script>document.title='ran'</script>");
+      writeFileSync(join(docs, "api-key.txt"), "synthetic");
+      writeFileSync(join(fixture.home, "outside.md"), "outside");
+      s.receive({ t: "event", event: { type: "agent_start" } });
+      await pause(160);
+      s.append(
+        "assistant",
+        [
+          `周报写好了：[周报 v2](${folder}/docs/周报 v2.md)，说明见 https://example.com/guide?a=1。`,
+          "参考 [发布说明](https://example.com/release/2)，**[重点](https://example.org/x)**。",
+          "代码在 `docs/附表.csv:2`，配置 `package.json` 没动。",
+          `- [外面的文件](${fixture.home}/outside.md)`,
+          "- [已删除](docs/old.md)",
+          "- [网页](docs/page.html)",
+          "- [密钥](docs/api-key.txt)",
+          "- [脚本](javascript:alert(1))",
+          "",
+          "| 项目 | 文件 |",
+          "| --- | --- |",
+          "| 附表 | [附表](./docs/附表.csv) |",
+          "",
+          ...Array.from({ length: 24 }, (_, i) => `第 ${i + 1} 段补充说明，用来让这条回复超过一屏。\n`),
+        ].join("\n"),
+      );
+      s.receive({ t: "event", event: { type: "agent_end" } });
+    }
     console.log("fixture-" + l);
     continue;
   }

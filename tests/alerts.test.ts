@@ -656,6 +656,32 @@ test("a few words that OMP adds do not take the question away from its result", 
   ]);
 });
 
+test("a result points to its own answer in the open conversation", async () => {
+  const omp = await lab.finished(result);
+  await omp.adds("备份也做好了。");
+  const { rooms, library } = await phone.look(),
+    { rows } = rooms.find((r: Room) => r.info?.macKey === omp.key),
+    said = (t: Ticket) => rows.find((r: { id: string }) => r.id === t.row)?.text;
+  expect(library.completed.map(said)).toEqual(["备份也做好了。", result]);
+  // Nothing of it is kept with the task.
+  expect(JSON.stringify(lab.tickets)).toContain(library.completed[0].id);
+  expect(JSON.stringify(lab.app.desk!.organizer["store"]["data"])).not.toContain(library.completed[0].row);
+});
+
+test("a result still points to its answer after Pocket was linked again", async () => {
+  const omp = await lab.finished(result),
+    began = lab.now;
+  const again = await lab.again(omp, [
+    ["user", "请接着做", began - second],
+    ["assistant", result, began],
+    ["user", "再看一眼", began + second],
+    ["assistant", "看过了，没有别的问题。", began + second],
+  ]);
+  const { rooms, library } = await phone.look(),
+    { rows } = rooms.find((r: Room) => r.info?.macKey === again.key);
+  expect(rows.find((r: { id: string }) => r.id === library.completed[0].row)?.text).toBe(result);
+});
+
 test("a question stays with its result when Pocket links again while OMP goes on", async () => {
   const omp = await lab.omp(),
     began = lab.now,

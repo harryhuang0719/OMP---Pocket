@@ -1051,6 +1051,18 @@ export class Session {
     requireThat(this.live && !this.ended && this.allowReplies, 410, "closed");
     requireThat(this.items.generation === revision && this.items.hasReply(row), 409, "historyChanged");
   }
+  gives(row: string, path: string) {
+    return this.items.gives(row, path);
+  }
+  hasRow(row: string) {
+    return this.items.has(row);
+  }
+  recentReply(test: (text: string) => boolean) {
+    return this.items.recent(test);
+  }
+  get lastRow() {
+    return this.items.last?.id;
+  }
   replyPart(row: string, offset: number, revision: number) {
     this.checkReply(row, revision);
     requireThat(Number.isSafeInteger(offset), 400, "format");

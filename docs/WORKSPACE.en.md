@@ -57,6 +57,16 @@ Open a question or result from Home. Use **Next** to move through the current li
 
 A trusted page retries on foreground or network return. After a host restart it allows 30 seconds for the same authorized workspace to return. With reading positions enabled, a uniquely identified message can restore your place. Names and short IDs alone are not matches. Pocket never automatically resubmits commands, attachments or approvals. If trust is revoked, a tab is superseded or no match is available, check the connection or choose the session manually.
 
+## Open links and files in a reply
+
+- `http` and `https` addresses in a reply open in a new window when you tap them. Pocket contacts nothing before that and loads no outside images. If the words of a link hide where it leads, the site’s name stands next to them. Addresses of the computer itself, such as `localhost`, stay plain text.
+- A file that a reply gives as a link, or as code with its folder, opens in Pocket’s preview. The back arrow returns to the conversation. You can quote it, share it or save the original. Refresh to get a newer version.
+- Only files that this reply names and that are inside this session’s folder can be opened. Hidden files and files named like passwords or keys can’t. Pocket says why. The limit is 48 MB. The types are those of `/get`, plus HTML as source text. Read-only devices can’t open files.
+
+## Finished tasks
+
+Tap a finished task or its alert. If the session is open, still ends with that result and there is no file or code change to show, you go straight to the start of that reply. Otherwise the saved result opens.
+
 ## Diagram markup and long replies
 
 - Open a diagram full screen, choose **Mark up** and drag to mark up to nine regions. Or use **By %** to enter positions and sizes relative to the full image, measured from the top left. Switch numbers to edit the notes. Pan or zoom with two fingers. Toggle markup off to pan with one finger. Clearing marks can be undone.
@@ -74,7 +84,7 @@ Tap the context meter or enter `/usage` or `/usage show`. Pocket does not start 
 
 For a voice draft, choose the microphone, the session menu or `/voice` in a writable session you control. Check the destination computer. **Record** asks for microphone permission. Stop within 60 seconds or let Pocket stop it. You can also select an audio file your browser can decode, up to 60 seconds and 12 MB. Use WAV if the browser cannot determine the duration.
 
-Only **Transcribe** sends encrypted audio to that computer for offline recognition. Keep Pocket in the foreground. Retry explicitly if disconnected. Closing, leaving the page, switching sessions or losing control discards unstaged audio and text. Pocket pipes audio to a short-lived local worker without creating an audio file. Closing or backgrounding cancels it. After a network loss, the worker stops about 5–6 seconds after the last renewal. If a transcript is too long, record shorter clips. Review and edit the transcript before choosing **Add to draft**. Existing text and attachments stay in place. The 2,000-character limit applies to the combined draft. Normal draft storage applies once added. Sending is a separate action.
+Only **Transcribe** sends encrypted audio to that computer for offline recognition. Keep Pocket in the foreground until the transcript is ready. Retry explicitly if disconnected. Locking the phone, leaving the page, switching sessions or losing control cancels transcription and clears the audio, with a note when you return. A finished transcript goes into the draft instead. Nothing is sent. If the draft can’t take it, open voice input in this session again to get it back. Closing the panel yourself or choosing **Start over** clears both. Pocket pipes audio to a short-lived local worker without creating an audio file. Closing or backgrounding cancels it. After a network loss, the worker stops about 5–6 seconds after the last renewal. If a transcript is too long, record shorter clips. Review and edit the transcript before choosing **Add to draft**. Existing text and attachments stay in place. The 2,000-character limit applies to the combined draft. Normal draft storage applies once added. Sending is a separate action.
 
 **Optional setup:** Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first and work as the user running Pocket. If `umask` prints `0002` on Ubuntu, run `umask 022` before you start. Run `uv tool install --managed-python --python 3.12 mlx-qwen3-asr` on Apple Silicon or `uv tool install --managed-python --python 3.12 qwen-asr` on Ubuntu / WSL2. Then run `uvx hf download Qwen/Qwen3-ASR-0.6B` and keep the default `~/.cache/huggingface/hub` cache. These setup steps need internet access. Skip them if voice input already works. Keep the default protected paths: `~/.local/share/uv/tools/mlx-qwen3-asr/bin/python` on Mac, `~/.local/share/uv/tools/qwen-asr/bin/python` on Linux. Protected means that only you can write there. If Pocket still asks you to install, run the install command again, then `chmod go-w ~/.local ~/.local/share ~/.cache` and `chmod -R go-w ~/.local/share/uv ~/.cache/huggingface`. Restart Pocket. Pocket does not download weights or use a cloud fallback. Keyboard dictation is a separate option handled by your operating system.
 
@@ -82,7 +92,7 @@ Only **Transcribe** sends encrypted audio to that computer for offline recogniti
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.9.2, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.10.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

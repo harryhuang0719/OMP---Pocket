@@ -168,7 +168,8 @@ async function make(id: string, name: string, restart?: string) {
       terminal: {
         port: 0,
         devices,
-        ...(testInputs ? { accounts: quotaFixture, speech: speechFixture } : {}),
+        ...(testInputs ? { accounts: quotaFixture } : {}),
+        ...(testInputs || book ? { speech: speechFixture } : {}),
         open: (b) => new Desk(b, { data: join(dir, "data"), work: join(dir, "work"), operatorRoot: dir }),
       },
     },

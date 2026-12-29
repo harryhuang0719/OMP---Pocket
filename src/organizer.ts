@@ -2,7 +2,7 @@ import { readdirSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Bridge } from "./collab.ts";
 import { type MacCatalog } from "./mac-catalog.ts";
-import { Library, digest } from "./library.ts";
+import { Library, digest, type SavedTask } from "./library.ts";
 import type { Artifact, InboxHints } from "./shared.ts";
 import { isPhoto } from "./transfer.ts";
 import { roomRef, displayTitle, spokenTitle, type ReadResult, type Organize, type Match } from "./shared.ts";
@@ -52,6 +52,10 @@ export class Organizer {
   private asked = new WeakMap<Session, { at: number; ids: string[] }>();
   private changes = new Map<string, { at: number; count: number; total: number; stamp: string }>();
   private nextScan = 0;
+  // Where the answer of a task stands in its open conversation. Not saved: the ids are new
+  // whenever a session is attached again.
+  private answers = new Map<string, string>();
+  private searched = new Map<string, string>();
   private autoNamed = new WeakSet<Session>();
   constructor(private o: Opts) {
     this.store = new Library(o.data);
@@ -99,8 +103,31 @@ export class Organizer {
   view(controller: boolean) {
     const book = this.store.view(this.identity, this.power.active, controller);
     if (!this.power.supported) book.keepAwake = false;
-    if (controller) book.outputs = Object.fromEntries(this.changes);
+    if (controller) {
+      book.outputs = Object.fromEntries(this.changes);
+      const seen = new Set<string>();
+      for (const t of [...book.completed].sort((a, b) => b.at - a.at)) {
+        const row = this.answerRow(t, !seen.has(t.ref));
+        seen.add(t.ref);
+        if (row) t.row = row;
+      }
+    }
     return book;
+  }
+  // After a new link the ids are others, the words are not: look for the last result of a session once
+  // more, whenever its conversation has moved on.
+  private answerRow(t: { id: string; ref: string }, search: boolean) {
+    const room = this.room(t.ref),
+      row = this.answers.get(t.id);
+    if (!room || (row && room.hasRow(row))) return room && row;
+    const stamp = room.id + (room.lastRow ?? "");
+    if (!search || this.searched.get(t.id) === stamp) return;
+    this.searched.set(t.id, stamp);
+    if (this.searched.size > 200) this.searched.delete(this.searched.keys().next().value!);
+    const hash = this.task(t.id).replyDigest,
+      found = hash && room.recentReply((text) => answerHash(text) === hash);
+    if (found) this.answers.set(t.id, found);
+    return found || undefined;
   }
   // What an alert calls a session: by a title that the owner or OMP gave it, else by the first
   // words from a phone. Its folder is not for a lock screen.
@@ -280,7 +307,8 @@ export class Organizer {
       reply = own.at(-1);
     // A few words added to the result in the same task do not take its place.
     const main = s.outcome?.noted ? s.outcome.at : Infinity;
-    const answer = (own.findLast((r) => r.at <= main) ?? reply)?.text;
+    const said = own.findLast((r) => r.at <= main) ?? reply;
+    const answer = said?.text;
     if (
       files.length &&
       reply &&
@@ -304,6 +332,10 @@ export class Organizer {
         answer,
       ),
     );
+    if (id && said) {
+      this.answers.set(id, said.id);
+      if (this.answers.size > 200) this.answers.delete(this.answers.keys().next().value!);
+    }
     if (id && event.asks) {
       const { at, ids } = this.asked.get(s) ?? { at: event.at, ids: [] };
       this.asked.set(s, { at, ids: [...ids, id] });
@@ -378,6 +410,29 @@ export class Organizer {
       throw e;
     }
   }
+  // The saved reply of a finished task, from the open session or from OMP's own record.
+  private async answer(record: SavedTask, src: JournalSource | undefined, valid: () => boolean) {
+    if (!record.replyDigest) return;
+    const answer = this.room(record.ref)
+      ?.snapshot()
+      .rows.find((v) => v.role === "assistant" && answerHash(v.text) === record.replyDigest)?.text;
+    if (answer || !src) return answer;
+    try {
+      return await readAnswer(src, record.replyDigest, valid);
+    } catch {}
+  }
+  // A file named in that reply. Rights are read again at every tap.
+  async named(id: string, path: string, valid: () => boolean) {
+    await this.o.mac()?.list(true);
+    const record = this.task(id);
+    if (record.ref.startsWith("m:"))
+      requireThat(await this.o.mac()?.permitRecord(record.ref.slice(2)), 403, "view");
+    const src = this.sources().find((e) => e.ref === record.ref);
+    requireThat(src, 410, "recordGone");
+    const answer = await this.answer(record, src, valid);
+    requireThat(valid() && this.identity(record.ref) === record.identity, 410, "closed");
+    return this.o.deliveries.namedPast(record, src, answer ?? "", path);
+  }
   async result(id: string, valid: () => boolean): Promise<ReadResult> {
     await this.o.mac()?.list(true);
     const record = this.task(id),
@@ -386,16 +441,7 @@ export class Organizer {
       requireThat(await this.o.mac()?.permitRecord(record.ref.slice(2)), 403, "view");
     requireThat(valid(), 410, "closed");
     const src = this.sources().find((e) => e.ref === record.ref);
-    let answer: string | undefined;
-    if (record.replyDigest) {
-      answer = s
-        ?.snapshot()
-        .rows.find((v) => v.role === "assistant" && answerHash(v.text) === record.replyDigest)?.text;
-      if (!answer && src)
-        try {
-          answer = await readAnswer(src, record.replyDigest, valid);
-        } catch {}
-    }
+    const answer = await this.answer(record, src, valid);
     requireThat(valid() && this.identity(record.ref) === record.identity, 410, "closed");
     const title = displayTitle(
       this.store.view(this.identity).marks[record.ref],
@@ -421,7 +467,7 @@ export class Organizer {
       requireThat(await this.o.mac()?.permitRecord(previous.ref.slice(2)), 403, "view");
     }
     const task = this.task(id);
-    requireThat(valid() && task.outputs.includes(key), 403, "view");
+    requireThat(valid() && (task.outputs.includes(key) || this.o.deliveries.opens(id, key)), 403, "view");
     return this.o.deliveries.pastFile(id, key, offset, () => valid() && this.task(id).id === task.id);
   }
   close() {

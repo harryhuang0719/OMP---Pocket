@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { restoreIdleView } from "../scripts/upgrade-view.ts";
+import { openSessions } from "../scripts/open-sessions.ts";
 import assert from "node:assert/strict";
 import { makeBridge, hosts } from "../src/collab.ts";
 import { Desk } from "../src/desk.ts";
@@ -94,12 +95,36 @@ try {
   );
   await restoreIdleView(data, d);
   assert(!existsSync(local));
-  const second = bridge.sessions.get(d.selected)!;
+  let second = bridge.sessions.get(d.selected)!;
   assert(second.live && second.info?.windowId);
   assert(second.snapshot().rows.some((x) => x.text.includes("CAT930")));
   assert.equal(second.snapshot().rows.at(-1)?.text, "read  完成  6 ms");
   const pane = second.info.windowId;
   assert.equal(old, pane);
+  // Killed: nothing is said to OMP or written down at the end. Ten seconds later another Pocket is
+  // there, and the same running OMP is back on the phone without a tap.
+  const asked = f.requests.length,
+    lines = second.snapshot().rows.filter((r) => r.role === "assistant").length,
+    record = openSessions(data, d, { every: 200 });
+  const book = join(data, "open-sessions.json");
+  await until(() => existsSync(book) && readFileSync(book, "utf8").includes(item.key), "record");
+  record.abandon();
+  await d.shutdown();
+  bridge.close();
+  await pause(10_000);
+  bridge = makeBridge(() => {}, port);
+  d = make(bridge);
+  const since = performance.now(),
+    again = openSessions(data, d);
+  await again.done;
+  again.abandon();
+  second = bridge.sessions.get(d.selected)!;
+  assert(second?.live && second.info?.windowId === pane && second.info.macKey === item.key);
+  assert.equal(second.snapshot().rows.filter((r) => r.role === "assistant").length, lines);
+  assert.equal(f.requests.length, asked);
+  console.log(
+    `PASS the open session is back ${Math.round((performance.now() - since) / 1000)} s after a crash`,
+  );
   await pause(650);
   const reply = crypto.randomUUID();
   const img = readFileSync(join(import.meta.dir, "../web/omp/favicon-192x192.png"));
