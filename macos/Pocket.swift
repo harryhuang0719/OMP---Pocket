@@ -215,7 +215,7 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
             alert.informativeText = localized("要恢复手机连接，请在菜单栏选择「检查并启动服务」。", "Choose Check and Start Service in the menu bar to reconnect your phone.")
         case 3:
             alert.messageText = localized("仍有工作，未停止服务", "Pocket Is Busy and Wasn’t Stopped")
-            alert.informativeText = localized("请先处理审批和待发消息，等任务、文件传输和语音转写结束后再试。", "Resolve approvals and queued drafts. Wait for tasks, transfers and transcription to finish, then try again.")
+            alert.informativeText = localized("请先处理审批、配对申请、待发消息和手机上的草稿，等任务、文件传输和语音转写结束后再试。", "Resolve approvals, pairing requests, queued messages and drafts on the phone. Wait for tasks, transfers and transcription to finish, then try again.")
         default:
             alert.messageText = localized("无法确认服务已停止", "Couldn’t Confirm That Pocket Stopped")
             alert.informativeText = localized("未强制结束进程。请核对 Mac 上的 Pocket 版本和服务状态。要恢复连接，请选择「检查并启动服务」。", "No service was forced to quit. Check the Pocket version and service status on this Mac. To reconnect, choose Check and Start Service.")

@@ -345,17 +345,33 @@ def update(args, repo, private, api):
         with tempfile.TemporaryDirectory(dir=app.parent, prefix=".pocket-update-") as d:
             scratch = Path(d)
             if rollback:
+                if not os.path.lexists(record):
+                    raise ValueError(
+                        ui(
+                            "没有保留上一版。手动更新的，请把旧文件夹放回原处。",
+                            "No earlier version was kept. If you updated by hand, put the old folder back.",
+                        )
+                    )
                 selfhost.private(record)
                 data = json.loads(record.read_text())
                 name = data["name"]
                 if data["app"] != str(app) or not re.fullmatch(
                     re.escape("." + app.name) + r"\.previous-[0-9a-f]{12}", name
                 ):
-                    raise ValueError("No matching backup on this computer")
+                    raise ValueError(ui("这台电脑上没有对应的备份。", "No matching backup on this computer."))
                 next_dir = app.with_name(name)
+                if not os.path.lexists(next_dir):
+                    raise ValueError(
+                        ui(f"上一版的文件夹不在了：{name}", f"The folder of the earlier version is gone: {name}")
+                    )
                 new = data["version"]
-                if guard(next_dir) != (new, app_id) or fingerprint(next_dir) != data["hash"]:
-                    raise ValueError("Check the original files before rolling back")
+                changed = (
+                    "上一版的文件夹被改动过，没有切换。请先核对里面的文件。",
+                    "The earlier version's folder was changed. Nothing was switched. Check it.",
+                )
+                with explained(*changed):
+                    if guard(next_dir) != (new, app_id) or fingerprint(next_dir) != data["hash"]:
+                        raise ValueError(ui(*changed))
             else:
                 next_dir = scratch / "candidate"
                 with explained(

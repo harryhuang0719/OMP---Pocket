@@ -151,7 +151,7 @@ def stop_request(action,**data):
         return api('/shutdown/'+action,**data)
     except ValueError as error:
         if str(error)=="busy":
-            raise StopBusy(ui("请先处理任务、审批、待发消息、传输和语音转写。", "Resolve tasks, approvals, queued drafts, transfers and transcription first.")) from None
+            raise StopBusy(selfhost.still_busy()) from None
         raise
 
 def menu_stop():
@@ -414,5 +414,5 @@ if __name__=='__main__':
     except (EOFError,KeyboardInterrupt):print(ui("操作已取消。", "Canceled."));sys.exit(1)
     except (OSError,http.client.HTTPException,subprocess.SubprocessError):
         print(ui("本机服务暂不可用。请检查安装和目录权限，运行 ./omp-pocket doctor 或 ./omp-pocket start。", "Service unavailable. Check setup and permissions. Run ./omp-pocket doctor or ./omp-pocket start."));sys.exit(1)
-    except ValueError as e:print(ui("操作未完成", "Action incomplete"),safe(e)[:80]);sys.exit(1)
+    except ValueError as e:print(ui("操作未完成", "Action incomplete"),safe(e)[:200]);sys.exit(1)
     except (KeyError,TypeError):print(ui("请核对本机安装文件与版本。","Check the local installation and release metadata."));sys.exit(1)

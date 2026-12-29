@@ -458,7 +458,7 @@ class BunVersion(unittest.TestCase):
                         with self.assertRaises(ValueError) as caught:
                             selfhost.require_bun(self.bun(said, tap))
                         self.assertEqual(str(caught.exception), text % (shown, command))
-                        self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+                        self.assertLessEqual(len(str(caught.exception)), 200)  # pocket.py cuts there
 
     def test_start_refuses_an_old_bun_on_both_systems(self):
         for name in ("settings.json", "tunnel.token", "connector.yml"):
@@ -658,7 +658,7 @@ class OwnBun(unittest.TestCase):
                     with self.assertRaises(ValueError) as caught:
                         selfhost.require_bun(selfhost.tool("bun"))
                     self.assertEqual(str(caught.exception), text + command)
-                    self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+                    self.assertLessEqual(len(str(caught.exception)), 200)  # pocket.py cuts there
 
     def test_the_service_runs_the_bun_that_was_checked(self):
         own = self.stand_in(self.own, "1.4.5")
@@ -742,7 +742,7 @@ class OwnBun(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     selfhost.require_bun(selfhost.tool("bun"))
                 self.assertEqual(str(caught.exception), text)
-                self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+                self.assertLessEqual(len(str(caught.exception)), 200)  # pocket.py cuts there
                 self.assertEqual(self.doctor(language), ["  × " + text])
 
 
@@ -2074,7 +2074,7 @@ print(d.PASSED)
             ):
                 pocket.project_menu(["add", str(self.tmp)])
             self.assertEqual(str(raised.exception), want)
-            self.assertLessEqual(len(want), 80)
+            self.assertLessEqual(len(want), 200)
 
     def test_required_texts_6_13(self):
         read = lambda rel: (APP / rel).read_text(encoding="utf-8")
@@ -2168,7 +2168,7 @@ print(d.PASSED)
             ):
                 pocket.project_menu(["add", "/mnt/c/Users/example/code"])
             self.assertEqual(str(raised.exception), want)
-            self.assertLessEqual(len(want), 80)
+            self.assertLessEqual(len(want), 200)
         # list and remove carry no root, and the hint table is built for every API error.
         with (
             mock.patch.object(selfhost, "SYSTEM", "linux"),

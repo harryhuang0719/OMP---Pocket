@@ -247,17 +247,22 @@ for (const engine of [webkit, chromium]) {
       await p.setViewportSize({ width: w, height: h });
       await p.emulateMedia({ colorScheme: [320, 393, 669, 1024].includes(w) ? "light" : "dark" });
       await p.waitForTimeout(220);
+      const measure = () =>
+        pane.evaluate((b) => ({
+          spill: b.scrollWidth - b.clientWidth,
+          x: b.getBoundingClientRect().right,
+          h: b.querySelector(".mat-list").clientHeight,
+          y: b.getBoundingClientRect().bottom,
+        }));
+      const fits = (s) => s.spill < 2 && s.x <= w + 1 && s.h > 30 && s.y <= h + 1;
+      // The page follows a new screen in its next frame. On a busy computer that takes longer.
+      let state = await measure();
+      for (let i = 0; i < 50 && !fits(state); i++) {
+        await p.waitForTimeout(100);
+        state = await measure();
+      }
       await shot("shelf-" + w);
-      const state = await pane.evaluate((b) => ({
-        spill: b.scrollWidth - b.clientWidth,
-        x: b.getBoundingClientRect().right,
-        h: b.querySelector(".mat-list").clientHeight,
-        y: b.getBoundingClientRect().bottom,
-      }));
-      assert(
-        state.spill < 2 && state.x <= w + 1 && state.h > 30 && state.y <= h + 1,
-        JSON.stringify({ w, h, state }),
-      );
+      assert(fits(state), JSON.stringify({ w, h, state }));
     }
     await p.setViewportSize({ width: 393, height: 852 });
     await tap("projectClose");

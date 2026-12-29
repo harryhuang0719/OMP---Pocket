@@ -451,9 +451,22 @@ export function reading(o: {
     } finally {
       if (touch === token) {
         busy = false;
+        // What came in meanwhile was not looked at, and nothing else may follow.
+        if (valid() && !document.hidden && !resumeAfterPause) note(false);
         queue();
       }
     }
+  }
+  // At the end of the feed new messages are read, further up they are counted.
+  function note(changed: boolean) {
+    const before = incoming.mark();
+    const current = o.current()!;
+    incoming.observe(current.id, o.pinned(), current);
+    if (before !== incoming.mark()) {
+      atFirst = false;
+      drawDivider();
+      queue();
+    } else if (changed) queue();
   }
   // Keep the previous page in reach without keeping a second transcript
   // or persisting the user's navigation trail.
@@ -664,16 +677,7 @@ export function reading(o: {
     if (!document.hidden && (switched || (fresh && resumeAfterPause))) {
       resumeAfterPause = false;
       settling = seek(id);
-    } else if (!document.hidden && !resumeAfterPause && !busy) {
-      const before = incoming.mark();
-      const current = o.current()!;
-      incoming.observe(current.id, o.pinned(), current);
-      if (before !== incoming.mark()) {
-        atFirst = false;
-        drawDivider();
-        queue();
-      } else if (changed) queue();
-    }
+    } else if (!document.hidden && !resumeAfterPause && !busy) note(changed);
     if (changed || switched) drawDivider();
   }
   return {

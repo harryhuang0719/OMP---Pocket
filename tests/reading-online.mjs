@@ -392,6 +392,27 @@ for (const engine of [webkit, chromium]) {
       );
     };
     const existingWindows = (await counts()).native;
+    // While this runs, the page has to wait for anything it wants from its store.
+    const holdStore = () =>
+      p.evaluate(async () => {
+        const request = indexedDB.open("omp-pocket-local");
+        const db = await new Promise((ok, fail) => {
+          request.onsuccess = () => ok(request.result);
+          request.onerror = () => fail(request.error);
+        });
+        const tx = db.transaction("keys", "readwrite"),
+          held = (window.heldStore = { on: true });
+        held.done = new Promise((ok) => (tx.oncomplete = () => ok(db.close())));
+        const next = () => {
+          if (held.on) tx.objectStore("keys").get("").onsuccess = next;
+        };
+        next();
+      });
+    const releaseStore = () =>
+      p.evaluate(() => {
+        window.heldStore.on = false;
+        return window.heldStore.done;
+      });
     // No cursor exists when the reader leaves an empty session. The
     // first batch is deliberately larger than a live 60-row projection.
     await changeRoom("阅读验收");
@@ -406,10 +427,14 @@ for (const engine of [webkit, chromium]) {
     assert.match(await $("unreadDivider").evaluate((d) => d.nextElementSibling.textContent), /第 169 项/);
     await tap("jump");
     await row(252).waitFor();
+    // The session starts over and the page looks for a stored place. What comes
+    // in meanwhile is on the screen, so none of it may count as unread later.
+    await holdStore();
     await local("arrival-clear");
     await p.locator("#entries").filter({ hasText: "新的记录周期" }).waitFor();
     await local("older-items");
     await row(168).waitFor();
+    await releaseStore();
     await p.waitForTimeout(450);
     console.log(name, "PASS first batch in an empty session, reload and first of 84");
     await changeRoom("阅读验收");

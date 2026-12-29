@@ -339,7 +339,7 @@ def read_bun(binary):
 
 
 def require_bun(binary, found=None):
-    # pocket.py prints at most 80 characters of an error.
+    # pocket.py prints at most 200 characters of an error.
     found = read_bun(binary) if found is None else found
     version = bun_version(found)
     if version is None or version < BUN_MIN:
@@ -790,6 +790,14 @@ def show_qr(url):
     phone_steps()
 
 
+def still_busy():
+    return ui(
+        "没有停止。请先处理任务、审批、待发消息和手机上的草稿，等上传和语音转写结束。有新设备等着绑定时，运行 ./omp-pocket pair 或 ./omp-pocket reject。",
+        "Not stopped. Finish tasks, approvals, queued messages and drafts on the phone. Wait for uploads and transcription. "
+        "If a device is waiting, run ./omp-pocket pair or ./omp-pocket reject.",
+    )
+
+
 def manage(action, api):
     data = read()
     if action == "address":
@@ -816,7 +824,7 @@ def manage(action, api):
                 api("/shutdown", confirm=True)
             except ValueError as e:
                 if str(e) == "busy":
-                    raise ValueError(ui("仍有任务、待审批或上传，未停服。请先处理。", "Tasks, approvals or uploads are pending. Resolve them before stopping.")) from None
+                    raise ValueError(still_busy()) from None
                 raise
             for _ in range(150):
                 if not CONTROL.exists() and not INGRESS.exists():

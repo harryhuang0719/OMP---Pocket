@@ -61,7 +61,11 @@ try {
       },
       { safe, limited: special.limited },
     );
-    await page.waitForTimeout(limitedPause(special));
+    // The page puts everything in its place in its next frame. A busy computer may need long for that.
+    await page.evaluate(
+      (ms) => new Promise((done) => requestAnimationFrame(() => setTimeout(done, ms))),
+      limitedPause(special),
+    );
     const show = (...ids) =>
       page.evaluate((ids) => {
         for (const id of ["alertAsk", "pushLost"]) document.getElementById(id).hidden = !ids.includes(id);

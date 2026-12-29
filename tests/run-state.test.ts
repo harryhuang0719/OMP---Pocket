@@ -752,6 +752,7 @@ test("only commands that OMP marked as its own count, not every child process", 
       detached: true,
       stdio: ["ignore", "ignore", "ignore"],
     });
+  const started = Date.now();
   const mine = run({ OMP_BASH_SESSION: "s@" + process.pid }),
     helper = run({}),
     foreign = run({ OMP_BASH_SESSION: "s@1" });
@@ -760,7 +761,9 @@ test("only commands that OMP marked as its own count, not every child process", 
     const seen = commandProcesses(process.pid)!;
     for (const child of [mine, helper, foreign]) expect(seen.children.has(child.pid)).toBeTrue();
     expect(seen.commands).toBe(1);
-    expect(Math.abs(seen.since - (Date.now() - performance.now()))).toBeLessThan(5000);
+    // Not the age of this process: a shell that ran tsc first may have turned into it.
+    expect(Math.abs(commandProcesses(mine.pid)!.since - started)).toBeLessThan(1000);
+    expect(seen.since).toBeLessThanOrEqual(started);
     expect(seen.alive(mine.pid)).toBeTrue();
     mine.kill();
     await mine.exited;

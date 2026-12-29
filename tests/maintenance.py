@@ -1,5 +1,6 @@
 """Only generated directories and release archives. No network or real installs."""
 
+import ast
 import contextlib
 import errno
 import fcntl
@@ -9,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess as sp
 import sys
@@ -25,6 +27,10 @@ import installer
 import network
 import selfhost
 import updates
+
+
+# The command line shows no more than this of an error.
+SHOWN = int(re.search(r"safe\(e\)\[:(\d+)\]", (APP / "scripts/pocket.py").read_text(encoding="utf-8"))[1])
 
 
 class Maintenance(unittest.TestCase):
@@ -319,9 +325,10 @@ class Maintenance(unittest.TestCase):
         def fails(error):
             return lambda *_, **__: (_ for _ in ()).throw(error)
 
-        def update(private=False):
-            return updates.update([], "owner/project", private, lambda: status)
+        def update(private=False, *args):
+            return updates.update(list(args), "owner/project", private, lambda: status)
 
+        record, kept = config / "version-backup.json", ".omp-pocket.previous-" + "a" * 12
         no_network, no_space = URLError("offline"), OSError(errno.ENOSPC, "full")
         refused = sp.CalledProcessError(1, "tool")
         for language in ("zh", "en"):
@@ -358,22 +365,72 @@ class Maintenance(unittest.TestCase):
                         self.assertRaisesRegex(ValueError, zh if language == "zh" else en) as caught,
                     ):
                         update(private)
-                    self.assertLessEqual(len(str(caught.exception)), 80)  # pocket.py cuts there
+                    self.assertLessEqual(len(str(caught.exception)), SHOWN)
                 for busy, command in (({"live": [{}]}, "stop"), ({"live": [{}], "pending": "ABCD1234"}, "reject")):
                     status.update(busy)
                     with self.assertRaisesRegex(ValueError, r"\./omp-pocket " + command) as caught:
                         update()
-                    self.assertLessEqual(len(str(caught.exception)), 80)
+                    self.assertLessEqual(len(str(caught.exception)), SHOWN)
                     status.clear()
                 with (config / "update.lock").open("w") as other:
                     fcntl.flock(other, fcntl.LOCK_EX)
                     with self.assertRaisesRegex(ValueError, "另一个更新" if language == "zh" else "Another update") as caught:
                         update()
-                    self.assertLessEqual(len(str(caught.exception)), 80)
+                    self.assertLessEqual(len(str(caught.exception)), SHOWN)
+                for state, zh, en in (
+                    ("never updated", "没有保留上一版", "No earlier version was kept"),
+                    ("deleted", "不在了：" + kept, "is gone: " + kept),
+                    ("changed", "被改动过", "was changed"),
+                    ("half deleted", "被改动过", "was changed"),
+                    ("another place", "没有对应的备份", "No matching backup"),
+                ):
+                    if state != "never updated":
+                        where = str(app) if state != "another place" else "/elsewhere/omp-pocket"
+                        record.write_text(json.dumps({"app": where, "name": kept, "version": "1.10.0", "hash": "0"}))
+                        record.chmod(0o600)
+                    if state == "changed":
+                        updates.unpack(self.bundle("1.10.0"), self.root / kept)
+                    elif state == "half deleted":
+                        (self.root / kept / "package.json").unlink()
+                    with (
+                        self.subTest(state=state, language=language),
+                        self.assertRaisesRegex(ValueError, zh if language == "zh" else en) as caught,
+                    ):
+                        update(False, "--rollback")
+                    self.assertLessEqual(len(str(caught.exception)), SHOWN)
+                shutil.rmtree(self.root / kept)
+                record.unlink()
                 self.assertEqual(update(), 1)
                 self.assertTrue(told.getvalue().endswith("已取消，没有改动。\n" if language == "zh" else "Canceled. Nothing changed.\n"))
         self.assertEqual(updates.fingerprint(app), before)
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["config", "omp-pocket"])
+
+    def test_a_refused_stop_names_everything_that_can_keep_pocket_running(self):
+        def api(*_, **__):
+            raise ValueError("busy")
+
+        for language, words in (
+            ("zh", ("任务", "审批", "待发消息", "草稿", "上传", "语音转写", "./omp-pocket pair", "./omp-pocket reject")),
+            ("en", ("tasks", "approvals", "queued", "drafts", "uploads", "transcription", "./omp-pocket pair", "./omp-pocket reject")),
+        ):
+            with (
+                patch.multiple(
+                    selfhost, LANGUAGE=language, read=lambda: {}, connected=lambda _: True, locked=contextlib.nullcontext
+                ),
+                self.assertRaises(ValueError) as caught,
+            ):
+                selfhost.manage("stop", api)
+            for word in words:
+                self.assertIn(word, str(caught.exception))
+            self.assertLessEqual(len(str(caught.exception)), SHOWN)
+
+    def test_no_error_text_is_cut_off(self):
+        for path in sorted((APP / "scripts").glob("*.py")):
+            for error in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(error, ast.Raise):
+                    for text in ast.walk(error):
+                        if isinstance(text, ast.Constant) and isinstance(text.value, str):
+                            self.assertLessEqual(len(text.value), SHOWN, f"{path.name}:{text.lineno}")
 
     def test_cached_files_stay_untouched_and_unsafe_backup_never_stops_host(self):
         source = self.root / "app"
