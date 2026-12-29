@@ -181,10 +181,13 @@ export function linuxMemory(root: string = PROC_ROOT): Meter {
     birth: identity,
     since(pid) {
       try {
-        // Field 22 counts clock ticks (100 a second) from the boot time.
-        const boot = Number(/^btime (\d+)$/m.exec(readFileSync(root + "/stat", "utf8"))?.[1]);
+        // Field 22 counts clock ticks (100 a second) from the boot time. "stat" gives its second,
+        // the uptime the rest.
+        const second = Number(/^btime (\d+)$/m.exec(readFileSync(root + "/stat", "utf8"))?.[1]) * 1000;
+        const up = parseFloat(readFileSync(root + "/uptime", "utf8")) * 1000;
+        const boot = Math.min(Math.max(Date.now() - up, second), second + 999);
         const ticks = Number(identity(pid));
-        return boot > 0 && ticks > 0 ? boot * 1000 + ticks * 10 : 0;
+        return boot > 0 && ticks > 0 ? Math.round(boot) + ticks * 10 : 0;
       } catch {
         return 0;
       }
