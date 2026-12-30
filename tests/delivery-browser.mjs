@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { readFileSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const mode = process.argv[2] || "chromium",
   engine = mode === "webkit" ? webkit : chromium;
@@ -47,13 +48,13 @@ async function sign(size, add = false) {
     if (!req.url().startsWith(origin) && !req.url().startsWith("blob:")) errors.push("external");
   });
   await p.goto(origin);
-  await p.locator("#retry").tap();
+  await asks(p);
   const pending = p.locator("#binding");
   await pending.waitFor({ state: "visible" });
   const code = (await pending.innerText()).replaceAll(" ", "");
   assert.match(code, /^[0-9A-F]{8}$/);
   assert.equal(await mac((add ? "add " : "bind ") + code), add ? "added" : "linked");
-  await p.locator("#retry").tap();
+  await enters(p);
   await p.locator("#shell").waitFor({ state: "visible" });
   return p;
 }
@@ -299,33 +300,22 @@ try {
   await reentered;
   assert.equal(await home.locator("#input").inputValue(), "跨设备时留在手机");
   assert(await home.locator("#shell").isVisible());
-  console.log(mode, "PASS passive renewal preserves the current draft and channel control");
+  console.log(mode, "PASS passive renewal preserves the current draft");
   tablet = await sign({ width: 1024, height: 768 }, true);
-  await show(tablet, "observing");
+  // Both stay signed in and both can send. No tap in between, and no draft wanders.
   assert.equal(await tablet.locator("#input").inputValue(), "");
-  await tablet.locator("#input").fill("旁观设备无法发送");
-  assert(await tablet.locator("#send").isDisabled());
-  await tablet.locator("#input").fill("");
-  await tablet.locator("#takeHere").tap();
-  await show(tablet, "claimControl");
-  await shot(tablet, "take");
-  await tablet.locator("#claimControl").tap();
-  await hide(tablet, "observing");
-  await show(home, "observing");
-  await tablet.locator("#centerClose").tap();
-  assert.equal(await home.locator("#input").inputValue(), "跨设备时留在手机");
   await typed(tablet, "第二轮，继续在电脑上确认");
-  await home.locator("#entries .assistant").filter({ hasText: "同一条记录" }).last().waitFor();
-  await home.locator("#takeHere").tap();
-  await home.locator("#claimControl").tap();
-  await hide(home, "observing");
-  await show(tablet, "observing");
-  await home.locator("#centerClose").tap();
-  await home.locator("#input").fill("");
-  console.log(
-    mode,
-    "PASS observer disabled, explicit handoff in both directions, both devices see the reply",
-  );
+  for (const p of [home, tablet])
+    await p.locator("#entries .assistant").filter({ hasText: "同一条记录" }).last().waitFor();
+  assert.equal(await home.locator("#input").inputValue(), "跨设备时留在手机");
+  await typed(home, "第三轮，从手机接着问");
+  for (const p of [home, tablet])
+    await p.locator("#entries .phone").filter({ hasText: "第三轮，从手机接着问" }).waitFor();
+  await typed(tablet, "/tasks");
+  await tablet.locator("#devicesHere").filter({ hasText: "2 台设备已连接，都可以操作。" }).waitFor();
+  await shot(tablet, "together");
+  await tablet.locator("#centerClose").tap();
+  console.log(mode, "PASS phone and tablet send in turn without asking for control, both see every reply");
   await typed(home, "/tasks");
   await show(home, "center");
   for (const [width, height] of [

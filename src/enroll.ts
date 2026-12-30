@@ -1,5 +1,13 @@
 import { compactDecrypt, generateKeyPair, exportJWK, base64url } from "jose";
-import { secret, importKey, binding } from "./channel.ts";
+import {
+  secret,
+  importKey,
+  binding,
+  deviceKinds,
+  loginBy,
+  type DeviceKind,
+  type LoginBy,
+} from "./channel.ts";
 
 export async function issueChallenge(expires: number, terminal: boolean, host: string) {
   const { publicKey, privateKey } = await generateKeyPair("ECDH-ES", { crv: "P-256", extractable: false });
@@ -28,8 +36,13 @@ export async function issueChallenge(expires: number, terminal: boolean, host: s
         typeof data.fromMac !== "string" ||
         typeof data.id !== "string" ||
         !/^[0-9a-f-]{36}$/.test(data.id) ||
-        Object.keys(data).sort().join(",") !==
-          (terminal ? "fromMac,fromPhone,id,nonce,point,sig" : "fromMac,fromPhone,id,nonce")
+        // A page from before says neither what device it is on, nor why it logs in.
+        ("kind" in data && !(terminal && deviceKinds.includes(data.kind))) ||
+        ("by" in data && !(terminal && loginBy.includes(data.by))) ||
+        Object.keys(data)
+          .filter((k) => k !== "kind" && k !== "by")
+          .sort()
+          .join(",") !== (terminal ? "fromMac,fromPhone,id,nonce,point,sig" : "fromMac,fromPhone,id,nonce")
       )
         throw new Error("challenge");
       if (terminal) {
@@ -68,6 +81,8 @@ export async function issueChallenge(expires: number, terminal: boolean, host: s
       }
       return {
         point: terminal ? data.point : undefined,
+        kind: data.kind as DeviceKind | undefined,
+        by: data.by as LoginBy | undefined,
         id: data.id,
         fromPhone: await importKey(data.fromPhone, ["decrypt"]),
         fromMac: await importKey(data.fromMac, ["encrypt"]),

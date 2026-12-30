@@ -401,7 +401,7 @@ export function usageCenter(o: {
       } else if (!available) {
         notice.textContent = msg("主机不支持用量查询。请先更新主机上的 Pocket。");
       } else {
-        notice.textContent = msg("当前仅显示上下文。请连接主机并取得非测试会话的控制权，再查看用量。");
+        notice.textContent = msg("当前仅显示上下文。请连接主机并打开一条可写的正式会话，再查看用量。");
       }
     }
     function labels() {

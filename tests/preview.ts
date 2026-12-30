@@ -794,8 +794,15 @@ for await (const l of rl) {
     console.log("added");
     continue;
   }
+  if (daily && l === "deny") {
+    dev.deny();
+    internal.reconcile();
+    console.log("denied");
+    continue;
+  }
   if (daily && l.startsWith("revoke ")) {
-    dev.forget(l.slice(7).trim());
+    const id = l.slice(7).trim();
+    dev.forget(id === "last" ? dev.list().at(-1)!.id : id);
     internal.reconcile();
     console.log("revoked");
     continue;

@@ -135,6 +135,10 @@ class Busy(ValueError):
     """operator.lock is held by another start, stop or setup."""
 
 
+class Starting(ValueError):
+    """The service has started and does not answer yet."""
+
+
 class Running(ValueError):
     """An endpoint of this profile already answers."""
 
@@ -289,7 +293,7 @@ def tool(name, system=None):
 
 # Keep the onboarding guide and doctor aligned with the standalone OMP versions
 # checked in a clean home. Other versions receive a warning, not a hard block.
-TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6", "19.8.15")
+TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6", "19.8.15", "19.8.16")
 
 
 def omp_version_hint():
@@ -443,8 +447,20 @@ def login_user_hint():
     return ui("请使用当前 Mac 登录用户，不要加 sudo。", "Run as the current Mac user without sudo.")
 
 
+def take(lock, wait=0):
+    """Take the opened operator.lock, after at most `wait` seconds."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                raise Busy(ui("另一个启动或配置操作正在进行，请稍后再试。", "Another setup or start operation is running. Try again later.")) from None
+        time.sleep(0.1)
+
+
 @contextlib.contextmanager
-def locked():
+def locked(wait=0):
     if other_installation():
         raise ValueError(ui("检测到原有部署，不会覆盖。请先核对原安装和数据备份。", "Existing setup detected. Check your installation and backups first."))
     if os.getuid() == 0:
@@ -452,11 +468,8 @@ def locked():
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     private(ROOT, stat.S_ISDIR)
     with open(ROOT / "operator.lock", "a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise Busy(ui("另一个启动或配置操作正在进行，请稍后再试。", "Another setup or start operation is running. Try again later.")) from None
-        yield
+        take(lock, wait)
+        yield lock
 
 
 def connected(path):
@@ -591,18 +604,28 @@ def require_tmux(binary):
         raise ValueError(TMUX_TOO_OLD)
 
 
-def leftovers(root):
-    """PIDs of tunnel and proxy processes of this profile. Only meaningful while no service runs."""
+def processes(command):
+    """PIDs of the user's processes whose command line has this expression."""
     ps = shutil.which("ps", path="/bin:/usr/bin")
     if not ps:
         return []
     done = subprocess.run([ps, "-axww", "-o", "pid=,uid=,command="], capture_output=True, text=True, errors="replace")
-    ours = re.compile(
-        r"(?:^|[ /])(?:cloudflared tunnel --config " + re.escape(str(root / "connector.yml"))
-        + "|caddy run --config " + re.escape(str(root / "private.caddy")) + ")(?: |$)"
-    )
+    ours = re.compile(r"(?:^|[ /])(?:" + command + r")(?: |$)")
     found = (line.split(None, 2) for line in done.stdout.splitlines())
     return [int(row[0]) for row in found if len(row) == 3 and row[1] == str(os.getuid()) and ours.search(row[2])]
+
+
+def leftovers(root):
+    """PIDs of tunnel and proxy processes of this profile. Only meaningful while no service runs."""
+    return processes(
+        "cloudflared tunnel --config " + re.escape(str(root / "connector.yml"))
+        + "|caddy run --config " + re.escape(str(root / "private.caddy"))
+    )
+
+
+def starting(app):
+    """PIDs of the service in this folder and of its guard. They are there seconds before the service answers."""
+    return processes(re.escape("--no-env-file " + str(app / "scripts/live.ts")))
 
 
 def end_leftovers(root):
@@ -744,13 +767,14 @@ def serve(execve=os.execve, system=None):
             if (system or SYSTEM) == "linux":
                 stop_orphan()
             bun = tool("bun")
-        os.chdir(ROOT)
-        sys.stdout.flush()
-        sys.stderr.flush()
-        # Same signal state that Popen(restore_signals=True) gives a manual start.
-        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-        signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
-        execve(bun, [bun, "--no-env-file", str(APP / "scripts/live.ts")], {**ENV, "POCKET_SUPERVISED": "1"})
+            os.chdir(ROOT)
+            sys.stdout.flush()
+            sys.stderr.flush()
+            # Same signal state that Popen(restore_signals=True) gives a manual start.
+            signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+            signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+            # The lock ends with this program. From then on the service is in the list of processes, see starting().
+            execve(bun, [bun, "--no-env-file", str(APP / "scripts/live.ts")], {**ENV, "POCKET_SUPERVISED": "1"})
     except Busy as e:
         print(e, file=sys.stderr)
         return EXIT_TEMPFAIL
@@ -830,7 +854,7 @@ def check(api, data):
 def phone_steps():
     print(ui("要收系统通知，在 Safari 打开共享菜单，点「添加到主屏幕」。iPad 可先点「查看更多」。", "For push alerts, tap Share → Add to Home Screen in Safari. On iPad, tap More first."))
     print(ui("开启「作为网页 App 打开」并点「添加」，再从新图标进入。", "Enable Open as Web App, tap Add, then launch the new icon."))
-    print(ui("点「申请设备编号」，在电脑的项目目录运行 ./omp-pocket pair。只用网页也可直接配对。", "Tap Request device code. Run ./omp-pocket pair in the Pocket project folder. Pairing in a browser tab also works."))
+    print(ui("屏幕上会显示设备编号，在电脑的项目目录运行 ./omp-pocket pair 核对。只用网页就点「申请设备编号」。", "The screen shows a device code. Run ./omp-pocket pair in the Pocket project folder to confirm it. To pair a Safari tab instead, tap Request device code."))
 
 
 def show_qr(url):
@@ -846,6 +870,29 @@ def still_busy():
         "Not stopped. Finish tasks, approvals, queued messages and drafts on the phone. Wait for uploads and transcription. "
         "If a device is waiting, run ./omp-pocket pair or ./omp-pocket reject.",
     )
+
+
+def halt(api):
+    """Stop the service. The caller holds operator.lock."""
+    if not connected(CONTROL):
+        if connected(INGRESS):
+            raise ValueError(ui("入口仍在运行，未强行结束进程。", "Endpoint still running. No process was forced to quit."))
+        stop_guard()  # It may be about to start the service again.
+        end_leftovers(ROOT)
+        print(ui("本机服务已停止。", "Local service stopped."))
+        return 0
+    try:
+        api("/shutdown", confirm=True)
+    except ValueError as e:
+        if str(e) == "busy":
+            raise ValueError(still_busy()) from None
+        raise
+    for _ in range(150):
+        if not CONTROL.exists() and not INGRESS.exists():
+            print(ui("本机服务已停止。已保存的记录、文件和设备信任保留。", "Local service stopped. History, files and device trust are preserved."))
+            return 0
+        time.sleep(0.1)
+    raise ValueError(ui("正在停止。请稍后运行 ./omp-pocket status 核实。", "Stopping. Check with ./omp-pocket status in a moment."))
 
 
 def manage(action, api):
@@ -865,23 +912,5 @@ def manage(action, api):
         if action in ("login", "start"):
             return start(api, data)
         if action == "stop":
-            if not connected(CONTROL):
-                if connected(INGRESS):
-                    raise ValueError(ui("入口仍在运行，未强行结束进程。", "Endpoint still running. No process was forced to quit."))
-                stop_guard()  # It may be about to start the service again.
-                end_leftovers(ROOT)
-                print(ui("本机服务已停止。", "Local service stopped."))
-                return 0
-            try:
-                api("/shutdown", confirm=True)
-            except ValueError as e:
-                if str(e) == "busy":
-                    raise ValueError(still_busy()) from None
-                raise
-            for _ in range(150):
-                if not CONTROL.exists() and not INGRESS.exists():
-                    print(ui("本机服务已停止。已保存的记录、文件和设备信任保留。", "Local service stopped. History, files and device trust are preserved."))
-                    return 0
-                time.sleep(0.1)
-            raise ValueError(ui("正在停止。请稍后运行 ./omp-pocket status 核实。", "Stopping. Check with ./omp-pocket status in a moment."))
+            return halt(api)
     raise ValueError(ui("未知操作。", "Unknown action."))

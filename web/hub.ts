@@ -46,7 +46,6 @@ type Context = {
   pick: (r: MacRecord) => void;
   row: (i: DashboardItem) => HTMLButtonElement;
   fallback: () => void;
-  claim: () => void;
   share: () => void;
 };
 const t = (zh: string, en: string) => (isEnglish() ? en : zh);
@@ -698,10 +697,7 @@ export function projectHub(o: Context) {
           ),
         );
       else if (!control())
-        body.append(
-          note(t("接手控制后才能查看项目。", "Take control to see projects.")),
-          button("hub-text", o.claim, t("接手控制", "Take control"), "phoneIcon"),
-        );
+        body.append(note(t("连接电脑后才能查看项目。", "Connect to the computer to see projects.")));
       else if (!native())
         body.append(
           note(

@@ -1,5 +1,6 @@
 import type { Session } from "./session.ts";
-export type View = ReturnType<Session["snapshot"]>;
+// `rest`: the text of this session comes later. It is not empty: the time is that of its last row.
+export type View = ReturnType<Session["snapshot"]> & { rest?: number };
 type Mark = { id: string; last: string; prefix?: string; queueRev?: number };
 type Patch = View & { base?: string; appendTo?: string; reuseQueue?: number };
 
@@ -68,6 +69,30 @@ export function updates(rooms: View[], known: Mark[]): Patch[] {
     if (prefix && n > 0 && n <= r.stream.length && streamMark(r.stream.slice(0, n)) === prefix)
       return { ...patch, appendTo: prefix, stream: r.stream.slice(n) };
     return patch;
+  });
+}
+// A page that opens waits for the session it shows, not for the text of all of them. It asks again at
+// once until none is left. Every answer brings at least one of them, `first` before the others.
+export function portion(rooms: Patch[], first: string, limit = 64 * 1024): Patch[] {
+  const whole = new Set<string>(),
+    missing = rooms.filter((r) => !r.base && r.rows.length);
+  for (const r of missing.sort((a, b) => Number(b.id === first) - Number(a.id === first))) {
+    const size = JSON.stringify([r.rows, r.stream]).length;
+    if (whole.size && size > limit) continue;
+    whole.add(r.id);
+    limit -= size;
+  }
+  return rooms.map((r) =>
+    missing.includes(r) && !whole.has(r.id) ? { ...r, rows: [], stream: "", rest: r.rows.at(-1)!.at } : r,
+  );
+}
+// What the page shows. After a lost connection the old text stays until the new one is there.
+export function fill(rooms: View[], before: View[]): View[] {
+  return rooms.map((r) => {
+    const old = r.rest === undefined ? undefined : before.find((b) => b.id === r.id);
+    if (!old?.rows.length || old.historyRevision !== r.historyRevision) return r;
+    const { rest: _, ...now } = r;
+    return { ...now, rows: old.rows, stream: r.working ? old.stream : "" };
   });
 }
 export function merge(previous: View[], patches: Patch[]): View[] {

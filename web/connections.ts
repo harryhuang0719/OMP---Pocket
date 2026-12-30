@@ -30,6 +30,25 @@ export function sessionSlot(site = activeSite) {
     return null;
   }
 }
+// The computer tells pages apart by their channel, so two windows never use the same one.
+let release = () => {},
+  waits: AbortController | undefined;
+function holds(k: Keys, only = false) {
+  waits?.abort();
+  waits = new AbortController();
+  const options = only ? { ifAvailable: true } : { signal: waits.signal };
+  return new Promise<boolean>((resolve) => {
+    if (!navigator.locks || !k.kid) return resolve(false);
+    void navigator.locks
+      .request("pocket-channel-" + k.kid, options, (lock) => {
+        resolve(!!lock);
+        if (!lock) return;
+        release();
+        return new Promise<void>((done) => (release = done));
+      })
+      .catch(() => resolve(false));
+  });
+}
 export async function save(k: Keys, site = activeSite) {
   if ((k.peer || "") !== site) throw Error("wrong host");
   const id = crypto.randomUUID(),
@@ -45,11 +64,14 @@ export async function save(k: Keys, site = activeSite) {
     site,
   );
   sessionStorage.setItem(scoped(slot, site), id);
+  if (site === activeSite) void holds(k);
 }
 export async function restore(site = activeSite): Promise<Keys | null> {
   const id = sessionSlot(site);
   const k = id && (await storage<Keys | undefined>("readonly", (s) => s.get(id), site));
-  return k && (k.peer || "") === site ? k : null;
+  if (!k || (k.peer || "") !== site) return null;
+  if (site === activeSite) void holds(k);
+  return k;
 }
 export async function forget(site = activeSite) {
   const id = sessionSlot(site);
@@ -67,6 +89,21 @@ export async function forget(site = activeSite) {
       },
       site,
     );
+}
+// The channel this device had last, for as long as it lasts. The computer is not asked: it refuses the
+// first request if it does not know the channel any more.
+export async function adopt(site = activeSite) {
+  const last = await storage<{ slot?: string; kid: string; device: string } | undefined>(
+    "readonly",
+    (s) => s.get(resumeSlot),
+    site,
+  );
+  const id = last?.slot,
+    k = id && (await storage<Keys | undefined>("readonly", (s) => s.get(id), site));
+  if (!k || (k.peer || "") !== site || Date.now() >= k.expires) return;
+  if (k.kid !== last.kid || k.device !== last.device || !(await holds(k, true))) return;
+  sessionStorage.setItem(scoped(slot, site), id);
+  return k;
 }
 export async function passive(site: string) {
   if (site !== "" && !peers.some((x) => x.origin === site)) return;

@@ -9,6 +9,7 @@ import { scratchRoot } from "./scratch.mjs";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { webkit, chromium } from "playwright";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const [name, engine] of Object.entries({ webkit, chromium })) {
   const directory = mkdtempSync(join(scratchRoot(), "opk-reopen-"));
@@ -43,15 +44,14 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
       return p;
     }
     let p = await launch();
-    assert.equal(await p.locator("#retry").innerText(), "申请设备编号");
-    await p.locator("#retry").tap();
+    await asks(p);
     await p.locator("#binding").waitFor({ state: "visible" });
     const code = (await p.locator("#binding").innerText()).replace(" ", "");
     assert(/^[0-9A-F]{8}$/.test(code));
     const ack = once(rl, "line");
     backend.stdin.write("bind " + code + "\n");
     await ack;
-    await p.locator("#retry").tap();
+    await enters(p);
     await p.locator("#shell").waitFor({ state: "visible" });
     await p.locator("#input").fill("/new 浏览器重开验证");
     await p.locator("#send").tap();

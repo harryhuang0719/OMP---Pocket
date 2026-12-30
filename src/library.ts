@@ -26,7 +26,17 @@ import {
 } from "./shared.ts";
 
 export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
-export type SavedTask = Ticket & { identity: string; replyDigest?: string; outputs: string[] };
+// `settled`: its reply ends with a question, and the owner left it at that.
+// `cleared`: it was new until the owner cleared the whole list. Taking that back makes it new again.
+export type SavedTask = Ticket & {
+  identity: string;
+  replyDigest?: string;
+  outputs: string[];
+  settled?: true;
+  cleared?: true;
+};
+// A question the owner left at that before it had a result, or that never got one.
+type Left = { ref: string; identity: string; at: number };
 type RecordData = {
   version: 1;
   marks: Record<string, SessionMark & { identity: string }>;
@@ -34,8 +44,19 @@ type RecordData = {
   favorites: string[];
   shortcuts: LibraryView["shortcuts"];
   keepAwake: boolean;
+  left?: Left[];
 };
 const retention = 7 * 86400000;
+const read = (t: SavedTask) => {
+  delete t.unread;
+  delete t.cleared;
+};
+// A link that is opened later gives the time that OMP has written down, a moment before the one seen live.
+const same = (a: Left, b: Left) =>
+  a.ref === b.ref && a.identity === b.identity && Math.abs(a.at - b.at) < 3000;
+// The reply of this task is the one from that time.
+const covers = (t: SavedTask, q: Left) =>
+  t.ref === q.ref && t.identity === q.identity && q.at >= t.start - 150 && q.at <= t.at;
 const refPattern = /^(?:w:[a-f0-9]{8}|m:[a-f0-9]{8}-[a-f0-9]{4})$/;
 import { protectedAlias } from "./knowledge.ts";
 const reserved = new Set(definitions.flatMap((d) => [d.name, ...d.aliases]));
@@ -144,6 +165,7 @@ export class Library {
     this.data.tasks = this.data.tasks
       .filter((t) => t && t.at > now - retention && t.at <= now + 60000)
       .slice(0, 96);
+    if (this.data.left) this.data.left = this.data.left.filter((q) => q.at > now - 86400000).slice(-48);
   }
   view(resolve: (ref: string) => string | undefined, awake = false, controller = true): LibraryView {
     const plain = blankLibrary();
@@ -157,7 +179,7 @@ export class Library {
     }
     plain.shortcuts = this.data.shortcuts;
     plain.favorites = this.data.favorites;
-    plain.completed = this.data.tasks.flatMap(({ identity, replyDigest, outputs, ...t }) =>
+    plain.completed = this.data.tasks.flatMap(({ identity, replyDigest, outputs, settled, cleared, ...t }) =>
       identity && resolve(t.ref) === identity ? [t] : [],
     );
     return plain;
@@ -182,7 +204,13 @@ export class Library {
       this.persist(next);
     } catch {}
   }
-  edit(change: Organize, resolve: (ref: string) => string | undefined, installed?: Set<string>) {
+  // `place`: the conversation in this room, if that question still is its last one.
+  edit(
+    change: Organize,
+    resolve: (ref: string) => string | undefined,
+    installed?: Set<string>,
+    place: (room: string, at: number) => string | undefined = () => undefined,
+  ) {
     requireThat(!!change && typeof change === "object", 400, "format");
     const next = structuredClone(this.data);
     switch (change.kind) {
@@ -259,8 +287,46 @@ export class Library {
         const ticket = this.task(change.id, resolve);
         const record = next.tasks.find((t) => t.id === ticket.id && t.identity === ticket.identity);
         requireThat(record, 410, "recordGone");
-        if (change.read) delete record.unread;
-        else record.unread = true;
+        read(record);
+        if (!change.read) record.unread = true;
+        break;
+      }
+      case "caughtUp": {
+        const { tasks, asked, value } = change,
+          text = (v: unknown) => typeof v === "string";
+        requireThat(
+          Array.isArray(tasks) &&
+            tasks.length <= 96 &&
+            tasks.every(text) &&
+            Array.isArray(asked) &&
+            asked.length <= 12 &&
+            asked.every((q) => text(q?.room) && Number.isSafeInteger(q.at)) &&
+            typeof value === "boolean",
+          400,
+          "format",
+        );
+        const left = asked.flatMap(({ room, at }): Left[] => {
+          const ref = place(room, at),
+            identity = ref && resolve(ref);
+          return identity ? [{ ref, identity, at }] : [];
+        });
+        for (const t of next.tasks) {
+          if (!t.identity || resolve(t.ref) !== t.identity) continue;
+          const asks = left.some((q) => covers(t, q));
+          if (value && asks) t.settled = true;
+          else if (asks) delete t.settled;
+          if (!asks && !tasks.includes(t.id)) continue;
+          // Another device may have read it before or since.
+          if (value && t.unread && (asks || tasks.includes(t.id))) {
+            delete t.unread;
+            t.cleared = true;
+          } else if (!value && t.cleared) {
+            delete t.cleared;
+            t.unread = true;
+          }
+        }
+        const others = (next.left ?? []).filter((q) => !left.some((x) => same(x, q)));
+        next.left = [...others, ...(value ? left.filter((q) => !next.tasks.some((t) => covers(t, q))) : [])];
         break;
       }
       case "forgetTask":
@@ -288,6 +354,9 @@ export class Library {
     )
       return;
     this.prune();
+    const fresh = replyDigest || outputs.length || e.kind !== "finished",
+      span = { ref, identity, start: e.start, at: e.at } as SavedTask,
+      left = (this.data.left ?? []).filter((q) => covers(span, q));
     const task: SavedTask = {
       id: randomUUID(),
       ref,
@@ -300,11 +369,14 @@ export class Library {
       reply: !!replyDigest,
       replyDigest,
       ...(format ? { format } : {}),
-      ...(replyDigest || outputs.length || e.kind !== "finished" ? { unread: true as const } : {}),
+      ...(e.cut ? { cut: true as const } : {}),
+      ...(left.length ? { settled: true as const } : {}),
+      ...(fresh ? (left.length ? { cleared: true as const } : { unread: true as const }) : {}),
       outputs: outputs.slice(0, 100),
       count: Math.min(100, outputs.length),
     };
     const next = { ...this.data, tasks: [task, ...this.data.tasks].slice(0, 96) };
+    if (left.length) next.left = this.data.left!.filter((q) => !left.includes(q));
     try {
       this.persist(next);
     } catch {
@@ -312,12 +384,22 @@ export class Library {
     }
     return task.id;
   }
+  ended(room: string, start: number) {
+    return this.data.tasks.some((t) => t.room === room && t.start === start);
+  }
+  // The owner left the question of this time at that, maybe before Pocket started again.
+  settled(ref: string, identity: string, at: number) {
+    const q = { ref, identity, at };
+    return (
+      this.data.tasks.some((t) => t.settled && covers(t, q)) || !!this.data.left?.some((x) => same(x, q))
+    );
+  }
   // The owner has read these, wherever that was.
   seen(ids: string[]) {
-    const read = (t: SavedTask) => !!t.unread && ids.includes(t.id);
-    if (!this.data.tasks.some(read)) return;
+    const fresh = (t: SavedTask) => (t.unread || t.cleared) && ids.includes(t.id);
+    if (!this.data.tasks.some(fresh)) return;
     const next = structuredClone(this.data);
-    for (const t of next.tasks) if (read(t)) delete t.unread;
+    for (const t of next.tasks) if (fresh(t)) read(t);
     try {
       this.persist(next);
     } catch {

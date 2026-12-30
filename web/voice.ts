@@ -74,7 +74,7 @@ export function voiceComposer(o: {
     if (o.demo) help = "演示模式不会录音或上传音频。请连接已安装语音识别的电脑。";
     else if (o.needsUpdate()) help = "请先更新电脑上的 Pocket，再用本地语音输入。";
     else if (!o.supported()) help = setup;
-    else if (!owner || !host) help = "请先与电脑配对，并在可写会话中接手控制。";
+    else if (!owner || !host) help = "请先与电脑配对，并打开一条可写会话。";
     else if (typeof OfflineAudioContext === "undefined") help = "此浏览器不支持处理音频。";
 
     const dialog = el("dialog", "pocket-sheet"),
@@ -303,7 +303,7 @@ export function voiceComposer(o: {
         const code = run.signal.aborted ? "offline" : e instanceof Error ? e.message : e;
         if (code === "voiceChanged" || code === "stale" || code === "observer" || code === "closed") {
           close();
-          toast(msg("会话或控制权已变，请重新打开语音输入。"));
+          toast(msg("会话或连接已变，请重新打开语音输入。"));
         } else if (code === "voiceUnavailable") {
           forget();
           help = setup;

@@ -1,5 +1,5 @@
 import { quantity, msg, onLanguageChange } from "./locale.ts";
-import { noteLine, stateWord } from "./brief.ts";
+import { closedLine, noteLine, resultKind, stateWord } from "./brief.ts";
 import { askingTicket } from "./inbox.ts";
 import { capture } from "./review-proof.ts";
 import { reviews } from "./review.ts";
@@ -40,7 +40,7 @@ const refusals: Record<string, Parameters<typeof msg>[0]> = {
   linkCloud: "文件还在 iCloud，请先在电脑上打开一次。",
   noProject: "这条会话没有可读取的文件夹。",
   view: "文件需在可控制的会话里查看。",
-  observer: "请先在此设备接手控制。",
+  observer: "请先连接电脑。",
 };
 
 export function reference(o: {
@@ -711,11 +711,13 @@ export function reference(o: {
   function wordOf(t: Ticket) {
     const room = o.rooms().find((x) => roomRef(x) === t.ref),
       asks = !!room && askingTicket(room, o.catalog().library?.completed ?? [])?.id === t.id;
-    return stateWord(asks ? "question" : t.kind);
+    return stateWord(asks ? "question" : resultKind(t));
   }
+  const interruption = (t: Ticket) =>
+    closedLine(t.at, true, !!o.catalog().awaited?.some((a) => a.ref === t.ref));
   async function task(t: Ticket, fast = false) {
     if (!o.allowed()) {
-      toast(msg("请先接手控制。"));
+      toast(msg("请先连接电脑。"));
       return false;
     }
     ticket = t;
@@ -753,16 +755,22 @@ export function reference(o: {
       }
       files(r.files);
       if (r.notice) note(noteLine(r.notice, r.until));
+      if (t.cut) note(interruption(t));
       if (r.answer) text(r.answer);
-      else if (!r.files.length && !r.notice) note(msg("该任务没有可读取的最终回复。可从历史预览原会话。"));
+      else if (!r.files.length && !r.notice && !t.cut)
+        note(msg("该任务没有可读取的最终回复。可从历史预览原会话。"));
       if (r.missing) note(msg("部分原始内容已变化或无法访问。"));
       return !r.missing && (!!r.answer || !!r.files.length || t.kind !== "finished");
     } catch {
-      if (valid(id)) body.textContent = msg("这条记录当前不可读取。请从最近会话核对。");
+      if (!valid(id)) return;
+      body.textContent = msg("这条记录当前不可读取。请从最近会话核对。");
+      if (!t.cut) return;
+      status.textContent = wordOf(t);
+      note(interruption(t));
     }
   }
   async function receive(item: Delivery, ready?: File, restore?: ReadingPlace, from?: Named) {
-    if (!canRead()) return toast(msg("请先在此设备接手控制。"));
+    if (!canRead()) return toast(msg("请先连接电脑。"));
     const id = show("file", item.name, true),
       job = ticket;
     source = item;
@@ -869,7 +877,7 @@ export function reference(o: {
         : here
           ? ((mode === "reply" ? clip : origin)?.id ?? "")
           : (link.closest<HTMLElement>("[data-row]")?.dataset.row ?? "");
-    if (!o.allowed()) return toast(msg("请先在此设备接手控制。"));
+    if (!o.allowed()) return toast(msg("请先连接电脑。"));
     if (!o.demo && !o.catalog().named) return toast(msg("请先更新电脑上的 Pocket，再打开文件。"));
     const code = part,
       lang = language;

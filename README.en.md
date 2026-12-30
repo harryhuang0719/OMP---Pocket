@@ -8,11 +8,11 @@ You're in the elevator when OMP asks, “Two rows have no dates. Drop them?”
 
 OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh/). Tasks run on your Mac, Ubuntu or WSL2 host. Answer from your iPhone, check a file beside the conversation on iPad and pick up the same session at your desk.
 
-**[v2.10.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/OMP-Pocket-2.10.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.10.0)
+**[v2.12.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/OMP-Pocket-2.12.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.12.0)
 
 ![A dark terminal on an iPhone and a spreadsheet revision on an iPad in OMP Pocket](docs/showcase/cover-en.webp)
 
-**New in v2.10.0.** Tap a web address or a file that a reply names to open it. A finished task opens its conversation. A finished transcript goes into the draft when you lock the phone. After an unexpected exit Pocket starts again and brings back the sessions open on your phone. [How it works](docs/WORKSPACE.en.md#open-links-and-files-in-a-reply) · [What’s changed](docs/RELEASE.md)
+**New in v2.12.0.** Use your phone, iPad and a computer browser at the same time. None of them signs the others out. **Pending** has one tap for everything that only wants to be seen, and you can undo it. Since 2.11.0 sessions come back by themselves after a restart of your Mac, and Pocket opens faster. [How it works](docs/WORKSPACE.en.md#several-devices-at-once) · [What’s changed](docs/RELEASE.md)
 
 ## Try it in a minute
 
@@ -57,7 +57,7 @@ Your computer hosts Pocket. You don't need to rent a server. Domain registration
 
 ### Install on your computer
 
-Put `OMP-Pocket-2.10.0.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
+Put `OMP-Pocket-2.12.0.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
 
 **Apple silicon Mac**
 
@@ -91,9 +91,9 @@ Sign in to your site in Safari on iPhone or iPad. **Wait until Pocket appears**,
 
 ### Pair once
 
-Launch the new icon and request a device code. Run `./omp-pocket pair` in the Pocket folder on your computer and check the eight-character code before confirming. Check versions with `/health` and try `/lab` on the phone. Keep device codes, login codes and tokens private.
+Launch the new icon. It shows an eight-character device code. Run `./omp-pocket pair` in the Pocket folder on your computer and check the code before confirming. Check versions with `/health` and try `/lab` on the phone. Keep device codes, login codes and tokens private.
 
-Use `./omp-pocket add iPad` for a second device. One device controls a host at a time.
+To add another phone or an iPad, sign in on it, compare the code on a device you already paired and tap **Allow**. Up to four can be used at the same time. [Several devices at once](docs/WORKSPACE.en.md#several-devices-at-once)
 
 ### Test a notification
 

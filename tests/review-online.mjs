@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 for (const engine of [webkit, chromium]) {
   const name = engine.name();
@@ -54,13 +55,13 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.match(key, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -242,24 +243,25 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await pins.count(), 0);
     await tap("reviewClose");
     await choose("Report.pptx");
-    await add("交接后不可见的草稿");
+    await add("另一台不可见的草稿");
     await tap("reviewBuild");
     await $("reviewMessage").waitFor();
     const phone = p,
       second = await pair(true);
-    await second.locator("#observing").waitFor();
+    await second.locator("#entries .line").first().waitFor();
     assert(await second.locator("#reviewBar").isHidden());
-    await second.locator("#takeHere").tap();
-    await second.locator("#claimControl").tap();
-    await phone.locator("#observing").waitFor();
-    await phone.locator("#reviewDialog").waitFor({ state: "hidden" });
-    assert.equal(await phone.locator("#reviewMessage").inputValue(), "");
-    assert(!(await phone.locator("#reviewDialog").textContent()).includes("交接后不可见"));
-    assert(await second.locator("#reviewBar").isHidden());
+    const there = await second.evaluate(() =>
+      [
+        document.body.textContent,
+        ...[...document.querySelectorAll("textarea, input")].map((f) => f.value),
+      ].join(),
+    );
+    assert(!there.includes("另一台不可见"));
+    assert.match(await phone.locator("#reviewMessage").inputValue(), /另一台不可见/);
     assert.equal((await counts()).turns, 1);
     console.log(
       name,
-      "PASS removed file stays blocked; control transfer clears the review without exposing it to observer or claimant",
+      "PASS removed file stays blocked; a review draft stays on its device and is not shown on the other",
     );
     assert.deepEqual(errors, []);
   } catch (e) {

@@ -435,52 +435,47 @@ export async function inputFlow({ name, p, local, send, tap, shot, phone, pair }
   );
   const tablet = await phone(1024, 768);
   await pair(tablet, "home", true);
-  await tablet.locator("#takeHere").waitFor();
-  assert(await tablet.locator("#voiceKey").isHidden());
+  // The other device has usage and dictation as well.
   await tap(tablet, "usageKey");
   await tablet
-    .locator("#usageNotice")
-    .getByText(/Only context/)
+    .locator("#usageCenter")
+    .getByText(/Team 5x/)
+    .first()
     .waitFor();
-  assert(await tablet.locator("#usageRefresh").isHidden());
-  assert.doesNotMatch(await tablet.locator("#usageCenter").innerText(), /Plus|5,108|Team 5x/);
-  await shot(tablet, "observer");
+  await shot(tablet, "second-usage");
   await tap(tablet, "usageClose");
+  // The computer listens to one device at a time. The second is told so, the first goes on.
   await hold(p);
-  await tap(tablet, "takeHere");
-  await tap(tablet, "claimControl");
-  await $("voiceDialog").waitFor({ state: "detached" });
-  await $("observing").waitFor();
+  await tap(tablet, "voiceKey");
+  const picker = tablet.waitForEvent("filechooser");
+  await tap(tablet, "voiceChoose");
+  await (await picker).setFiles({ name: "memo.wav", mimeType: "audio/wav", buffer: sample(1) });
+  await tap(tablet, "voiceTranscribe");
+  await tablet
+    .locator("#voiceError")
+    .getByText(/busy|another recording/i)
+    .waitFor();
+  await shot(tablet, "second-voice");
+  assert.equal(await p.locator("#voiceDialog[open][data-state=sending]").count(), 1);
+  assert.equal((await state()).interrupted, 2);
+  await tap(tablet, "voiceClose");
+  await click("voiceClose");
   assert.equal((await local("aborted home")).ok, true);
   assert.equal((await state()).interrupted, 3);
-  assert.equal(await $("input").inputValue(), "");
-  assert.deepEqual((await state()).sent, []);
-  console.log(
-    name,
-    "PASS observer context only; takeover stopped in-flight recognition and discarded the result",
-  );
-  if (await tablet.locator("#center").isVisible()) await tap(tablet, "centerClose");
-  // Text that is ready when another device takes over stays on this one, as a draft.
+  // Text from one device goes into the draft of that device only.
   await recognise(tablet);
   await tablet.locator("#voiceReview").fill("Ask for the second sample.");
-  await tap(p, "takeHere");
-  await tap(p, "claimControl");
-  await tablet.locator("#voiceDialog").waitFor({ state: "detached" });
-  await tablet.locator("#observing").waitFor();
+  await away(tablet, true);
+  await away(tablet, false);
   assert.equal(await tablet.locator("#input").inputValue(), "Ask for the second sample.");
   assert.equal(await $("input").inputValue(), "");
-  await tap(tablet, "takeHere");
-  await tap(tablet, "claimControl");
-  await $("observing").waitFor();
-  if (await tablet.locator("#center").isVisible()) await tap(tablet, "centerClose");
-  assert.equal(await tablet.locator("#input").inputValue(), "Ask for the second sample.");
   assert.deepEqual((await state()).sent, []);
   await tablet.locator("#input").fill("");
-  console.log(name, "PASS a takeover leaves transcribed text in the draft of the device that made it");
+  console.log(name, "PASS usage and dictation on both devices, one recording at a time, drafts stay apart");
   await hold(tablet);
   await tablet.close();
   assert.equal((await local("aborted home")).ok, true);
   assert.equal((await state()).interrupted, 4);
   assert.deepEqual((await state()).sent, []);
-  console.log(name, "PASS closing the controlling page leaves no transcription in flight");
+  console.log(name, "PASS closing the page leaves no transcription in flight");
 }

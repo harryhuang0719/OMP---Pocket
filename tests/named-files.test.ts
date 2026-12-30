@@ -9,12 +9,17 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { scratchRoot } from "./scratch.mjs";
+import type { Activity } from "../src/activity.ts";
+import type { Bridge } from "../src/collab.ts";
 import { bindProject, Deliveries } from "../src/deliveries.ts";
 import type { SavedTask } from "../src/library.ts";
+import { Organizer } from "../src/organizer.ts";
+import { PowerGuard } from "../src/power.ts";
 import type { JournalSource } from "../src/records.ts";
 import { Session } from "../src/session.ts";
 import { deliveryLimit } from "../src/transfer.ts";
@@ -315,5 +320,89 @@ test(
     const got = await files.pastFile(task.id, item.key, 0, all);
     expect(Buffer.from(got.bytes).toString()).toBe("正文");
     expect(() => files.pastFile(other.id, item.key, 0, all)).toThrow("recordGone");
+  }),
+);
+
+test(
+  "one device goes on reading a named file while another one opens the same result",
+  project(async ({ root, files }) => {
+    writeFileSync(join(root, "docs/a.md"), "正文");
+    mkdirSync(join(root, "Pocket-Out"));
+    writeFileSync(join(root, "Pocket-Out/final.csv"), "a,b");
+    const live = session();
+    bindProject(live, root);
+    const [output] = files.list(live),
+      task = { id: crypto.randomUUID(), room: live.id, outputs: [output!.key] } as unknown as SavedTask,
+      source = { ref: "m:12345678-1234", alias: "合成", file: "", cwd: root } as unknown as JournalSource,
+      opens = () => files.recover(task, source);
+    opens();
+    const { key } = files.namedPast(task, source, "见 [a](docs/a.md)", "docs/a.md"),
+      reading = files.pastFile(task.id, key, 0, all);
+    expect(opens()).toHaveLength(1);
+    expect(Buffer.from((await reading).bytes).toString()).toBe("正文");
+    expect(files.opens(task.id, key)).toBe(true);
+    expect(Buffer.from((await files.pastFile(task.id, key, 0, all)).bytes).toString()).toBe("正文");
+    await expect(files.pastFile(task.id, output!.key, 0, all)).resolves.toBeDefined();
+  }),
+);
+
+test(
+  "a file made during a turn is its result, also when the folder was looked at before the turn was reported",
+  project(({ home, files }) => {
+    const data = join(home, "data"),
+      out = join(home, "work/12345678/Pocket-Out"),
+      id = crypto.randomUUID();
+    mkdirSync(data, { mode: 0o700 });
+    mkdirSync(out, { recursive: true });
+    const s = session();
+    s.updateInfo({ short: "12345678", kind: "workspace" });
+    const bridge = { change: noop, sessions: new Map([[s.id, s]]) } as unknown as Bridge;
+    const organizer = new Organizer({
+      data,
+      work: join(home, "work"),
+      bridge,
+      deliveries: files,
+      mac: () => undefined,
+      shelf: () => [{ id, alias: "合成会话", short: "12345678", last: 1 }],
+      test: true,
+      profile: async () => ({ skills: [] }),
+      power: new PowerGuard(noop as never, false),
+    });
+    const turn = (kind: Activity["kind"], start: number, at: number): Activity => ({
+      room: s.id,
+      kind,
+      start,
+      at,
+      steps: 0,
+      seq: at,
+    });
+    const made = (path: string, at: number) => {
+      writeFileSync(join(out, path), "a,b,c");
+      utimesSync(join(out, path), at / 1000, at / 1000);
+    };
+    const now = Date.now(),
+      results = () => organizer.view(true).completed.map((t) => t.count);
+    made("旧的.csv", now - 90000);
+    organizer.sample(now - 60000);
+    // Who began a turn can show late. The turn is then reported when it ends, start and end at once.
+    made("新的.csv", now - 30000);
+    reply(s, "做好了，见附件。");
+    organizer.sample(now - 29000);
+    organizer.observe(turn("started", now - 31000, now - 28000));
+    organizer.observe(turn("finished", now - 31000, now - 28000));
+    expect(results()).toEqual([1]);
+    // What was there before the next turn is not a result of that one.
+    reply(s, "没有新文件。");
+    organizer.sample(now - 15000);
+    organizer.observe(turn("started", now - 10000, now - 10000));
+    organizer.observe(turn("finished", now - 10000, now - 5000));
+    expect(results()).toEqual([0, 1]);
+    // Neither is a file that someone put there between the two turns, with a later date on it.
+    made("别人放的.csv", now + 60000);
+    organizer.sample(now);
+    reply(s, "还是没有。");
+    organizer.observe(turn("started", now + 1000, now + 1000));
+    organizer.observe(turn("finished", now + 1000, now + 2000));
+    expect(results()).toEqual([0, 0, 1]);
   }),
 );

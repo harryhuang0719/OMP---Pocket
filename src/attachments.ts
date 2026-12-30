@@ -21,6 +21,7 @@ import { stagingFolder } from "./staging.ts";
 import { blockSize, bulkSize, batchLimit, countLimit, singleLimit, isPhoto, type Piece } from "./transfer.ts";
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 type Draft = {
+  by: string;
   room: string;
   name: string;
   hash: string;
@@ -233,10 +234,19 @@ export async function imageForModel(
 }
 export class Attachments {
   private pieces = new Map<string, Draft>();
-  private committing = new Set<string>();
+  // Per session: what is on its way into it.
+  private committing = new Map<string, Set<string>>();
   private receipts = new Map<string, { digest: string; promise: Promise<{ status: string }> }>();
   private generation = 0;
-  private accepted = 0;
+  // Some device may always be connected, so this counts for a day.
+  private accepted: { at: number; size: number }[] = [];
+  private get taken() {
+    this.accepted = this.accepted.filter((x) => x.at > Date.now() - 86400000);
+    return this.accepted.reduce((n, x) => n + x.size, 0);
+  }
+  private sending(id: string, room: string) {
+    return !!this.committing.get(room)?.has(id);
+  }
   constructor(
     private root: { work: string; data: string },
     private readonly os: HostOS = HOST,
@@ -249,17 +259,17 @@ export class Attachments {
     this.generation++;
     this.pieces.clear();
     this.receipts.clear();
-    this.accepted = 0;
+    this.accepted = [];
   }
   clean(valid: (room: string) => boolean) {
     for (const [id, item] of this.pieces)
-      if (!this.committing.has(item.room) && (!valid(item.room) || item.expires < Date.now()))
+      if (!this.sending(id, item.room) && (!valid(item.room) || item.expires < Date.now()))
         this.pieces.delete(id);
   }
   discard(room: string, ids: string[]) {
     requireThat(typeof room === "string" && Array.isArray(ids) && ids.length <= countLimit, 400, "format");
-    if (!this.committing.has(room))
-      for (const id of ids) if (this.pieces.get(id)?.room === room) this.pieces.delete(id);
+    for (const id of ids)
+      if (this.pieces.get(id)?.room === room && !this.sending(id, room)) this.pieces.delete(id);
     return { status: "discarded" };
   }
   resume(s: Session, ids: string[]) {
@@ -278,11 +288,12 @@ export class Attachments {
       }),
     };
   }
-  piece(s: Session, p: Piece) {
+  // `by`: the device. What another one has waiting takes nothing from its share.
+  piece(s: Session, p: Piece, by = "") {
     const binary = p.data instanceof Uint8Array;
     const block = binary ? bulkSize : blockSize;
     writable(s);
-    requireThat(s.id === p.room && !this.committing.has(p.room), 409, "busy");
+    requireThat(s.id === p.room && !this.sending(p.id, p.room), 409, "busy");
     requireThat(
       typeof p.id === "string" &&
         uuid.test(p.id) &&
@@ -311,15 +322,15 @@ export class Attachments {
       requireThat(p.offset === 0, 400, "upload");
       if (this.os !== "darwin" && isPhoto(name))
         requireThat(findImageConverter(this.converters), 503, "imageTool");
-      const used = [...this.pieces.values()].reduce((n, t) => n + t.size, 0);
+      const own = [...this.pieces.values()].filter((t) => t.by === by),
+        used = own.reduce((n, t) => n + t.size, 0);
       requireThat(
-        this.pieces.size < countLimit &&
-          p.size + used <= batchLimit &&
-          this.accepted + p.size <= 512 * 1024 * 1024,
+        own.length < countLimit && p.size + used <= batchLimit && this.taken + p.size <= 512 * 1024 * 1024,
         429,
         "uploadLimit",
       );
       item = {
+        by,
         room: p.room,
         name,
         hash: p.hash,
@@ -416,7 +427,7 @@ export class Attachments {
     if (this.os !== "darwin" && parts.some((f) => isPhoto(f.name)))
       requireThat(findImageConverter(this.converters), 503, "imageTool");
     const generation = this.generation;
-    this.committing.add(s.id);
+    this.committing.set(s.id, new Set(ids));
     const task = async () => {
       const images: ImageContent[] = [];
       for (const file of parts)
@@ -446,7 +457,7 @@ export class Attachments {
         const body = [text.trim() || "请查看附件。", "", ...paths.map((p) => "附件  " + p)].join("\n");
         const result = dispatch(body, images);
         handedOff = true;
-        this.accepted += parts.reduce((n, p) => n + p.size, 0);
+        this.accepted.push({ at: Date.now(), size: parts.reduce((n, p) => n + p.size, 0) });
         if (!saved) for (const id of ids) this.pieces.delete(id);
         return result;
       } finally {

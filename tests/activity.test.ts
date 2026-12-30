@@ -28,7 +28,7 @@ const fake = () => new Session("Private title", "control", crypto.randomUUID(), 
 const point = () => createECDH("prime256v1").generateKeys().toString("base64url");
 function add(dev: Devices, p = point()) {
   const ticket = dev.admission(p);
-  if (ticket.trusted) throw Error();
+  if (ticket.trusted || ticket.refused || ticket.wait) throw Error();
   dev.confirm(ticket.code, true, "iPad");
   return dev.list().at(-1)!.id;
 }

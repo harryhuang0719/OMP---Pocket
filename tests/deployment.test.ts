@@ -129,6 +129,38 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
     const js = await client.text();
     expect(js).toContain("./omp-pocket pair");
     for (const value of [HOST, ISSUER, identity.email, identity.aud, token]) expect(js).not.toContain(value);
+    // The program may stay on the phone, under a name that changes with it. Nothing else may.
+    const html = await terminal.text(),
+      named = [...html.matchAll(/(?:href|src)="(\/v\/[0-9a-f]{16}\/app\.(?:css|js))"/g)].map((m) => m[1]!);
+    expect(named).toHaveLength(2);
+    expect(html).not.toMatch(/"\/app\.(css|js)"/);
+    for (const path of ["/", "/app.js", "/app.css", "/manifest.webmanifest", "/notify.js"])
+      expect((await get(path)).headers.get("cache-control")).toBe("no-store, private");
+    for (const path of named) {
+      const file = await get(path, { "accept-encoding": "gzip" }),
+        plain = await get("/" + path.split("/").at(-1));
+      expect(file.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+      expect(file.headers.get("vary")).toBe("Accept-Encoding");
+      expect(file.headers.get("content-security-policy")).toBe(plain.headers.get("content-security-policy"));
+      expect(await file.text()).toBe(await plain.text());
+      expect((await get(path, { "cf-access-jwt-assertion": "" })).status).toBe(403);
+    }
+    // A page that was open during an update asks by the old name. It gets the file, but may not keep it.
+    const old = await get("/v/0123456789abcdef/app.js");
+    expect(old.status).toBe(200);
+    expect(old.headers.get("cache-control")).toBe("no-store, private");
+    for (const path of ["/v/0123456789abcdef/", "/v/0123456789abcdef/notify.js", "/v/x/app.js", "/v/app.js"])
+      expect((await get(path)).status).toBe(404);
+    const lazy = html.match(/name="pocket-files" content="([^"]+)"/)![1]!.split(" ");
+    expect(lazy.map((path) => path.split("/").at(-1))).toEqual([
+      "mermaid.js",
+      "pdf.min.mjs",
+      "pdf.worker.min.mjs",
+    ]);
+    for (const path of lazy) expect((await get(path)).headers.get("cache-control")).toContain("immutable");
+    expect((await get(lazy[0]!)).headers.get("content-security-policy")).toBe(
+      "default-src 'none'; connect-src 'none'",
+    );
     expect((await get("/", { host: HOST })).status).toBe(403);
     for (const jwt of [
       "",
@@ -177,8 +209,18 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
     ).toBe(200);
     const second = await enterTrial("", undefined, tablet);
     const sync = (k: typeof second) => call(k, { op: "sync", since: 0 });
-    expect((await sync(second)).client.control).toBeFalse();
-    expect((await sync(channel)).client.control).toBeTrue();
+    // Every paired device can act, at the same time. None has to ask for it.
+    for (const k of [channel, second])
+      expect((await sync(k)).client).toMatchObject({
+        control: true,
+        connected: 2,
+        epoch: snapshot.client.epoch,
+      });
+    const outcome = (k: typeof second, q: object) =>
+      call(k, q).then(
+        () => "done",
+        (e: Error) => e.message,
+      );
     const mutation = { op: "command", line: "/new blocked", room: "", tx: crypto.randomUUID() };
     expect(snapshot.nativeNew).toBeFalse();
     const mobileProject = {
@@ -204,11 +246,27 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       room: "synthetic",
       tx: crypto.randomUUID(),
     };
-    await expect(call(second, review)).rejects.toThrow("observer");
+    for (const k of [channel, second]) expect(await outcome(k, review)).toBe("closed");
     await expect(call(channel, { ...review, epoch: review.epoch - 1 })).rejects.toThrow("stale");
     await expect(call(channel, { ...review, path: "not-a-file" })).rejects.toThrow("format");
-    await expect(call(second, mutation)).rejects.toThrow("observer");
-    await expect(call(second, { op: "files", room: "secret" })).rejects.toThrow("observer");
+    await expect(call(second, { op: "files", room: "secret" })).rejects.toThrow("closed");
+    // Allowed on both. Where nothing is there to act on, the reason is that and not the device.
+    const answers = {
+      earlier: "closed",
+      queueChange: "closed",
+      inbox: "done",
+      reviewTask: "recordGone",
+      projectCreate: "newMode",
+      projects: "newMode",
+      question: "view",
+      answer: "view",
+      preview: "host",
+      search: "done",
+      health: "profileUnavailable",
+      result: "recordGone",
+      keepAwake: process.platform === "darwin" ? "done" : "action", // Only a Mac has it.
+      download: "format",
+    };
     for (const q of [
       { op: "earlier", room: "old", before: crypto.randomUUID(), epoch: snapshot.client.epoch },
       { op: "queueChange", room: "old", revision: 1, edit: { kind: "clear" }, epoch: snapshot.client.epoch },
@@ -224,12 +282,15 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       { op: "answer", epoch: snapshot.client.epoch, key: "old", room: "old", choice: 0 },
       { op: "preview", key: "abcdef12" },
       { op: "search", query: "abc", cursor: "" },
-      { op: "health", probe: true },
+      { op: "health", probe: false },
       { op: "result", id: crypto.randomUUID() },
       { op: "organize", change: { kind: "keepAwake", value: true }, epoch: snapshot.client.epoch },
       { op: "download", room: "old", key: "old", offset: 0 },
-    ])
-      await expect(call(second, q)).rejects.toThrow("observer");
+    ]) {
+      const name = "change" in q ? q.change!.kind : q.op,
+        wanted = answers[name as keyof typeof answers];
+      for (const k of [channel, second]) expect([name, await outcome(k, q)]).toEqual([name, wanted]);
+    }
     await Bun.sleep(1050);
     const marker = {
       room: crypto.randomUUID(),
@@ -267,7 +328,7 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       },
       { op: "runLog", room: marker.room, epoch: snapshot.client.epoch },
     ]) {
-      await expect(call(second, query)).rejects.toThrow("observer");
+      for (const k of [channel, second]) expect(await outcome(k, query)).toBe("closed");
       await expect(call(channel, { ...query, epoch: snapshot.client.epoch - 1 })).rejects.toThrow("stale");
       await expect(call(channel, { ...query, path: "unexpected" })).rejects.toThrow("format");
     }
@@ -289,7 +350,7 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       start: Date.now(),
       enabled: true,
     };
-    await expect(call(second, automatic)).rejects.toThrow("observer");
+    await expect(call(second, automatic)).rejects.toThrow("notManaged");
     await expect(call(channel, { ...automatic, epoch: automatic.epoch - 1 })).rejects.toThrow("stale");
     await expect(call(channel, { ...automatic, enabled: "yes" })).rejects.toThrow("format");
     await expect(call(channel, { ...automatic, pid: 1 })).rejects.toThrow("format");
@@ -314,7 +375,10 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
     };
     const part = { offset: 6000, total: 6000 + suffix.length, text: suffix };
     expect(await call(channel, read)).toEqual(part);
-    await expect(call(second, read)).rejects.toThrow("observer");
+    // The marks and drafts for a session belong to one device, so its scope does too.
+    await expect(call(second, read)).rejects.toThrow("stale");
+    const mine = { scope: (await sync(second)).library.reviewScopes[grant.id].id };
+    expect(await call(second, { ...read, ...mine })).toEqual(part);
     await expect(call(channel, { ...read, epoch: read.epoch - 1 })).rejects.toThrow("stale");
     await expect(call(channel, { ...read, scope: "a".repeat(64) })).rejects.toThrow("stale");
     await expect(call(channel, { ...read, revision: 1 })).rejects.toThrow("historyChanged");
@@ -337,9 +401,9 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       ...auth,
     };
     expect(state.voice).toBeTrue();
-    expect((await sync(second)).voice).toBeUndefined();
+    expect((await sync(second)).voice).toBeTrue();
     for (const q of [usage, recording]) {
-      await expect(call(second, q)).rejects.toThrow("observer");
+      await expect(call(second, q)).rejects.toThrow("stale");
       await expect(call(channel, { ...q, epoch: q.epoch - 1 })).rejects.toThrow("stale");
       await expect(call(channel, { ...q, scope: "d".repeat(64) })).rejects.toThrow("stale");
       await expect(call(channel, { ...q, command: "not allowed" })).rejects.toThrow("format");
@@ -362,23 +426,20 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
     gate = unblock.promise;
     const inProgress = call(channel, { ...usage, refresh: true });
     await issued.promise;
-    await call(second, { op: "take", epoch: snapshot.client.epoch });
+    // A page from before may still ask for control. That takes nothing from the other device.
+    expect(await call(second, { op: "take", epoch: snapshot.client.epoch })).toEqual({ status: "control" });
     unblock.resolve();
-    await expect(inProgress).rejects.toThrow("stale");
-    await expect(call(channel, usage)).rejects.toThrow("observer");
-    await expect(call(channel, recording)).rejects.toThrow("observer");
-    await expect(call(channel, read)).rejects.toThrow("observer");
-    const takeover = await sync(second);
-    const next = { ...read, epoch: takeover.client.epoch };
-    await expect(call(second, next)).rejects.toThrow("stale");
-    next.scope = takeover.library.reviewScopes[grant.id].id;
-    expect(await call(second, next)).toEqual(part);
+    expect((await inProgress).accounts[0].plan).toBe("Max 20x");
+    const next = { ...read, ...mine };
+    for (const [k, q] of [
+      [channel, read],
+      [second, next],
+    ] as const)
+      expect(await call(k, q)).toEqual(part);
     grant.clearLines();
     await expect(call(second, next)).rejects.toThrow("historyChanged");
     grant.close();
     await expect(call(second, next)).rejects.toThrow("closed");
-    await expect(call(channel, { op: "take", epoch: snapshot.client.epoch })).rejects.toThrow("stale");
-    await expect(call(channel, mutation)).rejects.toThrow("observer");
     expect((await sync(channel)).rooms).toHaveLength(0);
     // The authorization matrix above + device renewal exceed the one-second
     // request budget. Keep the production limit and start a fresh window.
@@ -387,17 +448,20 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       enterTrial("", undefined, key, channel.kid),
       enterTrial("", undefined, tablet, second.kid),
     ]);
-    expect((await sync(renewed)).client.control).toBeTrue();
+    for (const k of [fresh, renewed])
+      expect((await sync(k)).client).toMatchObject({ control: true, epoch: snapshot.client.epoch });
     await expect(enterTrial("", undefined, tablet, second.kid)).rejects.toThrow();
     await expect(sync(channel)).rejects.toThrow();
     expect((await get("/forget", {}, JSON.stringify({ id: second.device }), true)).status).toBe(200);
     await expect(sync(renewed)).rejects.toThrow();
     await expect(enterTrial("", undefined, tablet, renewed.kid)).rejects.toThrow();
     expect(devices.state().pending).toBeNull();
-    const survivor = await sync(fresh);
-    expect(survivor.client.connected).toBe(1);
-    await call(fresh, { op: "take", epoch: survivor.client.epoch });
-    expect((await sync(fresh)).client.control).toBeTrue();
+    // The other one does not notice.
+    expect((await sync(fresh)).client).toMatchObject({
+      control: true,
+      connected: 1,
+      epoch: snapshot.client.epoch,
+    });
     expect(app.prepareStop()).toBeTrue();
     expect((await get("/trial", {}, "begin")).status).toBe(503);
     await expect(sync(fresh)).rejects.toThrow();
@@ -606,6 +670,12 @@ test("a console on another site cannot change or test the alerts of this Mac", a
       { op: "pushDetail", detail: true },
     ] as const)
       await expect(call(remote, q)).rejects.toThrow("view");
+    // The page of another computer cannot let a further device in, and does not hear of one that asks.
+    const { code } = await enterTrial("", undefined, await newIdentity(), undefined, here).catch((e) => e);
+    expect(code).toMatch(/^[0-9A-F]{8}$/);
+    expect((await call(remote, { op: "sync", since: 0 })).client.asking).toBeUndefined();
+    await expect(call(remote, { op: "admit", code, allow: true })).rejects.toThrow("view");
+    expect(devices.list()).toHaveLength(1);
   } finally {
     globalThis.fetch = fetchOriginal;
     app.close();

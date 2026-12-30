@@ -1,7 +1,7 @@
 import type { Assignment, AssignmentMark, TeamReceipt, WorkGroup } from "./assignment.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Activity } from "./activity.ts";
-import { Fault, requireThat, type Session, type Journal } from "./session.ts";
+import { Fault, requireThat, thisHost, type Session, type Journal } from "./session.ts";
 import { Locker } from "./locker.ts";
 import type { Held } from "./turns.ts";
 import { roomRef } from "./shared.ts";
@@ -45,8 +45,14 @@ export class Tasks {
   submission(device: string, room: string, id: string, at: number) {
     if (this.inflight.has(id) || !Number.isSafeInteger(at)) return;
     this.inflight.set(id, { device, room, at });
+    if (device === thisHost) {
+      this.typed.add(id);
+      if (this.typed.size > 256) this.typed.delete(this.typed.values().next().value!);
+    }
     return () => this.inflight.delete(id);
   }
+  // Sent from this computer itself. No device has these in its records.
+  private typed = new Set<string>();
   private rows: Row[] = [];
   private revision: string = randomUUID();
   private blocked = false;
@@ -129,11 +135,22 @@ export class Tasks {
       text: text && !protectedInput(text) ? text : undefined,
     };
   }
+  private by(id: string) {
+    if (this.typed.has(id)) return thisHost;
+    return this.inflight.get(id)?.device ?? this.rows.find((x) => x.id === id)?.device;
+  }
+  // The device that sent this, as long as it is paired.
+  sender(id: string) {
+    const device = this.by(id);
+    return device && (device === thisHost || this.trusted(device)) ? device : undefined;
+  }
+  // Several devices share a session. `owner`: the one that acts, for what no request names.
   bind(s: Session, owner: () => string): Journal {
+    const from = (id: string) => this.inflight.get(id)?.device ?? owner();
     return {
+      by: (id) => this.by(id),
       queue: (old, next) => {
-        const stamp = owner(),
-          remove = new Set(old.map((q) => q.id)),
+        const remove = new Set(old.map((q) => q.id)),
           remaining = new Set(next.map((q) => q.id));
         const changed = this.rows.map((r) =>
           r.room === s.id && r.state === "held" && remove.has(r.id) && !remaining.has(r.id)
@@ -143,7 +160,10 @@ export class Tasks {
         for (let order = 0; order < next.length; order++) {
           const q = next[order],
             i = changed.findIndex((row) => row.id === q.id);
+          if (this.typed.has(q.id)) continue;
           const before = changed[i];
+          // Without its record it is of a device that is gone. It is nobody else's now.
+          requireThat(before || !remove.has(q.id), 409, "taskChanged");
           requireThat(
             !before ||
               (remove.has(q.id) &&
@@ -156,7 +176,7 @@ export class Tasks {
           // Never retain a service-specific prompt to run under a future authorization.
           requireThat(!protectedInput(q.text), 409, "protectedQueue");
           const row = {
-            ...this.row(s, stamp, q.id, "held", q.text),
+            ...this.row(s, before?.device ?? from(q.id), q.id, "held", q.text),
             order,
             created: before?.created ?? q.at,
             ...(before ? { submittedAt: before.submittedAt } : {}),
@@ -168,15 +188,13 @@ export class Tasks {
         this.change(changed);
       },
       dispatch: (p, queued, keepText) => {
-        const stamp = owner();
+        if (this.typed.has(p.id)) return requireThat(!this.blocked, 503, "taskStorage");
         const i = this.rows.findIndex((r) => r.id === p.id),
-          previous = this.rows[i];
+          previous = this.rows[i],
+          stamp = previous?.device ?? from(p.id);
         if (queued)
           requireThat(
-            previous?.room === s.id &&
-              previous?.state === "held" &&
-              previous?.device === stamp &&
-              previous.scope === s.workScope,
+            previous?.room === s.id && previous?.state === "held" && previous.scope === s.workScope,
             409,
             "taskChanged",
           );
@@ -186,7 +204,6 @@ export class Tasks {
               !!previous.assignment &&
               previous.room === s.id &&
               previous.scope === s.workScope &&
-              previous.device === stamp &&
               previous.state === "unsent" &&
               previous.text === p.text,
             409,

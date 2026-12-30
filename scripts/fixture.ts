@@ -363,11 +363,13 @@ export async function launchFixture(
     mkdirSync(env.TMPDIR, { mode: 0o700 });
     mkdirSync(join(env.HOME, "tmp"), { mode: 0o700 });
   }
-  const child = Bun.spawn([...command, ...flags], {
-    cwd: homePicker ? join(env.HOME, "tmp") : cwd,
-    env,
-    terminal: term,
-  });
+  const start = (...more: string[]) =>
+    Bun.spawn([...command, ...flags, ...more], {
+      cwd: homePicker ? join(env.HOME, "tmp") : cwd,
+      env,
+      terminal: term,
+    });
+  let child = start();
   let closed = false;
   return {
     home: env.HOME,
@@ -375,7 +377,17 @@ export async function launchFixture(
     agent,
     env,
     binary,
-    child,
+    get child() {
+      return child;
+    },
+    // The owner closes this window with `signal`. Later OMP opens the same session again.
+    async quit(signal: NodeJS.Signals) {
+      child.kill(signal);
+      await child.exited;
+    },
+    reopen(session: string) {
+      child = start("--resume", session);
+    },
     imageCounts,
     requests,
     proof,

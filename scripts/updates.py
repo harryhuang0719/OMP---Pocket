@@ -15,6 +15,7 @@ import stat
 import subprocess as sp
 import sys
 import tempfile
+import time
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -24,6 +25,7 @@ from installer import download, secure_dependencies
 
 MAX_ARCHIVE = 80 * 1024 * 1024
 MAX_EXPANDED = 200 * 1024 * 1024
+WAIT = 20  # seconds for another start or stop to finish
 
 
 def number(value):
@@ -252,9 +254,13 @@ def exchange(app, next_dir, record, restart, start, quiesce=None):
         recorded = True
         if restart:
             start()
-    except BaseException:
-        # Never swap a directory out from under a started service.
-        if selfhost.connected(selfhost.CONTROL) or selfhost.connected(selfhost.INGRESS):
+    except BaseException as error:
+        # Never swap a directory out from under a started service, or one that is starting.
+        if (
+            isinstance(error, (selfhost.Busy, selfhost.Starting))
+            or selfhost.connected(selfhost.CONTROL)
+            or selfhost.connected(selfhost.INGRESS)
+        ):
             print(
                 ui("请核对运行中服务。原代码保留在", "Check the running service. Previous files preserved at"),
                 old,
@@ -428,34 +434,53 @@ def update(args, repo, private, api):
             # A package installed from a cached tarball can have writable
             # dependency files. Never relax the backup validation for those.
             secure_dependencies(app)
-            if (
-                guard(app) != (ver, app_id)
-                or identity(next_dir) != (new, app_id)
-                or fingerprint(next_dir) != candidate_hash
-            ):
-                raise ValueError("The installation changed during confirmation")
-            restart = selfhost.connected(selfhost.CONTROL)
-            if not restart and selfhost.connected(selfhost.INGRESS):
-                raise ValueError("The host is still active")
-            if not restart:
-                selfhost.stop_guard()
+            # From the last check until the new folder is in place, nothing else starts or stops Pocket.
+            with selfhost.locked(WAIT) as lock:
+                if (
+                    guard(app) != (ver, app_id)
+                    or identity(next_dir) != (new, app_id)
+                    or fingerprint(next_dir) != candidate_hash
+                ):
+                    raise ValueError("The installation changed during confirmation")
+                restart = selfhost.connected(selfhost.CONTROL)
+                if not restart and selfhost.connected(selfhost.INGRESS):
+                    raise ValueError("The host is still active")
+                if not restart:
+                    selfhost.stop_guard()
+                    # One that was stopped a moment ago closes its sockets before it ends.
+                    end = time.monotonic() + WAIT
+                    while selfhost.starting(app):
+                        if time.monotonic() >= end or selfhost.connected(selfhost.CONTROL):
+                            raise ValueError(selfhost.STILL_STARTING)
+                        time.sleep(0.1)
+                before = set(selfhost.starting(app))
 
-            def stop():
-                current = api()
-                if current.get("live") or current.get("pending"):
-                    raise ValueError("Host became busy")
-                selfhost.manage("stop", api)
+                def stop():
+                    current = api()
+                    if current.get("live") or current.get("pending"):
+                        raise ValueError("Host became busy")
+                    selfhost.halt(api)
 
-            def start():
-                # Exit code 1 also means that it runs and the tunnel is still connecting.
-                done = sp.run([str(app / "omp-pocket"), "start"], cwd=app, check=False, timeout=80)
-                if done.returncode and not selfhost.connected(selfhost.CONTROL):
-                    raise ValueError(
-                        ui("Pocket 没有启动。请运行 ./omp-pocket doctor。", "Pocket did not start. Run ./omp-pocket doctor.")
-                    )
+                def start():
+                    fcntl.flock(lock, fcntl.LOCK_UN)  # The command takes it for itself.
+                    try:
+                        # Exit code 1 also means that it runs and the tunnel is still connecting.
+                        try:
+                            code = sp.run([str(app / "omp-pocket"), "start"], cwd=app, check=False, timeout=80).returncode
+                        except sp.TimeoutExpired:
+                            code = 1
+                        if code and not selfhost.connected(selfhost.CONTROL):
+                            if set(selfhost.starting(app)) - before:
+                                raise selfhost.Starting(selfhost.STILL_STARTING)
+                            raise ValueError(
+                                ui("Pocket 没有启动。请运行 ./omp-pocket doctor。", "Pocket did not start. Run ./omp-pocket doctor.")
+                            )
+                    except BaseException:
+                        selfhost.take(lock, WAIT)  # The folders are put back now.
+                        raise
 
-            os.chdir(app.parent)
-            old = exchange(app, next_dir, record, restart, start, stop)
+                os.chdir(app.parent)
+                old = exchange(app, next_dir, record, restart, start, stop)
             print(ui("已切换。保留的上一版位于", "Switched. Previous installation saved in"), old)
             if inside:
                 # The terminal went along with the renamed folder. Its next ./omp-pocket would be the old program.

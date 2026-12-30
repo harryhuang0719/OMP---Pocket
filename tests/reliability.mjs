@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import assert from "node:assert/strict";
 import { webkit, chromium } from "playwright";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const engine of [webkit, chromium]) {
   const label = engine.name();
@@ -69,12 +70,12 @@ for (const engine of [webkit, chromium]) {
     }, en);
     const pageResponse = await p.goto(url);
     assert.equal(pageResponse.headers()["content-encoding"], "gzip");
-    await tap("retry");
+    await asks(p);
     await $("binding").waitFor({ state: "visible" });
     const code = (await $("binding").innerText()).replaceAll(" ", "");
     assert(/^[A-F0-9]{8}$/.test(code));
     assert.equal(await local("bind " + code), "linked");
-    await tap("retry");
+    await enters(p);
     await $("shell").waitFor({ state: "visible" });
 
     const processes = async () => JSON.parse(await local("processes"));

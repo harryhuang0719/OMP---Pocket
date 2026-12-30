@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const [engine, impl] of Object.entries({ webkit, chromium })) {
   const host = spawn("bun", ["tests/preview.ts", "desktop"], {
@@ -44,13 +45,13 @@ for (const [engine, impl] of Object.entries({ webkit, chromium })) {
       await tap("send");
     };
     await p.goto(endpoint);
-    await tap("retry");
+    await asks(p);
     await $("binding").waitFor({ state: "visible" });
     const n = (await $("binding").textContent()).replace(" ", "");
     const ack = once(rl, "line");
     host.stdin.write("bind " + n + "\n");
     await ack;
-    await tap("retry");
+    await enters(p);
     await $("shell").waitFor({ state: "visible" });
     await tap("startMac");
     await $("macRooms").waitFor({ state: "visible" });

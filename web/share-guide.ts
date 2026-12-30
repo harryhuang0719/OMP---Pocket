@@ -94,7 +94,7 @@ export function shareGuide(o: Options) {
           "",
           !online
             ? t("正在重新连接主机。", "Reconnecting to the host.")
-            : t("请先在这台设备上接手控制。", "Take control on this device first."),
+            : t("请先连接电脑。", "Connect to the computer first."),
         ),
       );
       return;

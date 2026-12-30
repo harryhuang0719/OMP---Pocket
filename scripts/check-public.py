@@ -8,6 +8,7 @@ import argparse
 import base64
 import binascii
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -40,6 +41,12 @@ PATTERNS = {
     "operator path": r"/(?:Users|home)/(?!(?:alex|example)(?:\b|/))[\w.-]+",
 }
 EMAIL = re.compile(r"(?i)[\w.+-]+@([\w.-]+\.[a-z]{2,12})")
+# Where a page tells the reader which version to get, to check or to expect.
+NUMBER = r"(\d+\.\d+\.\d+)"
+STEPS = re.compile("|".join((
+    rf"OMP-Pocket-{NUMBER}\.zip", rf"releases/(?:download|tag)/v{NUMBER}", rf"release download v{NUMBER}",
+    rf"pocket-update-{NUMBER}", rf"OMP Pocket {NUMBER}", rf"/health`[^\n]*?`{NUMBER}`", rf"`v{NUMBER}`",
+)))
 CONTACT = "harryhhx@gmail.com"
 # The Linux doctor decodes this tiny, fixed HEIC fixture. All other binary files
 # still require explicit review. Only permit a single optional ZIP root directory.
@@ -194,8 +201,15 @@ def issues(path, data, extra=()):
             yield "operator deny list"
 
 
+def outdated(version, path, data):
+    """A page that sends the reader to another version than this one. The history of versions may."""
+    if not re.fullmatch(r"(?:[^/]+/)?(?:README(?:\.en)?|docs/(?!RELEASE\.md)[^/]+)\.md", path):
+        return False
+    return any(next(filter(None, m.groups())) != version for m in STEPS.finditer(data.decode(errors="replace")))
+
+
 def audit(items, extra=()):
-    seen, files, failures = set(), set(), []
+    seen, files, failures, pages, version = set(), set(), [], [], None
     for name, data in items:
         if identity(name) in seen:
             raise ValueError("duplicate path")
@@ -204,6 +218,11 @@ def audit(items, extra=()):
         for issue in issues(name, data, extra):
             # Use ordinal numbers so paths in an untrusted ZIP cannot leak identifiers.
             failures.append((len(seen), issue))
+        if name.endswith(".md"):
+            pages.append((len(seen), name, data))
+        elif re.fullmatch(r"(?:[^/]+/)?package\.json", name):
+            version = json.loads(data).get("version")
+    failures += [(n, "old version in the steps") for n, name, data in pages if outdated(version, name, data)]
     root = {""}
     if files and all("/" in name for name in files):
         root = {name.split("/", 1)[0] + "/" for name in files}

@@ -1,8 +1,9 @@
+import { able } from "../src/lifecycle.ts";
 import { diagnostics } from "./diagnostics.ts";
 import { testRoomLabel } from "./system-copy.ts";
 import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
 import { askingTicket, createInbox, type InboxMode } from "./inbox.ts";
-import { stateWord, waitsFor, waitWord } from "./brief.ts";
+import { resultKind, stateWord, waitsFor, waitWord } from "./brief.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
 import type { Room, Catalog } from "./ui.ts";
@@ -10,6 +11,7 @@ import type { ReplyRequest } from "../src/reply-parts.ts";
 import type { UsageRequest } from "../src/usage-types.ts";
 import type { VoiceRequest } from "../src/voice-types.ts";
 import { alerts } from "./alerts.ts";
+import { joining } from "./joining.ts";
 import { downloads } from "./downloads.ts";
 import { roomRef, displayTitle, type Ticket, type Organize } from "../src/shared.ts";
 
@@ -17,7 +19,6 @@ export type Peer = {
   id: string;
   control: boolean;
   epoch: number;
-  writer: string;
   connected: number;
   // `detail` is null until this device's owner chose. Older hosts leave it out.
   push?: {
@@ -27,8 +28,11 @@ export type Peer = {
     detail?: boolean | null;
     lost?: "all" | "important";
   };
+  // Another device asks to join.
+  asking?: { code: string; kind?: import("../src/channel.ts").DeviceKind; full: boolean };
 };
 export type Auxiliary =
+  | { op: "admit"; code: string; allow: boolean }
   | ReplyRequest
   | UsageRequest
   | VoiceRequest
@@ -56,6 +60,7 @@ export type Auxiliary =
       offset?: number;
     }
   | { op: "ping" }
+  | { op: "take"; epoch: number }
   | { op: "runLog"; room: string; epoch: number }
   | { op: "inbox"; epoch: number }
   | import("../src/reading.ts").LocationRequest
@@ -82,7 +87,6 @@ export type Auxiliary =
   | { op: "files"; room: string }
   | { op: "named"; room: string; row: string; path: string }
   | { op: "download"; room: string; key: string; offset: number }
-  | { op: "take"; epoch: number }
   | { op: "push"; mode: string; subscription: PushSubscriptionJSON | null }
   | { op: "pushDetail"; detail: boolean }
   | { op: "pushTest" };
@@ -130,8 +134,7 @@ export function createCenter(o: {
     content = $("centerContent"),
     result = $("centerResult"),
     taskList = $("jobList"),
-    events = $("activityEvents"),
-    claim = $<HTMLButtonElement>("claimControl");
+    events = $("activityEvents");
   const peer = () => o.catalog().client;
   const allowed = () => peer()?.control !== false;
   const tickets = () => o.catalog().library?.completed ?? [];
@@ -139,7 +142,8 @@ export function createCenter(o: {
     result.textContent = text;
     result.hidden = !text;
   };
-  const notification = alerts(peer, o.send, note);
+  const notification = alerts(peer, o.send, note),
+    newcomers = joining(peer, o.send);
   const files = downloads(
     o.current,
     () => !!peer()?.control && !o.demo,
@@ -154,7 +158,6 @@ export function createCenter(o: {
     started = false,
     high = 0,
     signature = "",
-    takeVersion = -1,
     clock = 0;
   const mark = (show: boolean) => {
     for (const id of ["dockTasks", "taskSide", "taskRecent", "taskInfo"])
@@ -193,7 +196,7 @@ export function createCenter(o: {
     );
   }
   function showResult(t: Ticket, fast = false) {
-    if (!allowed()) return note(msg("请先在这台设备上接手控制。"));
+    if (!allowed()) return note(msg("请先连接电脑。"));
     const epoch = peer()?.epoch;
     panel.close();
     o.dismiss();
@@ -272,7 +275,9 @@ export function createCenter(o: {
           "small",
           "",
           [
-            current && askingTicket(current, lib.completed) === t ? stateWord("question") : labels[t.kind],
+            current && askingTicket(current, lib.completed) === t
+              ? stateWord("question")
+              : stateWord(resultKind(t)),
             t.steps ? quantity(t.steps, " 步") : "",
             t.count ? quantity(t.count, " 份成果") : "",
             elapsed(t.at - t.start),
@@ -351,12 +356,15 @@ export function createCenter(o: {
     taskList.replaceChildren();
     events.replaceChildren();
     $("pastJobs").replaceChildren();
-    $("taskControl").hidden = allowed() && (p?.connected ?? 0) < 2;
-    claim.hidden = allowed();
-    takeVersion = p?.epoch ?? -1;
-    $("deviceOwner").textContent = allowed()
-      ? msg("本机控制 · ") + (p?.connected ?? 1) + msg(" 台已连接")
-      : (p?.writer ? p.writer + msg(" 正在控制") : msg("暂无控制设备")) + msg("，接手后其他设备仅查看。");
+    const together = p?.connected ?? 0;
+    // Only a computer with an older Pocket lets a single device act.
+    const watching = p?.control === false,
+      older = !o.demo && (o.catalog().version ?? 0) < able.everyone;
+    $("claimControl").hidden = !watching;
+    $("devicesHere").hidden = !watching && (older || together < 2);
+    $("devicesHere").textContent = watching
+      ? msg("这台电脑上的 Pocket 是旧版，一次只有一台设备能操作。更新后可以同时用。")
+      : together + msg(" 台设备已连接，都可以操作。");
     if (inbox.present()) {
       tick();
       content.scrollTop = held;
@@ -499,12 +507,6 @@ export function createCenter(o: {
     health.sync();
     for (const id of ["dockTasks", "taskSide", "taskInfo", "taskRecent"]) $(id).hidden = !supported;
     $("getInfo").hidden = !peer() || !allowed() || o.current()?.access !== "control" || !!o.current()?.lab;
-    $("observing").hidden = allowed();
-    $("observerName").textContent = allowed()
-      ? ""
-      : peer()?.writer
-        ? msg("同步查看 · ") + peer()?.writer + msg(" 控制")
-        : msg("同步查看");
     $("saveDrafts").hidden = !peer();
     const latest = o.catalog().activity?.[0];
     if (started && latest && latest.seq > high && Date.now() - latest.at < 18000) {
@@ -531,6 +533,7 @@ export function createCenter(o: {
       if (!panel.open && latest.kind !== "started") mark(true);
     }
     inbox.sync();
+    newcomers.sync();
     notification.sync();
     void notification.check();
     if (supported) {
@@ -546,24 +549,20 @@ export function createCenter(o: {
       }
     }
   }
+  const claim = $<HTMLButtonElement>("claimControl");
   claim.onclick = async () => {
-    if (allowed() || claim.disabled || takeVersion < 0) return;
+    const epoch = peer()?.epoch;
+    if (allowed() || claim.disabled || epoch === undefined) return;
     claim.disabled = true;
     try {
-      await o.send({ op: "take", epoch: takeVersion });
-      note(msg("已接手，可以在这台设备操作。"));
-    } catch (e) {
-      note(
-        e instanceof Error && e.message === "busy"
-          ? msg("其他设备正在提交或上传，稍后再试。")
-          : msg("控制状态已更新，请核对后再试。"),
-      );
+      await o.send({ op: "take", epoch });
+    } catch {
+      note(msg("另一台设备正在操作，请稍后再试。"));
     } finally {
       claim.disabled = false;
     }
   };
-  for (const name of ["dockTasks", "taskSide", "taskInfo", "taskRecent", "takeHere"])
-    $(name).onclick = () => open();
+  for (const name of ["dockTasks", "taskSide", "taskInfo", "taskRecent"]) $(name).onclick = () => open();
   $("getInfo").onclick = () => open("get");
   $("pushLost").onclick = () => open("notify");
   $("centerClose").onclick = () => panel.close();

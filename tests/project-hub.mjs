@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 for (const engine of [webkit, chromium]) {
   const name = engine.name();
@@ -54,13 +55,13 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.match(key, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -242,18 +243,18 @@ for (const engine of [webkit, chromium]) {
     await p.locator("#station .hub-entry:visible").first().tap();
     await find("设备验证").waitFor();
     const second = await pair(true);
-    await second.locator("#observing").waitFor();
-    await second.locator("#takeHere").tap();
-    await second.locator("#claimControl").tap();
-    await p.waitForFunction(
-      () =>
-        document.querySelector("#observing")?.hidden === false &&
-        !document.querySelector("#station")?.innerText.includes("设备验证"),
-    );
-    assert.equal(await p.locator("#station .hub-project").count(), 0);
+    // The list of projects is the one of the computer, on every device.
+    await second.locator("#openInfo").tap();
+    await second.locator("#homeInfo").tap();
+    await second.locator("#station .hub-entry:visible").first().tap();
+    await second.locator("#station .hub-project").filter({ hasText: "设备验证" }).waitFor();
+    await find("设备验证").waitFor();
     await expectNoLaunch(0, 2);
     assert.deepEqual(errors, []);
-    console.log(name, "PASS project removal and control transfer erase stale membership and titles");
+    console.log(
+      name,
+      "PASS project removal erases stale membership and titles, a second device sees the same projects",
+    );
   } catch (e) {
     if (p) {
       await shot("failure");

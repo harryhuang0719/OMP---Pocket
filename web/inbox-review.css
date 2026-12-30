@@ -135,12 +135,14 @@ body.installed #shell:not(.status-top) #notices {
 body.installed.floating #shell #notices {
   padding-inline-start: 62px;
 }
+#joinAsk:not([hidden]) ~ *,
 #pushLost:not([hidden]) + #alertAsk,
 #shell.no-notices #notices,
 body.keyboard #notices {
   display: none;
 }
 #pushLost,
+#joinAsk,
 #alertAsk {
   display: flex;
   align-items: center;
@@ -175,34 +177,34 @@ body.keyboard #notices {
   margin-inline-start: -5px;
 }
 /* The answers move below the question before its text gets too narrow to read. */
-#alertAsk {
+:is(#alertAsk, #joinAsk) {
   flex-wrap: wrap;
 }
-#alertAsk > svg {
+:is(#alertAsk, #joinAsk) > svg {
   align-self: flex-start;
   margin-top: 4px;
 }
-#alertAsk p {
+:is(#alertAsk, #joinAsk) p {
   flex: 1 1 180px;
   min-width: 0;
   margin: 0;
   padding-block: 3px;
 }
-#alertAsk :is(strong, small) {
+:is(#alertAsk, #joinAsk) :is(strong, small) {
   display: block;
   font-weight: inherit;
 }
-#alertAsk small {
+:is(#alertAsk, #joinAsk) small {
   margin-top: 1px;
   color: var(--muted);
   font: 400 var(--detail-size) / 1.42 var(--ui);
   text-wrap: balance;
 }
-#alertAsk div {
+:is(#alertAsk, #joinAsk) div {
   display: flex;
   margin-inline-start: auto;
 }
-#alertAsk button {
+:is(#alertAsk, #joinAsk) button {
   position: relative;
   isolation: isolate;
   min-width: 44px;
@@ -211,11 +213,11 @@ body.keyboard #notices {
   color: var(--muted);
   font: 560 max(13px, var(--control-size)) / 1.2 var(--ui);
 }
-#alertAsk #alertAskYes {
+:is(#alertAsk #alertAskYes, #joinAsk #joinYes) {
   color: var(--on-accent);
   font-weight: 640;
 }
-#alertAskYes::before {
+:is(#alertAskYes, #joinYes)::before {
   content: "";
   position: absolute;
   inset: 5px 0;
@@ -223,8 +225,15 @@ body.keyboard #notices {
   border-radius: 17px;
   background: var(--accent-bg);
 }
-#alertAskYes:active::before {
+:is(#alertAskYes, #joinYes):active::before {
   background: var(--pressed);
+}
+#joinAsk #joinCode {
+  display: block;
+  margin-block: 1px 2px;
+  color: var(--accent);
+  font: 600 22px / 1.35 var(--term);
+  letter-spacing: 0.06em;
 }
 #center #centerTitle:focus {
   outline: none;
@@ -245,6 +254,39 @@ body.keyboard #notices {
 }
 #center #inboxModes:not([hidden]) ~ #jobEvents:has(.inboxHead) {
   border-top: none;
+}
+#devicesHere {
+  margin: 2px 6px 0;
+  font: var(--detail-size) / 1.4 var(--ui);
+  color: var(--muted);
+}
+#center .inboxClear {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 4px 0 -10px;
+  padding-inline-start: 6px;
+  font: var(--fs) / 1.36 var(--ui);
+  color: var(--muted);
+}
+#center #claimControl,
+#center .inboxClear button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--accent);
+  font: 590 var(--fs) / 1.36 var(--ui);
+}
+#center #claimControl:disabled,
+#center .inboxClear button:disabled {
+  opacity: 0.5;
+}
+#center .inboxClear svg {
+  width: 17px;
+  height: 17px;
 }
 #center #tasksView .inboxHead {
   padding: 0;

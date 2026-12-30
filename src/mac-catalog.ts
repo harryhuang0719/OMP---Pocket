@@ -26,8 +26,8 @@ import {
   type WindowSample,
 } from "./resources.ts";
 import { randomUUID } from "node:crypto";
-import { hosts, type Bridge, type Client, type Host } from "./collab.ts";
-import { clients } from "./desktop.ts";
+import { hosts, sharedHosts, type Bridge, type Client, type Host } from "./collab.ts";
+import { clients, peerPids } from "./desktop.ts";
 import { HOST, hostLabel } from "./platform.ts";
 import {
   procStamp,
@@ -43,6 +43,7 @@ import {
 import { Fault, requireThat, Session, textOnly } from "./session.ts";
 import { HostJobs } from "./host-jobs.ts";
 import { Brief } from "./brief.ts";
+import type { Guest } from "./window-end.ts";
 import { commandProcesses } from "./memory.ts";
 import { privateFolder } from "./workspace.ts";
 import { launchArgs, type Project } from "./projects.ts";
@@ -227,6 +228,7 @@ export class MacCatalog {
   }
   private inspecting = false;
   private ending = false;
+  private parked = ""; // The session whose window Pocket is closing itself.
   private lastSample = 0;
   private protectedRooms = new Set<string>();
   private foreground = new Set<string>();
@@ -234,14 +236,24 @@ export class MacCatalog {
 
   private hostRoots = new Map<string, string>();
   private pids = new Map<string, number>();
-  // Enough to find these running sessions again after a restart of Pocket.
+  // Enough to find these sessions again after a restart of Pocket or of their OMP.
   attached() {
-    return [...this.connected].flatMap(([id, s]) => {
-      const pid = this.pids.get(id);
-      return pid && s.live && !s.ended && s.info?.macKey === id.slice(0, 13).toLowerCase()
-        ? [{ key: s.info.macKey, pid, id, access: s.access as string }]
-        : [];
-    });
+    return [...this.connected.values()].flatMap((s) => this.guest(s) ?? []);
+  }
+  guest(s: Session): Guest | undefined {
+    const key = s.info?.macKey,
+      id = [...this.connected].find(([, linked]) => linked === s)?.[0],
+      pid = id && this.pids.get(id);
+    if (!id || !pid || id === this.parked || !s.live || s.ended || key !== id.slice(0, 13).toLowerCase())
+      return;
+    const { working, waiting, start, steps } = s.taskState;
+    return {
+      key,
+      pid,
+      id,
+      access: s.access,
+      ...(s.access === "control" && (working || waiting) ? { run: { room: s.id, start, steps } } : {}),
+    };
   }
   matchesRoot(room: string, root: string) {
     return [...this.connected].some(([id, s]) => s.live && s.id === room && this.hostRoots.get(id) === root);
@@ -481,6 +493,7 @@ export class MacCatalog {
       // Terminate only the verified OMP child of our detached one-pane session.
       // Do not send terminal input, kill a tmux server or escalate the signal.
       const stamp = HOST === "linux" ? procStamp(b.host.pid) : undefined;
+      this.parked = b.host.sessionId;
       try {
         process.kill(b.host.pid, "SIGTERM");
       } catch {
@@ -522,6 +535,7 @@ export class MacCatalog {
       }
       throw new Fault(409, "macExit");
     } finally {
+      this.parked = "";
       this.ending = false;
     }
   }
@@ -830,6 +844,24 @@ export class MacCatalog {
     this.invalidate();
     // Only this freshly-created, empty ID may skip the history-preview round trip.
     return this.connect(journal.item.id.slice(0, 13), current, journal.item.id, undefined, project);
+  }
+  // OMP windows that share themselves with this Pocket and are not linked. Unlike active() this
+  // holds nothing up while it waits for the list.
+  async offered() {
+    const signal = AbortSignal.timeout(6000),
+      port = Number(new URL(this.b.relay).port),
+      [owners, all] = await Promise.all([peerPids(port, signal), sharedHosts(this.cfg.client, signal)]);
+    return all.filter(
+      (h) =>
+        owners.has(h.pid) &&
+        h.pid !== this.cfg.ignore() &&
+        validId.test(h.sessionId) &&
+        !this.connected.get(h.sessionId)?.live,
+    );
+  }
+  // Join one of them. connect() checks again that it is the same window with the same access.
+  rejoin(host: Host) {
+    return this.connect(host.sessionId.slice(0, 13).toLowerCase(), () => !this.closed, false, host);
   }
   async restoreGuest(key: string, expected: { pid: number; id: string; access: string }) {
     // A one-use local upgrade can reattach a previously selected *live*

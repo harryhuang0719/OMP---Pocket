@@ -2,6 +2,52 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.12.0 · 几台设备一起用，待处理一键看完 / Several devices at once, Pending in one tap
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/OMP-Pocket-2.12.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/SHA256SUMS) · [使用说明](USAGE.md#iphone-和-ipad-同时在线) · [更新与回退](RESTORE.md#更新与回退)
+
+- 手机、iPad 和电脑浏览器可以同时登录、同时操作，最多 4 台。谁都不会被挤下线，「接手控制」取消了。回复、排队的消息和待处理在每台上都一样，草稿留在写它的那台。[几台一起用](USAGE.md#iphone-和-ipad-同时在线)
+- 加设备不用再回到电脑前。新手机或 iPad 登录后显示一个编号，在已配对的设备上核对，点一下「允许」就进来。第一台仍在电脑上核对。[加一台设备](USAGE.md#iphone-和-ipad-同时在线)
+- 移除一台设备时，只撤回它自己还在排队的消息。以前会清掉整个队列。
+- 「待处理」上方多了「全部标为已看」。新成果和以问句结尾的回复一次清空，点错了按「撤销」。OMP 正等着你回答或批准的，还有暂停的队列，会留下。
+- 任务做完时生成的文件偶尔没记进成果，点开那条任务看不到文件。修好了。
+
+**以前配对过的设备**　每一台都直接能操作，不再需要点接手。先运行 `./omp-pocket devices` 看一下名单，不认识或不用的，用 `./omp-pocket revoke 设备ID` 移除。
+
+**更新后做一次**　每台设备都从原图标进入，点会话标题，在详情底部刷新。不用重新配对。还在用 Bun 1.4.5 以前的版本时，先更新 Bun。
+
+**验证范围**　整套测试在 Mac 和 Ubuntu 22.04、24.04、26.04（arm64 虚拟机）上通过，用的是真实的 OMP。从 2.10.0、2.9.2 和 2.8.0 升级、退回也演练过。真机上简单试用过，包括两台设备同时在线。用「允许」加设备只在模拟的手机浏览器里测过。苹果真实的推送服务、WSL2 和 x86_64 的 Linux 还没有验证。
+
+- Use your phone, iPad and a computer browser at the same time, up to four of them. None signs another one out, and **Take control** is gone. Replies, queued messages and **Pending** are the same everywhere. Drafts stay on the device where you wrote them. [Several devices at once](WORKSPACE.en.md#several-devices-at-once)
+- Add a device without going to the computer. A new phone or iPad shows a code after you sign in. Compare it on a device you already paired and tap **Allow**. The first device is still confirmed on the computer. [Add a device](WORKSPACE.en.md#several-devices-at-once)
+- Removing a device withdraws only the messages it still had in a queue. Until now the whole queue was dropped.
+- **Mark all caught up** above **Pending** clears new results and replies that end with a question. **Undo** brings them back. Questions and approvals that OMP waits for stay, and so do paused queues.
+- Fixed: a file made at the very end of a task was sometimes missing from its result.
+
+**Devices you paired before.** Each of them can now act right away, without taking control. Run `./omp-pocket devices` once to look at the list, and remove what you don't know or use with `./omp-pocket revoke DEVICE_ID`.
+
+**Once after the update.** On each device, open Pocket from the original icon, tap the session title and refresh at the bottom of the details. You don’t need to pair again. If you still have a Bun older than 1.4.5, update Bun first.
+
+**What was tested.** The full test suite passed with the real OMP on a Mac and on Ubuntu 22.04, 24.04 and 26.04 in arm64 virtual machines. Updating from 2.10.0, 2.9.2 and 2.8.0 and going back were rehearsed too. Real devices had a short trial, with two of them connected at the same time. Adding a device with **Allow** was tested only in simulated phone browsers. Apple's real push service, WSL2 and x86_64 Linux have not been verified yet.
+
+## 2.11.0 · 会话不丢，打开更快 / Sessions come back, Pocket opens faster（随 2.12.0 发布 / Released with 2.12.0）
+
+- Mac 重启或 OMP 关掉以后，在电脑上重新打开同一个会话，手机上原来开着的会自己接回来，没发的文字还在。最长等 24 小时。你在手机上断开的、在 OMP 里停止分享的不接回。[哪些会接回](USAGE.md#omp-关掉以后)
+- 任务做到一半 OMP 被关掉时，手机写「已中断」、是哪个会话和几点发生的，开了通知的设备会收到一条。以前这种情况没有提醒。
+- 打开更快。先显示列表和当前会话，其他会话的内容随后补齐，点哪个先补哪个。网页程序留在手机里，更新后自动换新，会话内容不会这样保存。从主屏幕图标打开时沿用还没过期的加密连接。网络很慢但还在传时，不再当成断线。
+- 超过三列的表格右边还有内容时，右侧会变淡。
+- 更新程序和另一个启动、停止操作不会再同时进行。
+
+**快了多少**　在电脑上模拟手机网络，开着四个长会话，从点开到能看到内容：25 Mbit/s 时从 1.9 秒降到 1.0 秒，5 Mbit/s 时从 5.0 秒降到 1.5 秒。0.3 Mbit/s 时以前 30 秒还打不开，现在约 8 秒。真机上的数字会不同。
+
+- Restart your Mac or close OMP, then open the same session on the computer again. A session that was open on your phone comes back by itself with your unsent text. Pocket waits up to 24 hours. Sessions you disconnected on the phone or stopped sharing in OMP stay away. [What comes back](WORKSPACE.en.md#when-omp-is-closed)
+- If OMP is closed in the middle of a task, your phone shows “Interrupted” with the session and the time, and devices with alerts get one. Until now nothing told you.
+- Pocket opens faster. The list and the current session come first. The text of the others follows, and one that you tap is next. The web app itself stays on the phone and is replaced after an update. Conversations are never kept this way. Opened from the Home Screen icon, Pocket goes on in its encrypted connection while that is still valid. A slow connection that still brings something no longer counts as lost.
+- A table with more than three columns fades out at the right edge while there is more to see.
+- The updater no longer runs at the same time as another start or stop.
+
+**How much faster.** With a simulated phone network on a computer and four long sessions, the time from opening to readable text fell from 1.9 to 1.0 seconds at 25 Mbit/s and from 5.0 to 1.5 seconds at 5 Mbit/s. At 0.3 Mbit/s it did not open within 30 seconds before and now takes about 8. A real phone will differ.
+
 ## 2.10.0 · 把结果看完、用上 / Use the result
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/OMP-Pocket-2.10.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/SHA256SUMS) · [使用说明](USAGE.md#打开回复里的链接和文件) · [更新与回退](RESTORE.md#更新与回退)

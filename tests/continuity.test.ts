@@ -4,7 +4,7 @@ import { awayCounts, awayLabel, awayText, cutName } from "../web/away.ts";
 import { noteLine, stateWord, waitsFor, whyLine } from "../web/brief.ts";
 import { troubleText } from "../src/brief.ts";
 import { artifact } from "../src/organizer.ts";
-import type { Ticket } from "../src/shared.ts";
+import type { Organize, Ticket } from "../src/shared.ts";
 import type { Room } from "../web/ui.ts";
 import { test, expect } from "bun:test";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, symlinkSync, statSync } from "node:fs";
@@ -540,6 +540,59 @@ test("read receipts are explicit, survive restart and remain bound to the exact 
     rmSync(dir, { force: true, recursive: true });
   }
 });
+test("one tap clears what the owner saw, in one write, and can be taken back", () => {
+  const dir = scratch(),
+    load = () => new Library(dir, () => now);
+  try {
+    const book = load(),
+      three = [0, 1, 2].map((i) => book.record({ ...event, start: now + i }, ref, id, [digest("a" + i)])!),
+      [first = "", second = "", later = ""] = three,
+      unread = () =>
+        load()
+          .view(resolver)
+          .completed.filter((t) => t.unread)
+          .map((t) => t.id);
+    const change = { kind: "caughtUp", tasks: [first, second], asked: [], value: true } satisfies Organize;
+    for (const bad of [
+      { ...change, tasks: "all" },
+      { ...change, tasks: [1] },
+      { ...change, tasks: Array(97).fill(first) },
+      { ...change, asked: [{ room: event.room, at: "now" }] },
+      { ...change, asked: undefined },
+      { ...change, value: 1 },
+    ])
+      expect(() => book.edit(bad as any, resolver)).toThrow("format");
+    // One that is gone by now does not keep the others. What came in between stays new.
+    const inode = () => statSync(join(dir, "library-v1.json")).ino;
+    book.edit({ ...change, tasks: [first, crypto.randomUUID(), second] }, resolver);
+    const written = inode();
+    expect(unread()).toEqual([later]);
+    book.edit({ ...change, value: false }, resolver);
+    expect(inode()).not.toBe(written);
+    expect(unread()).toEqual([later, second, first]);
+    // Another conversation has this place now.
+    book.edit(change, () => digest("replacement"));
+    expect(unread()).toHaveLength(3);
+    // Another device has opened one of them meanwhile. Taking back the tap does not undo that.
+    book.edit({ kind: "reviewTask", id: first, read: true }, resolver);
+    book.edit(change, resolver);
+    book.edit({ ...change, value: false }, resolver);
+    expect(unread()).toEqual([later, second]);
+    book.edit(change, resolver);
+    book.edit({ kind: "reviewTask", id: second, read: true }, resolver);
+    book.edit({ ...change, value: false }, resolver);
+    expect(unread()).toEqual([later]);
+    // The owner saw the question. Its result was recorded while the tap was on its way.
+    const { at } = book.view(resolver).completed.find((t) => t.id === later)!,
+      asked = { ...change, tasks: [], asked: [{ room: event.room, at }] };
+    book.edit(asked, resolver, undefined, () => ref);
+    expect(unread()).toEqual([]);
+    book.edit({ ...asked, value: false }, resolver, undefined, () => ref);
+    expect(unread()).toEqual([later]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
 test("return digest deduplicates tickets and events; finalizing work can arrive after the user returns", () => {
   const first = crypto.randomUUID(),
     second = crypto.randomUUID(),
@@ -573,7 +626,7 @@ test("return digest deduplicates tickets and events; finalizing work can arrive 
     at: now,
     idle: new Set([first, second]),
   });
-  expect(summary).toEqual({ waiting: 1, stopped: 0, failed: 1, done: 1, files: 2 });
+  expect(summary).toEqual({ waiting: 1, stopped: 0, cut: 0, failed: 1, done: 1, files: 2 });
   expect(awayLabel(summary)).toBe("1 条待处理 · 1 项失败 · 1 项完成 · 2 份成果");
   expect(awayLabel(awayCounts(now, [ticket], [event], rooms))).toBe("");
   expect(

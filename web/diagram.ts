@@ -1,4 +1,5 @@
 import type { Diagram } from "../src/diagrams.ts";
+import { programFile } from "./program.ts";
 import { replyLimit } from "../src/reply-parts.ts";
 
 // Live pages fetch one same-origin worker only on first use. The offline
@@ -6,7 +7,7 @@ import { replyLimit } from "../src/reply-parts.ts";
 let renderer: Worker | undefined;
 function worker() {
   const inline = document.getElementById("mermaidWorker");
-  if (!inline) return new Worker("/mermaid.js");
+  if (!inline) return new Worker(programFile("mermaid.js"));
   const url = URL.createObjectURL(new Blob([inline.textContent!], { type: "text/javascript" }));
   try {
     return new Worker(url);

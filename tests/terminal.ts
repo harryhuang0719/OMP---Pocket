@@ -472,10 +472,11 @@ try {
   for (const name of readdirSync(join(root, "data", probeShort)).filter((n) => n.endsWith(".jsonl")))
     assert(!readFileSync(join(root, "data", probeShort, name), "utf8").includes(WORKSPACE_NOTICE));
   pass("Linux RPC branch: real OMP accepts five tools without bash; notice shown by Pocket only");
-  const t = (await enterTrial("", undefined, b).catch((e) => e)) as AwaitingDevice;
+  const c = await newIdentity(),
+    t = (await enterTrial("", undefined, c).catch((e) => e)) as AwaitingDevice;
   assert.equal((await op("/approve", { code: t.code })).status, 200);
   await assert.rejects(sync(), Ended);
-  const otherKey = await enterTrial("", undefined, b);
+  const otherKey = await enterTrial("", undefined, c);
   assert.equal((await call(otherKey, { op: "sync", since: 0 })).rooms.length, 2);
   assert.equal((await op("/forget", {})).status, 200);
   await assert.rejects(call(otherKey, { op: "sync", since: 0 }), Ended);

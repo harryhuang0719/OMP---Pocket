@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 for (const engine of [webkit, chromium]) {
   const name = engine.name();
@@ -53,13 +54,13 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.match(key, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -309,21 +310,13 @@ for (const engine of [webkit, chromium]) {
     await openBooks();
     await p.locator("#bookList .book-note").waitFor();
     const other = await pair(true);
-    await other.locator("#observing").waitFor();
-    await other.locator("#takeHere").tap();
-    await other.locator("#claimControl").tap();
-    await $("observing").waitFor();
-    await $("books").waitFor({ state: "hidden" });
-    assert.equal(await $("bookList").textContent(), "");
-    assert.equal(await $("bookNote").inputValue(), "");
-    assert.equal(await $("traceCalls").textContent(), "");
-    await other.locator("#centerClose").tap();
     await other.locator("#openInfo").tap();
     await other.locator("#bookInfo").tap();
     await other.locator(".book-empty").waitFor();
     assert.equal(await other.locator(".book-row").count(), 0);
+    assert(await p.locator("#bookList .book-note").isVisible());
     assert.equal((await counts()).turns, 0);
-    console.log(name, "PASS live timeline, hidden tool payload, no local notes on takeover");
+    console.log(name, "PASS live timeline, hidden tool payload, notes stay on their device");
     // Repeat on the second browser with its own reading boundary.
     const firstPhone = p;
     p = other;
@@ -626,9 +619,9 @@ for (const engine of [webkit, chromium]) {
     await rowByName("阅读验收").waitFor();
     await $("lookup").fill("阅读");
     assert.match(await $("recents").innerText(), /核对下面的草稿/);
-    await firstPhone.locator("#takeHere").tap();
-    await firstPhone.locator("#claimControl").tap();
-    await $("observing").waitFor();
+    // The device is taken off the list on the computer: then its page forgets where it was.
+    assert.equal(await local("revoke last"), "revoked");
+    await $("shell").waitFor({ state: "hidden" });
     for (const b of ["returnPlace", "newMessages", "unreadDivider"]) assert(await $(b).isHidden());
     assert.equal(await $("newCount").textContent(), "");
     assert(await $("recent").isHidden());

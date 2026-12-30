@@ -1,6 +1,7 @@
 // Change languages in a running browser without replaying a command, replacing a
 // pairing, or editing content. Use only the offline sample and a local fixture.
 import { hostLabel } from "./host-label.mjs";
+import { enters } from "./pairing.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -155,11 +156,9 @@ async function pairing(engine, browser) {
       if (!r.url().startsWith(url) && !r.url().startsWith("blob:")) failures.push("external request");
     });
     await page.goto(url);
-    await $("retry").waitFor();
-    await switchTo("en", "en-US", "gateLanguage");
-    assert.equal(await $("retry").innerText(), "Request device code");
-    await tap("retry");
     await $("binding").waitFor();
+    await switchTo("en", "en-US", "gateLanguage");
+    assert.match(await $("gateText").innerText(), /^Verify this code on your /);
     const code = await $("binding").innerText();
     assert.match(code.replaceAll(" ", ""), /^[A-F0-9]{8}$/);
     await switchTo("zh", "zh-CN", "gateLanguage");
@@ -167,7 +166,7 @@ async function pairing(engine, browser) {
     await switchTo("en", "en-US", "gateLanguage");
     assert.equal(await $("binding").innerText(), code);
     assert.equal(await local("bind " + code.replaceAll(" ", "")), "linked");
-    if (await $("retry").isVisible()) await tap("retry");
+    await enters(page);
     await $("shell").waitFor();
     await command("/isolated 就绪");
     await $("name").getByText("就绪", { exact: true }).waitFor();

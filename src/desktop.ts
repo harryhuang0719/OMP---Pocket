@@ -84,7 +84,7 @@ export function sharedAlias(h: Pick<Host, "pid" | "sessionName" | "cwd">, label 
   );
 }
 
-async function peerPids(port: number, signal: AbortSignal) {
+export async function peerPids(port: number, signal: AbortSignal) {
   const lsof = lsofPath();
   if (!lsof) throw new Fault(503, "lsof");
   try {

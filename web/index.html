@@ -98,12 +98,13 @@
   <a id="loginPeer" hidden target="_blank" rel="noopener noreferrer"></a><button type="button" hidden id="backToPrimary"></button>
   <output id="binding" hidden></output>
   <button id="retry" class="primary" hidden>连接隔离会话</button>
-  <button id="keepPairing" type="button" hidden>保留原绑定，停止等待</button>
+  <button id="keepPairing" type="button" hidden>停止等待</button>
   <p id="gateDetail" hidden>在 Mac 核对编号后可保留其他设备。</p>
  </div>
 </main>
 <div id="shell" hidden>
   <div id="notices">
+    <div id="joinAsk" hidden role="group" aria-labelledby="joinTitle joinCode" aria-describedby="joinText"><svg aria-hidden="true"><use href="#phoneIcon"/></svg><p><strong id="joinTitle"></strong><b id="joinCode"></b><small id="joinText"></small></p><div><button type="button" id="joinNo">拒绝</button><button type="button" id="joinYes">允许</button></div></div>
     <button id="pushLost" hidden type="button" aria-haspopup="dialog" aria-controls="center"><svg aria-hidden="true"><use href="#notifyIcon"/></svg><span>这台设备收不到通知</span><strong>查看</strong><svg aria-hidden="true"><use href="#right"/></svg></button>
     <div id="alertAsk" hidden role="group" aria-labelledby="alertAskTitle" aria-describedby="alertAskText"><svg aria-hidden="true"><use href="#notifyIcon"/></svg><p><strong id="alertAskTitle">通知里可以写出任务内容了</strong><small id="alertAskText">会显示会话名、步骤和结果，锁屏也能看到，包括其中的人名和金额</small></p><div><button type="button" id="alertAskNo">不用</button><button type="button" id="alertAskYes">开启</button></div></div>
   </div>
@@ -211,7 +212,6 @@
       </nav>
       <div id="recover" hidden><span id="recoverText"></span><button type="button" id="recoverUse">恢复</button><button type="button" id="recoverDrop" aria-label="清除本条恢复记录"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
       <div class="bottom">
-        <div id="observing" hidden><span id="observerName"></span><button type="button" id="takeHere">接手控制</button></div>
         <div id="trialButtons" hidden><span id="receipt" role="status" hidden></span>
           <button type="button" id="probe">测试 YOLO 写入</button>
           <button type="button" id="slow">测试排队</button>
@@ -641,7 +641,7 @@
     <button data-panel="notify"><svg aria-hidden="true"><use href="#notifyIcon"/></svg>通知</button>
   </div>
   <div id="centerContent">
-    <section id="tasksView"><div id="acceptInbox" hidden></div><div id="taskControl" hidden><span id="deviceOwner"></span><button type="button" id="claimControl">确认接手</button></div><div id="inboxModes" role="group" aria-label="任务查看方式" hidden>
+    <section id="tasksView"><div id="acceptInbox" hidden></div><p id="devicesHere" hidden></p><button type="button" id="claimControl" hidden>改由这台设备操作</button><div id="inboxModes" role="group" aria-label="任务查看方式" hidden>
       <button type="button" data-inbox-mode="attention" aria-pressed="true" id="openJobs">待处理</button>
       <button type="button" data-inbox-mode="projects" aria-pressed="false" id="projectJobs">按项目</button>
       <button type="button" data-inbox-mode="all" aria-pressed="false" id="allJobs">全部</button>

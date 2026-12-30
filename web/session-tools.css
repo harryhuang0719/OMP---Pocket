@@ -591,8 +591,6 @@
   color: var(--accent);
   font-weight: 500;
 }
-#taskControl,
-#observing,
 #recover {
   display: flex;
   align-items: center;
@@ -602,17 +600,10 @@
   border-bottom: 1px solid var(--line);
   padding: 0 7px;
 }
-#observing {
-  min-height: 38px;
-}
-#taskControl span,
-#observing span,
 #recover span {
   margin-inline-end: auto;
   overflow-wrap: anywhere;
 }
-#taskControl button,
-#observing button,
 #recover button {
   flex: none;
   color: var(--accent);
@@ -687,10 +678,6 @@ body.tiny #centerTabs button {
 }
 body.tiny #center .rcHead {
   height: 32px;
-}
-body.tiny #observing,
-body.tiny #observing button {
-  min-height: 28px;
 }
 body.tiny #center .rcHead button {
   min-height: 32px;

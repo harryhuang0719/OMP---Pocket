@@ -227,8 +227,8 @@ export async function depthFlow({ name, p, b, local, send, tap, shot, phone, pai
 
     const tablet = await phone(1024, 768);
     await pair(tablet, "home", true);
-    await tablet.locator("#takeHere").waitFor();
-    assert.equal(await tablet.locator("#entries .reply-more").count(), 0);
+    // The rest of a long reply is fetched by each device for itself.
+    await tablet.locator("#entries .reply-more").first().waitFor();
     assert.doesNotMatch(
       await tablet.locator("#entries").textContent(),
       /verified suffix|Last paragraph after diagrams/,
@@ -238,25 +238,16 @@ export async function depthFlow({ name, p, b, local, send, tap, shot, phone, pai
     await press("diagramMarkup");
     await press("diagramCoords");
     await press("diagramAdd");
-    await tap(tablet, "takeHere");
-    await tap(tablet, "claimControl");
-    await $("observing").waitFor();
-    await $("diagramViewer").waitFor({ state: "hidden" });
-    assert.equal(
-      await p.locator("#immersive,#diagramMarkTools,#entries .reply-more,.diagram-mark").count(),
-      0,
-    );
-    assert.doesNotMatch(await entries.textContent(), /verified suffix|Last paragraph after diagrams/);
-    await tablet.locator("#observing").waitFor({ state: "hidden" });
-    if (await tablet.locator("#center").isVisible()) await tap(tablet, "centerClose");
     const tabletFirst = tablet.locator("#entries .line.assistant").filter({ hasText: sample.trim() });
     await tabletFirst.locator(".reply-more").first().tap();
     await tabletFirst.locator("tbody td").first().waitFor();
     assert.equal(await tabletFirst.locator("pre").textContent(), "verified suffix");
+    assert(await $("diagramViewer").isVisible());
+    assert.equal(await tablet.locator(".diagram-mark").count(), 0);
     assert.deepEqual((await grant()).sent, []);
     console.log(
       name,
-      "PASS observer isolation, takeover clears markup and full data, new controller reads independently",
+      "PASS each device reads the full reply by itself, marks stay on the one that made them",
     );
     await offline(b, name, shot);
   } catch (e) {

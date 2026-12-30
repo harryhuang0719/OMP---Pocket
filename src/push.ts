@@ -28,6 +28,8 @@ type Reminder = {
   asks?: boolean;
   // It only adds to a result that was reported before.
   adds?: boolean;
+  // Stopped because OMP was closed. Stored like the kind.
+  cut?: boolean;
   // Taken when it happened and kept in memory only. Asked again at a retry, the
   // session would describe its next turn.
   say?: Say;
@@ -168,6 +170,7 @@ export class PushRegistry {
           start: r.start,
           target: uuid.test(r.target) ? r.target : undefined,
           asks: (r.kind === "finished" && r.asks === true) || undefined,
+          cut: (r.kind === "stopped" && r.cut === true) || undefined,
           until: Math.min(r.until, now + keep),
           // Revisions start over with the service: any page that opens now is newer.
           mark: 0,
@@ -188,7 +191,7 @@ export class PushRegistry {
     // Only what still has to go out, and never a title, a question or a reply.
     const reminders = [...this.reminders.values()]
       .filter((r) => !r.sent)
-      .map(({ device, room, kind, at, start, target, asks, until }) => ({
+      .map(({ device, room, kind, at, start, target, asks, cut, until }) => ({
         device,
         room,
         kind,
@@ -196,6 +199,7 @@ export class PushRegistry {
         start,
         target,
         asks,
+        cut,
         until,
       }));
     try {
@@ -346,6 +350,7 @@ export class PushRegistry {
           target: link ?? (asks ? undefined : adds && !main.seen ? main.target : event.target),
           asks: asks || undefined,
           adds,
+          cut: event.cut,
           say: this.words(listener, words),
           mark,
         });
@@ -387,7 +392,7 @@ export class PushRegistry {
   private put(
     device: string,
     foreground: Foreground,
-    r: Pick<Reminder, "room" | "kind" | "at" | "start" | "target" | "asks" | "adds" | "say" | "mark">,
+    r: Pick<Reminder, "room" | "kind" | "at" | "start" | "target" | "asks" | "adds" | "cut" | "say" | "mark">,
   ) {
     const key = device + ":" + r.room,
       now = this.clock(),
@@ -458,6 +463,7 @@ export class PushRegistry {
       kind: string;
       asks?: boolean;
       adds?: boolean;
+      cut?: boolean;
       until?: number;
     },
   ): Promise<Answer> {
@@ -484,6 +490,7 @@ export class PushRegistry {
         minutes: r ? Math.floor((r.at - r.start) / 60000) : 0,
         more: more || undefined,
         asks: r?.asks || undefined,
+        cut: r?.cut || undefined,
         // Whoever saw the main result in Pocket needs no sound for an addition. Whether the
         // phone still shows it, only the phone can tell.
         quiet: main?.seen,

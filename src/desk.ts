@@ -2,8 +2,9 @@ import { join } from "node:path";
 import { existsSync, readFileSync, writeFileSync, renameSync, lstatSync, unlinkSync } from "node:fs";
 import { randomUUID, createHash } from "node:crypto";
 import { RPC } from "./rpc.ts";
-import { type Bridge, type Client } from "./collab.ts";
-import { Session, Fault, requireThat } from "./session.ts";
+import { type Bridge, type Client, type Host } from "./collab.ts";
+import { Session, Fault, requireThat, thisHost } from "./session.ts";
+import type { Guest } from "./window-end.ts";
 import { privateFolder, Workspace } from "./workspace.ts";
 import { parseLine, testSlow, testWrite, type CmdReply, type Archive } from "./commands.ts";
 import { prepareJournal, publishJournal, checkLease, type MacPicker } from "./native-picker.ts";
@@ -180,10 +181,10 @@ export class Desk {
     this.materials.sweep();
     this.desktop?.background();
   }
-  piece(p: Piece) {
+  piece(p: Piece, by?: string) {
     const s = this.bridge.sessions.get(p.room);
     requireThat(s?.live && !this.stopping, 410, "closed");
-    return this.uploads.piece(s, p);
+    return this.uploads.piece(s, p, by);
   }
   uploading() {
     return this.materials.busy || [...this.bridge.sessions.keys()].some((id) => this.uploads.protected(id));
@@ -288,12 +289,40 @@ export class Desk {
     if (!keepSelection || !this.selected) this.lastSelected = room.id;
     return room;
   }
+  // Also those whose OMP has just hung up, until it is clear what became of it.
+  settling: () => Guest[] = () => [];
   attached() {
-    const shown = this.bridge.sessions.get(this.selected)?.info?.macKey;
-    return (this.desktop?.attached() ?? []).sort((a, b) => Number(b.key === shown) - Number(a.key === shown));
+    const shown = this.bridge.sessions.get(this.selected)?.info?.macKey,
+      open = this.desktop?.attached() ?? [];
+    return [...open, ...this.settling().filter((g) => !open.some((o) => o.id === g.id))].sort(
+      (a, b) => Number(b.key === shown) - Number(a.key === shown),
+    );
   }
+  links(id: string) {
+    return !!this.desktop?.attached().some((g) => g.id === id);
+  }
+  guest(s: Session) {
+    return this.desktop?.guest(s);
+  }
+  // Set by whoever looks for a session after its OMP has ended.
+  onGone?: (guest: Guest, at: number) => void;
+  onChange?: () => void;
   waiting() {
     return !!this.desktop && this.bridge.pending() > 0;
+  }
+  watch(listener: () => void) {
+    return this.bridge.watchHosts(listener);
+  }
+  async offered() {
+    return (await this.desktop?.offered()) ?? [];
+  }
+  // Which sessions Pocket takes back as soon as OMP opens them again. Set by whoever looks for them.
+  awaited: () => { ref: string; at: number; session: string }[] = () => [];
+  // The session on the phone stays, unless there is none.
+  async rejoin(host: Host) {
+    requireThat(this.desktop && !this.stopping, 409, "host");
+    const room = await this.desktop.rejoin(host);
+    if (!this.selected) this.lastSelected = room.id;
   }
   sharing() {
     return this.observer?.status();
@@ -302,6 +331,11 @@ export class Desk {
     requireThat(this.observer && !this.stopping, 409, "host");
     this.observer.refresh();
     return this.observer.status();
+  }
+  // The list is up to seven seconds old. A session that has just been closed is not in it yet, and
+  // neither is what it finished.
+  relist() {
+    this.desktop?.invalidate();
   }
   async macList() {
     if (!this.desktop) return;
@@ -733,6 +767,10 @@ export class Desk {
     requireThat(!/[\x00-\x08\x0b-\x1f\x7f]/.test(text), 400, "input");
     rpc.sendMac(text);
   }
+  // Would this command take the session away?
+  ends(line: unknown) {
+    return typeof line === "string" && ["close", "handoff"].includes(parseLine(line)?.name ?? "");
+  }
   private async execute(
     room: string,
     tx: string,
@@ -873,8 +911,9 @@ export class Desk {
       return this.post(room, tx, name === "stop" ? "stop" : name === "steer" ? "steer" : "followUp", msg);
     }
     if (name === "cancel") {
-      requireThat(s.access === "control" && s.snapshot().queue?.items.length && !args, 409, "nothing");
-      s.cancelQueued();
+      const by = s.journal?.by(tx),
+        own = (id: string) => !by || by === thisHost || s.journal?.by(id) === by;
+      requireThat(s.access === "control" && !args && s.cancelQueued(own), 409, "nothing");
       return { status: "cancelled" };
     }
     requireThat(!this.inCommand.has(room), 409, "busy");

@@ -17,7 +17,8 @@ def package(*entries):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as out:
         for name in scan.ROOT_FILES:
-            out.writestr("sample/" + name, (scan.ROOT / name).read_bytes() if name.endswith(".heic") else "fixture")
+            fixed = {"package.json": '{"version": "3.4.5"}'}.get(name, "fixture")
+            out.writestr("sample/" + name, (scan.ROOT / name).read_bytes() if name.endswith(".heic") else fixed)
         for name, value in entries:
             out.writestr(name, value)
     buf.seek(0)
@@ -64,6 +65,28 @@ class Distribution(unittest.TestCase):
         self.assertTrue(scan.audit([])[1])
         self.assertTrue(scan.audit(scan.archived(package(("sample/.env", ""))))[1])
         self.assertFalse(scan.audit(scan.archived(package()))[1])
+
+    def test_install_steps_name_the_version_that_is_released(self):
+        def found(path, text):
+            return [what for _, what in scan.audit(scan.archived(package(("sample/" + path, text))))[1]]
+
+        steps = [
+            "gh release download v{0} \\\n  -p OMP-Pocket-{0}.zip \\",
+            "https://example.com/owner/app/releases/download/v{0}/SHA256SUMS",
+            "https://example.com/owner/app/releases/tag/v{0}",
+            "sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-{0}.zip",
+            "unzip -nq a.zip -d ~/pocket-update-{0}",
+            "See `OMP Pocket {0}` before you go on.",
+            "Open `/health`. Web and Host both show `{0}`.",
+            "| Version | {0} · `v{0}` |",
+        ]
+        for text in steps:
+            self.assertEqual(found("docs/GUIDE.md", text.format("3.4.4")), ["old version in the steps"], text)
+            self.assertEqual(found("docs/GUIDE.md", text.format("3.4.5")), [], text)
+        # What came with an earlier version, the versions of other programs and the history stay as they are.
+        self.assertEqual(found("docs/GUIDE.md", "3.4.4 and later need Bun `1.4.5`. v2.2.2 was tested on WSL2."), [])
+        self.assertEqual(found("docs/RELEASE.md", steps[0].format("3.4.4")), [])
+        self.assertEqual(found("tests/sample.py", steps[0].format("3.4.4")), [])
 
     def test_v2_host_state_stays_out_of_source(self):
         for filename in ("tasks-v2.sealed", "relay-v2.key.tmp", "hosts-v2.json", "private.caddy",

@@ -7,7 +7,11 @@ function decode(value: string) {
   const s = value.replace(/-/g, "+").replace(/_/g, "/");
   return Uint8Array.from(atob(s + "=".repeat((4 - (s.length % 4)) % 4)), (v) => v.charCodeAt(0));
 }
-const iphone = () => /iPhone|iPod/i.test(navigator.userAgent);
+export const iphone = () => /iPhone|iPod/i.test(navigator.userAgent);
+export const ipad = () =>
+  /iPad/i.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
+  (/Macintosh/.test(navigator.userAgent) && /Mobile\//.test(navigator.userAgent));
 // Installation hints only. Device trust is checked separately on the Mac.
 export function homeScreenStep(): string {
   if (
@@ -15,13 +19,8 @@ export function homeScreenStep(): string {
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   )
     return "";
-  const ua = navigator.userAgent;
-  const ipad =
-    /iPad/i.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
-    (/Macintosh/.test(ua) && /Mobile\//.test(ua));
-  if (!ipad && !iphone()) return "";
-  const share = ipad ? msg("分享 → 查看更多") : msg("共享");
+  if (!ipad() && !iphone()) return "";
+  const share = ipad() ? msg("分享 → 查看更多") : msg("共享");
   return msg("在 Safari 点「") + share + msg(" → 添加到主屏幕」。\n开启「作为网页 App 打开」后添加。");
 }
 function capability() {

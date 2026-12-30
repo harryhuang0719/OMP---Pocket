@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const engine of [webkit, chromium]) {
   const name = engine.name(),
@@ -42,12 +43,12 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external request");
     });
     await p.goto(origin);
-    await p.locator("#retry").tap();
+    await asks(p);
     await p.locator("#binding").waitFor({ state: "visible" });
     const code = (await p.locator("#binding").innerText()).replaceAll(" ", "");
     assert.match(code, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + code), second ? "added" : "linked");
-    await p.locator("#retry").tap();
+    await enters(p);
     await p.locator("#shell").waitFor();
     return p;
   }

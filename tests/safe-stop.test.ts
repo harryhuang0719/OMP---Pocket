@@ -104,14 +104,26 @@ test("owner stop rechecks approvals, rejects stale confirmations and thaws faile
       );
       devices.admission("B" + "b".repeat(86));
       const cli = join(import.meta.dir, "../scripts/pocket.py");
-      const menuStop = () =>
-        Bun.spawn(["python3", "-I", "-B", cli, "menu-stop"], {
+      const run = (...words: string[]) =>
+        Bun.spawn(["python3", "-I", "-B", cli, ...words], {
           env: { HOME: home, PATH: process.env.PATH },
           stdio: ["ignore", "ignore", "ignore"],
         }).exited;
-      expect(await menuStop()).toBe(3);
+      expect(await run("menu-stop")).toBe(3);
       devices.deny();
-      expect(await menuStop()).toBe(1);
+      expect(await run("menu-stop")).toBe(1);
+      // The owner gives a device another name.
+      const ticket = devices.admission("B" + "c".repeat(86));
+      if (ticket.trusted || ticket.refused || ticket.wait) throw Error();
+      devices.confirm(ticket.code);
+      const { id } = devices.list()[0]!;
+      expect(await run("rename", id, "工作", "手机")).toBe(0);
+      expect(devices.list()[0]!.label).toBe("工作 手机");
+      expect(await run("rename", "0".repeat(12), "iPad")).not.toBe(0);
+      expect(await run("rename", id)).not.toBe(0);
+      expect(await run("rename", id, "a/b")).not.toBe(0);
+      expect(devices.list()[0]!.label).toBe("工作 手机");
+      devices.forget();
     } else {
       expect((await post(owner, checked, request)).status).toBe(409);
     }

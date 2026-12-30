@@ -826,6 +826,10 @@ header h1 {
   white-space: normal;
   -webkit-overflow-scrolling: touch;
 }
+.table-scroll.more-right {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 2.6em);
+  mask-image: linear-gradient(to left, transparent, #000 2.6em);
+}
 .table-scroll:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -3584,6 +3588,9 @@ body.type-mode #shell.status-top #sessionHeader #name {
 #welcomeMark + strong:empty,
 #empty p:empty {
   display: none;
+}
+#empty p:not(:empty) + #starters {
+  margin-top: 14px;
 }
 #info #handoffRow {
   margin-block: 8px 4px;

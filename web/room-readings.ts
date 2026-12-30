@@ -27,6 +27,8 @@ export function roomReadings(o: {
   changed: (id: string) => void;
 }) {
   const entries = new Map<string, Entry>();
+  // Up to when this page knows a session whose text is still to come. What is later is new.
+  const known = new Map<string, number>();
   let counts = Promise.resolve();
   // Reuse the signed count-only request for gaps. Serialize background
   // lookups so reopening an app cannot fan out one fetch per live room.
@@ -58,7 +60,10 @@ export function roomReadings(o: {
         },
       }),
     };
-    entry.tracker.clear(room.rows, true);
+    const until = known.get(room.id),
+      seen = room.rows.filter((row) => until === undefined || row.at <= until);
+    known.delete(room.id);
+    entry.tracker.clear(seen.length ? seen : room.rows, true);
     return entry;
   }
   async function restore(entry: Entry) {
@@ -108,12 +113,15 @@ export function roomReadings(o: {
   }
   function reset() {
     for (const id of entries.keys()) remove(id);
+    known.clear();
     counts = Promise.resolve();
   }
   function sync(rooms: Room[], visible: boolean) {
     const keep = new Set<string>(),
       selected = o.selected();
+    for (const id of known.keys()) if (!rooms.some((room) => room.id === id)) known.delete(id);
     for (const room of rooms) {
+      if (room.rest !== undefined && !known.has(room.id)) known.set(room.id, room.rest);
       const scope = o.scope(room);
       if (!scope) continue;
       keep.add(room.id);

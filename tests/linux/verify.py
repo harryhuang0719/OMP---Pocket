@@ -93,7 +93,7 @@ LINUX_SUITE = tuple(
         "diagrams:test depth:test results:test inputs:test lifecycle:test "
         "project:test mac:questions mobile:work materials:test mobile:continuity inbox:test readme:test quotes:test outline:test reading:test reading:live language:test public:test review:test "
         "approval:test workspace:pages native:mobile workflows delivery:test results:use terminal:test share:test upgrade:test "
-        "mac:picker mac:catalog mac:idle mac:approval mac:browser e2e demo catalog:payload duo:identity duo:reopen "
+        "mac:picker mac:catalog mac:idle mac:back mac:approval mac:browser e2e demo catalog:payload duo:identity duo:reopen "
         "terminal:webkit terminal:chrome browser browser:webkit"
     ).split()
 )
@@ -173,8 +173,8 @@ BROWSER_PASS = {
         "tests/browser-identity.mjs",
         _per_engine(
             ("webkit", "chromium"),
-            "PASS installation hints for iPhone, iPad and Home Screen, no automatic pairing",
-            "PASS no unsolicited creation, two simultaneous tabs, non-exportable identity and signed reload",
+            "PASS installation hints for iPhone and iPad, a code at once from the Home Screen and on a computer",
+            "PASS two simultaneous tabs with one key, non-exportable identity and signed reload",
             "PASS other profile stays out, pending controls fit six windows, pause prevents retry and original profile "
             "reconnects without replacement",
         ),
@@ -488,12 +488,12 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
                 "installed PASS open and fold while typing with stale visual viewport",
                 "PASS exact host opt-in, immediate revocation, direct origin and Access enforcement",
                 "PASS independent pairings, aggregate status and host-scoped send",
-                "PASS opt-in draft pickup after takeover, no send or overwrite",
-                "PASS observer does not see pending commands",
+                "PASS opt-in draft pickup on the other device, no send or overwrite",
+                "PASS the other device does not see pending commands",
                 "PASS scoped agent progress and one-session draft without dispatch",
                 "PASS reconnect plan, reconcile lost receipt and preserve keyboard focus",
                 "PASS stale review blocked, one dispatch per destination and verified reply draft",
-                "PASS stop on uncertain send, no automatic retry and observer privacy",
+                "PASS stop on uncertain send, no automatic retry, assignments stay with the device that sent them",
                 "PASS separate host restart, paused queue recovery and exactly one dispatch after confirmation",
             )
         ),
@@ -502,7 +502,7 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
             rf"^{engine} PASS {scenario}$"
             for engine in ("webkit", "chromium") for scenario in (
                 "delayed scroll survives sync, return to latest follows new rows",
-                "cross-page quote ordering and private selection reset on controller transfer",
+                "cross-page quote ordering, a selection stays on its device",
             )
         ),
         "bun run approval:test": tuple(
@@ -535,7 +535,7 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
             rf"^{engine} PASS {label}$"
             for engine in ("webkit", "chromium") for label in (
                 "encrypted bookmark, read position reload, forward page and 12 unread",
-                "live timeline, hidden tool payload, no local notes on takeover",
+                "live timeline, hidden tool payload, notes stay on their device",
                 "84 new across pages, refresh, 5 live, first new, draft, exact return and latest",
                 "active burst, loss of reading scope and history reset",
                 "first batch in an empty session, reload and first of 84",
@@ -557,7 +557,7 @@ def expectations(label: str, checkn: int) -> tuple[str, ...]:
             rf"^{engine} PASS {re.escape(s)}$"
             for engine in ("webkit","chromium")
             for s in ("real project library, excerpt, file import, dedup, version choice, search and preview, zero agents",
-                      "7 viewports, explicit draft, 1 native send, reuse, removal, takeover privacy")
+                      "7 viewports, explicit draft, 1 native send, reuse, removal, privacy between devices")
         ),
         "bun run menu:test": UNITTEST_OK,
         "bun run linux:cli": UNITTEST_OK,

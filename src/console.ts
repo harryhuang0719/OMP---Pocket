@@ -46,7 +46,7 @@ export function controlSocket(
         return Response.json({
           paired: app.paired(),
           ...devices.state(),
-          devices: devices.list().map((item) => ({ ...item, writing: app.writing(item.id) })),
+          devices: devices.list().map((item) => ({ ...item, connected: app.connected(item.id) })),
           stats: getStats(),
           sharing: desk.sharing(),
           ...(manager ? { connector: manager.status() } : {}),
@@ -130,6 +130,12 @@ export function controlSocket(
         }
         if (path === "/deny") {
           devices.deny();
+          app.reconcile();
+          return Response.json({ ok: true });
+        }
+        if (path === "/rename") {
+          requireThat(typeof data.id === "string" && typeof data.label === "string", 400, "format");
+          devices.rename(data.id, data.label);
           return Response.json({ ok: true });
         }
         if (path === "/forget") {
@@ -141,7 +147,7 @@ export function controlSocket(
         }
         const id = typeof data.id === "string" ? data.id : "";
         if (path === "/command" && typeof data.line === "string")
-          return Response.json(await track(desk.command(id, randomUUID(), data.line)));
+          return Response.json(await track(app.typed(id, data.line)));
         const s = app.bridge.sessions.get(id);
         requireThat(s && s.live, 410, "closed");
         if (path === "/view") return Response.json({ ...s.snapshot(), proof: s.lab ? desk.proof : null });

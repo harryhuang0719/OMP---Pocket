@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 for (const engine of [webkit, chromium]) {
   const name = engine.name();
@@ -53,13 +54,13 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.match(key, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -122,17 +123,21 @@ for (const engine of [webkit, chromium]) {
     assert.equal((await counts()).turns, 0);
     const main = p,
       other = await pair(true);
-    await other.locator("#observing").waitFor();
-    assert(await other.locator("#taskQuick").isHidden());
-    await other.locator("#takeHere").tap();
-    assert(await other.locator("#inboxModes").isHidden());
-    assert(!(await other.locator("#tasksView").innerText()).includes("样本检查.csv"));
-    await other.locator("#claimControl").tap();
-    await main.locator("#observing").waitFor();
-    assert(!(await main.locator("#inboxModes").isVisible()));
-    assert(!(await main.locator("#center").innerText()).includes("样本检查.csv"));
+    // Both devices list the same results. Read on one is read on the other, also with one tap for
+    // all, and so is taking that back.
     p = other;
+    await waitCount(1);
+    await issue("/tasks");
     await results().filter({ hasText: "样本检查.csv" }).waitFor();
+    const clear = p.locator("#jobList .inboxClear button");
+    await clear.filter({ hasText: "全部标为已看" }).tap();
+    await waitCount(0);
+    await p.locator(".inboxDone").waitFor();
+    await main.locator(".inboxDone").waitFor();
+    await shot("cleared");
+    await clear.filter({ hasText: "撤销" }).tap();
+    await waitCount(1);
+    await main.locator("#tasksView .inboxReceipt").filter({ hasText: "样本检查.csv" }).waitFor();
     await results().getByText("看表格").tap();
     await $("refOutput").getByText("日期待补").waitFor();
     await waitCount(0);
@@ -140,7 +145,7 @@ for (const engine of [webkit, chromium]) {
     await main.locator("#centerClose").tap();
     console.log(
       name,
-      "PASS signed return digest, verified file deep link, read status on takeover, no observer metadata",
+      "PASS signed return digest, verified file deep link, read status and one tap for all on both devices",
     );
     // The name gives way, never the sentence. A phone shows it in two lines at most.
     for (const [language, name, before, after] of [

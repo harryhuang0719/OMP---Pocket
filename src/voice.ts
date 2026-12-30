@@ -145,8 +145,8 @@ export class VoiceInput {
     const tag = channel + ":" + q.id;
     if (q.kind === "cancel") {
       if (same) this.clear();
-      // Cancellation may overtake the first encrypted upload on mobile.
-      if (!job || same) {
+      // Cancellation may overtake the first encrypted upload on mobile, also while another device speaks.
+      if (!job || same || job.channel !== channel) {
         if (this.cancelled.size >= 128) this.cancelled.delete(this.cancelled.keys().next().value!);
         this.cancelled.set(tag, now + 60000);
       }

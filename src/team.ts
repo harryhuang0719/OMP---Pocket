@@ -93,7 +93,7 @@ export function dispatchTeam(
   owner: () => string,
 ) {
   const plan = parseAssignment(raw);
-  requireThat(active() && owner() === device, 409, "stale");
+  requireThat(active(), 409, "stale");
   const duplicate = book.previous(device, plan);
   if (duplicate) return duplicate;
   const sessions = plan.parts.map((part) => {
@@ -109,17 +109,16 @@ export function dispatchTeam(
   });
   requireThat(new Set(sessions.map((s) => s.workScope)).size === sessions.length, 400, "teamPlan");
   for (const s of sessions) s.journal ??= book.bind(s, owner);
-  const valid = () => active() && owner() === device;
   return book.assign(
     device,
     plan,
     sessions,
     (s: Session, id, text) => {
-      requireThat(valid() && s.assignmentMark === plan.parts[sessions.indexOf(s)].mark, 409, "stale");
+      requireThat(active() && s.assignmentMark === plan.parts[sessions.indexOf(s)].mark, 409, "stale");
       desk.validateAssignment(s, text);
       const reply = desk.dispatchAssignment(s, id, text);
       requireThat(reply.status !== "unknown", 409, "uncertain");
     },
-    valid,
+    active,
   );
 }

@@ -2462,8 +2462,10 @@ def sd_stop_timing(vm: str) -> str:
     )
 
 
-def opk_tmp() -> list[Path]:
-    uid = opk_uid() if opk_exists() else None
+def opk_tmp(uid: int | None = None) -> list[Path]:
+    """What the test user has in /tmp. An entry may go away while this looks."""
+    if uid is None and opk_exists():
+        uid = opk_uid()
     found = []
     for entry in Path("/tmp").iterdir():
         with contextlib.suppress(OSError):
@@ -3093,7 +3095,7 @@ def remove_opk(planted: str | None) -> list[str]:
         r = run(["userdel", "-r", OPK], timeout=120)
         dump("userdel -r opk（退出码 %d）" % r.returncode, r.stdout + r.stderr)
         need(run(["id", OPK]).returncode != 0, "id opk 仍然成功")
-        left = [entry for entry in Path("/tmp").iterdir() if entry.lstat().st_uid == uid]
+        left = opk_tmp(uid)
         need(not left, "/tmp 下还有 uid %d 的条目：%s" % (uid, left))
         notes.append("opk（uid %d）已删除，/tmp 下删掉了 %s；之后 /tmp 下 uid %d 的条目：无" % (uid, "、".join(removed) or "无", uid))
         if planted is not None:

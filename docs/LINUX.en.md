@@ -3,9 +3,9 @@
 [简体中文](LINUX.md) · [README](../README.en.md) · [Set up your domain](INSTALL.en.md)
 · [Security](../SECURITY.md)
 
-**Project hub** · On a host with session discovery and native creation enabled, use the controlling device to open [`/hub`](HUB.en.md). Select a project to see its materials, sessions and results. Share-only hosts keep using `/attach`.
+**Project hub** · On a host with session discovery and native creation enabled, open [`/hub`](HUB.en.md). Select a project to see its materials, sessions and results. Share-only hosts keep using `/attach`.
 
-**v2.10.0 stable** uses the same ZIP for Mac, Ubuntu and WSL2. The phone identifies this host as Linux or WSL2. The command remains `/mac`. Keep OMP and Pocket in the same Ubuntu distribution.
+**v2.12.0 stable** uses the same ZIP for Mac, Ubuntu and WSL2. The phone identifies this host as Linux or WSL2. The command remains `/mac`. Keep OMP and Pocket in the same Ubuntu distribution.
 
 For a five-minute tour, open `OMP-Pocket.html` on your computer. The sample files and conversations work offline. After verifying and extracting the ZIP, run `./omp-pocket install --terminal` for the [installer](WORKSPACE.en.md). A reachable host on a [LAN or VPN](WORKSPACE.en.md#lan-or-existing-vpn) can use a private address. The manual public setup below requires your own OMP provider account, domain, email and Cloudflare account. The repository contains no deployment credentials.
 
@@ -34,12 +34,12 @@ Group-writable sessions may be hidden. Use `umask 022` for a session created fro
 
 ## 2. Download and verify the release
 
-Download [OMP-Pocket-2.10.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/OMP-Pocket-2.10.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/SHA256SUMS) from the **Assets** section of the [v2.10.0 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.10.0). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
+Download [OMP-Pocket-2.12.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/OMP-Pocket-2.12.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/SHA256SUMS) from the **Assets** section of the [v2.12.0 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.12.0). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
 
-Place both files in your Linux home folder. In WSL, replace `example` with your Windows username and copy the two files from Downloads. Skip this step on standalone Ubuntu.
+Place both files in your Linux home folder. In WSL, replace `example` with your Windows username and copy the two files from Downloads. Move an older `SHA256SUMS` out of Downloads before you download, or the new one is saved as `SHA256SUMS (1)`. Skip this step on standalone Ubuntu.
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.10.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.12.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 In Ubuntu, install the tools and check the download. Continue only if the output shows `OK` and `No errors detected`. If either check fails, download both files again.
@@ -48,14 +48,14 @@ In Ubuntu, install the tools and check the download. Continue only if the output
 sudo apt update
 sudo apt install python3 tmux lsof unzip curl openssl qrencode
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.10.0.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.12.0.zip
 ```
 
 **First install only.** This extracts the archive only when the destination is free. Check that all four filenames appear.
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.10.0.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.12.0.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -104,7 +104,7 @@ Follow [steps 4–8 of the setup guide](INSTALL.en.md) for the domain, Access ap
 2. Skip the dashboard's `cloudflared service install` command. Pocket starts its own connector. A separate system-wide connector might serve other sites. Check its purpose before changing anything.
 3. In `~/omp-pocket` run `./omp-pocket setup`. Paste just the tunnel token at the hidden prompt. Run `./omp-pocket start` and use the exact socket path printed by `./omp-pocket address`. A single full URL field takes a value such as `unix:/home/example/.config/omp-pocket/pocket.sock`. Do not publish the collaboration port.
 4. Run `./omp-pocket check`. Verify that a signed-out browser goes to your Access login. If anyone can reach the app without it, stop and check the hostname and policy before pairing.
-5. In Safari, sign in and add the site to the Home Screen. Open the new icon, request a device code and run `./omp-pocket pair` on Linux. Confirm that the code matches **that icon**. Test `/lab` before granting any wider access.
+5. In Safari, sign in and add the site to the Home Screen. Open the new icon. It shows a device code. Run `./omp-pocket pair` on Linux. Confirm that the code matches **that icon**. Test `/lab` before granting any wider access.
 
 ### Share just one window
 
@@ -114,7 +114,7 @@ With discovery off, enter `/attach` or `/mac` on the phone. Copy **Control** or 
 
 Use `/unread all` to find open sessions with new messages. Tap the message count or type `/unread` to read from the first new message. **Go back** restores your previous line. **Latest** jumps to the end.
 
-To release an idle window started by Pocket, tap the title and choose **Close session & window**. Wait for **Window closed. History saved.** before handing control to another device. If background work is still running there, Pocket tells you first. Keep the window, or stop the work and close it. Choose **Disconnect and keep running** to leave the window open. Terminals you opened yourself stay under your control.
+To release an idle window started by Pocket, tap the title and choose **Close session & window**. Wait for **Window closed. History saved.** before you open the session elsewhere. If background work is still running there, Pocket tells you first. Keep the window, or stop the work and close it. Choose **Disconnect and keep running** to leave the window open. Terminals you opened yourself stay under your control.
 
 | Action | What to expect |
 | --- | --- |
@@ -127,7 +127,7 @@ To release an idle window started by Pocket, tap the title and choose **Close se
 
 Keep the PC powered and awake when you need it. Pocket does not prevent sleep on Linux. If a session or model is missing, check that OMP and Pocket use the same Linux user, login and distribution. Inspect permissions with `./omp-pocket doctor` before changing them.
 
-**Tool directory check after an upgrade.** Run `./omp-pocket skills` as the same Ubuntu user that runs Pocket. Version 2.10.0 can show known local executables even when OMP reports only session commands. A name alone does not establish service ownership or access. [Troubleshoot the directory](WORKSPACE.en.md#when-the-tool-directory-looks-empty).
+**Tool directory check after an upgrade.** Run `./omp-pocket skills` as the same Ubuntu user that runs Pocket. Version 2.12.0 can show known local executables even when OMP reports only session commands. A name alone does not establish service ownership or access. [Troubleshoot the directory](WORKSPACE.en.md#when-the-tool-directory-looks-empty).
 
 ## 6. Optional startup and recovery
 
@@ -161,7 +161,7 @@ Continue only if the third line prints `OK`. The last one should print `1.4.5`. 
 
 **A 2.x ZIP in its own folder.** Save your work and back up as in step 1 of **Any other installation**, update Bun, then run these one at a time in that folder.
 
-1. `./omp-pocket stop`. If it doesn't stop, finish what it names and run it again.
+1. `./omp-pocket stop`. If it doesn't stop, finish what it names and run it again. Coming from 1.11.0 to 2.8.0, a session can look busy long after it has finished. Run `/collab stop` in that OMP window first.
 2. `./omp-pocket update`. Check the version and type `yes`. If it asks you to check ownership and write access, run `chmod -R go-w ~/omp-pocket` first.
 3. `cd ~/omp-pocket`. The window is still in the replaced folder. Without this it keeps using the old version, and autostart would register the old one too.
 4. If you use autostart, run `./omp-pocket autostart on`.
@@ -174,7 +174,7 @@ If the update ends with an error, run `cd ~/omp-pocket` and `./omp-pocket --vers
 **Any other installation.** Replace the folder by hand with these steps.
 
 1. Save drafts and attachments. Finish pending approvals and active jobs. Back up the old code and keep `~/.config/omp-pocket`, `~/.local/share/omp-pocket`, `~/Workspaces/OMP-Pocket`, OMP settings and project folders private on this host.
-2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-2.10.0.zip -d ~/pocket-update-2.10.0`. Run `./omp-pocket stop` in the old project. Rename the old code folder and put the new `omp-pocket` folder in its place. Keep your existing settings.
-3. Run `cd ~/omp-pocket`, `chmod +x ./omp-pocket`, `bun install --frozen-lockfile --ignore-scripts` and `./omp-pocket doctor`. If you use autostart, register the new path with `./omp-pocket autostart on` and run `systemctl --user restart omp-pocket`. Otherwise run `./omp-pocket start`.
+2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-2.12.0.zip -d ~/pocket-update-2.12.0`. Run `./omp-pocket stop` in the old project. Rename the old code folder, then run `mv -T ~/pocket-update-2.12.0/omp-pocket ~/omp-pocket`. `Directory not empty` means that the old folder still has its name. Keep your existing settings.
+3. Run `cd ~/omp-pocket`, `chmod +x ./omp-pocket`, `bun install --frozen-lockfile --ignore-scripts` and `./omp-pocket doctor`. If you use autostart, register the new path with `./omp-pocket autostart on`. Then run `./omp-pocket start`, with or without autostart. It waits until the service is ready.
 4. Check `./omp-pocket --version` and `./omp-pocket check`. Reopen the same home screen icon. Tap the session title and refresh. Your browser keeps its original pairing. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**. Try `/lab` before resuming a real task.
 5. To roll back, stop Pocket, put the previous Linux-compatible code back and repeat step 3. Keep the backup until you've checked your original sessions.

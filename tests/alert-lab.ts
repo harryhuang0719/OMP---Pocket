@@ -46,18 +46,26 @@ export class Lab {
     return this.live ? Date.now() : this.clock;
   }
   private readonly root = mkdtempSync(join(scratchRoot(), "opk-alerts-"));
-  private readonly devices = new Devices(this.root);
+  readonly devices = new Devices(this.root);
   private readonly phones: Phone[] = [];
   private omps: Omp[] = [];
   private beats: { every: number; due: number; run: () => void }[] = [];
+  // Sessions whose OMP is gone, as scripts/open-sessions.ts keeps them.
+  private awaited: ReturnType<Desk["awaited"]> = [];
   socket = "";
   private readonly before = { fetch: globalThis.fetch, setInterval: globalThis.setInterval };
   // Apart from the constructor, so that a start that fails can still be closed.
   async open() {
     if (!this.live) setSystemTime(this.now);
     mkdirSync(join(this.root, "agent"), { mode: 0o700 });
-    // A window closes only when nobody else holds its session. OMP is asked for that.
-    const free = `#!/bin/sh\n[ "$1 $2" = "session lease" ] && echo '{"held":[],"unknown":[]}'\n`;
+    // A window closes only when nobody else holds its session. OMP is asked for that. A saved
+    // session is read only where OMP shares its sessions with the right to write.
+    const free = `#!/bin/sh
+case "$1 $2" in
+"session lease") echo '{"held":[],"unknown":[]}' ;;
+"config get") echo '{"value":"control"}' ;;
+esac
+`;
     writeFileSync(join(this.root, "omp"), free, { mode: 0o700 });
     globalThis.fetch = this.fetch as typeof fetch;
     await this.start();
@@ -102,6 +110,8 @@ export class Lab {
     this.app = await createService({ now: () => this.now, trial }).finally(
       () => (globalThis.setInterval = this.before.setInterval),
     );
+    this.app.desk!.awaited = () => this.awaited;
+    this.app.desk!.onGone = ({ key, id }, at) => void this.awaited.push({ ref: "m:" + key, at, session: id });
     // The windows of OMP, without the tmux and the processes of this computer.
     Object.assign(this.desktop, {
       active: () => this.omps.filter((o) => !o.session.ended).map((o) => o.host),
@@ -127,6 +137,7 @@ export class Lab {
           b.run();
         }
     }
+    await this.app.desk!.macList(); // As every page that is open asks for it.
   }
   // The Mac sleeps. Its clock goes on, everything else stands still.
   sleep(ms: number) {
@@ -140,6 +151,16 @@ export class Lab {
   // A page has asked for access and shows this code. The owner types it in on the Mac.
   pair(code: string) {
     this.devices.confirm(code, true, "Phone");
+  }
+  // The owner takes this phone off the list on the Mac, or every phone.
+  removes(phone?: Phone, told = true) {
+    this.devices.forget(phone?.keys.device);
+    if (told) this.app.reconcile();
+  }
+  // The owner takes the device that came last off the list on the Mac.
+  removesLast() {
+    this.devices.forget(this.devices.list().at(-1)!.id);
+    this.app.reconcile();
   }
   // A folder that the owner added as a project. The session works in it.
   project(name: string, omp: Omp) {
@@ -155,7 +176,7 @@ export class Lab {
       key = await newIdentity();
     const { code } = await enterTrial("", undefined, key).catch((e: AwaitingDevice) => e as any);
     this.devices.confirm(code, true, "Phone " + (this.phones.length + 1));
-    phone.keys = await enterTrial("", undefined, key);
+    phone.keys = await enterTrial("", undefined, (phone.key = key));
     this.phones.push(phone);
     await phone.call({ op: "push", mode: "all", subscription: phone.subscription });
     if (words !== undefined) await phone.call({ op: "pushDetail", detail: words });
@@ -167,10 +188,45 @@ export class Lab {
   omp(name = "样本核对", called = name, history: History = [], busy = false) {
     return this.links(new Omp(this, name, called), history, busy);
   }
+  // A session that OMP shares for reading only.
+  watched(name = "月度汇总") {
+    return this.links(new Omp(this, name, name, undefined, true, "view"), [], true);
+  }
+  // Which sessions Pocket would take back.
+  get gone() {
+    return this.awaited.map((a) => a.ref);
+  }
   // The same conversation, linked once more with what was said in the meantime.
   again(omp: Omp, history: History, busy = false) {
     omp.session.close();
+    this.awaited = this.awaited.filter((a) => a.ref !== "m:" + omp.key);
     return this.links(new Omp(this, omp.called, omp.called, omp.id), history, busy);
+  }
+  // Another conversation. The part of its id that Pocket shows is the same: both began in one millisecond.
+  twin(omp: Omp) {
+    const id = omp.id.slice(0, 13) + crypto.randomUUID().slice(13);
+    return this.links(new Omp(this, omp.called, omp.called, id));
+  }
+  // A command that the owner types on the Mac.
+  types(omp: Omp, line: string) {
+    return this.app.typed(omp.room, line);
+  }
+  // The exercise that needs no OMP. It is at work.
+  lesson() {
+    const { sessions, change } = this.app.bridge,
+      id = crypto.randomUUID(),
+      s = new Session(
+        "练习",
+        "control",
+        id,
+        () => {},
+        change,
+        () => sessions.delete(s.id),
+        true,
+      );
+    sessions.set(s.id, s);
+    s.receive({ ...welcome(id, "练习", false), state: state(true, "练习").state } as unknown as HostFrame);
+    return s;
   }
   // A link that the owner passed on by hand. Pocket does not know the conversation behind it.
   link(name = "样本核对") {
@@ -187,7 +243,11 @@ export class Lab {
       timestamp: new Date(at).toISOString(),
     }));
     await omp.send(
-      { ...welcome(omp.id, called), state: state(busy, called).state, entryCount: entries.length },
+      {
+        ...welcome(omp.id, called, omp.access === "view"),
+        state: state(busy, called).state,
+        entryCount: entries.length,
+      },
       ...(entries.length ? [{ t: "snapshot-chunk", entries, final: true }] : []),
     );
     return omp;
@@ -228,6 +288,12 @@ export class Lab {
   }
   // The owner closes a session on the Mac. Its conversation is one of the saved ones then.
   async closes(omp: Omp) {
+    this.saves(omp);
+    omp.session.close();
+    this.desktop.invalidate();
+    await this.app.desk!.macList();
+  }
+  private saves(omp: Omp) {
     const folder = join(this.root, "agent/sessions/demo"),
       row = (more: object) => JSON.stringify(more) + "\n";
     mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -237,9 +303,17 @@ export class Lab {
         row({ type: "session", id: omp.id, cwd: this.root, timestamp: new Date().toISOString() }),
       { mode: 0o600 },
     );
-    omp.session.close();
-    this.desktop.invalidate();
-    await this.app.desk!.macList();
+  }
+  // OMP hangs up. Its process ends `after` that, or goes on when the owner only stops sharing.
+  async hangsUp(omp: Omp, after = Infinity) {
+    this.saves(omp);
+    omp.withWindow();
+    this.desktop.pids.set(omp.id, omp.child!.pid);
+    if (!after) await omp.exits();
+    omp.session.hungUp();
+    if (!after || after === Infinity) return;
+    await this.pass(after);
+    await omp.exits();
   }
   async close() {
     for (const o of this.omps) o.child?.kill();
@@ -260,6 +334,7 @@ export class Phone {
   private readonly auth = randomBytes(16);
   readonly endpoint = "https://web.push.apple.com/" + randomBytes(8).toString("hex");
   keys!: Keys;
+  key!: Awaited<ReturnType<typeof newIdentity>>;
   // What the push service answers next. After that it accepts everything.
   answers: (number | "no answer")[] = [];
   busy = 0;
@@ -358,6 +433,10 @@ export class Phone {
   call(message: object): Promise<any> {
     return call(this.keys, message);
   }
+  // The page takes a new channel before the old one ends after a day.
+  async renews() {
+    this.keys = await enterTrial("", undefined, this.key, this.keys.kid);
+  }
   lock() {
     return sleeping(this.keys, []);
   }
@@ -420,14 +499,14 @@ const state = (isStreaming: boolean, sessionName: string) => ({
     ...(sessionName ? { sessionName } : {}),
   },
 });
-const welcome = (id: string, called: string) => ({
+const welcome = (id: string, called: string, readOnly = false) => ({
   ...state(false, called),
   t: "welcome",
   proto: COLLAB_PROTO,
   header: { type: "session", id, cwd: "", timestamp: "", title: "" },
   entryCount: 0,
   agents: [],
-  readOnly: false,
+  readOnly,
 });
 const text = (text: string) => [{ type: "text", text }];
 
@@ -443,19 +522,31 @@ export class Omp {
   private readonly left = new Map<string, number>();
   private streaming = false;
   private calls = 0;
+  // What Pocket has sent, and whether OMP takes its time over it.
+  readonly got: string[] = [];
+  slow = false;
+  get gotten() {
+    return this.got.join(" | ");
+  }
   constructor(
     private readonly lab: Lab,
     name: string,
     public called: string,
     readonly id: string = crypto.randomUUID(),
     known = true,
+    readonly access: "control" | "view" = "control",
   ) {
     this.key = id.slice(0, 13);
     const { bridge } = lab.app,
       own = known ? { macKey: this.key, project: "demo", windowId: this.token } : undefined;
     const drop = () => bridge.sessions.delete(this.room);
-    const hears = (m: Outbound) => m.t === "prompt" && void this.owner(m.text, true);
-    this.session = new Session(name, "control", this.id, hears, bridge.change, drop, false, own);
+    const hears = (m: Outbound) => {
+      if (m.t !== "prompt") return;
+      this.got.push(m.text);
+      if (!this.slow) void this.owner(m.text, true);
+    };
+    this.session = new Session(name, access, this.id, hears, bridge.change, drop, false, own);
+    this.session.hostRuns = () => !this.child || this.open;
     this.session.watchProcesses(() => {
       const children = new Set(this.left.values());
       return { since: 1, children, commands: 0, alive: (pid) => children.has(pid) };
@@ -468,6 +559,10 @@ export class Omp {
     this.child = Bun.spawn(["/bin/sleep", "300"], { stdio: ["ignore", "ignore", "ignore"] });
     return this;
   }
+  async exits() {
+    this.child?.kill();
+    await this.child?.exited;
+  }
   get open() {
     return !!this.child && this.child.exitCode === null && this.child.signalCode === null;
   }
@@ -478,7 +573,7 @@ export class Omp {
       instanceId: this.id,
       sessionId: this.id,
       generation: 1,
-      access: "control",
+      access: this.access,
       relayConnected: true,
       busy: this.streaming,
       inputRequired: asks,
@@ -503,10 +598,13 @@ export class Omp {
     this.streaming = true;
     await this.send(event("agent_start"), ...first, state(true, this.called));
   }
-  private async stops(...last: object[]) {
+  private async rests(...last: object[]) {
     await this.send(...last);
     this.streaming = false;
     await this.send(state(false, this.called));
+  }
+  private async stops(...last: object[]) {
+    await this.rests(...last);
     await this.lab.pass(soon);
   }
   // The owner writes, on the Mac or in Pocket. OMP begins a moment before it passes the words on.
@@ -516,6 +614,14 @@ export class Omp {
         ? custom("collab-prompt", { from: "Pocket" }, words)
         : message({ role: "user", content: text(words) }),
     );
+  }
+  // OMP takes messages from now on, and begins with none of them by itself.
+  stalls() {
+    this.slow = true;
+  }
+  // OMP has taken the last message. It has not begun with it.
+  repeats() {
+    return this.send(custom("collab-prompt", { from: "Pocket" }, this.got.at(-1)!));
   }
   // The same while OMP is at work. A picture needs no words.
   steers(words = "") {
@@ -544,6 +650,10 @@ export class Omp {
       tool = { toolName, toolCallId, isError: false };
     await this.send(said, start, event("tool_execution_end", { ...tool, result }));
     await this.send(message({ role: "toolResult", ...tool, ...result }));
+  }
+  // The part of its answer that is there so far.
+  writes(words: string) {
+    return this.send(event("message_update", { message: { role: "assistant", content: text(words) } }));
   }
   // The to-do list, with OMP at item number `at`.
   lists(items: string[], at: number) {
@@ -574,6 +684,10 @@ export class Omp {
   ends(words: string, then: "done" | "waits" | "hook" = "done") {
     const said = message({ role: "assistant", stopReason: "stop", content: text(words) });
     return this.stops(said, ...(then === "hook" ? [] : [end(then === "done")]));
+  }
+  // The same, and not a moment later.
+  says(words: string) {
+    return this.rests(message({ role: "assistant", stopReason: "stop", content: text(words) }), end());
   }
   hookDone() {
     return this.send(end());

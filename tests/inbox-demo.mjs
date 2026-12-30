@@ -49,6 +49,22 @@ for (const engine of [webkit, chromium]) {
       const entry = (label) => p.locator("#tasksView .inboxLine").filter({ hasText: label }).first();
       const headings = () => p.locator("#tasksView .inboxHead > span").allTextContents();
       assert.deepEqual(await headings(), ["等你回复", "新成果"]);
+      // One tap clears what only wants to be seen. What OMP waits for stays, and it can be taken back.
+      const clear = p.locator("#jobList .inboxClear button");
+      assert.equal((await clear.innerText()).trim(), "全部标为已看");
+      await shot("clear");
+      await clear.tap();
+      await p.waitForFunction(() => document.getElementById("inboxCount").textContent === "2");
+      assert.deepEqual(await headings(), ["等你回复"]);
+      assert.equal(await p.locator("#pastJobs .receipt-row").count(), 0);
+      assert.match(await p.locator("#jobList .inboxClear").innerText(), /已看 3 项/);
+      await visible();
+      await shot("cleared");
+      assert.equal((await clear.innerText()).trim(), "撤销");
+      await clear.tap();
+      await p.waitForFunction(() => document.getElementById("inboxCount").textContent === "5");
+      assert.deepEqual(await headings(), ["等你回复", "新成果"]);
+      assert.equal((await clear.innerText()).trim(), "全部标为已看");
       await entry("如何处理").tap();
       await $("questionText").fill("单独保存缺少日期的两条记录。");
       await tap("questionClose");

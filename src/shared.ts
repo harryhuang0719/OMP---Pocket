@@ -22,6 +22,7 @@ export type Ticket = {
   count: number;
   reply: boolean;
   unread?: true;
+  cut?: true; // Stopped because OMP was closed.
   format?: Artifact;
   row?: string; // Its answer in the open conversation.
 };
@@ -46,6 +47,8 @@ export type Organize =
   | { kind: "shortcut"; alias: string; skill: string; instruction: string }
   | { kind: "keepAwake"; value: boolean }
   | { kind: "reviewTask"; id: string; read: boolean }
+  // Everything new that a page showed. `asked`: questions at the end of a reply.
+  | { kind: "caughtUp"; tasks: string[]; asked: { room: string; at: number }[]; value: boolean }
   | { kind: "forgetTask"; id: string };
 // Only swap two existing favorites in the observed order. Hidden or
 // temporarily unavailable skills keep their slots. Replays are stale.

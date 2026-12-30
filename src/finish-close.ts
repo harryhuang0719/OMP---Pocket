@@ -77,11 +77,7 @@ export class FinishClose {
     );
     const prior = this.plans.get(r.id);
     if (!q.enabled) {
-      requireThat(
-        prior && prior.owner === owner && prior.start === q.start && prior.token === q.token,
-        409,
-        "stale",
-      );
+      requireThat(prior && prior.start === q.start && prior.token === q.token, 409, "stale");
       requireThat(this.releasing !== prior, 409, "busy");
       this.remove(prior);
       return;
@@ -138,9 +134,6 @@ export class FinishClose {
     }
     return out;
   }
-  resume(owner: string) {
-    for (const p of this.plans.values()) if (p.owner !== owner) this.remove(p);
-  }
   state(id: string) {
     const p = this.plans.get(id);
     return p ? (p.completed ? "settling" : "running") : undefined;
@@ -173,7 +166,7 @@ export class FinishClose {
       }
       this.releasing = p;
       // park() checks the same live owner, pane, file and activity twice;
-      // this predicate also fences a concurrent takeover, stop or new turn.
+      // this predicate also fences a removed device, a stop or a new turn.
       const valid = () =>
         this.valid(p) &&
         room.closable &&

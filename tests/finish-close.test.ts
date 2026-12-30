@@ -28,7 +28,7 @@ function managed(info: Partial<RoomInfo> = {}, access: "view" | "control" = "con
     now: () => at,
     changed: noop,
     current: (s) => s === room && state.current,
-    authorized: (owner) => owner === "phone" && state.permit,
+    authorized: (owner) => ["phone", "tablet"].includes(owner) && state.permit,
     protected: () => state.protected,
     retained: (s, receipt, turn) => s === room && turn === start && receipt === "stored" && state.stored,
     async release(s, token, current) {
@@ -106,7 +106,6 @@ test("only the opted-in running Pocket window closes after the result, grace per
   f.state.protected = true;
   f.tick(10000);
   expect(f.attempts()).toBe(0);
-  f.plans.resume("phone");
   f.state.protected = false;
   f.tick();
   f.tick();
@@ -228,15 +227,14 @@ test("no opt-in, wrong turn, stale token, viewer, lab, workspace and personal te
     expect(bad.arm).toThrow("notManaged");
 });
 
-test("only the owner can cancel the exact turn, including after success while the window is retained", () => {
+test("any paired device can cancel the exact turn, including after success while the window is retained", () => {
   for (const settled of [true, false]) {
     const f = managed();
     f.arm();
     if (settled) f.end();
     const undo = { ...f.q, enabled: false };
-    expect(() => f.plans.request(undo, f.room, "other")).toThrow("stale");
     expect(() => f.plans.request({ ...undo, start: undo.start - 1 }, f.room, "phone")).toThrow("stale");
-    f.plans.request(undo, f.room, "phone");
+    f.plans.request(undo, f.room, settled ? "tablet" : "phone");
     if (!settled) f.end();
     f.tick(6000);
     expect(f.plans.view()).toBeUndefined();
@@ -244,12 +242,12 @@ test("only the owner can cancel the exact turn, including after success while th
   }
 });
 
-test("failures, stopped work, missing results, takeover and new activity invalidate the plan", () => {
+test("failures, stopped work, missing results, a removed device and new activity invalidate the plan", () => {
   for (const mode of [
     "fail",
     "stop",
     "lost",
-    "take",
+    "removed",
     "new",
     "resultRemoved",
     "changed",
@@ -260,7 +258,7 @@ test("failures, stopped work, missing results, takeover and new activity invalid
     f.arm();
     if (mode === "fail" || mode === "stop") f.room.warning(mode === "fail" ? "failed" : "本轮已停止。");
     if (mode === "lost") f.state.stored = false;
-    if (mode === "take") f.plans.resume("new controller");
+    if (mode === "removed") f.state.permit = false;
     if (mode === "noTicket") f.plans.observe({ ...f.notifications[0], kind: "finished" });
     f.end();
     if (mode === "new") f.event("agent_start");
@@ -274,13 +272,13 @@ test("failures, stopped work, missing results, takeover and new activity invalid
 });
 
 test("revalidate on both sides of native inspection and never retry a refused close", async () => {
-  for (const mode of ["protected", "permit", "current", "stored", "take", "new"] as const) {
+  for (const mode of ["protected", "permit", "current", "stored", "revoked", "new"] as const) {
     const f = managed();
     f.arm();
     f.end();
     f.tick(2000);
     expect(f.attempts()).toBe(1);
-    if (mode === "take") f.plans.clear();
+    if (mode === "revoked") f.plans.clear();
     else if (mode === "new") f.event("agent_start");
     else f.state[mode] = mode === "protected";
     await f.finishCheck();

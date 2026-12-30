@@ -186,16 +186,19 @@ export async function assignmentFlow({ name, p, send, local, pair, phone, shot, 
     await shot(p, "incomplete");
     const partial = { ...empty, "Studio build": 2, "Check results": 2 };
     assert.deepEqual(await sendCounts(), partial);
-    const observer = await phone(820, 1024);
-    await pair(observer, "home", true);
-    await go(observer, "team");
-    await observer.locator("#station").getByText("Take control", { exact: true }).first().waitFor();
+    const other = await phone(820, 1024);
+    await pair(other, "home", true);
+    await go(other, "team");
+    await other.locator("#station .team-line").first().waitFor();
     assert.doesNotMatch(
-      await observer.locator("#station").innerText(),
+      await other.locator("#station").innerText(),
       /Network rehearsal|Receipt review|Check the import|prior answer/,
     );
     assert.deepEqual(await sendCounts(), partial);
-    console.log(name, "PASS stop on uncertain send, no automatic retry and observer privacy");
+    console.log(
+      name,
+      "PASS stop on uncertain send, no automatic retry, assignments stay with the device that sent them",
+    );
   } catch (e) {
     console.error(name, (await station.innerText({ timeout: 1500 }).catch(() => "")).slice(0, 700));
     await shot(p, "failed-team").catch(() => {});

@@ -10,6 +10,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Name, size, safe area (top, right, bottom, left), colours, and what is special about it.
@@ -68,10 +69,27 @@ try {
     );
     const show = (...ids) =>
       page.evaluate((ids) => {
-        for (const id of ["alertAsk", "pushLost"]) document.getElementById(id).hidden = !ids.includes(id);
+        for (const id of ["joinAsk", "alertAsk", "pushLost"])
+          document.getElementById(id).hidden = !ids.includes(id);
         // Before the next frame is painted everything has its place already.
         return new Promise((done) => queueMicrotask(() => setTimeout(done)));
       }, ids);
+    // Another device asks to join. These are the longest words.
+    await page.evaluate((english) => {
+      const words = english
+        ? [
+            "A new device wants to join",
+            "4F2A 91C7",
+            "Four devices are paired, which is the limit. Find an ID with ./omp-pocket devices on your Mac, then run ./omp-pocket revoke ID.",
+          ]
+        : [
+            "新设备 想加入",
+            "4F2A 91C7",
+            "已配对 4 台，到上限了。在 Mac 上运行 ./omp-pocket devices 查 ID，再用 ./omp-pocket revoke ID 撤销一台。",
+          ];
+      for (const [i, id] of ["joinTitle", "joinCode", "joinText"].entries())
+        document.getElementById(id).textContent = words[i];
+    }, !!special.english);
     const look = () => page.evaluate(measure, { safe, round: special.round ?? 0 });
     for (const view of ["workbench", "session"]) {
       const at = name + " " + width + "x" + height + ", " + view;
@@ -79,7 +97,7 @@ try {
       const before = await look();
       assert.equal(before.view, view, at);
       assert.equal(before.strip, null, at);
-      for (const id of ["alertAsk", "pushLost"]) {
+      for (const id of ["joinAsk", "alertAsk", "pushLost"]) {
         await show(id);
         const now = await look();
         assert(now.strip, at + ": " + id + " is not visible");
@@ -92,6 +110,8 @@ try {
       // One at a time. What stops every alert comes first.
       await show("alertAsk", "pushLost");
       assert.deepEqual((await look()).shown, ["pushLost"], at);
+      await show("alertAsk", "pushLost", "joinAsk");
+      assert.deepEqual((await look()).shown, ["joinAsk"], at);
       await show();
       assert.deepEqual(await look(), before, at + ": something stayed behind");
     }
@@ -153,7 +173,7 @@ function measure({ safe, round }) {
       wrong.push(["out of reach", label(n), [r.left, r.top, r.right, r.bottom].map(whole)]);
   };
   const strip = all("#notices")[0],
-    hints = all("#alertAsk, #pushLost");
+    hints = all("#joinAsk, #alertAsk, #pushLost");
   if (strip) {
     const r = box(hints[0]);
     if (r.top < top - 0.5 || r.left < left - 0.5 || r.right > innerWidth - right + 0.5)
@@ -167,7 +187,7 @@ function measure({ safe, round }) {
       if (b.width < 44 || b.height < 44) wrong.push(["too small", label(n), whole(b.width), whole(b.height)]);
     }
     // The display cuts its own corners.
-    for (const n of all("#notices svg, #notices button span, #notices strong, #notices small")) {
+    for (const n of all("#notices svg, #notices button span, #notices strong, #notices b, #notices small")) {
       const range = document.createRange();
       range.selectNodeContents(n);
       const g = n.textContent ? range.getBoundingClientRect() : box(n);
@@ -268,12 +288,12 @@ try {
     toast = (text) => $("toast").filter({ hasText: text }).waitFor({ state: "visible" }),
     pressed = () => p.locator("#pushContent [aria-pressed=true]").getAttribute("data-detail");
   await p.goto(origin);
-  await $("retry").tap();
+  await asks(p);
   await show("binding");
   const linked = once(rl, "line");
   backend.stdin.write("bind " + (await $("binding").innerText()).replaceAll(" ", "") + "\n");
   assert.equal((await linked)[0], "linked");
-  await $("retry").tap();
+  await enters(p);
   await show("shell");
 
   // Nothing to ask while alerts are off. The choice comes with turning them on.

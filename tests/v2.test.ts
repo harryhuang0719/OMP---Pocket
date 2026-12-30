@@ -81,6 +81,56 @@ test("queued text survives a process boundary, requires the same device and sess
   expect(() => c.s.send(two, "followUp", "secret two")).toThrow("taskChanged");
   expect(c.frames).toHaveLength(0);
 });
+test("a queue that two devices share keeps for each of them what it sent", async () => {
+  const trusted = new Set([alpha, beta]),
+    book = new Tasks(tmp(), (stamp) => trusted.has(stamp));
+  let acting = alpha;
+  const { s, frames } = room(book, "durable-id", () => acting);
+  // Requests overlap: the other device has asked for something since this one began.
+  const send = (stamp: string, text: string) => {
+    const id = uuid(),
+      done = book.submission(stamp, s.id, id, Date.now());
+    acting = stamp === alpha ? beta : alpha;
+    s.send(id, "followUp", text);
+    done?.();
+    return id;
+  };
+  const of = (stamp: string) => book.list(stamp, [s]).items.map((x) => [x.text, x.state]);
+  start(s);
+  const one = send(alpha, "from the phone"),
+    two = send(beta, "from the tablet"),
+    three = send(beta, "tablet again");
+  expect(of(alpha)).toEqual([["from the phone", "held"]]);
+  expect(of(beta)).toEqual([
+    ["tablet again", "held"],
+    ["from the tablet", "held"],
+  ]);
+  // One device moves what the other sent. What it rewrites is its own from then on.
+  acting = alpha;
+  const change = (edit: Parameters<Session["changeQueue"]>[1]) =>
+    s.changeQueue(s.snapshot().queue!.revision, edit);
+  change({ kind: "up", id: two });
+  expect(s.snapshot().queue!.items.map((x) => x.id)).toEqual([two, one, three]);
+  expect(of(beta)).toHaveLength(2);
+  change({ kind: "replace", id: three, text: "rewritten on the phone" });
+  expect(of(beta)).toEqual([["from the tablet", "held"]]);
+  expect(of(alpha).map(([text]) => text)).toContain("rewritten on the phone");
+  // It runs in turn, whoever acted last.
+  end(s);
+  await Bun.sleep(310);
+  expect(frames).toMatchObject([{ t: "prompt", text: "from the tablet" }]);
+  expect(of(beta)).toEqual([["from the tablet", "sending"]]);
+  // A device that is no longer paired takes along what it still had in the queue, and nothing else.
+  s.fromAgent("phone", "from the tablet", uuid());
+  start(s);
+  const four = send(beta, "too late");
+  expect(s.snapshot().queue!.items.map((x) => x.id)).toContain(four);
+  trusted.delete(beta);
+  s.withdraw((id) => !book.sender(id));
+  expect(s.receiptFor(four)).toBe("cancelled");
+  expect(s.snapshot().queue!.items.map((x) => x.text)).toEqual(["from the phone", "rewritten on the phone"]);
+  expect(s.snapshot().queue!.paused).toBeUndefined();
+});
 test("completion leaves a stable task receipt without retaining prompt contents", () => {
   const book = new Tasks(tmp(), () => true);
   const { s } = room(book);
@@ -198,6 +248,28 @@ test("interrupted handoffs are never offered, stale transfers expire", () => {
   expect(h.pending(beta, [s])).toBe(1);
   now += 900001;
   expect(h.pending(beta, [s])).toBe(0);
+});
+test("a transfer that is on its way is not replaced by one from another device", () => {
+  let clock = 1_000_000;
+  const third = "gamma.9",
+    known = new Map([alpha, beta, third].map((s) => [s.split(".")[0], s]));
+  const link = new Exchange(
+      tmp(),
+      () => [...known.keys()].map((id) => ({ id, label: id })),
+      (id) => known.get(id) ?? "",
+      () => clock,
+    ),
+    { s } = room(new Tasks(tmp(), () => true));
+  const ask = (device: string, more: object) =>
+    link.request({ op: "exchange", epoch: 1, room: s.id, ...more }, device, s) as any;
+  const begin = (device: string, target: string) =>
+    ask(device, { kind: "start", target, draft: true, review: false, size: 4 });
+  const { id } = begin(alpha, "beta");
+  expect(() => begin(third, "beta")).toThrow("busy");
+  expect(ask(alpha, { kind: "piece", id, data: "abcd", offset: 0 }).complete).toBe(true);
+  begin(third, "alpha");
+  clock += 180001; // Given up.
+  begin(beta, "gamma");
 });
 test("host trust requires exact HTTPS origins and owner-only storage", () => {
   const dir = tmp(),

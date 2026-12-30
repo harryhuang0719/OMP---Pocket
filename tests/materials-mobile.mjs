@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 for (const engine of [webkit, chromium]) {
   const name = engine.name();
@@ -57,13 +58,13 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.match(key, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -373,16 +374,27 @@ for (const engine of [webkit, chromium]) {
     assert.equal((await counts()).native, 1);
     assert.deepEqual(errors, []);
     console.log(name, "PASS 10 MiB import without rate limit or extra turn");
-    const second = await pair(true);
-    await second.locator("#observing").waitFor();
-    assert(!(await second.locator("#projectMaterials").isVisible()));
-    await second.locator("#takeHere").tap();
-    await second.locator("#claimControl").tap();
-    await $("observing").waitFor();
-    assert.equal((await pane.textContent()).trim(), "");
+    // The selection of one device is not on the other, and stays where it was made.
+    const chosen = () => p.locator('#materialList .mat-check[aria-pressed="true"]').count(),
+      first = p;
+    if (!(await chosen())) await entries.filter({ hasText: large }).locator(".mat-check").tap();
+    assert.equal(await chosen(), 1);
+    p = await pair(true);
+    await $("entries").waitFor();
+    await issue("/materials");
+    await $("projectList").getByText("数据导入", { exact: true }).or($("materialList")).first().waitFor();
+    if (!(await $("materialList").isVisible()))
+      await $("projectList").getByText("数据导入", { exact: true }).tap();
+    await p.locator("#materialList .mat-row").filter({ hasText: large }).waitFor();
+    assert.equal(await chosen(), 0);
+    p = first;
+    assert.equal(await chosen(), 1);
     assert.equal((await counts()).turns, 1);
     assert.deepEqual(errors, []);
-    console.log(name, "PASS 7 viewports, explicit draft, 1 native send, reuse, removal, takeover privacy");
+    console.log(
+      name,
+      "PASS 7 viewports, explicit draft, 1 native send, reuse, removal, privacy between devices",
+    );
   } catch (e) {
     if (p) {
       await shot("failure");

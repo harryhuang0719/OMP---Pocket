@@ -19,7 +19,7 @@ In v2.3.0 you can check a mobile receipt, diagnose a connection and release idle
 | Done | Review the reply and files. Unread marks a result awaiting review. |
 | Uncertain, failed or stopped | Check the original session and files. Part of the work may already have run. Recoverable text opens as a draft. |
 
-Mobile receipts belong to the original paired device in control. The host retains up to 256 entries for up to seven days. A timeline includes only observed events and the last 12 pause or resume transitions. Clock differences can hide the device timestamp. Earlier versions may have fewer time points. Desktop tasks remain in their original sessions and the task center.
+Mobile receipts belong to the paired device that sent them. The host retains up to 256 entries for up to seven days. A timeline includes only observed events and the last 12 pause or resume transitions. Clock differences can hide the device timestamp. Earlier versions may have fewer time points. Desktop tasks remain in their original sessions and the task center.
 
 <img src="showcase/receipt-en.webp" width="320" alt="A mobile receipt shows delivery, a pause for input and completion. View result and View original session are available.">
 

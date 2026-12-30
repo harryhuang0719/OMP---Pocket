@@ -81,13 +81,15 @@ try {
     "PASS Mac recalls mobile context and appends to original; phone cannot take over active Mac writer",
   );
   await f.type("/rename PocketOnDesktop");
-  await pause(550);
+  await until(
+    () => readFileSync(original, "utf8").includes("PocketOnDesktop"),
+    "Mac title saved in same journal",
+  );
   assert.equal(
     realpathSync(join(f.agent, "sessions", "-tmp", file)),
     original,
     "title update kept the link to the source",
   );
-  assert(readFileSync(original, "utf8").includes("PocketOnDesktop"), "Mac title saved in same journal");
   await f.type("/new");
   await pause(1250);
   const next = (await cmd("", "/resume " + short)).select!;

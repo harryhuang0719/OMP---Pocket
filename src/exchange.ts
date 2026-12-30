@@ -23,7 +23,7 @@ const keys = (value: object, extra: string[]) =>
 const peer = (id: string) => id.split(".")[0];
 
 // A short, explicit, host-mediated handoff. The receiving device still needs
-// control of the same authorized session, including after a restart.
+// the same authorized session, including after a restart.
 export class Exchange {
   private locker: Locker<Envelope[]>;
   private offers: Envelope[] = [];
@@ -93,7 +93,7 @@ export class Exchange {
       .filter((x) => x.target === device && rooms.has(x.scope))
       .map((x) => rooms.get(x.scope)!);
   }
-  // Caller checks the authenticated controller and its epoch on every chunk.
+  // Caller checks the authenticated device and the epoch on every chunk.
   request(m: any, device: string, room: Session) {
     requireThat(!!device && room.live && !room.ended && !room.lab && room.access === "control", 403, "view");
     requireThat(!this.broken, 503, "taskStorage");
@@ -131,6 +131,7 @@ export class Exchange {
         "format",
       );
       const target = this.stamp(m.target);
+      requireThat(!this.upload || this.upload.sender === device, 409, "busy");
       requireThat(
         !!target && !this.offers.some((q) => q.target === target && q.scope === scope),
         409,

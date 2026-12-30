@@ -868,8 +868,8 @@ class Serve(unittest.TestCase):
             selfhost.serve(execve=self.execve, system="linux")
         self.assertEqual(
             self.calls,
-            ["read", "lock", "prepare linux", "orphan", "tool bun", "unlock", "chdir " + str(self.root),
-             "flush stdout", "flush stderr", "execve"],
+            ["read", "lock", "prepare linux", "orphan", "tool bun", "chdir " + str(self.root),
+             "flush stdout", "flush stderr", "execve", "unlock"],
         )
         path, args, env, pipe, xfsz = self.exec
         self.assertEqual(path, "/opt/bun/bin/bun")
@@ -909,13 +909,13 @@ class Serve(unittest.TestCase):
             self.assertEqual(selfhost.serve(execve=self.execve, system="linux"), 75)
         self.assertIn("另一个启动或配置操作正在进行", sys.stderr.getvalue())
 
-    def test_failed_exec_after_unlock_is_a_configuration_error(self):
+    def test_failed_exec_is_a_configuration_error_and_frees_the_lock(self):
         def missing(path, args, env):
             self.calls.append("execve")
             raise FileNotFoundError(2, "No such file", path)
 
         self.assertEqual(selfhost.serve(execve=missing, system="linux"), 2)
-        self.assertLess(self.calls.index("unlock"), self.calls.index("execve"))
+        self.assertEqual(self.calls[-2:], ["execve", "unlock"])
 
 
 class Dispatch(unittest.TestCase):
@@ -2110,7 +2110,7 @@ print(d.PASSED)
             self.assertEqual(calls.count(prefix + "known_omp_version"), 1)
             self.assertEqual(calls.count(prefix + "require_bun"), 1)
             self.assertEqual(calls.count(prefix + "omp_version_hint"), 1)
-        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0", "19.8.6", "19.8.15"))
+        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0", "19.8.6", "19.8.15", "19.8.16"))
         for build in selfhost.TESTED_OMP:
             self.assertTrue(selfhost.known_omp_version("omp/" + build))
             self.assertIn(build, selfhost.omp_version_hint())
@@ -2328,7 +2328,7 @@ LINUX_FACTS = {
         "chmod -R go-w ~/.omp/agent/sessions",
         "没有系统沙箱",
     ],
-    "更新与回退": ["systemctl --user restart omp-pocket", "./omp-pocket stop", "./omp-pocket start", "./omp-pocket autostart on"],
+    "更新与回退": ["./omp-pocket stop", "./omp-pocket start", "./omp-pocket autostart on"],
     "彻底停用": ["./omp-pocket autostart off", "loginctl disable-linger", "任务计划程序", ".wslconfig"],
     "数据位置与备份": ["~/.config/omp-pocket/", "~/.local/share/omp-pocket/", "wsl --export", "wsl --unregister"],
     "安全与暴露面": ["powershell.exe", "/mnt/c", "[interop]", "[automount]", "17864", "12 个连接位", "metrics", "UNIX 套接字"],
@@ -2847,7 +2847,7 @@ class VerifyRunner(unittest.TestCase):
         labels = [s.label for s in steps]
         for name in (
             "format:check", "check", "setup:test", "install:test", "station:test", "mac:picker", "share:test", "mac:catalog", "mac:approval",
-            "mac:idle", "mac:questions", "project:test", "terminal:test", "upgrade:test", "e2e",
+            "mac:idle", "mac:back", "mac:questions", "project:test", "terminal:test", "upgrade:test", "e2e",
             "catalog:payload", "demo", "workflows", "mobile:work", "materials:test", "delivery:test", "terminal:chrome",
             "terminal:webkit", "workspace:pages", "mobile:continuity", "inbox:test", "approval:test",
             "native:mobile", "mac:browser", "duo:identity", "duo:reopen", "browser", "browser:webkit",  # PP-21
@@ -2855,7 +2855,7 @@ class VerifyRunner(unittest.TestCase):
         ):
             self.assertIn("bun run " + name, verify.LINUX_SUITE)
         qa = verify.qa_commands((APP / "docs/QA.md").read_text())  # PP-21: six phone suites moved over from NOT_RUN
-        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (48, 23, 71))  # 2.9.2 adds the diagram, result, input and lifecycle suites
+        self.assertEqual((len(verify.LINUX_SUITE), len(verify.LINUX_NOT_RUN), len(qa)), (49, 23, 72))  # 2.11.0 adds mac:back
         for label in verify.LINUX_SUITE + verify.QA_DESCRIBED + (
             "bun run linux:e2e",
             "bun run linux:real",
@@ -4622,7 +4622,7 @@ class VmChecks(unittest.TestCase):
 
         fakes = dict(LAB_DIR=here / "lab", PLANTED=planted, opk_exists=mock.Mock(return_value=exists),
                      opk_uid=mock.Mock(return_value=1001), run=run, processes=mock.Mock(return_value=[]),
-                     opk_tmp=lambda: sorted(tmp.iterdir()))
+                     opk_tmp=lambda uid=None: sorted(tmp.iterdir()))
         with mock.patch.multiple(checks, **fakes), contextlib.redirect_stdout(io.StringIO()):
             checks.lab_write("linger-boot.boot-id", "boot-9")
             if marker:

@@ -78,8 +78,8 @@ export function pickup(o: Options) {
                       "Check the outstanding delivery before trying again.",
                     )
                   : t(
-                      "交接未完成，请确认会话、设备与控制权。",
-                      "Check the session, device and control status, then try again.",
+                      "交接未完成，请核对会话与设备后再试。",
+                      "Check the session and device, then try again.",
                     ),
         );
         button(t("重新检查", "Check again"), "refreshIcon", open);
@@ -93,7 +93,7 @@ export function pickup(o: Options) {
     const user = o.catalog().client,
       s = o.room();
     if (!user?.control || !s || s.lab || s.access !== "control") {
-      toast(t("请先接手一条可控制的会话。", "Take control of a writable session first."));
+      toast(t("请先打开一条可写会话。", "Open a writable session first."));
       return;
     }
     clear();
@@ -215,8 +215,8 @@ export function pickup(o: Options) {
       }
       hint(
         t(
-          "可交接文字草稿、批注与验收进度。主机加密暂存 15 分钟。接收端需接手同一会话。原稿保留，不含附件和审批。",
-          "Share text, annotations and review progress. The host keeps an encrypted copy for 15 minutes. Take control of this session to import it. Originals stay here. Attachments and approvals are excluded.",
+          "可交接文字草稿、批注与验收进度。主机加密暂存 15 分钟。接收端需打开同一会话。原稿保留，不含附件和审批。",
+          "Share text, annotations and review progress. The host keeps an encrypted copy for 15 minutes. Open this session on the other device to import it. Originals stay here. Attachments and approvals are excluded.",
         ),
       );
       for (const p of directory.peers)

@@ -234,13 +234,12 @@ onLanguageChange(() => {
     });
   });
   desktops.forEach((d, i) => (d.alias = next.desktops[i].alias));
-  localClient.writer = msg("本地演示");
   samples.set("sample", msg("移动端示例"));
   if (samples.has("import")) samples.set("import", msg("样本导入"));
 });
 const archives = new Map<string, Room["rows"]>();
 const ui = createUI(send, () => location.reload(), true, undefined, localRequest);
-const localClient = { id: "", control: true, epoch: 1, writer: msg("本地演示"), connected: 1 };
+const localClient = { id: "", control: true, epoch: 1, connected: 1 };
 const update = () => {
   for (const s of rooms) {
     if (s.rows.length > 60) {
@@ -289,8 +288,8 @@ function readingLines() {
       ),
       -360000,
     ),
-    row("mac", msg("再看一下设备接管。"), -330000),
-    row("assistant", msg("iPad 接手后，手机仍能看对话。两边的草稿各自保留。"), -300000),
+    row("mac", msg("再看一下两台一起用。"), -330000),
+    row("assistant", msg("iPad 和手机可以同时操作。两边的草稿各自保留。"), -300000),
     row("mac", msg("先列出待核对的项目，等测试结果。"), -270000),
     row(
       "assistant",
@@ -305,7 +304,7 @@ function readingLines() {
     row(
       "assistant",
       msg(
-        "两台设备的草稿都在，互相看不到。\n\n| 检查项 | 结果 |\n| --- | --- |\n| 重复消息 | 0 条 |\n| 未发草稿 | 已保留 |\n| 设备接管 | 通过 |",
+        "两台设备的草稿都在，互相看不到。\n\n| 检查项 | 结果 |\n| --- | --- |\n| 重复消息 | 0 条 |\n| 未发草稿 | 已保留 |\n| 两台一起用 | 通过 |",
       ),
       -60000,
     ),

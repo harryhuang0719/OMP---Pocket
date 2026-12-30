@@ -3,7 +3,7 @@ import { isEnglish, quantity, msg } from "./locale.ts";
 import type { Catalog, Room } from "./ui.ts";
 import { roomRef, type Ticket } from "../src/shared.ts";
 import type { Activity } from "../src/activity.ts";
-import { asks, stateWord, waitsFor } from "./brief.ts";
+import { asks, resultKind, stateWord, waitsFor } from "./brief.ts";
 import { $ } from "./render.ts";
 
 // A summary is computed from authorized metadata at sync time. Store a
@@ -17,6 +17,7 @@ const ends = {
   finished: "is done",
   failed: "failed",
   stopped: "was stopped",
+  cut: "was interrupted",
 };
 type Found = { kind: keyof typeof ends; room: string; ref: string; at: number };
 function gather(since: number, tasks: Ticket[], events: Activity[], rooms: Room[], window?: ReturnWindow) {
@@ -38,7 +39,7 @@ function gather(since: number, tasks: Ticket[], events: Activity[], rooms: Room[
   for (const t of tasks) {
     if (!within(t) || known.has(key(t))) continue;
     known.add(key(t));
-    ended.push({ kind: t.kind, room: t.room, ref: t.ref, at: t.at });
+    ended.push({ kind: resultKind(t), room: t.room, ref: t.ref, at: t.at });
     files += t.count;
   }
   for (const e of events) {
@@ -69,13 +70,15 @@ export function awayCounts(...from: Parameters<typeof gather>) {
     count = (kind: Found["kind"]) => found.filter((x) => x.kind === kind).length;
   const done = count("finished"),
     failed = count("failed"),
-    stopped = count("stopped");
-  return { waiting: found.length - done - failed - stopped, done, failed, stopped, files };
+    stopped = count("stopped"),
+    cut = count("cut");
+  return { waiting: found.length - done - failed - stopped - cut, done, failed, stopped, cut, files };
 }
 export function awayLabel(counts: ReturnType<typeof awayCounts>) {
   return [
     counts.waiting ? counts.waiting + msg(" 条待处理") : "",
     counts.failed ? counts.failed + msg(" 项失败") : "",
+    counts.cut ? counts.cut + msg(" 项中断") : "",
     counts.stopped ? counts.stopped + msg(" 项停止") : "",
     counts.done ? counts.done + msg(" 项完成") : "",
     counts.files ? quantity(counts.files, " 份成果") : "",
@@ -105,7 +108,7 @@ export function awayText(
 ): string[] {
   const { found } = gather(since, tasks, events, rooms, window);
   const rank = (x: Found) =>
-    x.kind === "finished" || x.kind === "stopped" ? 2 : x.kind === "failed" ? 1 : 0;
+    x.kind === "finished" || x.kind === "stopped" ? 2 : x.kind === "failed" || x.kind === "cut" ? 1 : 0;
   const [first, ...rest] = found.sort((a, b) => rank(a) - rank(b) || b.at - a.at);
   if (!first) return [];
   const whom = name(first.room, first.ref);

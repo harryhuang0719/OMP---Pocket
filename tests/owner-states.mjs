@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
 import { hostLabel } from "./host-label.mjs";
+import { asks, enters } from "./pairing.mjs";
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 for (const en of [false, true]) {
@@ -124,10 +125,10 @@ for (const en of [false, true]) {
     });
     await p.addInitScript((language) => localStorage.setItem("pocket-language-v1", language), t("zh", "en"));
     await p.goto(origin);
-    await $("retry").tap();
+    await asks(p);
     await $("binding").waitFor();
     await order("lab", "pair", (await $("binding").textContent()).replaceAll(" ", ""));
-    await $("retry").tap();
+    await enters(p);
     await $("shell").waitFor();
     for (const name of [check, service, cleanup, summary, idle]) await order("lab", "omp", name);
     for (const name of [check, idle]) await order("lab", "project", t("样本项目", "Sample project"), name);
@@ -299,6 +300,20 @@ for (const en of [false, true]) {
     assert(await $("leaveRoom").isVisible(), "a tap meant for the other button left the session");
     await $("cancelLeave").tap();
     await reads("name", idle);
+
+    // The owner sends something and opens this at once. OMP begins only then.
+    const more = t("再看一遍", "Look again");
+    await order(idle, "stalls");
+    await $("input").fill(more);
+    await $("send").tap();
+    await p.waitForFunction(() => /发送中|Sending/.test(document.getElementById("pending").textContent));
+    await p.evaluate(() => document.getElementById("exitRoom").click());
+    await $("leaveRoom").waitFor();
+    assert(await $("finishOption").isHidden());
+    await order(idle, "owner", more, true);
+    await p.locator("#finishClose:enabled:not([data-cancel])").waitFor();
+    await $("cancelLeave").tap();
+    await order(idle, "ends", t("都看过了。", "I looked at all of it."));
     assert.deepEqual(errors, []);
     console.log(t("zh", "en") + ": one wording on every page, and it goes when the owner has answered — ok");
   } catch (e) {

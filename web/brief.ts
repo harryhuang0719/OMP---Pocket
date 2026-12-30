@@ -1,6 +1,8 @@
 import { isEnglish, msg, uiLabel, uiLocale } from "./locale.ts";
 import type { Now, Reason, Step } from "../src/brief.ts";
+import type { Ticket } from "../src/shared.ts";
 import type { Room } from "./ui.ts";
+import { hhmm } from "./render.ts";
 
 // One wording for what a task is doing: the bar under the title, the rows on
 // the home page and the notice after an error.
@@ -14,8 +16,11 @@ const states = {
   finished: "已完成",
   failed: "失败",
   stopped: "已停止",
+  cut: "已中断",
 } as const;
 export const stateWord = (kind: keyof typeof states) => msg(states[kind]);
+// A result by its kind. One that was stopped because OMP was closed has its own word.
+export const resultKind = (x: Pick<Ticket, "kind" | "cut">) => (x.cut ? "cut" : x.kind);
 type Held = Pick<Room, "waiting" | "question" | "now" | "asks" | "working">;
 // What an open session needs from its owner. Nothing while an answer is on its way.
 export function waitsFor(r: Held) {
@@ -58,6 +63,12 @@ export const whyLine = (kind: Reason, until?: number) =>
 // What the computer says about it in a whole sentence.
 export const noteLine = (notice = "", until?: number) =>
   [uiLabel(notice), back(until)].filter(Boolean).join(t("", " "));
+// What became of a session whose OMP was closed. `back`: Pocket takes it up again by itself.
+export const closedLine = (at: number, working: boolean, back: boolean) =>
+  t(
+    `OMP 在 ${hhmm(at)} 关闭${working ? "，这一轮没有做完" : ""}。`,
+    `OMP was closed at ${hhmm(at)}${working ? ", in the middle of a turn" : ""}.`,
+  ) + (back ? t("", " ") + msg("在 Mac 上重新打开这个会话，这里会自动接回。") : "");
 export function activityLine(now?: Now) {
   if (now?.retry)
     return (

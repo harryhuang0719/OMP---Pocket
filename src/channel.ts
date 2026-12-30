@@ -96,6 +96,7 @@ async function post(
   kid?: string,
   keepalive = false,
   peer?: string,
+  alive?: () => void,
 ) {
   if (peer && (!validOrigin(peer) || path !== "/v1")) throw new Error("origin");
   const id = crypto.randomUUID();
@@ -104,10 +105,22 @@ async function post(
   if (response.status === 401) throw new Ended("expired");
   if (response.status === 429) throw new Error("rate");
   if (!response.ok) throw new Error("network");
-  const data = await unbox(input, await response.text());
+  const data = await unbox(input, alive ? await listen(response, alive) : await response.text());
   if (data.reply !== id) throw new Error("wrong reply");
   if (data.error) throw new Refused(data.error);
   return data.value;
+}
+// The same as text(), and `alive` is called for every part that arrives.
+async function listen(response: Response, alive: () => void) {
+  alive();
+  const reader = response.body?.getReader();
+  if (!reader) return response.text();
+  const decoder = new TextDecoder();
+  for (let text = ""; ; alive()) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value, { stream: true });
+  }
 }
 function transmit(path: string, body: string, keepalive: boolean, peer?: string, signal?: AbortSignal) {
   return fetch(peer ? peer + "/peer/v1" : path, {
@@ -156,8 +169,8 @@ export async function pair(invite: string, origin = "", signal?: AbortSignal): P
 }
 export const sleeping = (keys: Keys, hold?: string[]) =>
   post("/v1", keys.input, keys.out, { op: "away", hold }, undefined, keys.kid, true, keys.peer);
-export const call = (keys: Keys, message: object, signal?: AbortSignal, origin = "") =>
-  post(origin + "/v1", keys.input, keys.out, message, signal, keys.kid, false, keys.peer);
+export const call = (keys: Keys, message: object, signal?: AbortSignal, alive?: () => void) =>
+  post("/v1", keys.input, keys.out, message, signal, keys.kid, false, keys.peer, alive);
 
 // Two fresh symmetric keys are wrapped to a single-use Mac public key.
 // Identity and delivery of the web code still rely on the Cloudflare-protected origin.
@@ -167,6 +180,7 @@ export async function enterTrial(
   identity?: CryptoKeyPair,
   resume?: string,
   peer?: string,
+  about: { kind?: string; by?: LoginBy } = {},
 ): Promise<Keys> {
   if (peer) {
     if (origin || !validOrigin(peer)) throw Error("origin");
@@ -204,6 +218,7 @@ export async function enterTrial(
     jwk: import("jose").JWK;
     host?: string;
     mux?: boolean;
+    names?: boolean; // This host wants to know what kind of device asks, and whether its owner tapped.
   };
   // Use the actual HTTPS origin in the browser. Local Unix-socket fixtures
   // run without an HTTPS location and receive their host in the challenge.
@@ -232,6 +247,7 @@ export async function enterTrial(
             ),
           ),
         ),
+        ...(challenge.names ? about : {}),
       }
     : {};
   const body = await new CompactEncrypt(
@@ -249,7 +265,11 @@ export async function enterTrial(
   const data = await unbox(input, reply);
   if (data.reply !== id || !Number.isSafeInteger(data.value?.expires)) throw new Error("reply");
   if (identity && data.value.pending && /^[A-F0-9]{8}$/.test(data.value.pending))
-    throw new AwaitingDevice(data.value.pending, data.value.expires);
+    throw new AwaitingDevice(data.value.pending, data.value.expires, data.value.others === true);
+  if (identity && data.value.refused === true) throw new RefusedDevice("refused");
+  if (identity && data.value.elsewhere === true) throw new OpenElsewhere("elsewhere");
+  if (identity && data.value.wait === true)
+    throw new OthersFirst(data.value.expires, data.value.paused === true);
   if (identity && data.value.terminal !== true) throw new Error("wrong service");
   return {
     delta: true,
@@ -270,10 +290,30 @@ export class AwaitingDevice extends Error {
   constructor(
     readonly code: string,
     readonly until: number,
+    readonly others = false, // A paired device can let this one in.
   ) {
     super("awaiting device");
   }
 }
+export class RefusedDevice extends Error {}
+// Another page of this browser is in use.
+export class OpenElsewhere extends Error {}
+// Why a page logs in: by itself, because its owner asks once more after a refusal, or because the owner
+// opens it here and may take over from another page of the same browser.
+export const loginBy = ["page", "ask", "open"] as const;
+export type LoginBy = (typeof loginBy)[number];
+// Another device is asking, or several were refused just now and nobody may ask until then.
+export class OthersFirst extends Error {
+  constructor(
+    readonly until: number,
+    readonly paused = false,
+  ) {
+    super("wait");
+  }
+}
+// All that a new device may say about itself. Its owner reads it before saying yes.
+export const deviceKinds = ["iPhone", "iPad", "Mac", "Android", "Windows", "Linux"] as const;
+export type DeviceKind = (typeof deviceKinds)[number];
 export async function newIdentity() {
   return await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
 }

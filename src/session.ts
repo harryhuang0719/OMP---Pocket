@@ -89,10 +89,15 @@ export function textOnly(input: unknown): string {
 const hash = (str: string) => createHash("sha256").update(str).digest("hex");
 export const NAME = "Pocket";
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// What is typed on this computer has no device.
+export const thisHost = "host";
+// A message that OMP did not get, or may not have got. `by`: the device that wrote it.
+type Kept = { id: string; text: string; uncertain: boolean; by?: string };
 
 // Persist intent before crossing the OMP boundary. A process restart can
 // restore a held queue for review, never a command that may have been sent.
 export interface Journal {
+  by(id: string): string | undefined;
   queue(old: Held[], next: Held[]): void;
   dispatch(p: { id: string; text: string }, queued: boolean, keepText: boolean): void;
   reply(id: string, observed: boolean): void;
@@ -163,6 +168,13 @@ export class Session {
     const answered =
       !!this.pending || this.queuedOnHost > 0 || (this.queue.items.length > 0 && !this.queue.paused);
     return !answered && this.brief.asks(this.tasking ? this.turnBegan : undefined);
+  }
+  get askedAt() {
+    return this.brief.askedAt;
+  }
+  // The owner leaves the question of this time at that, or takes that back. OMP is not told.
+  settle(at: number, value = true) {
+    if (this.brief.settle(at, value)) this.change();
   }
   // Is this the run in which OMP asked what is still open? Then its result carries the
   // question, whatever OMP has said or done by itself since.
@@ -446,7 +458,13 @@ export class Session {
     return this.waiting.size > 0;
   }
   get hasUnsettledInput() {
-    return !!(this.pending || this.saved || this.turnGuard || this.queue.items.length || this.queuedOnHost);
+    return !!(
+      this.pending ||
+      this.kept.length ||
+      this.turnGuard ||
+      this.queue.items.length ||
+      this.queuedOnHost
+    );
   }
   get resourceState(): "waiting" | "queued" | "busy" | undefined {
     if (this.needsInput) return "waiting";
@@ -460,7 +478,7 @@ export class Session {
       !this.busy &&
       !this.stream &&
       !this.runningTools.size &&
-      !this.saved &&
+      !this.kept.length &&
       this.queuedOnHost === 0
     );
   }
@@ -496,7 +514,7 @@ export class Session {
       this.brief.begin(); // A question goes with its conversation.
     }
     this.stream = "";
-    this.saved = null;
+    this.kept = [];
     this.notice = "";
     this.change();
   }
@@ -604,7 +622,6 @@ export class Session {
   private seen = new Set<string>();
   private receipts = new Map<string, Receipt>();
   private pending: Pending | null = null;
-  private saved: { id: string; text: string; uncertain: boolean } | null = null;
   private release?: ReturnType<typeof setTimeout>;
   private proofTimer?: ReturnType<typeof setTimeout>;
   private notice = "";
@@ -627,6 +644,15 @@ export class Session {
     private readonly selectedMac?: { macKey: string; project: string; windowId?: string },
   ) {}
   beforeClose?: () => void;
+  // Whether the OMP behind it still runs, where Pocket knows its process.
+  hostRuns?: () => boolean;
+  // OMP ended the connection, not Pocket.
+  cut = false;
+  hungUp() {
+    if (this.ended) return;
+    this.cut = true;
+    this.close();
+  }
   expire() {
     const now = Date.now();
     if (now < this.expires) return;
@@ -649,7 +675,7 @@ export class Session {
     clearTimeout(this.proofTimer);
     this.resetGuard();
     this.queue = { revision: 0, items: [] };
-    this.saved = null;
+    this.kept = [];
     this.live = false;
     this.ended = true;
     this.items.clear();
@@ -754,12 +780,15 @@ export class Session {
         clearTimeout(this.proofTimer);
         this.pending = null;
         this.notice = "";
-      } else if (this.saved?.uncertain && this.saved.text === text) {
-        receipt = this.saved.id;
-        this.receipts.get(receipt)!.status = "observed";
-        this.journal?.reply(receipt, true);
-        this.saved = null;
-        this.notice = "";
+      } else {
+        const late = this.doubtful(text);
+        if (late) {
+          receipt = late.id;
+          this.receipts.get(receipt)!.status = "observed";
+          this.journal?.reply(receipt, true);
+          this.kept = this.kept.filter((x) => x !== late);
+          this.notice = "";
+        }
       }
     } else if (e.type === "message") {
       const m = e.message;
@@ -810,10 +839,7 @@ export class Session {
   }
   receive(f: HostFrame) {
     if (this.ended) return;
-    if (f.t === "bye") {
-      this.close();
-      return;
-    }
+    if (f.t === "bye") return this.hungUp();
     if (f.t === "error") {
       if (!this.live || f.resync) return this.close();
       this.interrupted("uncertain");
@@ -1122,30 +1148,75 @@ export class Session {
     this.queue = { ...this.queue, paused: reason, revision: this.queue.revision + 1 };
     this.change();
   }
-  private interrupted(reason: Pause) {
+  // `tx`: the request to stop. What another device had lined up only waits.
+  private interrupted(reason: Pause, tx?: string) {
     this.resetGuard();
-    // A single unsent stop retains the existing "restore to composer" flow.
-    if (this.queue.items.length === 1 && reason === "stopped" && !this.saved?.uncertain) this.cancelQueued();
+    const { items, paused } = this.queue,
+      own = tx ? this.journal?.by(tx) === this.journal?.by(items[0]?.id ?? "") : !paused;
+    const by = this.journal?.by(items[0]?.id ?? "");
+    if (
+      items.length === 1 &&
+      reason === "stopped" &&
+      own &&
+      !this.kept.some((x) => x.uncertain && x.by === by)
+    )
+      this.cancelQueued();
     else this.pauseQueue(reason);
   }
-  // Manual /cancel withdraws the next message; revoking access drops all
-  // held work. Neither operation ever replays something that left the Mac.
-  cancelQueued(save = true) {
-    clearTimeout(this.release);
-    const old = this.queue.items;
-    if (!old.length) return;
-    const removed = save ? old.slice(0, 1) : old;
-    if (save) this.journal?.queue(old, old.slice(1));
-    for (const p of removed) this.receipts.get(p.id)!.status = "cancelled";
-    if (save && !this.saved?.uncertain) this.saved = { id: old[0].id, text: old[0].text, uncertain: false };
-    const items = old.slice(removed.length);
+  private kept: Kept[] = [];
+  private keep({ id, text }: Pending, uncertain: boolean) {
+    const by = this.journal?.by(id);
+    this.kept = [
+      ...this.kept.filter((x) => x.by !== by || x.uncertain !== uncertain),
+      { id, text, uncertain, by },
+    ];
+  }
+  private doubtful(text: string) {
+    return this.kept.find((x) => x.uncertain && x.text === text);
+  }
+  // The devices that sent these have lost their access. Nothing that left the Mac is replayed.
+  // `all`: no device is left to look after the queue.
+  withdraw(gone: (id: string) => boolean = () => true, all = false) {
+    const kept = this.kept.filter((x) => !gone(x.id));
+    if (kept.length < this.kept.length) {
+      this.kept = kept;
+      this.change();
+    }
+    const items = this.queue.items.filter((p) => !all && !gone(p.id));
+    if (items.length === this.queue.items.length) return;
+    for (const p of this.queue.items) if (!items.includes(p)) this.receipts.get(p.id)!.status = "cancelled";
     this.queue = {
+      ...(items.length ? this.queue : {}),
       items,
       revision: this.queue.revision + 1,
-      ...(items.length ? { paused: "manual" as const } : {}),
     };
     this.lastSend = { at: 0, hash: "" };
+    this.scheduleQueued();
     this.change();
+  }
+  // The device whose /cancel stopped the queue. When it has nothing left there, the others go on.
+  private waitsFor?: string;
+  // Manual /cancel withdraws the next message that this device wrote. What the others wrote goes on.
+  cancelQueued(own: (id: string) => boolean = () => true) {
+    const old = this.queue.items,
+      p = old.find((x) => own(x.id));
+    if (!p) return false;
+    clearTimeout(this.release);
+    const items = old.filter((x) => x !== p);
+    this.journal?.queue(old, items);
+    this.receipts.get(p.id)!.status = "cancelled";
+    this.keep(p, false);
+    const by = this.journal?.by(p.id),
+      more = items.some((x) => own(x.id)),
+      before = this.queue.paused,
+      mine = !!by && this.waitsFor === by;
+    const paused = more ? "manual" : items.length && !mine ? before : undefined;
+    if (more ? !before : mine) this.waitsFor = more ? by : undefined;
+    this.queue = { items, revision: this.queue.revision + 1, ...(paused ? { paused } : {}) };
+    this.lastSend = { at: 0, hash: "" };
+    this.scheduleQueued();
+    this.change();
+    return true;
   }
   changeQueue(revision: number, edit: QueueEdit) {
     this.expire();
@@ -1158,7 +1229,7 @@ export class Session {
     if (edit.kind === "replace") {
       requireThat(this.receipts.size < 1024, 429, "budget");
       requireThat(!this.pending || this.pending.text !== edit.text.trim(), 409, "repeat");
-      requireThat(!(this.saved?.uncertain && this.saved.text === edit.text.trim()), 409, "uncertain");
+      requireThat(!this.doubtful(edit.text.trim()), 409, "uncertain");
     }
     const next = applyQueueEdit(this.queue, edit);
     requireThat(next, 409, "queueStale");
@@ -1169,6 +1240,7 @@ export class Session {
       if (!this.receipts.has(p.id))
         this.receipts.set(p.id, { hash: hash("followUp\0" + p.text), status: "queued" });
     this.queue = next;
+    this.waitsFor = undefined;
     this.lastSend = { at: 0, hash: "" };
     this.scheduleQueued();
     this.change();
@@ -1208,14 +1280,7 @@ export class Session {
       this.receipts.get(p.id)!.status = "sending";
       // A prompt echo proves delivery, not completion. The next held item
       // must also wait for the host to start and then finish this turn.
-      this.turnGuard = { id: p.id };
-      this.startTimer = setTimeout(() => {
-        if (this.turnGuard?.id !== p.id || this.ended) return;
-        this.resetGuard();
-        this.pauseQueue("uncertain");
-        this.change();
-      }, 21000);
-      this.startTimer.unref();
+      this.guard(p.id);
       try {
         this.dispatchPrompt(this.pending);
       } catch {
@@ -1224,6 +1289,16 @@ export class Session {
       this.change();
     }, 220);
     this.release.unref();
+  }
+  private guard(id: string) {
+    this.turnGuard = { id };
+    this.startTimer = setTimeout(() => {
+      if (this.turnGuard?.id !== id || this.ended) return;
+      this.resetGuard();
+      this.pauseQueue("uncertain");
+      this.change();
+    }, 21000);
+    this.startTimer.unref();
   }
   private dispatchPrompt(p: Pending, images?: ImageContent[]) {
     this.dispatch({
@@ -1249,11 +1324,14 @@ export class Session {
       clearTimeout(this.proofTimer);
       this.receipts.get(p.id)!.status = "unknown";
       this.journal?.reply(p.id, false);
-      this.saved = { id: p.id, text: p.text, uncertain: true };
+      this.keep(p, true);
       this.pending = null;
     }
   }
-  snapshot() {
+  // `who`: the device that looks. A text that OMP did not get goes back to its writer only.
+  snapshot(who?: string) {
+    const own = this.kept.filter((x) => !who || !x.by || x.by === who || x.by === thisHost),
+      saved = own.find((x) => x.uncertain) ?? own.at(-1);
     const prompt = this.pendingQuestion()?.entry;
     // A paused run may also wait for something that has no id of its own.
     const jobs = this.awaited || (this.run === "open" && !this.retry ? 1 : 0);
@@ -1295,7 +1373,7 @@ export class Session {
       ...(this.queue.items.length
         ? { queue: { ...this.queue, items: this.queue.items.map((x) => ({ ...x })) } }
         : {}),
-      saved: this.saved ? { ...this.saved } : null,
+      saved: saved ? { id: saved.id, text: saved.text, uncertain: saved.uncertain } : null,
       notice: this.notice,
       ...(now ? { now } : {}),
       ...(this.notice === this.reasonText("quota") && this.brief.failure?.until
@@ -1330,33 +1408,39 @@ export class Session {
     const now = Date.now();
     if (action === "stop") {
       requireThat((this.working || this.loop || this.run === "open") && !this.stopRequested, 409, "idle");
-      this.interrupted("stopped");
+      this.interrupted("stopped", id);
       this.stopRequested = true;
       this.result = "stopped";
       this.paused = 0;
     } else {
       requireThat(!this.waiting.size && !this.stopRequested, 409, "waiting");
-      requireThat(!this.pending, 409, "pending");
+      requireThat(!this.pending || (action === "followUp" && !images?.length), 409, "pending");
       requireThat(!this.turnGuard || action === "followUp", 409, "pending");
-      if (action === "followUp" && (this.running || this.queue.items.length || this.turnGuard)) {
+      // Another device may have written a moment before.
+      const next =
+        action === "followUp" && (this.running || this.queue.items.length || this.turnGuard || this.pending);
+      if (next) {
         requireThat(!images?.length, 409, "busy");
         requireThat(this.queue.items.length < maxHeld, 409, "queueFull");
-        requireThat(!this.queue.items.some((x) => x.text === text), 409, "repeat");
+        requireThat(![this.pending, ...this.queue.items].some((x) => x?.text === text), 409, "repeat");
       }
       requireThat(!(now - this.lastSend.at < 3000 && this.lastSend.hash === hash(text)), 409, "repeat");
-      requireThat(!(this.saved?.uncertain && this.saved.text === text), 409, "uncertain");
+      requireThat(!this.doubtful(text), 409, "uncertain");
       this.lastSend = { at: now, hash: hash(text) };
-      if (action === "followUp" && (this.running || this.queue.items.length || this.turnGuard)) {
+      if (next) {
         const held: Held = { id, text, at: now, action, status: "queued" };
         this.journal?.queue(this.queue.items, [...this.queue.items, held]);
         this.receipts.set(id, { hash: digest, status: "queued" });
         this.queue = { ...this.queue, revision: this.queue.revision + 1, items: [...this.queue.items, held] };
+        // It waits until the turn of the one before it has begun and ended.
+        if (this.pending && !this.running && !this.turnGuard) this.guard(this.pending.id);
         this.scheduleQueued();
         this.change();
         return { status: "queued" as const, duplicate: false };
       }
       this.journal?.dispatch({ id, text }, false, !images?.length && !metadataOnly);
-      this.saved = null;
+      const by = this.journal?.by(id);
+      this.kept = this.kept.filter((x) => x.by !== by);
       this.pending = { id, text, at: now, action, status: "sending" };
       this.notice = "";
     }

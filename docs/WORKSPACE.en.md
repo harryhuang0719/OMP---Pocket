@@ -15,7 +15,7 @@
 3. Choose one connection method below. For your own domain, first prepare the hostname, team name, email, AUD and tunnel token with [steps 4–6 of the Mac guide](INSTALL.en.md#4-choose-your-own-domain). The wizard asks for them. Preview dependencies without installing anything with `./omp-pocket install --plan` for Cloudflare or `./omp-pocket install --plan private` for a private address.
 4. On a Mac, run `./omp-pocket install` from the extracted folder or double-click `Install Pocket.command`. macOS blocks the double-click the first time. The top of the [Mac guide](INSTALL.en.md) says how to allow it. The setup form is served temporarily on loopback. No browser? Run `./omp-pocket install --terminal` and select `cloud` or `private`. Keep passwords, tunnel tokens and provider keys out of the form. Check the list in the terminal and type `yes` to install missing tools.
 5. The installer checks existing executables first. [toolchain.json](../scripts/toolchain.json) lists supported upstream binaries and digests for Bun, OMP and the connector. The wizard pins OMP 19.8.6. The manual guides also cover 19.6.1. You only need one. Sign in to your own model provider. In a second terminal, run `omp` and ask for a reply of “OK”. Real model calls can cost money.
-6. Accept the start prompt or run `./omp-pocket start`. Use `./omp-pocket address` for your URL. Sign in from Safari and wait for Pocket before selecting **Share → Add to Home Screen**. Enable **Open as Web App**. Open that icon, request a device code and compare it on the computer with `./omp-pocket pair`. Use `./omp-pocket add iPad` for a second device. Try `/lab` first, then use `/new` for real work.
+6. Accept the start prompt or run `./omp-pocket start`. Use `./omp-pocket address` for your URL. Sign in from Safari and wait for Pocket before selecting **Share → Add to Home Screen**. Enable **Open as Web App**. Open that icon. It shows a device code. Compare it on the computer with `./omp-pocket pair`. Use `./omp-pocket add iPad` for a second device. Try `/lab` first, then use `/new` for real work.
 
 If a tool is missing after setup, use the manual instructions for your platform. The existing `setup`, `doctor`, `start` and `check` commands still work. Fresh installs run tools automatically in an isolated workspace. The host owner can separately authorize native sessions. Pair only devices you control.
 
@@ -42,7 +42,7 @@ Open a question or result from Home. Use **Next** to move through the current li
 - **To do** puts questions and results for review first. The host at the top is your destination. A list filter changes what you see. Check the terminal’s host name before sending. Approvals stay on the original computer.
 - **Sessions and Files** let you find a conversation by title, project or ID. Saved rows lead to the original record. Browsing history does not start another process. A single accessible file opens directly. On a wide iPad, keep the session list, terminal and preview side by side. Swap pane order or adjust the divider by dragging or using arrow keys. Narrow screens stack the panels.
 - **Terminal** is the icon at the top right. The shortcut bar keeps slash, Tab, arrows and Esc. Use `/home` to return, `/tasks` for this computer’s tasks and `/close` to close an idle Pocket window. If background work is still running there, Pocket tells you first. Terminals you started yourself stay open.
-- **One task only.** In a native window launched by Pocket, tap progress or use `/close` → **Close after this task succeeds**. This is off by default. Return to Home, switch sessions or leave the page. Pocket waits for a saved result and no viewers, drafts, transfers or pending input. With background work left, it waits until that ends. A reply that ends with a question keeps the window. Use `/close` to cancel. Failure, interruption, another turn, a controller change or a service restart cancels the choice. Notifications and ordinary idle cleanup stay as configured. Check `/tasks` for results and `/resume` for history.
+- **One task only.** In a native window launched by Pocket, tap progress or use `/close` → **Close after this task succeeds**. This is off by default. Return to Home, switch sessions or leave the page. Pocket waits for a saved result and no viewers, drafts, transfers or pending input. With background work left, it waits until that ends. A reply that ends with a question keeps the window. Use `/close` to cancel. Failure, interruption, another turn, removing the device that chose it or a service restart cancels the choice. Notifications and ordinary idle cleanup stay as configured. Check `/tasks` for results and `/resume` for history.
 
 **Diagrams** appear in place as soon as OMP finishes an `svg`, `mermaid` or `mmd` block. Tap to zoom and tap again to fit. Choose **Source** to inspect the code. Copy code always takes the original source. Rendering stays on your device. Unsupported or unsafe content stays as code. If a diagram extends beyond the initial preview, choose **Load full reply**. Send “Diagram example” in the offline terminal to try it.
 
@@ -61,18 +61,53 @@ A trusted page retries on foreground or network return. After a host restart it 
 
 - `http` and `https` addresses in a reply open in a new window when you tap them. Pocket contacts nothing before that and loads no outside images. If the words of a link hide where it leads, the site’s name stands next to them. Addresses of the computer itself, such as `localhost`, stay plain text.
 - A file that a reply gives as a link, or as code with its folder, opens in Pocket’s preview. The back arrow returns to the conversation. You can quote it, share it or save the original. Refresh to get a newer version.
-- Only files that this reply names and that are inside this session’s folder can be opened. Hidden files and files named like passwords or keys can’t. Pocket says why. The limit is 48 MB. The types are those of `/get`, plus HTML as source text. Read-only devices can’t open files.
+- Only files that this reply names and that are inside this session’s folder can be opened. Hidden files and files named like passwords or keys can’t. Pocket says why. The limit is 48 MB. The types are those of `/get`, plus HTML as source text. Read-only sessions can’t open files.
 
 ## Finished tasks
 
 Tap a finished task or its alert. If the session is open, still ends with that result and there is no file or code change to show, you go straight to the start of that reply. Otherwise the saved result opens.
+
+## Several devices at once
+
+Pair up to four browsers and use them side by side. No device signs another one out, and none has to take control first.
+
+**Add a device.** Sign in on the new phone, iPad or computer. It shows an eight-character code. Open Pocket on a device you already paired. **iPad wants to join** appears at the top with a code. If both codes match, tap **Allow**, and the new device opens by itself within seconds. If they differ, or you are not adding a device, tap **Decline**.
+
+- Safari on an iPhone or iPad suggests the Home Screen first. The new icon shows its code at once. To pair the tab itself, tap **Request device code**.
+- If nothing appears at the top, close the keyboard and any open panel.
+- A device is named after what it is, such as iPhone or iPad. Change that on the computer with `./omp-pocket rename DEVICE_ID NEW_NAME`.
+- For the first device, or without a paired one at hand, run `./omp-pocket pair` on the computer.
+- A page opened from another computer’s workbench cannot allow a new device. Use this computer’s own address.
+- A pairing lasts 30 days. Renew it the same way.
+
+**While several are in use**
+
+- Replies, queued messages and **Pending** are the same on every device. What you read or answer on one is read or answered on all of them.
+- Drafts, annotations and answers you have not submitted stay on the device where you wrote them. Use `/relay` to send a draft across.
+- Messages sent from two devices at the same moment run one after the other. The computer transcribes one recording at a time.
+- `/cancel` takes back the first queued message of the device you type it on. If you stop a task, what another device had lined up waits in the paused queue.
+- A session in which another device has an unsent draft or attachment is not closed. Send or clear it there first.
+- A computer that still runs Pocket 2.11 or older lets one device act at a time. Open `/tasks` and tap **Use this device instead**, or update that computer.
+- `./omp-pocket devices` lists the devices and which of them are connected. `./omp-pocket revoke DEVICE_ID` removes one, together with the messages it still had in a queue. The others go on.
+
+**Clear Pending with one tap.** Open `/tasks` and tap **Mark all caught up**. New results and replies that end with a question leave the list. Questions and approvals that OMP waits for stay, and so do paused queues. **Undo** in the same place brings everything back.
+
+## When OMP is closed
+
+After a restart of the computer, or when a terminal window or OMP is closed, your phone says that the session was closed and at what time. A turn that was still running is marked **Interrupted**, and devices with alerts get one.
+
+Open the same session on the computer again, for example with `omp --resume`. If it was open on your phone, it comes back within seconds, with your unsent text in the draft. Pocket does not open OMP for you and does not continue the interrupted task. Ask for it in the session.
+
+- This covers native sessions that you opened from `/mac` and whose OMP connects to Pocket again, up to 12 of them, for up to 24 hours. A window shared with `/attach` has to be shared again.
+- Sessions that you disconnected on the phone or stopped sharing with `/collab stop` stay away, and nothing is marked as interrupted.
+- Attachments do not come back. Add them again.
 
 ## Diagram markup and long replies
 
 - Open a diagram full screen, choose **Mark up** and drag to mark up to nine regions. Or use **By %** to enter positions and sizes relative to the full image, measured from the top left. Switch numbers to edit the notes. Pan or zoom with two fingers. Toggle markup off to pan with one finger. Clearing marks can be undone.
 - **Export** saves the full PNG with numbered boxes. Notes are included in the draft, not printed on the PNG. **Ask** adds the image, coordinates, notes and source time to your existing draft in the same writable session. Nothing is uploaded until you send. Close the viewer to discard unstaged marks.
 - Choose **Load full reply** in a conversation, Reader, preview or `/artifacts` to read beyond the initial 6,000 characters (32,000 for diagrams). Cancel or retry without losing the preview. The offline terminal accepts “Long reply example”.
-- Only the controller can request the rest of a completed reply, in chunks of up to 32,768 UTF-16 units. The limit per reply is 262,144 units. The host keeps at most 6 MiB of extra text per session in memory. Older or larger replies, tests and read-only sessions may only have previews. Switching sessions, going offline, clearing the screen or losing control drops expanded text from the page.
+- Each paired device can request the rest of a completed reply, in chunks of up to 32,768 UTF-16 units. The limit per reply is 262,144 units. The host keeps at most 6 MiB of extra text per session in memory. Older or larger replies, tests and read-only sessions may only have previews. Switching sessions, going offline or clearing the screen drops expanded text from the page.
 
 ## Usage and voice input
 
@@ -80,11 +115,11 @@ Tap the context meter or enter `/usage` or `/usage show`. Pocket does not start 
 
 - **Account limits** come from the selected host's `omp usage`, which may contact your configured providers. Windows, remaining balances, warnings at 10% or below and reset times appear when available. A past reset requires a refresh. Numbers identify accounts within this report only. Pocket does not guess the active account or send account IDs, emails, organization IDs or the raw report to the browser. Results are cached for 60 seconds; manual checks within 10 seconds reuse the last result. OMP can cache reports independently. Refresh does not clear the host cache. Check each account’s fetch time. No polling.
 - **Session usage** comes from workspace statistics, the selected native snapshot plus subsequent messages, or only messages seen since attaching a shared session. Model steps include tool calls and are not a count of billed requests. Cached tokens may overlap input. Cost is an estimate. A dash means unknown, not zero.
-- **Context** is the current model window, not lifetime usage. Observers, read-only sessions, labs and older hosts only show the context the host already reported. The offline demo uses examples.
+- **Context** is the current model window, not lifetime usage. Read-only sessions, labs and older hosts only show the context the host already reported. The offline demo uses examples.
 
-For a voice draft, choose the microphone, the session menu or `/voice` in a writable session you control. Check the destination computer. **Record** asks for microphone permission. Stop within 60 seconds or let Pocket stop it. You can also select an audio file your browser can decode, up to 60 seconds and 12 MB. Use WAV if the browser cannot determine the duration.
+For a voice draft, choose the microphone, the session menu or `/voice` in a writable session. Check the destination computer. **Record** asks for microphone permission. Stop within 60 seconds or let Pocket stop it. You can also select an audio file your browser can decode, up to 60 seconds and 12 MB. Use WAV if the browser cannot determine the duration.
 
-Only **Transcribe** sends encrypted audio to that computer for offline recognition. Keep Pocket in the foreground until the transcript is ready. Retry explicitly if disconnected. Locking the phone, leaving the page, switching sessions or losing control cancels transcription and clears the audio, with a note when you return. A finished transcript goes into the draft instead. Nothing is sent. If the draft can’t take it, open voice input in this session again to get it back. Closing the panel yourself or choosing **Start over** clears both. Pocket pipes audio to a short-lived local worker without creating an audio file. Closing or backgrounding cancels it. After a network loss, the worker stops about 5–6 seconds after the last renewal. If a transcript is too long, record shorter clips. Review and edit the transcript before choosing **Add to draft**. Existing text and attachments stay in place. The 2,000-character limit applies to the combined draft. Normal draft storage applies once added. Sending is a separate action.
+Only **Transcribe** sends encrypted audio to that computer for offline recognition. Keep Pocket in the foreground until the transcript is ready. Retry explicitly if disconnected. Locking the phone, leaving the page or switching sessions cancels transcription and clears the audio, with a note when you return. A finished transcript goes into the draft instead. Nothing is sent. If the draft can’t take it, open voice input in this session again to get it back. Closing the panel yourself or choosing **Start over** clears both. Pocket pipes audio to a short-lived local worker without creating an audio file. Closing or backgrounding cancels it. After a network loss, the worker stops about 5–6 seconds after the last renewal. If a transcript is too long, record shorter clips. Review and edit the transcript before choosing **Add to draft**. Existing text and attachments stay in place. The 2,000-character limit applies to the combined draft. Normal draft storage applies once added. Sending is a separate action.
 
 **Optional setup:** Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first and work as the user running Pocket. If `umask` prints `0002` on Ubuntu, run `umask 022` before you start. Run `uv tool install --managed-python --python 3.12 mlx-qwen3-asr` on Apple Silicon or `uv tool install --managed-python --python 3.12 qwen-asr` on Ubuntu / WSL2. Then run `uvx hf download Qwen/Qwen3-ASR-0.6B` and keep the default `~/.cache/huggingface/hub` cache. These setup steps need internet access. Skip them if voice input already works. Keep the default protected paths: `~/.local/share/uv/tools/mlx-qwen3-asr/bin/python` on Mac, `~/.local/share/uv/tools/qwen-asr/bin/python` on Linux. Protected means that only you can write there. If Pocket still asks you to install, run the install command again, then `chmod go-w ~/.local ~/.local/share ~/.cache` and `chmod -R go-w ~/.local/share/uv ~/.cache/huggingface`. Restart Pocket. Pocket does not download weights or use a cloud fallback. Keyboard dictation is a separate option handled by your operating system.
 
@@ -92,7 +127,7 @@ Only **Transcribe** sends encrypted audio to that computer for offline recogniti
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.10.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.12.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 
@@ -119,13 +154,13 @@ When OMP reports child activity, Team and `/progress` show the role, state, elap
 
 **After a disconnect**, return to Team on the original device and check each receipt. Earlier prompts can keep running when a later send stops the batch. Open the original session before retrying any unconfirmed prompt. Use `/recover` to check individual commands or recover text as a draft. Pocket never resends the group automatically. If no matching receipt appears, inspect each destination first.
 
-Assignments share the host’s 256-entry recovery log. Each destination takes one entry, kept for up to seven days. Only the originating device in control can view this grouping. Ordinary session visibility still applies. Unsubmitted plans stay in the current page. Copy them before reloading or changing controllers.
+Assignments share the host’s 256-entry recovery log. Each destination takes one entry, kept for up to seven days. Only the device that sent them can view this grouping. Ordinary session visibility still applies. Unsubmitted plans stay in the current page. Copy them before reloading.
 
 **Only a few lines visible after folding a Duo?** With the keyboard open, Safari can leave its address bar partway up the page. Pocket reduces the workspace to keep the input and Send button visible. Try dismissing the keyboard before continuing. For frequent use, open your paired Home Screen app. Keep the original icon and site data.
 
 ## Connect a second computer
 
-Install 2.1 on both computers. Keep separate addresses, logins, OMP installations and device permissions. Test login to both sites first. Replace the example origins below with HTTPS addresses you control.
+Install the current version of Pocket on both computers. Keep separate addresses, logins, OMP installations and device permissions. Test login to both sites first. Replace the example origins below with HTTPS addresses you control.
 
 On the computer serving your main icon, run
 
@@ -152,10 +187,10 @@ To disconnect, run `./omp-pocket hosts deny https://main.example.com` on the des
 
 Open [Task receipts and host resources](STATUS.en.md) for connection checks and idle windows. `/recover` lists up to seven days of records tied to the original device and session. The host retains at most 256 records. Finished tasks drop their command text from this log. OMP keeps its own conversation history. Queued, failed or uncertain text can remain encrypted on the host. Keep passwords and secrets out of prompts.
 
-- **Two devices reconnecting together**. The first device back may have control. If the original device shows **Viewing**, use **Take control** there and return to `/recover`. Another device cannot recover your private queue, even with control of the host.
+- **Two devices reconnecting together**. Open `/recover` on the original device. Only the device that sent a queued message can recover it. The others don’t see it.
 - **Held queue**. Reopen the original session and choose **Restore as paused**. Check the order in `/queue` and explicitly resume.
 - **Delivery uncertain**. Check the original conversation and files first. To retry, recover the draft, review it and send it yourself. Pocket never automatically resends an ambiguous message.
-- **Device handoff**. Type `/relay` in the original conversation and choose a paired recipient. Pocket holds an encrypted copy on that host for 15 minutes. Take control on the recipient and import it in the same session. Resolve conflicts with existing drafts first. Import does not submit a message, transfer attachments or grant permissions. The sender can withdraw a pending copy.
+- **Device handoff**. Type `/relay` in the original conversation and choose a paired recipient. Pocket holds an encrypted copy on that host for 15 minutes. Open the same session on the recipient and import it there. Resolve conflicts with existing drafts first. Import does not submit a message, transfer attachments or grant permissions. The sender can withdraw a pending copy.
 - **Storage warning**. Keep the original files and check space, ownership and backups on the host. Keep keys with their encrypted files. Recovery cannot revive a terminated model process.
 
 ## Upgrade and roll back

@@ -34,7 +34,7 @@ export function turns(o: {
     queueStale: msg("队列已变化，请核对当前顺序。"),
     uncertain: msg("上次操作未确认，请先核对 Mac 记录。"),
     busy: msg("请等待 Mac 处理当前操作。"),
-    stale: msg("控制权已变化。"),
+    stale: msg("连接已变化，请再试一次。"),
     input: msg("该内容不能在此会话执行。"),
     format: msg("请检查消息内容或长度。"),
     repeat: msg("队列里已有相同的任务。"),
@@ -71,7 +71,6 @@ export function turns(o: {
     if (q.paused)
       return {
         manual: msg("队列已暂停。核对后点继续。"),
-        takeover: msg("控制设备已更换。请核对待发任务。"),
         failed: msg("上一轮失败，请先核对结果。"),
         stopped: msg("本轮已停止，未发出的任务已保留。"),
         uncertain: msg("送达状态不明。请先核对 Mac 上一轮的结果。"),
@@ -242,7 +241,7 @@ export function turns(o: {
     text.setSelectionRange(text.value.length, text.value.length);
   }
   function open() {
-    if (!identity() || panel.open) return toast(msg("请在持有控制权的设备打开可写会话。"));
+    if (!identity() || panel.open) return toast(msg("请先打开一条可写会话。"));
     o.prepare();
     reset();
     scope = identity();
@@ -257,8 +256,13 @@ export function turns(o: {
     confirm = false;
     draw();
   }
-  function saveEdit() {
+  async function saveEdit() {
     if (!selected || busy || ime || save.disabled) return;
+    const { id } = selected,
+      waits = () => !!state()?.paused && selected?.id === id && state()!.items.some((p) => p.id === id);
+    // Another device may have let the queue go on. What is saved here still waits for "resume".
+    if (!state()?.paused && !(await mutate({ kind: "pause" }))) return;
+    if (!waits()) return;
     const skill = skillEcho(selected.text),
       value = text.value.trim();
     void mutate({

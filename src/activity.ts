@@ -14,6 +14,8 @@ export type Activity = {
   // A finished run whose reply waits for the owner, or only adds to a result reported before.
   asks?: true;
   adds?: true;
+  // A stopped run that nobody stopped: its OMP is gone.
+  cut?: true;
   // A started run that nobody asked for: OMP went on by itself.
   own?: true;
   // Progress with nothing new, and for how many minutes. How long, in ms, it is worth showing.
@@ -127,6 +129,10 @@ export class ActivityLog {
     this.running.delete(state.id);
     const idle = !state.working && !state.waiting && !state.stopping;
     if (idle && job.ending !== undefined) this.record(state, job, state.result ?? job.result ?? "finished");
+  }
+  // OMP was closed in the middle of this run. Its session has left the feed, so this is told, not kept.
+  interrupted({ room, start, steps }: { room: string; start: number; steps: number }, at: number): Activity {
+    return { room, kind: "stopped", cut: true, at, start: start || at, steps, seq: ++this.counter };
   }
   sample(states: State[]) {
     const now = this.clock();

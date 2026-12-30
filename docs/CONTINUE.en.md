@@ -14,7 +14,7 @@ Open `OMP-Pocket.html` from the extracted ZIP. The examples run offline. Reload 
 
 <img src="showcase/flow-en.webp" width="345" alt="The date question has an unsent answer. The left arrow returns to To do and Next shows four other items.">
 
-**Next never submits an answer, grants approval or resumes a paused queue.** Text and single-choice drafts stay in this page for the same question and controller. Multi-select changes sync individually with OMP. Check the state it confirms.
+**Next never submits an answer, grants approval or resumes a paused queue.** Text and single-choice drafts stay in this page for the same question. Multi-select changes sync individually with OMP. Check the state it confirms.
 
 ### Set text size once
 
@@ -42,6 +42,6 @@ Starting in the middle moves forward, then wraps to the beginning once. The numb
 
 ## When the connection changes
 
-Typing while Pocket checks the next item cancels that jump. After a controller change, disconnect, host switch or reload, start again from the list. Save any unsent answers before leaving the page. The return position and item order stay in memory for this visit. They never go into the project shelf or a model request.
+Typing while Pocket checks the next item cancels that jump. After a disconnect, host switch or reload, start again from the list. Save any unsent answers before leaving the page. The return position and item order stay in memory for this visit. They never go into the project shelf or a model request.
 
 On a share-only host, use Home to work with sessions already shared. Use [`/attach`](SHARING.en.md) for a single window. Check the active host before opening [Project hub](HUB.en.md) or reviewing [task receipts](STATUS.en.md).

@@ -92,7 +92,7 @@ function state(i: DashboardItem) {
     case "ready":
       return t("就绪", "Ready");
     default:
-      return stateWord(i.state);
+      return stateWord(i.cut ? "cut" : i.state);
   }
 }
 function phaseLabel(s: WorkState) {
@@ -156,7 +156,7 @@ function localBoard(rooms: Room[], catalog: Catalog, demo: boolean): HostBoard {
                   : r.queue?.items.length
                     ? "queued"
                     : "ready",
-        at: r.progress?.start ?? r.rows.at(-1)?.at ?? 0,
+        at: r.progress?.start ?? r.rest ?? r.rows.at(-1)?.at ?? 0,
         steps: r.progress?.steps ?? 0,
         files: catalog.library?.outputs?.[r.id]?.total ?? 0,
         queue: r.queue?.items.length,
@@ -384,7 +384,6 @@ export function station(o: Props) {
       return true;
     },
     recover: () => show("work"),
-    claim: () => go("tasks"),
     start: () => show("sessions"),
     request: o.ask,
     status: (label) => {
@@ -421,7 +420,6 @@ export function station(o: Props) {
     },
     row: (item) => row({ host: local, item }),
     fallback: () => go("projects"),
-    claim: () => go("tasks"),
     share: () => go("mac"),
   });
   function listPlace(): ListPlace | undefined {
@@ -1051,15 +1049,6 @@ export function station(o: Props) {
         );
       }
       if (local.status === "loading") note(content, t("正在同步…", "Syncing…"));
-      if (local.board && !local.board.host.control)
-        content.append(
-          link(
-            t("接手控制", "Take control"),
-            "phoneIcon",
-            () => go("tasks"),
-            t("目前仅同步查看", "Viewing only"),
-          ),
-        );
       for (const h of available)
         if (h.status === "login" || h.status === "offline")
           content.append(
@@ -1277,6 +1266,12 @@ export function station(o: Props) {
       }),
     );
   }
+  // A computer with an older Pocket lets a single device act, and this is not the one.
+  function unavailable() {
+    if (o.catalog().client?.control === false && local.status === "online")
+      content.append(link(t("改由这台设备操作", "Use this device instead"), "phoneIcon", () => go("tasks")));
+    else note(content, t("正在检查主机连接。", "Checking the host connection."));
+  }
   function create() {
     const list = [local, ...others()];
     groupTitle(content, t("选择执行主机", "Run on"));
@@ -1288,9 +1283,7 @@ export function station(o: Props) {
       };
     }
     if (!local.board?.host.control) {
-      if (local.status === "online")
-        content.append(link(t("接手控制", "Take control"), "phoneIcon", () => go("tasks")));
-      else note(content, t("正在检查主机连接。", "Checking the host connection."));
+      unavailable();
       return;
     }
     const native = local.board.host.native;
@@ -1379,7 +1372,7 @@ export function station(o: Props) {
       return;
     }
     if (!selected()?.control) {
-      content.append(link(t("接手控制", "Take control"), "phoneIcon", () => go("tasks")));
+      unavailable();
       return;
     }
     if (!page) {
@@ -1663,7 +1656,7 @@ export function station(o: Props) {
           current &&
           result.items.some((i) => i.state === "question" || (i.unread && i.files === 1))
         ) {
-          // Read short details only when the controlling device opens the active
+          // Read short details only when the page opens the active
           // task list. Never poll document names or question text across hosts.
           const hints = (await o.ask({ op: "inbox", epoch: current.epoch }).catch(() => undefined)) as
             | InboxHints

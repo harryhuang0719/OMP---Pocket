@@ -30,12 +30,15 @@ def api(path="/state",**data):
         if r.status!=200:raise ValueError(d.get("error","local"))
         return d
     finally:c.close()
+LABEL=r'[\w .-]{1,32}'
+def known_device(ident):
+    return any(x["id"]==ident for x in api().get("devices",[]))
 def authorize(code="",add=False,label=""):
     state=api()
     if not state["pending"]:
         print(ui("当前没有待核对的申请。请用手机 Safari 打开 ", "No pending request. In Safari on your phone, open ")+url())
         selfhost.phone_steps()
-        if state["enrolled"]:print(ui("已有受信设备。", "You already have a trusted device."))
+        if state["enrolled"]:print(ui("已有受信设备。新设备登录后，也可以在已配对的设备上点「允许」。", "You already have a trusted device. After a new device signs in, you can also tap Allow on a paired one."))
         return
     if not code:
         print(ui("请输入新设备屏幕的 8 位编号。邮箱验证码只填写在 Cloudflare 登录页。", "Enter the eight characters on the new device. Use email PINs only on the Access sign-in page."))
@@ -51,7 +54,7 @@ def authorize(code="",add=False,label=""):
         print(ui("设备编号不一致，未绑定。", "Device code mismatch. Nothing paired."));sys.exit(2)
     if add and "devices" not in state:raise ValueError(host_ui("请先更新 Mac 服务，保留原设备。", "Update the service on your Mac first to keep your paired devices."))
     if add and len(state["devices"])>=4:raise ValueError(ui("最多四台设备，请先从 devices 列表撤销不再使用的设备。", "Four devices already paired. Use devices and revoke an unused one first."))
-    if label and not re.fullmatch(r'[\w .-]{1,32}',label):raise ValueError(ui("请使用 1 到 32 位简短设备名。", "Use a device name of 1–32 characters."))
+    if label and not re.fullmatch(LABEL,label):raise ValueError(ui("请使用 1 到 32 位简短设备名。", "Use a device name of 1–32 characters."))
     api("/approve",code=code,add=add,**({"label":label} if label else {}))
     print(ui("已绑定。回到手机输入 /lab 测试收发，或输入 /notify 开启通知并发送测试通知。", "Paired. Try /lab on your phone, or use /notify to enable alerts and send a test."))
 def resolve(state,selector):
@@ -327,7 +330,7 @@ def main():
         print("./omp-pocket  version | doctor | setup | start | address | check | status | pair | reject | revoke | stop")
         if selfhost.SYSTEM=='linux':
             print(ui("              doctor --summary   只显示本机检查摘要，便于反馈", "              doctor --summary   Local check summary for sharing"))
-        print(ui("              add [设备名称] | devices | revoke <设备ID> | native on/off/status | skills [关键词]", "              add [device name] | devices | revoke <device ID> | native on/off/status | skills [filter]"))
+        print(ui("              add [设备名称] | devices | rename <设备ID> <名称> | revoke <设备ID> | native on/off/status | skills [关键词]", "              add [device name] | devices | rename <device ID> <name> | revoke <device ID> | native on/off/status | skills [filter]"))
         print(ui("              project list | project add 目录 [--name 名称] | project remove 名称", "              project list | project add folder [--name name] | project remove name"))
         print(ui("              share | view <编号> | resume <编号> | mac [编号] | menu | autostart on/off/status", "              share | view <id> | resume <id> | mac [id] | menu | autostart on/off/status"))
         return 0
@@ -364,15 +367,20 @@ def main():
     if op=='devices':
         state=api()
         for d in state.get("devices",[]):
-            print(d['id']+'   '+safe(d['label'])+'   '+(ui('可控制   ', "Control    ") if d['writing'] else '')+datetime.fromtimestamp(d['expires']/1000).strftime(ui('%Y-%m-%d 到期', "Expires %Y-%m-%d")))
+            print(d['id']+'   '+safe(d['label'])+'   '+(ui('已连接   ', "Connected  ") if d.get('connected') else '')+datetime.fromtimestamp(d['expires']/1000).strftime(ui('%Y-%m-%d 到期', "Expires %Y-%m-%d")))
         if not state.get("devices"):print(ui("没有可列出的设备。", "No paired devices."))
         return
     if op=='add':authorize(add=True,label=' '.join(args[1:]));return
     if op=='pair':authorize(''.join(args[1:]),add=len(args)>1);return
+    if op=='rename':
+        if len(args)<2 or not known_device(args[1]):raise ValueError(ui("请用 ./omp-pocket devices 核对设备 ID", "Run ./omp-pocket devices to check the device ID"))
+        label=' '.join(args[2:])
+        if not re.fullmatch(LABEL,label):raise ValueError(ui("请使用 1 到 32 位简短设备名。", "Use a device name of 1–32 characters."))
+        api('/rename',id=args[1],label=label);print(ui("已改名。", "Device renamed."));return
     if op=='reject':api('/deny');print(ui("已拒绝待处理的设备申请。", "Pending request rejected."));return
     if op=='revoke':
         if len(args)>1:
-            if len(args)!=2 or not any(x["id"]==args[1] for x in api().get('devices',[])):raise ValueError(ui("请用 ./omp-pocket devices 核对设备 ID", "Run ./omp-pocket devices to check the device ID"))
+            if len(args)!=2 or not known_device(args[1]):raise ValueError(ui("请用 ./omp-pocket devices 核对设备 ID", "Run ./omp-pocket devices to check the device ID"))
             api('/forget',id=args[1]);print(ui("已撤销指定设备。", "Device revoked."));return
         api('/forget');print(host_ui("已撤销全部设备信任和连接。Mac 上的任务继续运行。", "Device trust and connections revoked. Mac tasks continue."));return
     if op=='share':print("/collab "+api()['relay']);return

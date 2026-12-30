@@ -27,15 +27,27 @@ export function rememberPreference() {
     return false;
   }
 }
-export function rememberedRoom(catalog: Catalog, rooms: Room[]) {
-  if (!catalog.client?.control || !rememberPreference()) return;
+// The session this device had on its page last.
+export function lastPlace() {
+  if (!rememberPreference()) return "";
   try {
-    const id = localStorage.getItem(lastKey);
-    if (id)
-      return rooms.find(
-        (room) => catalog.library?.reviewScopes?.[room.id]?.id === id && room.access === "control",
-      );
-  } catch {}
+    return localStorage.getItem(lastKey) ?? "";
+  } catch {
+    return "";
+  }
+}
+export function rememberedRoom(catalog: Catalog, rooms: Room[]) {
+  const id = catalog.client?.control && lastPlace();
+  if (id)
+    return rooms.find(
+      (room) => catalog.library?.reviewScopes?.[room.id]?.id === id && room.access === "control",
+    );
+}
+// The same when its OMP was closed.
+export function rememberedAway(catalog: Catalog) {
+  const id = catalog.client?.control && lastPlace();
+  const away = id && catalog.awaited?.find((a) => a.id === id);
+  return away ? { ref: away.ref, scope: away.id } : undefined;
 }
 
 export function reading(o: {
@@ -85,7 +97,8 @@ export function reading(o: {
   const owner = () =>
     o.online() && o.catalog().client?.control ? (o.demo ? "demo" : o.catalog().client!.id) : "";
   const scope = (r?: Room) => {
-    if (!owner() || !r || r.lab || r.access !== "control") return "";
+    // A place in a session, or a count of what is new there, needs its text.
+    if (!owner() || !r || r.lab || r.access !== "control" || r.rest !== undefined) return "";
     return o.demo ? "demo-" + r.id : (o.catalog().library?.reviewScopes?.[r.id]?.id ?? "");
   };
   const identity = () => (owner() ? JSON.stringify([owner(), o.catalog().client?.epoch]) : "");

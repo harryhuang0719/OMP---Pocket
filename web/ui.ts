@@ -4,7 +4,7 @@ import { station } from "./station.ts";
 import { pickup } from "./pickup.ts";
 import { scoped, activeSite, siteName } from "./sites.ts";
 import { usageVersion } from "../src/usage-types.ts";
-import { lifecycleVersion, type FinishView } from "../src/lifecycle.ts";
+import { able, type FinishView } from "../src/lifecycle.ts";
 import { usageCenter } from "./usage.ts";
 import { voiceComposer } from "./voice.ts";
 import { appendDictation, transcribeVoice } from "./voice-transfer.ts";
@@ -20,7 +20,8 @@ import {
   uiLabel,
   isEnglish,
 } from "./locale.ts";
-import { reading, rememberedRoom } from "./reading.ts";
+import { lastPlace, reading, rememberedAway, rememberedRoom } from "./reading.ts";
+import { otherVersion } from "./program.ts";
 import { conversation } from "../src/reading.ts";
 import { bookmarks } from "./bookmarks.ts";
 import { timeline } from "./timeline.ts";
@@ -51,7 +52,8 @@ import { reconcile, revealMatch } from "./history.ts";
 import { followCaret } from "./caret.ts";
 import { viewport, readAnchor, restoreAnchor, type Anchor } from "./viewport.ts";
 import { reference } from "./reference.ts";
-import type { Session, Action } from "../src/session.ts";
+import type { Action } from "../src/session.ts";
+import type { View } from "../src/sync.ts";
 import {
   parseLine,
   legacyShortcut,
@@ -66,14 +68,14 @@ import {
   type CmdReply,
 } from "../src/commands.ts";
 import { $, el, line, streamReply, toast, copy, glyph, hhmm } from "./render.ts";
-import { activityLine, approvalLine, noteLine, stateWord, waitsFor, waitWord } from "./brief.ts";
+import { activityLine, approvalLine, closedLine, noteLine, stateWord, waitsFor, waitWord } from "./brief.ts";
 import { editor } from "./input.ts";
 import { diagramViewer } from "./diagram-viewer.ts";
 import { immersive } from "./immersive.ts";
 import { diagramOrigin, diagramQuestion } from "./diagram-question.ts";
 import { longReplies } from "./long-replies.ts";
 export { $ };
-export type Room = ReturnType<Session["snapshot"]> & { asks?: true };
+export type Room = View & { asks?: true };
 export type Send =
   | {
       op: "send";
@@ -102,6 +104,8 @@ export type Catalog = {
   archive?: Archive[];
   relay?: string;
   sharing?: import("../src/desktop.ts").ShareStatus;
+  // Sessions whose OMP was closed. They come back when OMP opens them again.
+  awaited?: { ref: string; at: number; id?: string }[];
   selected?: string;
   version?: number;
   nativeNew?: boolean;
@@ -127,7 +131,7 @@ export const errors: Record<string, string> = localizedLabels({
   materialsChanged: "材料清单已更新。请移除附件，再从材料库选取。",
   resumeUpload: "上传暂时中断，联网后点发送继续。",
   checkFile: "请先核对 Mac 是否已收到附件。不会自动重发。",
-  observer: "这台设备正在同步查看，请先接手控制。",
+  observer: "这台设备还没有配对。",
   filename: "请换用简短、非隐藏的文件名。",
   checksum: "文件校验未通过，请重新选择。",
   cancelUpload: "已取消上传，附件和文字仍保留在草稿中。",
@@ -137,6 +141,7 @@ export const errors: Record<string, string> = localizedLabels({
   notManaged: "仅能关闭由 Pocket 启动的后台窗口。",
   macAttached: "Mac 正在使用这个窗口，已保留。",
   kept: "会话有草稿或正在处理操作，请先处理。",
+  keptThere: "另一台设备在这个会话里还有没发出的内容，请先在那台设备上发出或清空。",
   macExit: "暂未确认窗口关闭，刷新列表后再检查。",
   waiting: "请先处理 Mac 上的提示。",
   pending: "上条消息还在等待 Mac 确认。",
@@ -330,6 +335,13 @@ export function createUI(
           if (change.read) delete t.unread;
           else t.unread = true;
         }
+        if (change.kind === "caughtUp") {
+          for (const t of data.completed)
+            if (change.tasks.includes(t.id)) t.unread = !change.value || undefined;
+          for (const r of rooms)
+            if (change.asked.some((q) => q.room === r.id && q.at === r.askedAt))
+              r.asks = !change.value || undefined;
+        }
         if (change.kind === "forgetTask") data.completed = data.completed.filter((t) => t.id !== change.id);
         if (change.kind === "moveFavorite") {
           const order = moveFavorite(data.favorites, change.first, change.second);
@@ -384,6 +396,8 @@ export function createUI(
           !!drafts.get(r.id)?.trim() ||
           files.has(r.id) ||
           submitted.has(r.id) ||
+          // Taken back, and not in the field again yet.
+          (r.saved && !r.saved.uncertain && !restored.has(r.saved.id)) ||
           (r.id !== releasingId && (refs.holds(r.id) || inquiry.hasDraft(r) || vault.reserved(r))),
       )
       .map((r) => r.id);
@@ -501,7 +515,11 @@ export function createUI(
     }
   }
   const canQueueMore = (s: Room | undefined) => !!s?.queue?.items.length && (catalog.version ?? 0) >= 13;
-  const sending = (s: Room) => !!s.pending && !(s.pending.status === "queued" && canQueueMore(s));
+  const unconfirmed = (s: Room) => !!s.pending && !(s.pending.status === "queued" && canQueueMore(s));
+  // A message can wait behind one that OMP has not begun with. Another device may have written that.
+  const sending = (s: Room) =>
+    unconfirmed(s) &&
+    (demo || immediate || s.pending!.status !== "sending" || (catalog.version ?? 0) < able.everyone);
   function draft() {
     if (!!drafts.get(selected)?.trim() !== !!input.value.trim()) onPresence();
     if (drafts.get(selected) !== input.value && (drafts.has(selected) || !!input.value))
@@ -564,7 +582,7 @@ export function createUI(
     $<HTMLButtonElement>("send").disabled =
       (!center.allowed() && !isCmd) ||
       (!input.value.trim() && !files.has(selected)) ||
-      (files.has(selected) && !isCmd && !!s?.working) ||
+      (files.has(selected) && !isCmd && (!!s?.working || !!s?.pending)) ||
       (!isCmd && (!s || s.access !== "control" || s.waiting || s.stopping || sending(s))) ||
       offline ||
       startLock ||
@@ -636,12 +654,41 @@ export function createUI(
       $("closeDrawer").focus({ preventScroll: true });
     } else $("openDrawer").focus({ preventScroll: true });
   }
-  type ResumeTarget = {
-    device: string;
-    scope: string;
-    ref: string;
-    draft?: { value: string; selection: [number, number, HTMLTextAreaElement["selectionDirection"]] };
-  };
+  type Draft = { value: string; selection: [number, number, HTMLTextAreaElement["selectionDirection"]] };
+  type ResumeTarget = { device: string; scope: string; ref: string; draft?: Draft };
+  // The session that was on this page until its OMP was closed.
+  let gone: { ref: string; scope?: string; draft?: Draft } | undefined;
+  function closed() {
+    const { ref, at } = catalog.awaited?.find((a) => a.ref === gone?.ref) ?? {};
+    if (!ref || !at || current()) return;
+    const record = catalog.desktop?.find((r) => "m:" + r.key === ref),
+      name = displayTitle(catalog.library?.marks[ref], record?.alias ?? msg("这个会话")),
+      cut = catalog.library?.completed.some((t) => t.cut && t.ref === ref && t.at === at);
+    return { title: name + msg("已在 Mac 上关闭"), help: closedLine(at, !!cut, true) };
+  }
+  // Local unsent plain text only, never credentials, attachments, uncertain
+  // deliveries, shell commands, approvals or queued actions.
+  function plainDraft(room: Room): Draft | undefined {
+    if (
+      input.value &&
+      !/^\s*[/／!$^]/.test(input.value) &&
+      !files.has(selected) &&
+      !submitted.has(selected) &&
+      !uncertain.has(selected) &&
+      !room.pending &&
+      !room.saved
+    )
+      return {
+        value: input.value,
+        selection: [input.selectionStart, input.selectionEnd, input.selectionDirection],
+      };
+  }
+  function putBack(room: Room, draft?: Draft) {
+    if (!draft || drafts.has(room.id) || room.saved || room.pending) return;
+    drafts.set(room.id, draft.value);
+    selections.set(room.id, draft.selection);
+    void vault.write(room, draft.value);
+  }
   let resuming: ResumeTarget | undefined,
     resumeTimer = 0;
   function cancelResume() {
@@ -682,6 +729,7 @@ export function createUI(
     }
     layout.reset();
     selected = id;
+    if (id) gone = undefined;
     switcher.touch(id);
     if (hadPage) onPresence();
     finished.delete(id);
@@ -1136,12 +1184,12 @@ export function createUI(
     grant: grantKey,
     place: () => roomRef(current()) || selected,
     supported: () => !!catalog.voice && !demo,
-    needsUpdate: () => (catalog.version ?? 0) < lifecycleVersion,
+    needsUpdate: () => (catalog.version ?? 0) < able.finish,
     online: () => !offline,
     async transcribe(pcm, signal) {
       const grant = currentGrant(),
         owner = grantKey();
-      if (!grant || !catalog.voice || demo || (catalog.version ?? 0) < lifecycleVersion)
+      if (!grant || !catalog.voice || demo || (catalog.version ?? 0) < able.finish)
         throw Error("voiceChanged");
       if (offline) throw Error("offline");
       return transcribeVoice(pcm, grant, signal, request, () => !offline && owner === grantKey());
@@ -2019,7 +2067,7 @@ export function createUI(
                   ? msg("等待 Mac 确认")
                   : msg("请点击上方回答")
                 : msg("等待 Mac 处理")
-              : sending(s)
+              : unconfirmed(s)
                 ? msg("等待原会话确认")
                 : canQueueMore(s) && !immediate
                   ? (s.queue?.paused ? msg("加入暂停队列") : msg("加入队列")) +
@@ -2093,29 +2141,39 @@ export function createUI(
     $("empty").hidden = !empty;
     $("welcomeMark").hidden = !!s;
     $("starters").hidden = !!s || !canStart;
+    const away = closed(),
+      coming = s?.rest !== undefined;
     const emptyTitle = $("empty").querySelector("strong")!;
     const emptyHelp = $("empty").querySelector("p")!;
-    emptyTitle.textContent = s
-      ? cleared.has(s.id)
-        ? msg("已清屏")
-        : kind === "share"
-          ? msg("已接入 Mac")
-          : ""
-      : canStart
-        ? ""
-        : msg("暂无共享会话");
+    emptyTitle.textContent = coming
+      ? msg("读取记录…")
+      : s
+        ? cleared.has(s.id)
+          ? msg("已清屏")
+          : kind === "share"
+            ? msg("已接入 Mac")
+            : ""
+        : away
+          ? away.title
+          : canStart
+            ? ""
+            : msg("暂无共享会话");
     emptyTitle.hidden = !emptyTitle.textContent;
-    emptyHelp.textContent = s?.info?.macKey
-      ? s.access === "view"
-        ? msg("此 Mac 会话只读。")
-        : msg("输入任务，或用 /skills 查看本机技能。")
-      : kind === "share"
-        ? msg("仅显示接入后的消息。")
-        : s?.info?.kind === "workspace" && !demo
-          ? msg("隔离工作区 · 不加载 Mac 技能。交接用 /handoff。")
-          : !s && !canStart
-            ? msg("请从 Mac 主动分享。")
-            : "";
+    emptyHelp.textContent = away
+      ? away.help
+      : coming
+        ? ""
+        : s?.info?.macKey
+          ? s.access === "view"
+            ? msg("此 Mac 会话只读。")
+            : msg("输入任务，或用 /skills 查看本机技能。")
+          : kind === "share"
+            ? msg("仅显示接入后的消息。")
+            : s?.info?.kind === "workspace" && !demo
+              ? msg("隔离工作区 · 不加载 Mac 技能。交接用 /handoff。")
+              : !s && !canStart
+                ? msg("请从 Mac 主动分享。")
+                : "";
     emptyHelp.hidden = !emptyHelp.textContent;
     const key = JSON.stringify(rows.map((r) => (r.more ? r.id + ":" + r.text.length : r.id)));
     const changed = lastRows !== key;
@@ -2256,6 +2314,14 @@ export function createUI(
       pinned = true;
     }
     const initialCount = rooms.length;
+    const lost =
+      old && !next && !old.lab && old.access === "control" && roomRef(old)
+        ? {
+            ref: roomRef(old),
+            scope: catalog.library?.reviewScopes?.[old.id]?.id,
+            draft: plainDraft(old),
+          }
+        : undefined;
     for (const r of rs) {
       const delivered = files.delivered(r);
       if (delivered !== undefined) {
@@ -2273,7 +2339,7 @@ export function createUI(
         notices.delete(r.id);
         uncertain.delete(r.id);
       }
-      const id = r.rows.findLast(conversation)?.id ?? "";
+      const id = r.rest === undefined ? (r.rows.findLast(conversation)?.id ?? "") : latest.get(r.id);
       if (
         r.id === selected &&
         latest.has(r.id) &&
@@ -2291,7 +2357,7 @@ export function createUI(
       } else if (busyRooms.delete(r.id) && r.id !== selected) {
         finished.add(r.id);
       }
-      latest.set(r.id, id);
+      if (id !== undefined) latest.set(r.id, id);
     }
     for (const id of latest.keys())
       if (!rs.some((r) => r.id === id)) {
@@ -2312,9 +2378,12 @@ export function createUI(
     // draft while it still is the one on the page.
     if (current() && !rs.some((r) => r.id === selected)) {
       const before = input.value;
+      // Typed since the connection was lost.
+      if (resuming && lost) resuming.draft = lost.draft;
       speech.leave();
-      if (resuming && input.value !== before && (resuming.draft || !before))
-        resuming.draft = { value: input.value, selection: [input.value.length, input.value.length, "none"] };
+      const kept = resuming ?? lost;
+      if (kept && input.value !== before && (kept.draft || !before))
+        kept.draft = { value: input.value, selection: [input.value.length, input.value.length, "none"] };
     }
     proof = verified;
     rooms = rs;
@@ -2324,6 +2393,7 @@ export function createUI(
     catalog = demo ? { ...meta, library: sandboxLibrary } : meta;
     if (meta.hostVersion && meta.hostVersion !== webVersion && meta.hostVersion !== notifiedVersion) {
       notifiedVersion = meta.hostVersion;
+      otherVersion();
       toast(
         isEnglish()
           ? "Host version changed. Save your draft and reload."
@@ -2362,7 +2432,15 @@ export function createUI(
       notices.delete(selected);
       historyMap.delete(selected);
       input.value = "";
-      if (!resuming) return choose("");
+      if (!resuming) {
+        gone = meta.client?.control ? lost : undefined;
+        return choose("");
+      }
+    }
+    // Pocket has started again in the meantime, and the OMP of that session is gone.
+    if (resuming && meta.awaited?.some((a) => a.ref === resuming!.ref)) {
+      gone = { ref: resuming.ref, scope: resuming.scope, draft: resuming.draft };
+      return choose("");
     }
     if (resuming) {
       const target = resuming;
@@ -2375,10 +2453,7 @@ export function createUI(
       );
       if (matches.length === 1) {
         const room = matches[0];
-        if (target.draft && !drafts.has(room.id) && !room.saved && !room.pending) {
-          drafts.set(room.id, target.draft.value);
-          selections.set(room.id, target.draft.selection);
-        }
+        putBack(room, target.draft);
         return choose(room.id);
       }
       if (matches.length > 1) {
@@ -2395,14 +2470,28 @@ export function createUI(
       const target =
         rooms.find((x) => x.id === stored) ??
         rememberedRoom(catalog, rooms) ??
-        rooms.find((x) => x.id === meta.selected) ??
-        rs[0];
+        ((gone = rememberedAway(catalog)) ? undefined : (rooms.find((x) => x.id === meta.selected) ?? rs[0]));
       if (target) {
         choose(target.id);
         return;
       }
     }
-    if (!selected && rs.length === 1 && initialCount === 0 && !input.value && !startLock) choose(rs[0].id);
+    if (gone && !selected) {
+      const back = rs.filter(
+        (r) =>
+          roomRef(r) === gone!.ref &&
+          r.access === "control" &&
+          !r.lab &&
+          meta.library?.reviewScopes?.[r.id]?.id === gone!.scope,
+      );
+      if (!meta.client?.control) gone = undefined;
+      else if (back.length === 1 && !input.value && !startLock) {
+        putBack(back[0], gone.draft);
+        return choose(back[0].id);
+      }
+    }
+    if (!selected && rs.length === 1 && initialCount === 0 && !input.value && !startLock && !closed())
+      choose(rs[0].id);
     else render(true);
   }
   function sessionStorageSafe(key: string, val?: string) {
@@ -3182,7 +3271,7 @@ export function createUI(
       room.access !== "control" ||
       room.lab ||
       !catalog.client?.control ||
-      (catalog.version ?? 0) < lifecycleVersion ||
+      (catalog.version ?? 0) < able.finish ||
       demo ||
       offline
     )
@@ -3298,7 +3387,7 @@ export function createUI(
       return false;
     }
     const blocked = !center.allowed()
-      ? msg("请先接手控制。")
+      ? msg("请先连接电脑。")
       : offline
         ? msg("连接恢复后再操作。")
         : closingId &&
@@ -3345,6 +3434,8 @@ export function createUI(
     if (room && refs.review.holds(room.id))
       $("leaveText").textContent += msg(" 退出后需重新打开原会话才能继续批注。");
     const option = finishChoice(room);
+    // The dialog can be open before the task that was just sent has begun.
+    if (option?.enabled && !finishStart) finishStart = option.start;
     const offer = option && option.start === finishStart && parking?.token === room?.info?.windowId;
     $("finishOption").hidden = !offer;
     if (offer && room && option) {
@@ -3378,6 +3469,7 @@ export function createUI(
     const settling = performance.now() < turned;
     confirmLeave.disabled = !!blocked || changingFinish || settling;
     $<HTMLButtonElement>("detachOnly").disabled = settling;
+    if (settling) finishButton.disabled = true;
     // A button that is off or gone cannot keep the focus. It goes to the one that changes nothing.
     if (leaveRoom.contains(focused) && focused!.matches(":disabled, [hidden], [hidden] *"))
       $("cancelLeave").focus({ preventScroll: true });
@@ -3752,8 +3844,8 @@ export function createUI(
       ) {
         toast(
           isEnglish()
-            ? "Finish the existing draft and check control first."
-            : "请先处理原有草稿，确认持有控制权。",
+            ? "Finish the existing draft first, and check that the session is writable."
+            : "请先处理原有草稿，并确认会话可写。",
         );
         return false;
       }
@@ -3796,21 +3888,7 @@ export function createUI(
         return;
       cancelResume();
       resuming = { device: catalog.client.id, scope, ref: roomRef(room) };
-      // Local unsent plain text only, never credentials, attachments, uncertain
-      // deliveries, shell commands, approvals or queued actions.
-      if (
-        input.value &&
-        !/^\s*[/／!$^]/.test(input.value) &&
-        !files.has(selected) &&
-        !submitted.has(selected) &&
-        !uncertain.has(selected) &&
-        !room.pending &&
-        !room.saved
-      )
-        resuming.draft = {
-          value: input.value,
-          selection: [input.selectionStart, input.selectionEnd, input.selectionDirection],
-        };
+      resuming.draft = plainDraft(room);
       resumeTimer = window.setTimeout(() => {
         cancelResume();
         if (!selected && !$("shell").hidden) {
@@ -3918,6 +3996,8 @@ export function createUI(
         $(id).replaceChildren();
     },
     version: () => catalog.version ?? 0,
+    // The session whose text is needed first, by its id or by what this device remembers of it.
+    wanted: () => selected || sessionStorageSafe("last") || lastPlace(),
     presence() {
       const held = heldRooms();
       const left = document.hidden || (workbench.visible() && !!catalog.finishClose?.[selected]);

@@ -116,7 +116,7 @@ try {
   d = make(bridge);
   const since = performance.now(),
     again = openSessions(data, d);
-  await again.done;
+  await until(() => bridge.sessions.get(d.selected)?.live, "the open session", 60000);
   again.abandon();
   second = bridge.sessions.get(d.selected)!;
   assert(second?.live && second.info?.windowId === pane && second.info.macKey === item.key);

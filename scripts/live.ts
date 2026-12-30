@@ -120,7 +120,10 @@ async function start() {
   } catch {
     console.error("View recovery skipped; saved OMP records remain available.");
   }
-  const open = openSessions(root, app.desk!);
+  const open = openSessions(root, app.desk!, {
+    interrupted: app.interrupted,
+  });
+  app.desk!.awaited = open.awaited;
   let closing = false;
   const local = controlSocket(owner, app, devices, () => stats, {
     status: tunnel.status,

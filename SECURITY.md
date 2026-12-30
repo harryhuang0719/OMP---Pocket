@@ -16,9 +16,10 @@
 
 - [Ubuntu 与 WSL2](docs/LINUX.md)没有 macOS 的系统沙箱。独立工作区的五个文件工具不包含 Bash。原生会话仍有本机用户的权限，WSL 的互操作和磁盘挂载可能让原生会话访问 Windows 文件与程序。手机里的「Mac」在该版本指运行 Pocket 的主机。
 
-- 每套部署面向一名使用者。浏览器配对是设备授权。配对前核对设备，切换控制权前核对当前设备。能同步查看的设备也能看见内容。不要为不信任的人开通查看或控制。
+- 每套部署面向一名使用者。浏览器配对是设备授权。只通过登录进不了会话，还要在电脑或一台已配对的设备上核对编号。每台已配对的设备都能看见内容，能发指令、回答提问、批准操作，也能允许新设备加入。不要给不信任的人配对。不是你在加设备却看到「想加入」，点「拒绝」，说明有人能用你的邮箱登录，请马上检查邮箱。十分钟内拒绝三次后，暂时不再接受申请。
 - 先在 Cloudflare Access 给整个主机名设置单个邮箱的 Allow，再发布 Tunnel。Pocket 还会校验主机名、Access 签名、签发方、应用 AUD 和邮箱。只发布 `pocket.sock`。管理套接字、协作中继和临时演练地址只留本机。[部署步骤](docs/INSTALL.md)
-- 回复里的文件由主机决定能不能打开：必须是这条回复写到的、在这条会话文件夹里的普通文件，隐藏文件和名字像密码、密钥的文件一律不给。这是按名字判断，内容敏感而名字普通的文件仍会打开。网址只有点了才访问，对方网站看不到你的 Pocket 地址。`open-sessions.json` 只记进程号和会话编号，供意外退出后接回，不含标题、路径和对话。
+- 回复里的文件由主机决定能不能打开：必须是这条回复写到的、在这条会话文件夹里的普通文件，隐藏文件和名字像密码、密钥的文件一律不给。这是按名字判断，内容敏感而名字普通的文件仍会打开。网址只有点了才访问，对方网站看不到你的 Pocket 地址。`open-sessions.json` 只记进程号、会话编号、访问权限、当前这一轮的开始时间和步数，以及 OMP 关闭的时间，供重启后接回，24 小时后不再使用，不含标题、路径和对话。
+- 手机只保存网页程序本身，文件名随内容变化，更新后换新。会话内容和页面数据仍标为不缓存。从主屏幕图标打开时，会先用这台设备上还没过期的加密连接，主机不认就重新核对设备密钥，撤销设备后马上失效。
 - `/lab` 使用临时配置和固定回复。`/new` 默认工作区会自动执行工具并使用真实模型。原生 OMP 可按本机账号与项目权限操作文件和已登录服务。打开原生新建和 Mac 历史前，先检查设备、项目和工具权限。请勿把个人主机当多人共享服务。
 - 网站、模型、MCP 和可选通知分别涉及你的服务商。提示、工具结果和附件内容可能由已配置的模型或工具处理。确认适合发送后再提交。切勿把聊天框当作密钥输入框。
 - 设备密钥、草稿和部分批注保存在设备上，配置、历史与上传文件可保留在主机上。撤销信任不会删除历史文件，也不保证正在运行的工作立即停止。[数据位置与备份](docs/RESTORE.md#数据留在哪里)
@@ -36,7 +37,7 @@
 
 ### 用量与语音
 
-- 仅在有控制权的非测试可写会话中按需查询。`/usage` 可能让电脑上的 OMP 向服务商查询额度。Pocket 只传输筛选后的数字、套餐和状态，不发送账号标识和原始响应，也不往会话里写入用量报告。
+- 仅在已配对设备打开的非测试可写会话中按需查询。`/usage` 可能让电脑上的 OMP 向服务商查询额度。Pocket 只传输筛选后的数字、套餐和状态，不发送账号标识和原始响应，也不往会话里写入用量报告。
 - 使用 `/voice` 前核对识别电脑。点「转写」后才会加密传输音频。电脑只用已安装的本地识别器，通过内存管道处理，不创建录音文件。取消、退出页面或连接超时后终止识别。原始文件和操作系统的内存管理不受 Pocket 控制。加入草稿前不写入对话、附件库或接力记录。加入后按普通文字处理。系统键盘听写另受系统隐私设置约束。
 
 ### 设备丢失或凭据泄漏
@@ -58,9 +59,10 @@
 ### Trust model
 
 - On [Ubuntu and WSL2](docs/LINUX.en.md), the separate workspace offers five file tools without Bash. Linux has no macOS system sandbox. Native OMP runs with the host user's permissions. With WSL interoperability and drive mounts enabled, native sessions can also use Windows tools and files. The Mac tab refers to the connected host.
-- Use one installation per person. A paired viewer can read content. A device that takes control can act with the current session's permissions. Confirm each device on the host. Do not share access with others.
+- Use one installation per person. Signing in is not enough to reach a session. The code of a new device must also be confirmed on the host or on a paired device. Every paired device can read content, act with the current session's permissions and allow another device. Do not share access with others. If a device asks to join and it is not yours, tap **Decline** and check your email account at once, because someone can sign in with it. After three refusals within ten minutes, no new requests are accepted for a while.
 - Apply a single-email Access policy to the whole hostname before publishing the tunnel. Pocket also checks the host, signature, issuer, application audience and email. Route only `pocket.sock`. Keep management sockets, the collaboration relay and temporary lab links local. [Setup guide](docs/INSTALL.en.md)
-- The host decides whether a file in a reply can be opened. The reply must name it, and it must be an ordinary file inside that session’s folder. Hidden files and files named like passwords or keys are refused. This goes by the name, so a sensitive file with an ordinary name still opens. Web addresses are contacted only when you tap them, and the site doesn’t learn your Pocket address. `open-sessions.json` holds process numbers and session ids, so that sessions can come back after a crash. It has no titles, paths or messages.
+- The host decides whether a file in a reply can be opened. The reply must name it, and it must be an ordinary file inside that session’s folder. Hidden files and files named like passwords or keys are refused. This goes by the name, so a sensitive file with an ordinary name still opens. Web addresses are contacted only when you tap them, and the site doesn’t learn your Pocket address. `open-sessions.json` holds process numbers, session ids, the access, the start and step count of the current turn and the time OMP was closed, so that sessions can come back after a restart. It is not used after 24 hours. It has no titles, paths or messages.
+- The phone keeps only the web app itself, under file names that change with the content. Conversations and page data are still marked as not to be cached. Opened from the Home Screen icon, Pocket first uses the encrypted connection on this device while it is valid. If the host does not know it, the device key is checked again. Revoking a device ends it at once.
 - `/lab` uses scripted replies. A fresh `/new` runs tools automatically with a real model in a separate workspace. Native sessions can act on the host user's files and signed-in services. Check device and project permissions before enabling native creation or history discovery.
 - Your infrastructure, model, MCP and optional push providers each have their own data practices. Configured models and tools can process prompts, tool results and file contents. Check what you send. Never paste secrets into chat.
 - Device keys, drafts and some review state live on the device. The host can retain settings, history and uploads. Revoking a device does not erase prior files or necessarily stop work already in progress.
@@ -78,7 +80,7 @@
 
 ### Usage and voice
 
-- Only a controller in a writable non-test session can request account and session reports. OMP may contact providers when checking limits. Pocket sends only selected numbers, plans and statuses, not account identifiers or raw reports, and does not append reports to a conversation.
+- Only a paired device in a writable non-test session can request account and session reports. OMP may contact providers when checking limits. Pocket sends only selected numbers, plans and statuses, not account identifiers or raw reports, and does not append reports to a conversation.
 - Check the selected host before using `/voice`. Only Transcribe transfers encrypted audio. Pocket pipes audio to a local recognizer without creating a recording file. Dismissal, page exit or connection timeout stops recognition. Original files and OS memory management are outside Pocket’s control. Unstaged audio and text do not enter the transcript, attachments or handoff history. Added text follows normal draft rules. Keyboard dictation is governed by the operating system’s privacy settings.
 
 ### Lost device or exposed credential

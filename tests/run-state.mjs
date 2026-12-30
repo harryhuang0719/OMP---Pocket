@@ -8,6 +8,7 @@ import { resolve, dirname } from "node:path";
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
 import { hostLabel } from "./host-label.mjs";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const en of [false, true]) {
   const child = spawn("bun", ["--no-env-file", "tests/preview.ts", "native", "reliability"], {
@@ -144,10 +145,10 @@ for (const en of [false, true]) {
       localStorage.setItem("pocket-landing", "terminal");
     }, en);
     await p.goto(url);
-    await tap("retry");
+    await asks(p);
     await $("binding").waitFor({ state: "visible" });
     assert.equal(await local("bind " + (await $("binding").innerText()).replaceAll(" ", "")), "linked");
-    await tap("retry");
+    await enters(p);
     await $("shell").waitFor({ state: "visible" });
     await tap("create");
     await p.waitForFunction(

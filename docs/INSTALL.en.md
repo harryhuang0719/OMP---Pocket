@@ -12,7 +12,7 @@ The steps below cover the manual setup with your own domain.
 | What you'll need | Why |
 | --- | --- |
 | Your own Mac | This walkthrough targets Apple silicon. Leave the Mac signed in, online and awake while using Pocket. You don't need a rented server |
-| An iPhone or iPad with Safari | Install the web app before pairing. Up to four browser identities can be paired, one in control at a time |
+| An iPhone or iPad with Safari | Install the web app before pairing. Up to four browsers can be paired. All of them can be used at the same time |
 | A working OMP model account | Choose your provider and pay any usage charges directly |
 | A domain, Cloudflare account and email inbox | Bring a domain you control or register one in step 4. Check the renewal price as well as the first year |
 
@@ -22,7 +22,7 @@ If Terminal is using Chinese and you prefer English, run `export OMP_POCKET_LANG
 
 ## 1. Put the source in your home folder
 
-Download [OMP-Pocket-2.10.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/OMP-Pocket-2.10.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/SHA256SUMS) into Downloads. If you see a folder but no ZIP, Safari has already extracted it. Look for the ZIP in the Trash and put it back into Downloads first. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.10.0.zip: OK`. If the check fails, download both files again from the same release.
+Download [OMP-Pocket-2.12.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/OMP-Pocket-2.12.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/SHA256SUMS) into Downloads. If you see a folder but no ZIP, Safari has already extracted it. Look for the ZIP in the Trash and put it back into Downloads first. In Terminal, run `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`. Look for `OMP-Pocket-2.12.0.zip: OK`. If the check fails, download both files again from the same release.
 
 Double-click the ZIP in Finder. To preserve Chinese filenames from Terminal, use `ditto -x -k "/path/to/source.zip" "/path/to/empty-folder"`. Find the folder containing `package.json` and the `omp-pocket` launcher, rename the folder `omp-pocket` and move it into your home folder in Finder (**⇧⌘H**). If that path already exists, [back it up before updating](#update-or-stop).
 
@@ -53,7 +53,7 @@ If Homebrew says `bun was installed from the oven-sh/bun tap`, or other projects
 
 ## 3. Get an answer on the Mac first
 
-Check `omp --version`. If you already use a working standalone OMP binary, keep your installation and login. The workspace checks require a standalone executable. Local tests cover OMP 19.6.1, 19.7.0, 19.8.6 and 19.8.15. For any other version, run `bun run omp:check` first. It takes half a minute, stays offline and leaves your sessions alone. If it names a mismatch, trust the computer for that part. The following command uses the [upstream installer](https://omp.sh/install) and the [19.6.1 baseline](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md) used by the compatibility check. Review the installer before running it. Run these three lines only for a new installation.
+Check `omp --version`. If you already use a working standalone OMP binary, keep your installation and login. The workspace checks require a standalone executable. Local tests cover OMP 19.6.1, 19.7.0, 19.8.6, 19.8.15 and 19.8.16. For any other version, run `bun run omp:check` first. It takes half a minute, stays offline and leaves your sessions alone. If it names a mismatch, trust the computer for that part. The following command uses the [upstream installer](https://omp.sh/install) and the [19.6.1 baseline](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md) used by the compatibility check. Review the installer before running it. Run these three lines only for a new installation.
 
 ```sh
 curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.6.1
@@ -152,9 +152,9 @@ Look for **Access login redirect verified**. Check in a fresh, signed-out browse
 
 1. On the phone, scan the QR code from `address` or enter your own site URL in Safari. Sign in through Access. Wait until the **Pocket connection screen** appears before adding it to your Home Screen.
 2. Use **Share → Add to Home Screen**. You may need **More**. Turn on **Open as Web App** and add it. [Apple's iPhone steps](https://support.apple.com/guide/iphone/iphea86e5236/27/ios/27) · [iPad steps](https://support.apple.com/guide/ipad/ipad8f1f7a29/27/ipados/27)
-3. Launch the new icon, sign in again if prompted and tap **Request device code**. Keep it open. The installed app may have a different key from a Safari tab.
+3. Launch the new icon and sign in again if prompted. It shows a device code. Keep it open. In a Safari tab, tap **Request device code** instead. The installed app may have a different key from a Safari tab.
 4. On the Mac run `./omp-pocket pair`. Verify and type the eight characters shown on that device within ten minutes. Use the email PIN only on the Access sign-in screen. If you already have devices, press Return to keep them. Typing `replace` replaces all existing pairings.
-5. Wait for the connection or tap **Confirmed on Mac**. If the device is following along, tap **Take control**. Enter `/lab` and send “Hello”. A scripted reply verifies the round trip. Exit with `/close`.
+5. Wait for the connection or tap **Confirmed on Mac**. Enter `/lab` and send “Hello”. A scripted reply verifies the round trip. Exit with `/close`.
 
 **For a real task**, use `/new First task`. A fresh installation runs tools automatically (YOLO) in a separate workspace. This uses your model account and can incur charges. Keep access limited to devices you control.
 
@@ -182,7 +182,7 @@ Run Mac commands from `~/omp-pocket`. Keep the output of status and device comma
 | --- | --- |
 | Check or resume the service | `./omp-pocket status`, `./omp-pocket start`, then `./omp-pocket check` |
 | Share a running OMP window | Type `/attach` on your phone. Run the full command in the OMP window, including the address. [Choose control or read only](SHARING.en.md). |
-| Add an iPad | Request a code on the iPad. Run `./omp-pocket add iPad` and verify the code on the Mac. Only one device controls at a time |
+| Add an iPad or another phone | Sign in on the new device. It shows a code. Open Pocket on a device you already paired, compare the code and tap **Allow**. Both can be used at the same time. No paired device at hand? Run `./omp-pocket add iPad` on the Mac |
 | Find sessions with new messages | Type `/unread all` or open **Sessions → Unread**. |
 | Read new messages in order | Tap the count or type `/unread`. Tap **Go back** to return to your previous line. |
 | Find a saved message | Hold the message, add a note, then use `/bookmarks` or `/bookmarks keyword` to return to it. |
@@ -206,7 +206,7 @@ Tap the clock and choose **Unread**, or type `/unread all`. On small screens, op
 
 - Tap a session in **Unread** to read from its first new message. If the phone has that message, you’ll see an excerpt. Otherwise, Pocket waits for you to open the session before fetching the earlier page. **Recent** takes you to your usual reading position.
 - Looking at the list or switching sessions keeps the count. Tap the divider, scroll to the end or tap **Latest** to clear that session’s count. Task reviews in `/tasks` remain separate.
-- Only the controlling device lists open sessions it can write to. This view starts no model turn or background window. With **Remember my place for 7 days** on, this browser can restore counts from encrypted positions in sessions you’ve visited. With it off, Pocket tracks new arrivals only until you leave the page. Switching control, clearing history or losing access can invalidate an older position.
+- The list has the open sessions that you can write to. This view starts no model turn or background window. With **Remember my place for 7 days** on, this browser can restore counts from encrypted positions in sessions you’ve visited. With it off, Pocket tracks new arrivals only until you leave the page. Switching control, clearing history or losing access can invalidate an older position.
 
 <p align="center">
   <a href="showcase/sessions-en.webp"><img width="286" src="showcase/sessions-en.webp" alt="Two sessions with three and two unread messages"></a>
@@ -230,7 +230,7 @@ Scroll up in a session you control. If new messages arrive, the count appears ab
 
 *To try the sample offline, open `OMP-Pocket.html`, tap the session title and choose **Try new messages**. Dismiss the keyboard if the screen is too short for the controls.*
 
-With **Remember my place for 7 days** enabled, reopen the same session to continue reading. If you left at the end, Pocket starts at the new messages. A cleared or expired record, a different browser or a change in control can prevent a return to that line.
+With **Remember my place for 7 days** enabled, reopen the same session to continue reading. If you left at the end, Pocket starts at the new messages. A cleared or expired record or a different browser can prevent a return to that line.
 
 ## Bookmarks and reading position
 
@@ -285,9 +285,9 @@ Continue only if the third line prints `OK`. The last one should print `1.4.5`. 
 
 A running Pocket keeps the old Bun until you stop and start it. From 2.9.2 on, `./omp-pocket status` shows a note until then.
 
-**After the update to 2.10.0,** open Pocket from the original icon, tap the session title and refresh at the bottom of the details. If you come from a version before 2.9.2, a device with alerts asks once whether they may show task details. Tap **Turn on** or **No thanks**, on each device. If you go back to a version before 2.9.2, alerts show only a status again and the ones not sent yet are lost.
+**After the update to 2.12.0,** open Pocket from the original icon, tap the session title and refresh at the bottom of the details. If you come from a version before 2.9.2, a device with alerts asks once whether they may show task details. Tap **Turn on** or **No thanks**, on each device. If you go back to a version before 2.9.2, alerts show only a status again and the ones not sent yet are lost.
 
-**If Pocket ends unexpectedly,** it starts again after about 10 seconds and brings back the native Mac sessions that were open on your phone, as long as their OMP still runs. It opens no new window and sends nothing again. After more than 5 exits within 10 minutes it stops trying. Then run `./omp-pocket doctor`. `./omp-pocket status` shows when it last restarted. After a normal stop it stays off. If you start it within 10 minutes, the sessions come back too. Use `./omp-pocket stop` to stop it. A force quit in Activity Monitor counts as unexpected.
+**If Pocket ends unexpectedly,** it starts again after about 10 seconds and brings back the native Mac sessions that were open on your phone, as long as their OMP still runs. It opens no new window and sends nothing again. If OMP was closed too, see [When OMP is closed](WORKSPACE.en.md#when-omp-is-closed). After more than 5 exits within 10 minutes it stops trying. Then run `./omp-pocket doctor`. `./omp-pocket status` shows when it last restarted. After a normal stop it stays off. If you start it within 10 minutes, the sessions come back too. Use `./omp-pocket stop` to stop it. A force quit in Activity Monitor counts as unexpected.
 
 **Quit Menu Bar and Keep Service Running** exits the menu app only. **Stop Pocket Services…** asks for confirmation and defaults to Cancel. Resolve tasks, approvals, pairing requests and drafts first. Wait for transfers and transcription. Release any idle Pocket windows in `/resources` before stopping if desired. Stopping disconnects phones and the dedicated connector without changing Open at Login, pairings or saved files. Use **Check and Start Service** to reconnect.
 

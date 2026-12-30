@@ -192,15 +192,23 @@ export function paintCode(pre: HTMLElement, src: string, lang: string) {
     else pre.append(p);
   }
 }
+// A table wider than the page fades out on the side where it goes on.
+let widths: ResizeObserver | undefined;
+function fade(scroll: Element) {
+  const left = scroll.scrollWidth - scroll.clientWidth - scroll.scrollLeft;
+  scroll.classList.toggle("more-right", left > 4);
+}
+export function tableScroll(table: HTMLElement) {
+  const scroll = el("div", "table-scroll");
+  scroll.tabIndex = 0;
+  scroll.onscroll = () => fade(scroll);
+  scroll.append(table);
+  widths ??= new ResizeObserver((all) => all.forEach((x) => fade(x.target)));
+  widths.observe(scroll);
+  return scroll;
+}
 export type Pin = (row: Row, part?: string, lang?: string) => void;
 function grid(block: Extract<Block, { kind: "grid" }>, budget: Budget) {
-  const scroll = el("div", "table-scroll");
-  scroll.setAttribute("role", "region");
-  scroll.setAttribute(
-    "aria-label",
-    msg("表格 · ") + block.header.join(isEnglish() ? ", " : "、").slice(0, 80),
-  );
-  scroll.tabIndex = 0;
   const table = el("table", "output-grid");
   const head = table.createTHead().insertRow();
   const body = table.createTBody();
@@ -224,7 +232,12 @@ function grid(block: Extract<Block, { kind: "grid" }>, budget: Budget) {
     const row = body.insertRow();
     values.forEach((v, j) => cell(row, v, j));
   }
-  scroll.append(table);
+  const scroll = tableScroll(table);
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute(
+    "aria-label",
+    msg("表格 · ") + block.header.join(isEnglish() ? ", " : "、").slice(0, 80),
+  );
   return scroll;
 }
 function prose(field: HTMLElement, text: string, budget: Budget) {

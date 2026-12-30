@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 for (const engine of [webkit, chromium]) {
   const name = engine.name();
@@ -53,13 +54,13 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.match(key, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -136,22 +137,17 @@ for (const engine of [webkit, chromium]) {
     await shot("ask");
     const first = p,
       second = await pair(true);
-    await second.locator("#observing").waitFor();
-    assert(!(await second.locator("#questionOpen").isVisible()));
-    assert(!(await second.locator("#questionDialog").innerText()).includes("请选择导出格式"));
-    await second.locator("#takeHere").tap();
-    await second.locator("#claimControl").tap();
-    await first.locator("#observing").waitFor();
-    assert(!(await $("questionDialog").isVisible()));
-    assert.equal(await $("questionTitle").textContent(), "");
+    // The question is open on both. Whoever answers first answers for both.
     p = second;
-    await p.locator("#jobList .jobEntry").filter({ hasText: "可在手机回答" }).first().tap();
     await $("questionChoices").getByText("表格", { exact: true }).tap();
     await shot("ask-phone");
     await tap("questionSend");
     await $("entries").getByText("收到选择：表格", { exact: false }).last().waitFor();
     await $("busyActions").waitFor({ state: "hidden" });
     assert.equal((await counts()).turns, 2);
+    await first.locator("#questionDialog").waitFor({ state: "hidden" });
+    await first.locator("#entries").getByText("收到选择：表格", { exact: false }).last().waitFor();
+    assert(await first.locator("#questionOpen").isHidden());
     await issue("补充项目标题");
     await $("questionText").fill("复核稿");
     await tap("questionClose");

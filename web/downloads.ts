@@ -94,7 +94,7 @@ export function downloads(
     return !room()
       ? msg("先选择一个工作会话。")
       : !allowed()
-        ? msg("请先在本机接手控制。")
+        ? msg("请先连接电脑。")
         : room()?.access !== "control" || room()?.lab
           ? msg("仅可从能操作的正式会话取回文件。")
           : "";

@@ -43,7 +43,8 @@ export class Organizer {
   private store: Library;
   private search = new HistorySearch();
   readonly power: PowerGuard;
-  private baseline = new WeakMap<Session, Set<string>>();
+  // `at`: when the folder was looked at.
+  private baseline = new WeakMap<Session, { at: number; keys: Set<string> }>();
   // Volatile, exact-version links. Never persist a filename, prompt or row
   // body, or join a new grant to an old room by short name or timestamp.
   private outputRows = new WeakMap<Session, Map<string, string>>();
@@ -72,7 +73,20 @@ export class Organizer {
   };
   // Unknown shares stay scoped to their current live room.
   reviewScope(s: Session, device: string) {
-    return digest(JSON.stringify(["review-v1", device, this.identity(roomRef(s)) ?? s.id]));
+    return this.scopeOf(this.identity(roomRef(s)) ?? s.id, device);
+  }
+  // The session that a page means by its id, by one of its results or by what it remembers of it.
+  roomOf(key: string, device: string) {
+    const ref = this.view(true).completed.find((t) => t.id === key)?.ref;
+    for (const s of this.o.bridge.sessions.values())
+      if (s.id === key || (ref && roomRef(s) === ref) || this.reviewScope(s, device) === key) return s.id;
+  }
+  // The same for a session whose OMP is gone.
+  savedScope(session: string, device: string) {
+    return this.scopeOf(digest("m:" + session), device);
+  }
+  private scopeOf(identity: string, device: string) {
+    return digest(JSON.stringify(["review-v1", device, identity]));
   }
   onScan?: (s: Session, entries: ReturnType<Deliveries["observe"]>) => void;
   private room(ref: string) {
@@ -135,6 +149,11 @@ export class Organizer {
     const mark = this.view(true).marks[roomRef(s)];
     return mark?.title || spokenTitle(s.called ?? s.alias) || mark?.auto || "";
   }
+  // The same for one that is not open: only what the owner or its first words gave it.
+  savedName(ref: string) {
+    const mark = this.view(true).marks[ref];
+    return mark?.title || mark?.auto || "";
+  }
   // Only an explicit controller request may ask for current question
   // headings and names of matching files. No title or filename is copied
   // into the task ledger or the sync cursor.
@@ -192,7 +211,12 @@ export class Organizer {
       installed = new Set((await this.o.profile()).skills);
     }
     requireThat(valid(), 409, "stale");
-    this.store.edit(change, this.identity, installed);
+    this.store.edit(change, this.identity, installed, (id, at) => {
+      const s = this.o.bridge.sessions.get(id);
+      return s?.askedAt === at ? roomRef(s) : undefined;
+    });
+    if (change.kind === "caughtUp")
+      for (const q of change.asked) this.o.bridge.sessions.get(q.room)?.settle(q.at, change.value);
     this.o.bridge.change();
   }
   private catalog(s: Session) {
@@ -244,9 +268,9 @@ export class Organizer {
     if (links) for (const key of links.keys()) if (!keys.has(key)) links.delete(key);
     const stamp = digest([...keys].sort().join("|")).slice(0, 16);
     if (!before || previous?.stamp !== stamp) {
-      const count = before ? list.filter((f) => !before.has(f.key)).length : 0;
+      const count = before ? list.filter((f) => !before.keys.has(f.key)).length : 0;
       this.changes.set(s.id, { at: count ? now : 0, count, total: list.length, stamp });
-      this.baseline.set(s, keys);
+      this.baseline.set(s, { at: now, keys });
       this.o.bridge.change();
     }
   }
@@ -261,6 +285,11 @@ export class Organizer {
       this.store.seen(asked.ids);
       this.o.bridge.change();
     }
+    for (const s of rooms) {
+      const ref = s.asks && roomRef(s),
+        identity = ref && this.identity(ref);
+      if (identity && this.store.settled(ref, identity, s.askedAt)) s.settle(s.askedAt);
+    }
     const was = this.power.active;
     this.power.sample(rooms, this.enabled && !this.o.test, now);
     if (was !== this.power.active) this.o.bridge.change();
@@ -268,6 +297,15 @@ export class Organizer {
     this.nextScan = now + 13000;
     for (const k of this.changes.keys()) if (!this.o.bridge.sessions.get(k)?.live) this.changes.delete(k);
     for (const s of rooms) if (!s.busy) this.scan(s, now);
+  }
+  // The result of this turn is in the list.
+  ended(run: { room: string; start: number }) {
+    return this.store.ended(run.room, run.start);
+  }
+  // `session`: the id in OMP. Pocket has no link to it any more.
+  interrupted(event: Activity, key: string, session: string) {
+    const ref = "m:" + key;
+    return this.store.record(event, ref, digest(ref.slice(0, 2) + session), []);
   }
   observe(event: Activity) {
     const s = this.o.bridge.sessions.get(event.room);
@@ -280,14 +318,16 @@ export class Organizer {
       // The folder watcher runs less often than tasks. Capture a fresh
       // boundary so an unrelated file replaced between two turns cannot
       // become the next turn's deliverable. A delayed start event may
-      // already have a new output with a post-start timestamp.
-      const prior = this.baseline.get(s);
+      // already have a new output with a post-start timestamp. What the watcher
+      // saw after the start says nothing about what was there before.
+      const seen = this.baseline.get(s),
+        prior = seen && seen.at <= event.start ? seen.keys : undefined;
       const current = this.catalog(s);
       const keys = current
         ? new Set(current.filter((f) => f.modified < event.start || prior?.has(f.key)).map((f) => f.key))
         : (prior ?? new Set<string>());
       this.pending.set(s, { start: event.start, keys });
-      if (!prior) this.baseline.set(s, keys);
+      if (!seen) this.baseline.set(s, { at: event.start, keys });
     }
     const rows = s.snapshot().rows;
     if (!this.autoNamed.has(s) && !spokenTitle(s.called ?? s.alias)) {

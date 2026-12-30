@@ -110,10 +110,7 @@ function errorMessage(e: unknown) {
       );
     case "projectChanged":
     case "stale":
-      return t(
-        "项目或控制权已变化，请重新打开。",
-        "The project or controller changed. Reopen the collection.",
-      );
+      return t("项目或连接已变化，请重新打开。", "The project or connection changed. Reopen the collection.");
     case "fileDraft":
       return t("该会话已有附件或正在发送。请先处理。", "This session has attachments or a send in progress.");
     case "busy":

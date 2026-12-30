@@ -2,7 +2,7 @@
 // no longer be edited or moved. A revision binds controls to the exact list.
 export const maxHeld = 10;
 export type Held = { id: string; text: string; at: number; action: "followUp"; status: "queued" };
-export type Pause = "manual" | "stopped" | "failed" | "uncertain" | "takeover";
+export type Pause = "manual" | "stopped" | "failed" | "uncertain";
 export type QueueView = { revision: number; paused?: Pause; items: Held[] };
 export type QueueEdit =
   | { kind: "pause" | "resume" | "clear" }

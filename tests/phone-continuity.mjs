@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { webkit, chromium } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 for (const engine of [webkit, chromium]) {
   const name = engine.name();
@@ -53,13 +54,13 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external");
     });
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.match(key, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -357,7 +358,7 @@ for (const engine of [webkit, chromium]) {
     console.log(name, "PASS filtered outline reaches an earlier authorized page without starting a turn");
     await issue("/close");
     await confirmPark();
-    // Takeover clears the previous controller's checked rows and the preview.
+    // Checked rows and their preview belong to one device.
     await p.setViewportSize({ width: 951, height: 669 });
     await p.waitForTimeout(320);
     await visit("待答甲");
@@ -369,16 +370,11 @@ for (const engine of [webkit, chromium]) {
     await $("quotePreview").waitFor();
     assert((await $("quotePreview").inputValue()).length > 0);
     const other = await pair(true);
-    await other.locator("#observing").waitFor();
-    await other.locator("#takeHere").tap();
-    await other.locator("#claimControl").tap();
-    await $("observing").waitFor();
-    await $("outlineSheet").waitFor({ state: "hidden" });
-    assert.equal(await $("quotePreview").inputValue(), "");
-    assert.equal(await $("outlineList").textContent(), "");
+    await other.locator("#entries .line").first().waitFor();
     assert.equal(await other.locator("#quotePreview").inputValue(), "");
+    assert((await $("quotePreview").inputValue()).length > 0);
     assert.equal((await counts()).turns, 8);
-    console.log(name, "PASS cross-page quote ordering and private selection reset on controller transfer");
+    console.log(name, "PASS cross-page quote ordering, a selection stays on its device");
     assert.deepEqual(errors, []);
   } catch (e) {
     if (p) {

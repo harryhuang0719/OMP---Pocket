@@ -213,7 +213,7 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
       close(ws) {
         if (sockets.get(ws.data.room) !== ws) return;
         sockets.delete(ws.data.room);
-        ws.data.session?.close();
+        ws.data.session?.hungUp();
         socketChanged();
       },
     },
@@ -362,9 +362,9 @@ export function makeBridge(onChange: () => void = () => {}, port = 0) {
     sessions,
     change: onChange,
     pending: () => [...sockets.values()].filter((ws) => !ws.data.session).length,
-    snapshot() {
+    snapshot(who?: string) {
       sweep();
-      return [...sessions.values()].filter((s) => s.live).map((s) => s.snapshot());
+      return [...sessions.values()].filter((s) => s.live).map((s) => s.snapshot(who));
     },
     revoke() {
       for (const s of [...sessions.values()]) s.close();

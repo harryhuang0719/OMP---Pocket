@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const engine of [webkit, chromium]) {
   const name = engine.name(),
@@ -42,12 +43,12 @@ for (const engine of [webkit, chromium]) {
       if (!r.url().startsWith(origin) && !r.url().startsWith("blob:")) errors.push("external request");
     });
     await p.goto(origin);
-    await p.locator("#retry").tap();
+    await asks(p);
     await p.locator("#binding").waitFor({ state: "visible" });
     const code = (await p.locator("#binding").innerText()).replaceAll(" ", "");
     assert.match(code, /^[A-F0-9]{8}$/);
     assert.equal(await local((second ? "add " : "bind ") + code), second ? "added" : "linked");
-    await p.locator("#retry").tap();
+    await enters(p);
     await p.locator("#shell").waitFor();
     return p;
   }
@@ -202,16 +203,7 @@ for (const engine of [webkit, chromium]) {
     passed("skill order and preserved draft, attachment URL and task count");
     step = "control";
     const second = await pair(true);
-    await second.locator("#takeHere").tap();
-    await second.locator("#claimControl").tap();
-    await second.locator("#observing").waitFor({ state: "hidden" });
-    await $("observing").waitFor();
-    await $("quickSkills").waitFor({ state: "hidden" });
-    assert.equal(await quick.locator("button").count(), 0);
-    assert(!(await $("dockSkills").isVisible()));
-    await $("reference").waitFor({ state: "hidden" });
-    assert.equal(await $("refSave").getAttribute("href"), null);
-    await second.locator("#centerClose").tap();
+    // The open file and the skills stay on the first device while the second one works.
     const temp = p;
     p = second;
     await tap("dockSkills");
@@ -257,20 +249,15 @@ for (const engine of [webkit, chromium]) {
     }
     await tap("viewResources");
     await $("resourceBody").locator(".process-line").first().waitFor();
-    await temp.locator("#takeHere").tap();
-    await temp.locator("#claimControl").tap();
-    await temp.locator("#observing").waitFor({ state: "hidden" });
-    await $("observing").waitFor();
-    await $("resourcesView").waitFor({ state: "hidden" });
-    assert.equal(await $("resourceBody").textContent(), "");
-    assert(await $("copyDiagnostics").isHidden());
     await tap("centerClose");
     p = temp;
-    await tap("centerClose");
+    assert.equal(await $("refSave").getAttribute("href"), blobUrl);
+    if (await $("quickSkills").isVisible()) await tap("quickClose");
+    if (await $("reference").isVisible()) await tap("refClose");
     assert.equal(await $("input").inputValue(), "草稿保留");
     await $("input").fill("");
     passed(
-      "observer loses preview and URL, new controller sees favorite, alias and " +
+      "first device keeps its preview and draft, second sees favorite, alias and " +
         (process.platform === "darwin"
           ? "changes wake preference"
           : "is refused the unavailable wake switch"),

@@ -12,11 +12,13 @@ import {
 import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
 import { returnDigest } from "./away.ts";
-import { approvalLine, asks, stateWord, waitsFor, waitWord, workLine } from "./brief.ts";
+import { able } from "../src/lifecycle.ts";
+import { approvalLine, asks, resultKind, stateWord, waitsFor, waitWord, workLine } from "./brief.ts";
 
 const emptyHints = (): InboxHints => ({ questions: [], projects: [], filenames: {} });
 export type InboxMode = "attention" | "projects" | "all";
 type Section = InboxMode;
+type Clearing = Extract<Organize, { kind: "caughtUp" }>;
 type Block = { key: string; name: string; open?: string; buttons: HTMLElement[] };
 // The result with the question this session waits with, by the same rule as the workbench:
 // Session.carries, and the oldest one of these.
@@ -98,6 +100,7 @@ export function createInbox(o: {
     hints = emptyHints(),
     generation = 0,
     last = "",
+    cleared: (Clearing & { count: number }) | undefined,
     attempt: AbortController | undefined;
   const entitled = () => !!o.catalog().client?.control && o.online() && (o.catalog().version ?? 0) >= 14;
   const permitted = () => entitled() && o.visible();
@@ -290,7 +293,7 @@ export function createInbox(o: {
     const state = asking
       ? stateWord("question")
       : t.kind !== "finished"
-        ? stateWord(t.kind)
+        ? stateWord(resultKind(t))
         : t.count
           ? quantity(t.count, " 份成果")
           : t.format === "patch"
@@ -328,6 +331,39 @@ export function createInbox(o: {
     };
     wrap.append(b, mark);
     return wrap;
+  }
+  // One tap for everything that only wants to be seen. What OMP waits for has to be answered,
+  // so that stays in the list.
+  function clearance(rooms: Room[], results: Ticket[]) {
+    // The list of results answers a tap at once, the sessions follow a moment later.
+    const open = rooms.filter(
+        (r) => asks(r) && !cleared?.asked.some((q) => q.room === r.id && q.at === r.askedAt),
+      ),
+      fresh = results.filter((t) => t.unread),
+      asked = open.map((r) => ({ room: r.id, at: r.askedAt ?? 0 })),
+      carried = open.map((r) => askingTicket(r, results)),
+      count = open.length + fresh.filter((t) => !carried.includes(t)).length;
+    if (!o.demo && (o.catalog().version ?? 0) < able.everyone) return;
+    if (count) cleared = undefined;
+    else if (!cleared) return;
+    const box = el("div", "inboxClear"),
+      button = el("button", "", cleared ? msg("撤销") : msg("全部标为已看"));
+    button.type = "button";
+    if (cleared) box.append(el("span", "", msg("已看 ") + quantity(cleared.count, " 项")));
+    else button.prepend(glyph("tick"));
+    box.append(button);
+    button.onclick = async () => {
+      if (button.disabled || !permitted()) return;
+      button.disabled = true;
+      const change: Clearing = cleared
+        ? { kind: "caughtUp", tasks: cleared.tasks, asked: cleared.asked, value: false }
+        : { kind: "caughtUp", tasks: fresh.map((t) => t.id), asked, value: true };
+      const ok = await o.manage(change);
+      if (ok) cleared = change.value ? { ...change, count } : undefined;
+      else if (button.isConnected) button.disabled = false;
+      if (ok && permitted()) o.refresh();
+    };
+    return box;
   }
   function draw() {
     if (!permitted() || mode === "all") return;
@@ -386,6 +422,8 @@ export function createInbox(o: {
           host.append(...items);
         }
       };
+      const clear = clearance(rooms, results);
+      if (clear) jobs.append(clear);
       const asked = new Set(rooms.map((r) => askingTicket(r, results)));
       const open = results.filter((t) => t.unread && !asked.has(t));
       for (const need of ["question", "approval", "waiting"] as const)
@@ -396,11 +434,11 @@ export function createInbox(o: {
             .filter((r) => (waitsFor(r) || (!r.waiting && r.queue?.paused && "waiting")) === need)
             .map((r) => roomButton(r, false)),
         );
-      for (const kind of ["failed", "stopped"] as const)
+      for (const kind of ["failed", "cut", "stopped"] as const)
         section(
           past,
           stateWord(kind),
-          open.filter((t) => t.kind === kind).map((t) => receipt(t, false)),
+          open.filter((t) => resultKind(t) === kind).map((t) => receipt(t, false)),
         );
       section(
         past,
@@ -428,7 +466,7 @@ export function createInbox(o: {
           )
           .map((r) => roomButton(r, false)),
       );
-      if (!jobs.children.length && !past.children.length && !events.children.length) {
+      if (jobs.children.length === Number(!!clear) && !past.children.length && !events.children.length) {
         const done = el("div", "inboxDone");
         done.append(
           glyph("tick"),
@@ -451,6 +489,7 @@ export function createInbox(o: {
   function reset() {
     clean();
     digest.reset();
+    cleared = undefined;
     mode = "attention";
     number.hidden = quick.hidden = true;
     modes.hidden = true;
@@ -522,6 +561,7 @@ export function createInbox(o: {
     leave() {
       clean();
       digest.clear();
+      cleared = undefined;
       modes.hidden = true;
       $("inboxTry").hidden = true;
     },

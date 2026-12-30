@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { validMinutes, type Scan } from "./resources.ts";
 import { clientStyles, precompress, acceptsGzip, mermaidWorker } from "./web-assets.ts";
 import { version as hostVersion } from "../package.json";
@@ -20,13 +21,15 @@ import { ActivityLog } from "./activity.ts";
 import { PushRegistry } from "./push.ts";
 import type { Desk } from "./desk.ts";
 import type { Devices } from "./devices.ts";
-import { updates, validMarks, validCatalogId, catalogPatch } from "./sync.ts";
+import { portion, updates, validMarks, validCatalogId, catalogPatch } from "./sync.ts";
 import { HOST } from "./access.ts";
 import { hostLabel } from "./platform.ts";
 import { issueChallenge } from "./enroll.ts";
 import { chmodSync, readdirSync } from "node:fs";
 import { makeBridge, type Bridge } from "./collab.ts";
-import { Fault, requireThat } from "./session.ts";
+import type { Say } from "./brief.ts";
+import { Fault, requireThat, thisHost, type Session } from "./session.ts";
+import { WindowEnds, type Guest, type Run } from "./window-end.ts";
 import { box, unbox, importKey, secret } from "./channel.ts";
 import { resolve } from "node:path";
 
@@ -81,6 +84,8 @@ const exact = (obj: any, keys: string[]) =>
   typeof obj === "object" &&
   !Array.isArray(obj) &&
   Object.keys(obj).sort().join(",") === keys.slice().sort().join(",");
+// Asked for only when something needs them.
+const lazy = ["/mermaid.js", "/pdf.min.mjs", "/pdf.worker.min.mjs"];
 async function assets(trial: boolean, terminal = false) {
   const build = await Bun.build({ entrypoints: [resolve(web, "app.ts")], target: "browser", minify: true });
   if (!build.success) throw new Error("浏览器端构建失败");
@@ -159,9 +164,30 @@ async function assets(trial: boolean, terminal = false) {
   }
   if (terminal)
     mapped.set("/notify.js", [await Bun.file(resolve(web, "notify.js")).text(), "text/javascript"]);
+  // The program is the same until the next update, so a phone may keep it. Its path carries what is in
+  // it, as the page itself is always asked for. Sessions are never kept this way.
+  const stamps = new Map<string, string>();
+  for (const path of ["/app.css", "/app.js", ...lazy]) {
+    const file = mapped.get(path);
+    if (file) stamps.set(path, createHash("sha256").update(file[0]).digest("hex").slice(0, 16));
+  }
+  const stamped = (path: string) => "/v/" + stamps.get(path) + path;
+  mapped.set("/", [
+    html
+      .replace('href="/app.css"', `href="${stamped("/app.css")}"`)
+      .replace('src="/app.js"', `src="${stamped("/app.js")}"`)
+      .replace(
+        "<head>",
+        `<head><meta name="pocket-files" content="${lazy
+          .filter((path) => stamps.has(path))
+          .map(stamped)
+          .join(" ")}">`,
+      ),
+    "text/html",
+  ]);
   mapped.set("/apple-touch-icon.png", mapped.get("/omp/favicon-180x180.png")!);
   mapped.set("/favicon.ico", mapped.get("/omp/favicon.svg")!);
-  return { mapped, packed: precompress(mapped) };
+  return { mapped, stamps, packed: precompress(mapped) };
 }
 export interface Trial {
   socket: string;
@@ -238,13 +264,46 @@ export async function createService(options: { lab?: boolean; now?: () => number
     );
     finish?.observe(event, taskId);
   }, now);
+  const ends = new WindowEnds(({ at, run, guest, say }, gone) => {
+    if (!gone) return;
+    desk?.relist();
+    if (run) interrupted(run, at, guest, say);
+    if (guest) desk?.onGone?.(guest, at);
+  }, now);
+  // For the page of this device, which remembers its last session by such an id.
+  const awaited = (device: string) =>
+    desk!
+      .awaited()
+      .map(({ ref, at, session }) => ({ ref, at, id: desk!.organizer.savedScope(session, device) }));
+  function interrupted(run: Run, at: number, guest?: Guest, say: Say = {}) {
+    // Pocket may have ended before it had written down that this turn was over, or that it was told.
+    if (desk?.organizer.ended({ room: run.room, start: run.start || at })) return;
+    const event = activity.interrupted(run, at),
+      taskId = guest && desk?.organizer.interrupted(event, guest.key, guest.id);
+    tasks?.event(event, taskId);
+    notifyChange();
+    push?.notify({ ...event, target: taskId }, foreground, undefined, () => say, revision);
+  }
+  // What a session was at is known only until it closes.
+  function leaving(s: Session) {
+    const state = s.taskState;
+    activity.flush(state);
+    if (!s.cut || !s.live || s.lab) return;
+    desk?.relist();
+    const { id: room, start, steps } = state,
+      busy = s.access === "control" && (state.working || state.waiting),
+      run = busy ? { room, start, steps } : undefined,
+      name = desk?.organizer.spokenName(s) ?? "";
+    ends.add(s, { at: now(), run, guest: desk?.guest(s), say: { ...s.say("stopped", start), name } });
+  }
   let scheduled = false;
   function sample() {
     if (!terminal) return;
     const sessions = [...bridge.sessions.values()];
-    for (const s of sessions) if (!s.beforeClose) s.beforeClose = () => activity.flush(s.taskState);
+    for (const s of sessions) if (!s.beforeClose) s.beforeClose = () => leaving(s);
     activity.sample(sessions.map((s) => s.taskState));
     desk?.organizer.sample(now());
+    desk?.onChange?.();
   }
   function changed() {
     if (terminal && !scheduled) {
@@ -262,6 +321,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
   }
   const bridge = makeBridge(changed, terminal?.port ?? 0);
   const desk = terminal?.open(bridge);
+  if (desk) desk.settling = () => ends.guests();
   const voice = terminal?.speech && new VoiceInput(terminal.speech, now);
   if (desk) desk.transferActive = (id) => voice?.room === id || exchange?.uploadingRoom === id;
   const finish =
@@ -269,7 +329,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
     new FinishClose({
       now,
       changed: notifyChange,
-      authorized: (owner) => trusted(owner) && (!writer || stamp(writer) === owner),
+      authorized: trusted,
       current: (room) => bridge.sessions.get(room.id) === room,
       protected: (room) => stopping || desk.protectedRoom(room.id),
       retained: (room, ticket, start) => !tasks?.unavailable && desk.organizer.retained(room, ticket, start),
@@ -315,8 +375,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
         revision,
       );
     };
-  let writer = "",
-    controlVersion = 0,
+  // Every paired device may act. This number changes when all of them have lost their access.
+  let controlVersion = 0,
+    acting = "",
     writes = 0;
   let lastClaim = "";
   let entering = false;
@@ -343,13 +404,12 @@ export async function createService(options: { lab?: boolean; now?: () => number
     tasks?.prune(true);
     exchange?.interrupt();
     exchange?.sweep();
-    for (const s of bridge.sessions.values()) s.cancelQueued(false);
+    withdraw(true);
     desk?.clearDevice();
     epoch++;
     claims.clear();
     phones.clear();
     push?.prune();
-    writer = "";
     controlVersion++;
     invite = null;
     device = null;
@@ -366,16 +426,26 @@ export async function createService(options: { lab?: boolean; now?: () => number
     // A visible window prevents automatic parking. Only actual work, drafts and transfers veto an explicit close.
     desk?.presence([...watching], [...held]);
   }
+  // What another device has not sent yet would be lost with the session.
+  function unheld(room: string, self?: unknown) {
+    const kept = [...phones.values()].some((t) => t !== self && t.held?.includes(room));
+    requireThat(!kept, 409, "keptThere");
+  }
+  // What a device had in a queue goes with it when it is no longer paired. The exercise has no records.
+  function withdraw(all = false) {
+    for (const s of bridge.sessions.values()) s.withdraw((id) => !!s.journal && !tasks?.sender(id), all);
+  }
   function drop(id: string) {
+    const kid = phones.get(id)?.kid;
     if (!phones.delete(id)) return;
-    if (id === writer) {
+    if (kid) voice?.away(kid, Infinity);
+    if (!phones.size) {
       releasePrivate();
       exchange?.interrupt();
-      writer = "";
       controlVersion++;
-      for (const s of bridge.sessions.values()) s.cancelQueued(false);
+      withdraw(true);
       desk?.clearDevice();
-    }
+    } else if (!terminal?.devices.trusted(id)) withdraw();
     presence();
     changed();
   }
@@ -395,16 +465,31 @@ export async function createService(options: { lab?: boolean; now?: () => number
         if (t) for (const [id, at] of t.seen) if (at < now() - 65000) t.seen.delete(id);
       lastSweep = now();
       push?.prune();
+      withdraw(); // A device can lose its access while it is not connected.
       if (phones.size) presence();
     }
   };
+  // The paired devices show at once who asks to join, and stop when nobody answered for ten minutes.
+  let question: string | null = null;
+  const announce = () => {
+    const open = terminal?.devices.state().pending ?? null;
+    if (open !== question) changed();
+    question = open;
+  };
   const timer = setInterval(() => {
     sweep();
+    announce();
     voice?.sweep((id, kid) => {
       const room = bridge.sessions.get(id);
-      return phones.get(writer)?.kid === kid && !!room?.live && room.access === "control" && !room.lab;
+      return (
+        [...phones.values()].some((phone) => phone.kid === kid) &&
+        !!room?.live &&
+        room.access === "control" &&
+        !room.lab
+      );
     });
     sample();
+    ends.tick((id) => !!desk?.links(id));
     push?.tick(foreground);
     tasks?.prune();
     exchange?.sweep();
@@ -482,7 +567,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
     claims.set(lastClaim, { key: claim, resume, peer });
     trial.audit?.("challenge");
     return response(
-      JSON.stringify({ nonce: claim.nonce, jwk: claim.jwk, host: accessHost, mux: !!terminal }),
+      JSON.stringify({
+        nonce: claim.nonce,
+        jwk: claim.jwk,
+        host: accessHost,
+        mux: !!terminal,
+        names: !!terminal,
+      }),
       200,
       "application/json",
     );
@@ -493,22 +584,32 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const cid = decodeProtectedHeader(payload).kid ?? lastClaim;
     const grant = claims.get(cid);
     if (!grant || grant.peer !== peer || grant.key.expires < now()) return blank(401);
-    const { id, fromPhone, fromMac, point } = await grant.key.consume(payload);
+    const { id, fromPhone, fromMac, point, kind, by } = await grant.key.consume(payload);
     if (stopping) return blank(503);
     if (grant !== claims.get(cid) || grant.key.expires < now() || (!terminal && entering)) return blank(401);
     claims.delete(cid);
     if (!terminal) entering = true;
     try {
       if (terminal && desk) {
-        const auth = terminal.devices.admission(point, !!grant.resume);
+        const auth = terminal.devices.admission(point, !!grant.resume, kind, by);
         if (!auth.trusted) {
-          return response(
-            await box(fromMac, { reply: id, value: { pending: auth.code, expires: auth.expires } }),
-          );
+          const { expires } = auth,
+            value = auth.refused
+              ? { refused: true, expires }
+              : auth.wait
+                ? { wait: true, expires, paused: auth.paused }
+                : { pending: auth.code, expires, others: auth.others };
+          announce();
+          return response(await box(fromMac, { reply: id, value }));
         }
         const prior = phones.get(auth.id);
         // A sleeping, superseded tab cannot steal a newer signed channel.
         if (grant.resume && prior && prior.kid !== grant.resume) return blank(401);
+        // Neither can one that looks by itself. What the owner has not sent yet would be lost.
+        if (prior && (by === "page" || by === "ask"))
+          return response(
+            await box(fromMac, { reply: id, value: { elsewhere: true, expires: auth.expires } }),
+          );
         const ticket: Device = {
           peer,
           id: auth.id,
@@ -524,12 +625,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
           focus: prior?.focus,
           awayAt: prior?.awayAt,
         };
-        if (!writer && !phones.size) {
-          writer = auth.id;
-          controlVersion++;
-          finish?.resume(stamp(writer));
-        }
-        if (prior && auth.id === writer) voice?.clear();
+        if (!phones.size) controlVersion++;
+        if (prior?.kid) voice?.away(prior.kid, Infinity);
         phones.set(auth.id, ticket);
         changed();
         const reply = await box(fromMac, {
@@ -565,11 +662,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
   async function api(req: Request, peer?: string) {
     const encoded = terminal ? await req.text() : undefined;
     const key = encoded ? decodeProtectedHeader(encoded).kid : undefined;
-    const d = terminal
-      ? key
-        ? [...phones.values()].find((t) => t.kid === key)
-        : phones.get(writer)
-      : device;
+    const d = terminal ? (key ? [...phones.values()].find((t) => t.kid === key) : undefined) : device;
     if (d && d.peer !== peer) return blank(401);
     if (!d) return trial?.previous ? await trial.previous.forward(req) : blank(401);
     const { id, message: m, at } = await read(req, d.fromPhone, encoded);
@@ -623,14 +716,17 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "result",
         "health",
       ].includes(m?.op);
-    if (mutates) writes++;
+    if (mutates) {
+      writes++;
+      acting = stamp(d.id!);
+    }
     try {
       const controllerRead = m?.op === "replyPart" || m?.op === "usage" || m?.op === "voice";
-      if (mutates || controllerRead) requireThat(d.id === writer, 409, "observer");
-      if (peer && ["push", "pushTest", "pushDetail"].includes(m?.op)) throw new Fault(403, "view");
+      if (mutates || controllerRead) requireThat(d.id, 409, "observer");
+      if (peer && ["push", "pushTest", "pushDetail", "admit"].includes(m?.op)) throw new Fault(403, "view");
       if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
         await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
-        if (!current(d) || req.signal.aborted || (d.id && d.id !== writer)) return blank(401);
+        if (!current(d) || req.signal.aborted) return blank(401);
       }
       const room = typeof m?.room === "string" ? bridge.sessions.get(m.room) : undefined;
       if (m?.op === "finishClose" && desk && finish && d.id && terminal) {
@@ -660,10 +756,10 @@ export async function createService(options: { lab?: boolean; now?: () => number
         );
         finish.request(m, room, stamp(d.id));
         const payload = await box(d.fromMac, { reply: id, value: { enabled: m.enabled } });
-        return current(d) && d.id === writer && m.epoch === controlVersion ? response(payload) : blank(401);
+        return current(d) && m.epoch === controlVersion ? response(payload) : blank(401);
       }
-      // A read neither opens a task journal nor blocks another device taking
-      // control. Revalidate after asynchronous sealing before releasing bytes.
+      // A read opens no task journal. Revalidate after asynchronous sealing
+      // before releasing bytes.
       if (controllerRead && desk && terminal && d.id) {
         if (m.op === "replyPart") requireThat(validReplyRequest(m), 400, "format");
         else if (m.op === "voice") requireThat(validVoiceRequest(m), 400, "format");
@@ -684,7 +780,6 @@ export async function createService(options: { lab?: boolean; now?: () => number
         const authorized = () => {
           requireThat(
             current(d) &&
-              writer === device &&
               terminal.devices.trusted(device) &&
               m.epoch === controlVersion &&
               !req.signal.aborted,
@@ -716,27 +811,17 @@ export async function createService(options: { lab?: boolean; now?: () => number
           else value = await desk.sessionUsage(target);
         } else value = target.replyPart(m.row, m.offset, m.revision);
         // Neither account reports nor transcripts belong in sync or command
-        // history, including when another device takes control mid-request.
+        // history, including when this device is removed mid-request.
         const payload = await box(d.fromMac, { reply: id, value });
         const valid = authorized();
         if (m.op === "replyPart") valid.checkReply(m.row, m.revision);
         return response(payload);
       }
+      if (tasks && d.id && room?.live && !room.lab && room.access === "control" && !room.journal)
+        room.journal = tasks.bind(room, () => acting);
       if (
         tasks &&
         d.id &&
-        d.id === writer &&
-        room?.live &&
-        !room.lab &&
-        room.access === "control" &&
-        !room.journal
-      ) {
-        room.journal = tasks.bind(room, () => stamp(writer));
-      }
-      if (
-        tasks &&
-        d.id &&
-        d.id === writer &&
         room?.journal &&
         (m?.op === "send" || m?.op === "command") &&
         typeof m.tx === "string" &&
@@ -745,23 +830,21 @@ export async function createService(options: { lab?: boolean; now?: () => number
         endSubmission = tasks.submission(stamp(d.id), room.id, m.tx, at);
       if (m?.op === "board" && tasks && desk && d.id && terminal && exact(m, ["op"])) {
         const config = hosts(terminal.devices.folder),
-          control = writer === d.id;
-        const pickupRooms =
-          control && exchange ? exchange.destinations(stamp(d.id), bridge.sessions.values()) : [];
+          pickupRooms = exchange?.destinations(stamp(d.id), bridge.sessions.values()) ?? [];
         value = {
           ...board(
             desk,
             accessHost,
             config,
-            control,
-            control ? tasks.recoverable(stamp(d.id), bridge.sessions.values()) : 0,
+            true,
+            tasks.recoverable(stamp(d.id), bridge.sessions.values()),
             pickupRooms.length,
             tasks.unavailable,
           ),
           pickupRooms,
         };
       } else if (m?.op === "exchange" && exchange && desk && d.id) {
-        requireThat(room?.live && m.epoch === controlVersion && writer === d.id && current(d), 409, "stale");
+        requireThat(room?.live && m.epoch === controlVersion && current(d), 409, "stale");
         value = exchange.request(m, stamp(d.id), room);
         if (m.kind === "remove" || (m.kind === "piece" && (value as { complete: boolean }).complete))
           notifyChange();
@@ -779,8 +862,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
           tasks,
           stamp(d.id),
           m.plan,
-          () => current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
-          () => stamp(writer),
+          () => current(d) && m.epoch === controlVersion && !req.signal.aborted,
+          () => acting,
         );
         trial?.audit?.("command");
         notifyChange();
@@ -806,6 +889,11 @@ export async function createService(options: { lab?: boolean; now?: () => number
         value = { ok: true };
         changed();
       } else if (m?.op === "sync") {
+        const light = m.light;
+        if (light !== undefined) {
+          requireThat(typeof light === "string" && light.length <= 64 && m.marks, 400, "format");
+          delete m.light;
+        }
         const presenceKeys = ["op", "since", "marks", "catalogId", "focus", "hold"];
         const life =
           exact(m, [...presenceKeys, "visible", "cursor"]) &&
@@ -835,24 +923,17 @@ export async function createService(options: { lab?: boolean; now?: () => number
           d.last = now();
           presence();
         }
-        if (m.since === revision) {
-          requireThat(watchers.size < 6, 429, "budget");
+        if (m.since === revision && light === undefined) {
+          requireThat(watchers.size < 4 + 2 * phones.size, 429, "budget");
           await wait(req.signal);
           // Combine token bursts. Never resubmit commands on a poll.
           await Bun.sleep(65);
         }
         if (!current(d)) return blank(401);
-        if (desk && d.id && d.id === writer) await desk.prepareLibrary();
+        if (desk && d.id) await desk.prepareLibrary();
         const desktop = desk ? await desk.macList() : undefined;
         if (!current(d)) return blank(401);
-        const rooms = bridge.snapshot();
-        if (d.id && d.id !== writer)
-          for (const r of rooms) {
-            // An observer never receives the text of future work.
-            delete r.queue;
-            if (r.pending) r.pending = { ...r.pending, text: "" };
-            r.saved = null;
-          }
+        const rooms = bridge.snapshot(d.id ? stamp(d.id) : undefined);
         if (d.id) d.last = now();
         if (trial && !desk && (rooms.length !== 1 || !rooms[0].lab)) {
           revoke();
@@ -861,7 +942,14 @@ export async function createService(options: { lab?: boolean; now?: () => number
         d.given = revision;
         value = {
           revision,
-          rooms: delta ? updates(rooms, m.marks) : rooms,
+          rooms: !delta
+            ? rooms
+            : light === undefined
+              ? updates(rooms, m.marks)
+              : portion(
+                  updates(rooms, m.marks),
+                  (light && d.id && desk?.organizer.roomOf(light, d.id)) || desk?.selected || "",
+                ),
           lab: !!options.lab,
           proof: desk ? desk.proof : (trial?.proof?.() ?? null),
           ...(desk
@@ -870,7 +958,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
                   {
                     archive: desk.archive(),
                     desktop,
-                    ...(d.id ? { library: desk.library(d.id === writer, d.id) } : {}),
+                    ...(d.id ? { library: desk.library(true, d.id) } : {}),
                   },
                   matched ? m.catalogId : undefined,
                 ),
@@ -878,22 +966,23 @@ export async function createService(options: { lab?: boolean; now?: () => number
                 selected: desk.selected,
                 version: lifecycleVersion,
                 named: true,
-                ...(d.id === writer ? { finishClose: finish?.view() } : {}),
-                ...(voice && d.id === writer ? { voice: true } : {}),
+                ...(d.id ? { finishClose: finish?.view() } : {}),
+                ...(voice && d.id ? { voice: true } : {}),
                 hostVersion,
                 platform: hostLabel(),
-                ...(d.id && d.id === writer ? { sharing: desk.sharing() } : {}),
+                ...(d.id ? { sharing: desk.sharing(), awaited: awaited(d.id) } : {}),
                 serverTime: now(),
                 nativeNew: desk.nativeNew,
                 ...(d.id && terminal
                   ? {
                       client: {
                         id: d.id,
-                        control: d.id === writer,
+                        control: true,
                         epoch: controlVersion,
                         connected: phones.size,
-                        writer: terminal.devices.list().find((v) => v.id === writer)?.label ?? "",
                         push: push?.config(d.id),
+                        // The page of another computer does not let anyone in here.
+                        ...(d.peer ? {} : { asking: terminal.devices.asking() }),
                       },
                       activityCursor: activity.latest,
                       ...(!life || m.cursor !== activity.latest ? { activity: activity.list() } : {}),
@@ -919,20 +1008,18 @@ export async function createService(options: { lab?: boolean; now?: () => number
         }
         value = { ok: true };
       } else if (m?.op === "take" && desk && d.id) {
+        // A page from before asked for control with this. Every device has it now.
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
-        requireThat(!writes && !desk.uploading(), 409, "busy");
-        if (writer !== d.id) {
-          finish?.clear();
-          for (const room of bridge.sessions.values()) room.pauseQueue("takeover");
-        }
-        desk.forgetAuthorization();
-        releasePrivate();
-        exchange?.interrupt();
-        writer = d.id;
-        controlVersion++;
-        for (const t of phones.values()) t.preview = undefined;
         value = { status: "control" };
+      } else if (m?.op === "admit" && d.id && terminal) {
+        requireThat(
+          exact(m, ["op", "code", "allow"]) && typeof m.code === "string" && typeof m.allow === "boolean",
+          400,
+          "format",
+        );
+        terminal.devices.admit(m.code, m.allow);
         changed();
+        value = { ok: true };
       } else if (m?.op === "push" && d.id && push) {
         requireThat(exact(m, ["op", "mode", "subscription"]), 400, "format");
         value = push.configure(d.id, m.mode, m.subscription);
@@ -950,20 +1037,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
         );
         const receipt = bridge.sessions.get(m.room)?.receiptFor(m.tx) ?? "unknown";
         value = {
-          status:
-            receipt === "unknown" && tasks && d.id && d.id === writer
-              ? tasks.receipt(stamp(d.id), m.room, m.tx)
-              : receipt,
+          status: receipt === "unknown" && tasks && d.id ? tasks.receipt(stamp(d.id), m.room, m.tx) : receipt,
         };
       } else if (m?.op === "resumeUpload" && desk && exact(m, ["op", "room", "ids"])) {
         value = desk.resumeUpload(m.room, m.ids);
       } else if (m?.op === "inbox" && desk && d.id) {
         requireThat(
-          exact(m, ["op", "epoch"]) &&
-            current(d) &&
-            writer === d.id &&
-            m.epoch === controlVersion &&
-            !req.signal.aborted,
+          exact(m, ["op", "epoch"]) && current(d) && m.epoch === controlVersion && !req.signal.aborted,
           409,
           "stale",
         );
@@ -979,22 +1059,14 @@ export async function createService(options: { lab?: boolean; now?: () => number
         value = hints;
       } else if (m?.op === "runLog" && desk && d.id) {
         requireThat(exact(m, ["op", "room", "epoch"]) && typeof m.room === "string", 400, "format");
-        requireThat(
-          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
         const session = bridge.sessions.get(m.room);
         requireThat(session?.live, 410, "closed");
         const log = desk.organizer.runView(session);
         value = { ...log, history: tasks?.history(stamp(d.id), session, log.start) };
       } else if (m?.op === "locate" && desk && d.id) {
         requireThat(validLocation(m), 400, "format");
-        requireThat(
-          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
         const session = bridge.sessions.get(m.room);
         requireThat(
           session?.live && !session.ended && !session.lab && session.access === "control",
@@ -1011,7 +1083,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           400,
           "format",
         );
-        requireThat(current(d) && writer === d.id && m.epoch === controlVersion, 409, "stale");
+        requireThat(current(d) && m.epoch === controlVersion, 409, "stale");
         const room = bridge.sessions.get(m.room);
         requireThat(room?.live, 410, "closed");
         value = room.earlier(m.before);
@@ -1024,11 +1096,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
           400,
           "format",
         );
-        requireThat(
-          current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
+        acting = stamp(d.id);
         value = desk.editQueue(m.room, m.revision, m.edit);
       } else if (
         (m?.op === "resources" || m?.op === "releaseIdle" || m?.op === "idlePolicy") &&
@@ -1036,8 +1105,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         d.id &&
         terminal
       ) {
-        const allowed = () =>
-          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted;
+        const allowed = () => current(d) && m.epoch === controlVersion && !req.signal.aborted;
         requireThat(allowed(), 409, "stale");
         const setting = m.op === "idlePolicy",
           read = m.op === "resources";
@@ -1098,11 +1166,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         value = { windows: desk.usage() };
       } else if (m?.op === "intakeCount" && desk && d.id && terminal) {
         requireThat(
-          exact(m, ["op", "epoch"]) &&
-            current(d) &&
-            writer === d.id &&
-            m.epoch === controlVersion &&
-            !req.signal.aborted,
+          exact(m, ["op", "epoch"]) && current(d) && m.epoch === controlVersion && !req.signal.aborted,
           409,
           "stale",
         );
@@ -1115,32 +1179,19 @@ export async function createService(options: { lab?: boolean; now?: () => number
         );
         value = desk.retryShare();
       } else if (m?.op === "materials" && desk && d.id && terminal) {
-        const active = () =>
-          current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted;
+        const active = () => current(d) && m.epoch === controlVersion && !req.signal.aborted;
         requireThat(active(), 409, "stale");
         value = await desk.materialsRequest(m, stamp(d.id), active);
         requireThat(active(), 409, "stale");
       } else if (m?.op === "projectHeadings" && desk && d.id && terminal) {
         requireThat(exact(m, ["op", "epoch", "project"]) && typeof m.project === "string", 400, "format");
-        requireThat(
-          current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
         value = desk.projectHeadings(m.project);
       } else if (m?.op === "projectHub" && desk && d.id && terminal) {
         requireThat(exact(m, ["op", "epoch"]), 400, "format");
-        requireThat(
-          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
         value = await desk.projectHub();
-        requireThat(
-          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
       } else if (m?.op === "projects" && desk && d.id) {
         requireThat(exact(m, ["op", "epoch"]) && m.epoch === controlVersion, 409, "stale");
         requireThat(desk.nativeNew, 409, "newMode");
@@ -1154,7 +1205,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         value = desk.createProject(
           m.name,
           m.tx,
-          () => current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          () => current(d) && m.epoch === controlVersion && !req.signal.aborted,
         );
       } else if (m?.op === "project" && desk && d.id) {
         requireThat(
@@ -1165,8 +1216,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           400,
           "format",
         );
-        const active = () =>
-          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted;
+        const active = () => current(d) && m.epoch === controlVersion && !req.signal.aborted;
         requireThat(active(), 409, "stale");
         value = await desk.command("", m.tx, "/new " + m.title, active, false, true, m.id);
         trial?.audit?.("command");
@@ -1178,11 +1228,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           400,
           "format",
         );
-        requireThat(
-          current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
         const s = bridge.sessions.get(m.room);
         requireThat(s?.live && s.access === "control" && s.info?.kind === "share" && !s.lab, 403, "view");
         value = m.op === "question" ? s.readQuestion(m.key) : s.reply(m.key, m.choice);
@@ -1190,17 +1236,13 @@ export async function createService(options: { lab?: boolean; now?: () => number
         requireThat(m.epoch === controlVersion, 409, "stale");
         await desk.organizer.edit(
           m.change,
-          () => current(d) && d.id === writer && m.epoch === controlVersion && !req.signal.aborted,
+          () => current(d) && m.epoch === controlVersion && !req.signal.aborted,
         );
         value = { status: "ok", library: desk.library(true, d.id) };
       } else if (m?.op === "search" && desk && d.id && exact(m, ["op", "query", "cursor"])) {
-        value = await desk.organizer.find(
-          m.query,
-          m.cursor,
-          () => current(d) && d.id === writer && !req.signal.aborted,
-        );
+        value = await desk.organizer.find(m.query, m.cursor, () => current(d) && !req.signal.aborted);
       } else if (m?.op === "result" && desk && d.id && exact(m, ["op", "id"])) {
-        value = await desk.organizer.result(m.id, () => current(d) && d.id === writer && !req.signal.aborted);
+        value = await desk.organizer.result(m.id, () => current(d) && !req.signal.aborted);
       } else if (m?.op === "ping" && desk && d.id && exact(m, ["op"])) {
         value = { status: "ok" };
       } else if (
@@ -1212,11 +1254,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
       ) {
         const expected = controlVersion;
         value = await desk.diagnostics(m.probe);
-        requireThat(
-          current(d) && d.id === writer && controlVersion === expected && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(current(d) && controlVersion === expected && !req.signal.aborted, 409, "stale");
       } else if (m?.op === "files" && desk && exact(m, ["op", "room"])) {
         const r = bridge.sessions.get(m.room);
         requireThat(r, 410, "closed");
@@ -1229,21 +1267,21 @@ export async function createService(options: { lab?: boolean; now?: () => number
           "format",
         );
         const r = bridge.sessions.get(m.room);
-        const valid = () => current(d) && d.id === writer && !req.signal.aborted;
+        const valid = () => current(d) && !req.signal.aborted;
         value = r
           ? desk.deliveries.named(r, m.row, m.path)
           : await desk.organizer.named(m.room, m.path, valid);
         requireThat(valid(), 409, "observer");
       } else if (m?.op === "download" && desk && exact(m, ["op", "room", "key", "offset"])) {
         const r = bridge.sessions.get(m.room);
-        const valid = () => current(d) && d.id === writer && !req.signal.aborted;
+        const valid = () => current(d) && !req.signal.aborted;
         requireThat(!!d.id && typeof m.room === "string" && typeof m.key === "string", 400, "format");
         value = r
           ? await desk.deliveries.read(r, m.key, m.offset, valid)
           : await desk.organizer.read(m.room, m.key, m.offset, valid);
       } else if (m?.op === "preview" && desk) {
         requireThat(exact(m, ["op", "key"]) && typeof m.key === "string", 400, "format");
-        const valid = () => !!d.id && current(d) && d.id === writer && !req.signal.aborted;
+        const valid = () => !!d.id && current(d) && !req.signal.aborted;
         requireThat(valid(), 403, "observer");
         const view = await desk.preview(m.key, valid);
         requireThat(valid(), 403, "observer");
@@ -1271,17 +1309,18 @@ export async function createService(options: { lab?: boolean; now?: () => number
             409,
             "stale",
           );
+          unheld(m.room, d);
           if (at >= (d.presenceStamp ?? 0)) {
             d.presenceStamp = at;
             d.held = d.held?.filter((id) => id !== m.room);
             presence();
           }
         }
-        const valid = () => current(d) && d.id === writer && !req.signal.aborted;
+        const valid = () => current(d) && !req.signal.aborted;
         value = await desk.park(m.key, m.token, valid, false, endWork === true);
       } else if (m?.op === "upload" && desk) {
         requireThat(exact(m, ["op", "room", "id", "name", "size", "hash", "offset", "data"]), 400, "format");
-        value = desk.piece(m);
+        value = desk.piece(m, d.id);
       } else if (m?.op === "discard" && desk) {
         requireThat(exact(m, ["op", "room", "ids"]), 400, "format");
         value = desk.discard(m.room, m.ids);
@@ -1295,11 +1334,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
       ) {
         // No queue or implicit handoff. Resolve only server-issued file keys
         // and revalidate the controller immediately before dispatch.
-        requireThat(
-          m.epoch === controlVersion && current(d) && writer === d.id && !req.signal.aborted,
-          409,
-          "stale",
-        );
+        requireThat(m.epoch === controlVersion && current(d) && !req.signal.aborted, 409, "stale");
         requireThat(
           m.action === "followUp" &&
             typeof m.room === "string" &&
@@ -1336,7 +1371,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           m.tx,
           m.text,
           m.materials,
-          () => current(d) && writer === d.id && m.epoch === controlVersion && !req.signal.aborted,
+          () => current(d) && m.epoch === controlVersion && !req.signal.aborted,
         );
         trial?.audit?.("command");
       } else if (m?.op === "send" && desk && exact(m, ["op", "room", "tx", "action", "text", "files"])) {
@@ -1358,6 +1393,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           /^[/／]new(?:\s|$)/i.test(m.line.trim());
         requireThat(confirmed || native || exact(m, ["op", "tx", "line", "room"]), 400, "format");
         let permission: false | string = false;
+        if (desk.ends(m.line)) unheld(m.room, d);
         if (confirmed) {
           const ticket = d.preview;
           requireThat(
@@ -1419,7 +1455,10 @@ export async function createService(options: { lab?: boolean; now?: () => number
         req.headers.has("cf-connecting-ip")
       )
         return blank(403);
-      const f = files.mapped.get(url.pathname);
+      const [, stamp, name = ""] = url.pathname.match(/^\/v\/([0-9a-f]{16})(\/[a-z.]+)$/) ?? [],
+        // A page from before an update asks by the old name. It gets what is there now.
+        path = files.stamps.has(name) ? name : url.pathname;
+      const f = files.mapped.get(path);
       if (req.method === "GET" && f) {
         const terminalPage = url.pathname === "/" && !!terminal;
         if (terminalPage && typeof f[0] === "string") {
@@ -1446,14 +1485,16 @@ export async function createService(options: { lab?: boolean; now?: () => number
             return allowLocalRecording(output);
           }
         }
-        const compressed = files.packed.get(url.pathname);
+        const compressed = files.packed.get(path);
         const useGzip = compressed && acceptsGzip(req.headers.get("accept-encoding"));
         const result = response(
           useGzip ? compressed : f[0],
           200,
           f[1] + (f[1].startsWith("image/") ? "" : "; charset=utf-8"),
         );
-        if (url.pathname === "/mermaid.js")
+        if (stamp && stamp === files.stamps.get(path))
+          result.headers.set("cache-control", "private, max-age=31536000, immutable");
+        if (path === "/mermaid.js")
           result.headers.set("content-security-policy", "default-src 'none'; connect-src 'none'");
         if (compressed) result.headers.set("vary", "Accept-Encoding");
         if (useGzip) result.headers.set("content-encoding", "gzip");
@@ -1490,7 +1531,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         attempts = 0;
         window = now();
       }
-      if (++attempts > 48) return blank(429);
+      if (++attempts > 48 * Math.max(1, phones.size)) return blank(429);
       if (stopping) return answer(blank(503));
       sweep();
       try {
@@ -1544,16 +1585,35 @@ export async function createService(options: { lab?: boolean; now?: () => number
       invite = { key, expires: now() + 120000 };
       return origin + "/#" + token;
     },
+    // A task that was cut short while Pocket itself was away.
+    async interrupted(guest: Guest, at: number) {
+      if (!guest.run || guest.access !== "control") return;
+      desk?.relist();
+      await desk?.macList(); // Without it no saved session has a name or a place in the results.
+      interrupted(guest.run, at, guest, { name: desk?.organizer.savedName("m:" + guest.key) });
+    },
     revoke,
     reconcile() {
       sweep();
       tasks?.prune(true);
-      exchange?.interrupt();
+      withdraw();
       exchange?.sweep();
       push?.prune();
       changed();
     },
-    writing: (id: string) => writer === id,
+    connected: (id: string) => phones.has(id),
+    // A command from the terminal of this computer.
+    async typed(room: string, line: string) {
+      requireThat(desk, 409, "action");
+      if (desk.ends(line)) unheld(room);
+      const tx = crypto.randomUUID(),
+        done = tasks?.submission(thisHost, room, tx, now());
+      try {
+        return await desk.command(room, tx, line);
+      } finally {
+        done?.();
+      }
+    },
     paired: () => {
       sweep();
       return device !== null || !!phones.size;

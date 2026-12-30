@@ -238,7 +238,7 @@ export function diagnostics(o: {
     summary.replaceChildren();
     last = undefined;
     if (!o.allowed() || o.demo) {
-      lines.textContent = o.demo ? msg("离线演示不连接 Mac。") : msg("请先在这台设备上接手控制。");
+      lines.textContent = o.demo ? msg("离线演示不连接 Mac。") : msg("请先连接电脑。");
       return;
     }
     if (!canRead()) {

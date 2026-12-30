@@ -70,6 +70,7 @@ export type DashboardItem = {
   until?: number;
   // A finished row whose reply still waits for the owner.
   asks?: true;
+  cut?: true; // Stopped because OMP was closed.
   tool?: string;
   agents?: import("./assignment.ts").AgentCounts;
   topic?: string;

@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // macOS converts with sips; elsewhere ask the service code itself whether a converter is installed.
 const imaging =
@@ -108,7 +109,7 @@ try {
   await page.goto(url);
   await $("retry").waitFor({ state: "visible" });
   await fit("start");
-  await tap("retry");
+  await asks(page);
   await $("binding").waitFor({ state: "visible" });
   const fingerprint = (await $("binding").textContent()).replace(" ", "");
   assert.match(fingerprint, /^[0-9A-F]{8}$/);
@@ -278,7 +279,7 @@ try {
   assert.equal(await $("input").inputValue(), "测试未发草稿");
   await $("input").fill("");
   await tap("openInfo");
-  assert((await $("viewInfo").innerText()).includes("2.10.0"));
+  assert((await $("viewInfo").innerText()).includes("2.12.0"));
   await Promise.all([page.waitForEvent("load"), tap("reloadPage")]);
   await page.getByRole("heading", { name: "移动端" }).waitFor();
   await seen("P013");

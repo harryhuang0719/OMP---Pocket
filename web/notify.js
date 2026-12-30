@@ -23,6 +23,9 @@ const englishLabels = {
 // A finished run whose reply waits for the owner.
 const askLabels = ["任务已完成，等你回复", "Task completed, reply needed"];
 
+// A run that ended because OMP was closed on the Mac.
+const cutLabels = ["任务已中断", "Task interrupted"];
+
 // What went wrong, and what to do about it.
 const reasons = {
   login: ["模型登录失效，请到 Mac 上重新登录", "Model sign-in expired. Sign in again on your Mac"],
@@ -56,7 +59,7 @@ const clock = (at, en) =>
 // Words for a device whose owner chose to see them. The Mac leaves `say` out
 // for every other device and has already filtered it. Plain text only: a
 // locale or a URL is never taken from the payload.
-function details(kind, say, reply, minutes, en) {
+function details(kind, say, reply, cut, minutes, en) {
   const t = (zh, english) => (en ? english : zh);
   const text = (v, max) =>
     typeof v === "string"
@@ -128,7 +131,13 @@ function details(kind, say, reply, minutes, en) {
     ],
     review: [t("等你验收", "Ready for review"), t("改稿回来了。", "The revision is back."), line],
     failed: [t("失败", "Failed"), why, stopped],
-    stopped: [t("已停止", "Stopped"), stopped || t("这一轮已停止。", "This turn was stopped.")],
+    stopped: cut
+      ? [
+          t("已中断", "Interrupted"),
+          t("OMP 在这一轮中途关闭了。", "OMP closed in the middle of this turn."),
+          stopped,
+        ]
+      : [t("已停止", "Stopped"), stopped || t("这一轮已停止。", "This turn was stopped.")],
   }[kind] || [t("任务有更新", "Task updated")];
   return { title: name ? state + " · " + name : state, body: body.filter(Boolean).join("\n") };
 }
@@ -183,7 +192,8 @@ self.addEventListener("push", (event) => {
     data = event.data.json();
   } catch {}
   const kind = data && Object.hasOwn(labels, data.kind) ? data.kind : "update",
-    asks = kind === "finished" && data.asks === true;
+    asks = kind === "finished" && data.asks === true,
+    cut = kind === "stopped" && data.cut === true;
   const room = roomId(data?.room),
     tag = "pocket-" + (room || "test"),
     at = Number.isSafeInteger(data?.at) ? data.at : Date.now(),
@@ -193,11 +203,11 @@ self.addEventListener("push", (event) => {
       let title = "OMP Pocket",
         body = en ? englishLabels[kind] || "Task updated" : labels[kind] || "任务有更新",
         rest = " · ";
-      if (asks) body = askLabels[en ? 1 : 0];
+      if (asks || cut) body = (cut ? cutLabels : askLabels)[en ? 1 : 0];
       if (kind === "progress" && minutes)
         body += en ? " · " + minutes + " min elapsed" : " · 已运行 " + minutes + " 分钟";
       if (data?.say && typeof data.say === "object") {
-        ({ title, body } = details(kind, data.say, asks, minutes, en));
+        ({ title, body } = details(kind, data.say, asks, cut, minutes, en));
         rest = "\n";
       }
       const parts = [];

@@ -43,7 +43,7 @@ export function recovery(opts: {
   let key: Promise<CryptoKey> | undefined;
   const writing = new Set<Promise<void>>();
   const revisions = new Map<string, number>();
-  const checked = new Set<string>();
+  const checked = new Map<string, string>(); // For which room.
   const loading = new Map<string, Promise<void>>();
   const notes = new Map<string, Note>();
   let expandedReceipt: string | undefined;
@@ -248,12 +248,19 @@ export function recovery(opts: {
         } catch {}
       }
       if (!on) return;
+      // A session that comes back is looked up again.
+      const here = new Set(rooms.flatMap((s) => [slot(s), slot(s, true)]));
+      for (const id of checked.keys()) if (!here.has(id)) checked.delete(id);
       for (const s of rooms)
         if (can(s)) {
           for (const id of [slot(s), slot(s, true)])
-            if (!checked.has(id)) {
-              checked.add(id);
-              const pending = load(s, id);
+            if (checked.get(id) !== s.id) {
+              checked.set(id, s.id);
+              // What was typed last may still be on its way into the store.
+              const rev = revisions.get(id);
+              const pending = Promise.allSettled([...writing]).then(() =>
+                revisions.get(id) === rev ? load(s, id) : undefined,
+              );
               loading.set(id, pending);
               void pending.finally(() => {
                 if (loading.get(id) === pending) loading.delete(id);

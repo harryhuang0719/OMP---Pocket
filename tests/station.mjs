@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
+import { asks, enters } from "./pairing.mjs";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { fileURLToPath } from "node:url";
@@ -149,16 +150,13 @@ for (const engine of [webkit, chromium]) {
       await tap(p, "send");
     };
     const pair = async (p, target, add = false) => {
-      const button = p.locator("#retry");
-      await button.waitFor();
-      await button.tap();
+      await asks(p);
       const binding = p.locator("#binding");
       await binding.waitFor({ state: "visible" });
       const code = (await binding.innerText()).replaceAll(" ", "");
       assert.match(code, /^[A-F0-9]{8}$/);
       await local((add ? "add " : "approve ") + target + " " + code);
-      await button.tap();
-      await p.locator("#shell").waitFor();
+      await enters(p);
     };
     const go = async (p, tab) => {
       await tap(p, "openInfo");
@@ -261,7 +259,6 @@ for (const engine of [webkit, chromium]) {
     stage = "pair tablet";
     const tablet = await phone(1024, 768);
     await pair(tablet, "home", true);
-    await tablet.locator("#takeHere").waitFor();
     stage = "handoff";
     await p.locator("#input").fill("Portable draft");
     const hand = async (p) => {
@@ -277,15 +274,11 @@ for (const engine of [webkit, chromium]) {
     await p.getByRole("button", { name: "Send to this device" }).tap();
     await p.getByRole("button", { name: "Withdraw" }).waitFor();
     await shot(p, "handoff");
-    await tap(tablet, "takeHere");
-    await tap(tablet, "claimControl");
-    await tablet.locator("#observing").waitFor({ state: "hidden" });
-    if (await tablet.locator("#center").isVisible()) await tap(tablet, "centerClose");
     await hand(tablet);
     await tablet.getByRole("button", { name: "Import into this session" }).tap();
     await tablet.waitForFunction(() => document.getElementById("input").value === "Portable draft");
     assert.deepEqual((await local("state home")).sent, []);
-    console.log(name, "PASS opt-in draft pickup after takeover, no send or overwrite");
+    console.log(name, "PASS opt-in draft pickup on the other device, no send or overwrite");
     await tablet.locator("#input").fill("");
     stage = "queue";
     await local("busy home");
@@ -296,7 +289,6 @@ for (const engine of [webkit, chromium]) {
     assert.equal(live.queue.items[0].text, "Review before dispatch");
     stage = "restart";
     page = tablet;
-    // Stop both pages first so that the first controller is deterministic.
     // Tab storage and the paired browser identities survive navigation.
     await Promise.all([p.goto("about:blank"), tablet.goto("about:blank")]);
     await local("restart home");
@@ -307,24 +299,14 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await p.getByRole("button", { name: /Check pending commands/ }).count(), 0);
     await tablet.goto(origin + "/");
     await tablet.locator("#shell").waitFor({ timeout: 16000 });
-    await tablet.locator("#takeHere").waitFor();
-    await tablet.reload();
-    await tablet.locator("#shell").waitFor({ timeout: 16000 });
     await go(tablet);
-    const observer = tablet
-      .locator("#station")
-      .getByRole("button", { name: /Take control/ })
-      .first();
-    const recover = tablet.getByRole("button", { name: /Check pending commands/ }).first();
-    await observer.waitFor();
-    assert.equal(await recover.count(), 0);
-    console.log(name, "PASS observer does not see pending commands");
-    await observer.tap();
-    await tap(tablet, "claimControl");
-    await tablet.locator("#observing").waitFor({ state: "hidden" });
-    if (await tablet.locator("#center").isVisible()) await tap(tablet, "centerClose");
-    await go(tablet);
-    await recover.tap();
+    // Only the device that sent it can take it up again. It does so without asking the other one.
+    await tablet
+      .getByRole("button", { name: /Check pending commands/ })
+      .first()
+      .tap();
+    assert.equal(await p.getByRole("button", { name: /Check pending commands/ }).count(), 0);
+    console.log(name, "PASS the other device does not see pending commands");
     await tablet.locator("[data-record]").first().tap();
     await shot(tablet, "recovery");
     await tablet
@@ -347,6 +329,15 @@ for (const engine of [webkit, chromium]) {
       name,
       "PASS separate host restart, paused queue recovery and exactly one dispatch after confirmation",
     );
+    // The tablet goes on to the other computer. Nobody can allow it from this page, so it names that computer.
+    stage = "tablet to the other computer";
+    await tap(tablet, "turnClose");
+    await go(tablet);
+    await tablet.locator("#station .mc-origin").tap();
+    await switchTo(tablet, "https://office.example.test");
+    await tablet.locator("#loginPeer").waitFor();
+    await asks(tablet);
+    assert.match(await tablet.locator("#gateText").innerText(), /^Verify this code on your /);
     assert.deepEqual(errors, []);
   } catch (e) {
     console.error(name, stage, errors);

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
 import assert from "node:assert/strict";
 import { webkit, chromium } from "playwright";
+import { asks, enters } from "./pairing.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const engine of [webkit, chromium]) {
   const label = engine.name();
@@ -60,12 +61,12 @@ for (const engine of [webkit, chromium]) {
     });
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(url);
-    await tap("retry");
+    await asks(p);
     await $("binding").waitFor({ state: "visible" });
     const code = (await $("binding").innerText()).replaceAll(" ", "");
     assert(/^[A-F0-9]{8}$/.test(code));
     assert.equal(await local("bind " + code), "linked");
-    await tap("retry");
+    await enters(p);
     await $("shell").waitFor({ state: "visible" });
     assert(await $("startIsolated").isVisible());
     assert((await $("newHint").innerText()).includes("MCP"));
@@ -183,13 +184,24 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await article.locator("ol li").count(), 2);
     assert.equal(await article.locator("blockquote").innerText(), "仅用于测试");
     assert((await article.locator("pre").innerText()).includes("| 代码 | 保留 |"));
-    const pane = await wide.evaluate((n) => {
-      const scroll = n.parentElement;
+    // The side with more columns fades out. At the end of the table nothing does.
+    const pane = await wide.evaluate(async (n) => {
+      const scroll = n.parentElement,
+        feed = document.getElementById("feed"),
+        frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        faded = () => [
+          scroll.classList.contains("more-right"),
+          getComputedStyle(scroll).maskImage !== "none",
+        ];
+      const start = faded();
       scroll.scrollLeft = 90;
-      const feed = document.getElementById("feed");
-      return { moved: scroll.scrollLeft > 0, overflows: feed.scrollWidth > feed.clientWidth + 1 };
+      await frame();
+      const moved = scroll.scrollLeft > 0;
+      scroll.scrollLeft = scroll.scrollWidth;
+      await frame();
+      return { start, moved, end: faded(), overflows: feed.scrollWidth > feed.clientWidth + 1 };
     });
-    assert.deepEqual(pane, { moved: true, overflows: false });
+    assert.deepEqual(pane, { start: [true, true], moved: true, end: [false, false], overflows: false });
     assert.equal((await counts()).turns, 3);
     console.log(
       label,

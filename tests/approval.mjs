@@ -328,33 +328,19 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
   await p.waitForFunction(() => document.querySelector("#acceptStatus")?.textContent.includes("指定新版"));
   assert.match(await diff.first().innerText(), /确认日已补录[\s\S]*终稿/);
   const second = await pair(true);
-  await second.locator("#observing").waitFor();
+  // What one device accepts or marks is not on the other, and goes on where it began.
+  await second.locator("#entries .line").first().waitFor();
   assert(await second.locator("#acceptBar").isHidden());
-  await second.locator("#takeHere").tap();
-  await second.locator("#claimControl").tap();
-  await visible("observing");
-  await gone("acceptDialog");
-  assert(!/未完成的批注草稿|Table-final|终稿/.test(await $("acceptDialog").textContent()));
   assert.equal(await second.locator("#acceptInbox button").count(), 0);
-  await tap("takeHere");
-  await tap("claimControl");
-  await gone("observing");
-  await row.tap();
-  await gone("center");
-  await enabled("acceptRefresh");
+  assert(!/未完成的批注草稿|Table-final/.test(await second.locator("#acceptDialog").textContent()));
   assert.match(await $("acceptStatus").innerText(), /指定新版/);
   await tap("acceptClose");
-  // Explicit 2.0 transfer, after proving a plain takeover copied no drafts.
+  // Explicit 2.0 transfer, after proving that nothing was copied without one.
   await tap("openInfo");
   await tap("pickupInfo");
   await p.locator("#transferSheet button").filter({ hasText: "iPad" }).first().tap();
   await p.getByRole("button", { name: "确认发送给这台设备" }).tap();
   await p.locator("#transferSheet").getByText("等待对方接收").waitFor();
-  if (!(await second.locator("#center").isVisible())) await second.locator("#takeHere").tap();
-  await second.locator("#claimControl").tap();
-  await visible("observing");
-  await gone("transferSheet");
-  if (await second.locator("#center").isVisible()) await second.locator("#centerClose").tap();
   await second.locator("#openInfo").tap();
   await second.locator("#pickupInfo").tap();
   await second.getByRole("button", { name: "接收到当前会话" }).tap();
@@ -365,10 +351,8 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
   assert.match(await second.locator("#acceptPreview").innerText(), /确认日已补录|终稿/);
   await second.locator("#acceptClose").tap();
   await sealed(second);
-  await tap("takeHere");
-  await tap("claimControl");
-  await gone("observing");
-  if (await $("center").isVisible()) await tap("centerClose");
+  if (await $("transferSheet").isVisible())
+    await p.locator("#transferSheet").getByRole("button", { name: "关闭" }).first().tap();
   console.log(name, "PASS explicit review handoff, independent encrypted copies and revalidated replacement");
   await tap("openInfo");
   await tap("saveDrafts");
@@ -380,6 +364,6 @@ export async function approval({ name, p, origin, local, pair, counts, issue, sh
   assert.deepEqual(errors, []);
   console.log(
     name,
-    "PASS autosave during composition, explicit renamed-file selection, ownership changes, no other device recovery and local erasure",
+    "PASS autosave during composition, explicit renamed-file selection, two devices, no other device recovery and local erasure",
   );
 }

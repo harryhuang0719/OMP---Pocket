@@ -318,7 +318,15 @@ export class Brief {
   }
   // The question still stands. While a run goes on, only one from before that run does.
   asks(run = Infinity) {
-    return !!this.open && this.open.at <= run && Date.now() - this.open.at < 24 * 3600_000;
+    const { open } = this;
+    return !!open && open.at !== this.settled && open.at <= run && Date.now() - open.at < 24 * 3600_000;
+  }
+  // The time of the question that the owner left at that.
+  private settled = 0;
+  settle(at: number, value: boolean) {
+    if (this.open?.at !== at || (this.settled === at) === value) return false;
+    this.settled = value ? at : 0;
+    return true;
   }
   private get step() {
     return this.touched ? this.list : undefined;

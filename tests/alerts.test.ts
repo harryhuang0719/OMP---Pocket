@@ -6,7 +6,7 @@ import { ask, hour, Lab, minute, reading, result, second, soon, steps, table } f
 import type { Omp, Phone } from "./alert-lab.ts";
 import type { Ticket } from "../src/shared.ts";
 import type { Room } from "../web/ui.ts";
-import { askingTicket } from "../web/inbox.ts";
+import { askingTicket, inboxCount } from "../web/inbox.ts";
 
 let lab: Lab, phone: Phone, abroad: Phone;
 // Two phones that may name the task, one in Chinese and one in English.
@@ -590,7 +590,8 @@ const board = async () => {
     done: Ticket[] = library.completed,
     asking = rooms.flatMap((r: Room) => (r.asks ? [askingTicket(r, done)?.id ?? r.id] : []));
   await phone.lock();
-  expect(items.filter((i: any) => i.asks).map((i: any) => i.id)).toEqual(asking);
+  const ids: string[] = items.filter((i: any) => i.asks).map((i: any) => i.id);
+  expect(ids.sort()).toEqual(asking.sort());
   return items.map((i: any) => [i.state, i.title, i.why ?? i.note ?? "", i.asks ? "asks" : ""].join(" | "));
 };
 test("one open question is one thing to do on the workbench, whatever became of its result", async () => {
@@ -703,6 +704,125 @@ test("a question stays with its result when Pocket links again while OMP goes on
     "finished | 样本核对 | " + result + "备份也做好了。 | ",
     "finished | 样本核对 | " + ask + result + " | asks",
   ]);
+});
+
+test("the owner can leave questions at that, all at once, and take it back", async () => {
+  const said = result + "\n\n" + ask,
+    omp = await lab.finished(said),
+    other = await lab.omp("月度汇总");
+  await other.owner();
+  await other.ends(result);
+  const waiting = await lab.link("发布说明"); // Never gets a result of its own.
+  await waiting.owner();
+  await waiting.ends(said);
+  const { client, rooms, library } = await phone.look(),
+    open = rooms.filter((r: Room) => r.asks),
+    change = {
+      kind: "caughtUp",
+      tasks: library.completed.filter((t: Ticket) => t.unread).map((t: Ticket) => t.id),
+      asked: open.map((r: Room) => ({ room: r.id, at: r.askedAt! })),
+    },
+    organize = (value: boolean) =>
+      phone.call({ op: "organize", epoch: client.epoch, change: { ...change, value } }),
+    counts = async () => {
+      const now = await phone.look();
+      return inboxCount(now.rooms, now.library.completed);
+    };
+  expect(open).toHaveLength(2);
+  expect(await counts()).toBe(3);
+  await organize(true);
+  expect(await counts()).toBe(0);
+  expect((await board()).join()).not.toContain("asks");
+  await organize(false);
+  expect(await counts()).toBe(3);
+  expect((await board()).filter((row: string) => row.endsWith("asks"))).toHaveLength(2);
+  await organize(true);
+  // What OMP adds by itself does not bring the old question back, also after Pocket has started again.
+  await lab.pass(soon);
+  phone.news();
+  await omp.reports("job-1");
+  await omp.ends("备份也做好了。");
+  expect((await board()).join()).not.toContain("asks");
+  await lab.pass(soon);
+  expect(phone.news().join()).not.toContain(ask);
+  const asked = lab.now;
+  await lab.again(omp, [
+    ["user", "核对三月的样本", asked - minute],
+    ["assistant", said, library.completed.find((t: Ticket) => t.ref === "m:" + omp.key).at],
+  ]);
+  await lab.pass(second);
+  expect((await board()).join()).not.toContain("asks");
+});
+
+test("a question that is cleared before its result is in the list does not come back with it", async () => {
+  const omp = await lab.working();
+  await omp.says(result + "\n\n" + ask);
+  const { client, rooms, library } = await phone.look(),
+    r = rooms.find((r: Room) => r.asks);
+  expect(library.completed).toHaveLength(0);
+  const leave = (value: boolean) =>
+      phone.call({
+        op: "organize",
+        epoch: client.epoch,
+        change: { kind: "caughtUp", tasks: [], asked: [{ room: r.id, at: r.askedAt }], value },
+      }),
+    open = async () => {
+      const { rooms, library } = await phone.look();
+      return [library.completed.length, inboxCount(rooms, library.completed)];
+    };
+  await leave(true);
+  await lab.pass(soon);
+  expect(await open()).toEqual([1, 0]);
+  await leave(false);
+  await lab.pass(soon);
+  expect(await open()).toEqual([1, 1]);
+  expect((await phone.look()).library.completed[0].unread).toBe(true);
+});
+
+test("a cleared question that never got a result stays cleared when its session is linked again", async () => {
+  const said = result + "\n\n" + ask,
+    history: [string, string, number][] = [
+      ["user", "核对三月的样本", lab.now - 2 * minute],
+      ["assistant", said, lab.now - minute],
+    ],
+    omp = await lab.omp("样本核对", "样本核对", history as any);
+  const asks = async () => (await phone.look()).rooms.find((r: Room) => r.asks);
+  const { client } = await phone.look(),
+    r = await asks();
+  const leave = (value: boolean) =>
+    phone.call({
+      op: "organize",
+      epoch: client.epoch,
+      change: { kind: "caughtUp", tasks: [], asked: [{ room: r.id, at: r.askedAt }], value },
+    });
+  await leave(true);
+  const next = await lab.again(omp, history as any);
+  await lab.pass(second);
+  expect(await asks()).toBeUndefined();
+  // Another question is another matter.
+  await next.owner();
+  await next.ends(said);
+  expect((await asks()).id).toBe(next.room);
+});
+
+test("a later question of the same session counts again", async () => {
+  const omp = await lab.finished(result + "\n\n" + ask),
+    { client, rooms } = await phone.look(),
+    r = rooms.find((r: Room) => r.asks);
+  const leave = (at: number) =>
+    phone.call({
+      op: "organize",
+      epoch: client.epoch,
+      change: { kind: "caughtUp", tasks: [], asked: [{ room: r.id, at }], value: true },
+    });
+  await leave(r.askedAt - 1); // Not the one that stands there now.
+  expect((await phone.look()).rooms.some((r: Room) => r.asks)).toBe(true);
+  await leave(r.askedAt);
+  expect((await phone.look()).rooms.some((r: Room) => r.asks)).toBe(false);
+  await lab.pass(second);
+  await omp.owner("再看一眼");
+  await omp.ends("看过了。\n\n要现在发出去吗？");
+  expect((await phone.look()).rooms.some((r: Room) => r.asks)).toBe(true);
 });
 
 test("a question that no result asked is one of the session itself", async () => {
@@ -904,4 +1024,124 @@ test("a reply of 120 KB holds nothing up", async () => {
       if (Math.min(...times) >= 100) slow.push(start + piece);
     }
   expect(slow).toEqual([]);
+});
+
+const cut = [
+  "rings: 已中断 · 样本核对 / OMP 在这一轮中途关闭了。 / 停在第 2/5 步：整理异常清单",
+  "rings: Interrupted · 样本核对 / OMP closed in the middle of this turn. / Stopped at step 2/5: 整理异常清单",
+];
+test("a window that closes in the middle of a task is an interruption, on the phone and in the list", async () => {
+  const plain = await lab.phone(),
+    omp = await lab.working();
+  await lab.pass(minute);
+  const at = lab.now;
+  await lab.hangsUp(omp, 0);
+  await lab.pass(soon);
+  expect(news()).toEqual(cut);
+  expect(plain.news()).toEqual(["rings: OMP Pocket / 任务已中断"]);
+  expect(lab.tickets).toHaveLength(1);
+  expect(lab.tickets[0]).toMatchObject({ kind: "stopped", cut: true, unread: true, room: omp.room, at });
+  expect(await phone.tap()).toBe("/#task=" + lab.ticket);
+  // It is told once.
+  await lab.pass(5 * minute);
+  expect(news()).toEqual(["", ""]);
+});
+
+test("a process that needs a few seconds to end is an interruption at the time it hung up", async () => {
+  const omp = await lab.working(),
+    at = lab.now;
+  await lab.hangsUp(omp, 6 * second);
+  expect(news()).toEqual(["", ""]);
+  await lab.pass(soon);
+  expect(news()).toEqual(cut);
+  expect(lab.tickets[0]).toMatchObject({ cut: true, at });
+});
+
+test("nothing is interrupted when only the sharing stops, or a window without a task closes", async () => {
+  const omp = await lab.working();
+  await lab.hangsUp(omp);
+  await lab.pass(2 * minute);
+  // Closed much later, and nobody can say any more what it did in the meantime.
+  await omp.exits();
+  await lab.pass(minute);
+  expect(news()).toEqual(["", ""]);
+  expect(lab.tickets).toEqual([]);
+  const idle = await lab.omp("月度汇总");
+  await idle.answers(result);
+  news();
+  await lab.hangsUp(idle, 0);
+  await lab.pass(minute);
+  expect(news()).toEqual(["", ""]);
+  expect(lab.tickets.map((t) => [t.kind, t.cut])).toEqual([["finished", undefined]]);
+});
+
+test("a turn whose result is known is not told a second time as interrupted", async () => {
+  const omp = await lab.working(),
+    { start, steps } = omp.session.taskState,
+    guest = { key: omp.key, id: omp.id, pid: 1, access: "control", run: { room: omp.room, start, steps } };
+  await omp.ends(result);
+  await lab.pass(soon);
+  news();
+  // Pocket ended before it had written down that the turn was over.
+  await lab.app.interrupted(guest, lab.now);
+  expect(lab.tickets.map((t) => [t.kind, t.cut])).toEqual([["finished", undefined]]);
+  expect(news()).toEqual(["", ""]);
+  // One that nobody knows is told, once. A question before any turn has no start of its own.
+  const next = { ...guest, run: { room: omp.room, start: lab.now + 1, steps: 2 } };
+  await lab.app.interrupted(next, lab.now + second);
+  await lab.app.interrupted(next, lab.now + second);
+  await lab.pass(soon);
+  expect(lab.tickets.map((t) => t.kind)).toEqual(["stopped", "finished"]);
+  expect(news().map((n) => n.split(" / ")[0])).toEqual(["rings: 已中断", "rings: Interrupted"]);
+  const asked = { ...guest, run: { room: crypto.randomUUID(), start: 0, steps: 0 } };
+  await lab.app.interrupted(asked, lab.now);
+  await lab.app.interrupted(asked, lab.now);
+  expect(lab.tickets).toHaveLength(3);
+});
+
+test("a session that is linked again while its hang-up is looked into counts once, and can be let go", async () => {
+  const omp = await lab.working();
+  await lab.hangsUp(omp);
+  await lab.pass(second);
+  const open = () => lab.app.desk!.attached().map((g) => g.key);
+  expect(open()).toEqual([omp.key]);
+  const again = await lab.again(omp, []);
+  expect(open()).toEqual([omp.key]);
+  await lab.pass(second);
+  again.session.close(); // On the phone.
+  expect(open()).toEqual([]);
+  await lab.pass(minute);
+  expect(lab.gone).toEqual([]);
+  expect(lab.tickets).toEqual([]);
+});
+
+test("a session that was only read comes back too, and its task is nobody's interruption", async () => {
+  const omp = await lab.watched();
+  await lab.hangsUp(omp, 0);
+  await lab.pass(soon);
+  expect(lab.gone).toEqual(["m:" + omp.key]);
+  expect(news()).toEqual(["", ""]);
+  expect(lab.tickets).toEqual([]);
+});
+
+test("a question goes with its window, and the alert about it is replaced", async () => {
+  const omp = await lab.working();
+  await omp.asks("导出成哪种格式", ["文档", "表格"], 1);
+  news();
+  await lab.hangsUp(omp, 0);
+  await lab.pass(soon);
+  expect(news()).toEqual(cut);
+  expect(phone.screen).toEqual([cut[0]!.replace("rings: ", "")]);
+});
+
+test("an interruption that nobody could be told is told after the restart, with its state only", async () => {
+  const omp = await lab.working();
+  phone.answers = ["no answer"];
+  abroad.answers = ["no answer"];
+  await lab.hangsUp(omp, 0);
+  await lab.pass(soon);
+  expect(news()).toEqual(["", ""]);
+  await lab.restart();
+  await lab.pass(20 * second);
+  expect(news()).toEqual(["rings: OMP Pocket / 任务已中断", "rings: OMP Pocket / Task interrupted"]);
 });

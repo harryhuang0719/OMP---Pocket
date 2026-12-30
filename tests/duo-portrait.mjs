@@ -176,6 +176,7 @@ for (const [name, impl] of Object.entries({ webkit, chromium })) {
     await p.emulateMedia({ colorScheme: "light" });
     await tap("refToggle");
     assert(await el("reference").isVisible());
+    await p.waitForTimeout(120); // The button is still a little smaller right after the tap.
     const dual = await state();
     assert(dual.top === 0 && dual.titleHit && dual.head === 0 && !dual.trial && dual.edit <= 835);
     safe(dual);

@@ -51,11 +51,21 @@ export class IdlePolicy {
 // or persisted for a browser. Only processes already linked by Pocket count.
 type Process = { pid: number; since?: number; birth: MemoryRoot["birth"] };
 const linked = new WeakMap<Session, Process>();
+// A zombie has ended, too: its birth is no longer known.
+export function runs(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 export function trackProcess(s: Session, pid: number | undefined, startedAt?: number | string) {
   if (!pid || !Number.isSafeInteger(pid) || pid <= 1) return;
   const birth = processBirth(pid) ?? null,
     since = started(startedAt);
   linked.set(s, { pid, since, birth });
+  s.hostRuns = () => runs(pid) && (processBirth(pid) ?? null) === birth;
   s.watchProcesses(() => (processBirth(pid) === birth ? commandProcesses(pid, undefined, since) : undefined));
 }
 export function started(input?: number | string) {

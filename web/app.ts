@@ -1,5 +1,5 @@
 import { linkStats } from "./connection-log.ts";
-import { lifecycleVersion } from "../src/lifecycle.ts";
+import { able } from "../src/lifecycle.ts";
 import { gateText, msg, setHostName } from "./locale.ts";
 import type { Auxiliary } from "./center.ts";
 import type { Activity } from "../src/activity.ts";
@@ -11,12 +11,14 @@ import {
   restore,
   forget,
   sessionSlot,
+  adopt,
   passive,
 } from "./connections.ts";
 import { activeSite, jumpSite, landing, scoped, siteName, type Landing } from "./sites.ts";
-import { isEnglish, onLanguageChange } from "./locale.ts";
+import { isEnglish, onLanguageChange, uiLocale } from "./locale.ts";
 import { homeScreenStep } from "./alerts.ts";
-import { marks, merge, mergeCatalog, type CatalogPage, type View } from "../src/sync.ts";
+import { deviceKind } from "./joining.ts";
+import { fill, marks, merge, mergeCatalog, type CatalogPage, type View } from "../src/sync.ts";
 import { createUI, $, type Send } from "./ui.ts";
 import {
   call,
@@ -29,6 +31,10 @@ import {
   Refused,
   type Keys,
   AwaitingDevice,
+  OpenElsewhere,
+  OthersFirst,
+  type LoginBy,
+  RefusedDevice,
 } from "../src/channel.ts";
 
 if (!activeSite)
@@ -48,10 +54,13 @@ const cold =
   })();
 const trial = document.querySelector('meta[name="omp-trial"]') !== null;
 let rows: View[] = [],
+  shown: View[] = [],
   keys: Keys | null = null,
   stopped = false,
   since = 0,
   active: AbortController | undefined;
+// The channel is one from before this page and the computer has not answered in it yet.
+let adopted = false;
 let presenceTimer = 0;
 function announcePresence() {
   if (!daily || !keys || stopped) return;
@@ -87,7 +96,7 @@ async function end(manual: boolean) {
   active?.abort();
   const device = keys;
   keys = null;
-  rows = [];
+  rows = shown = [];
   ui.clear(() => (manual ? msg("正在断开…") : msg("当前连接已结束。请重新连接 Mac。")));
   void forget().catch(() => {});
   if (manual && device) {
@@ -111,6 +120,14 @@ async function end(manual: boolean) {
       location.reload();
     };
   }
+}
+// The computer does not take this device back by itself. A page that has just been opened asks.
+async function refused() {
+  if (!adopted) return end(false);
+  adopted = false;
+  keys = null;
+  await forget().catch(() => {});
+  return dailyConnect();
 }
 let wakeRetry: (() => void) | undefined;
 function restart() {
@@ -279,6 +296,9 @@ async function poll() {
   let version = 0,
     cursor = -1;
   let activity: Activity[] = [];
+  // Ask for the session on the page first, and again at once while the text of others is missing.
+  // Undefined: this host cannot do that.
+  let light: boolean | undefined = true;
   let channel = keys;
   while (keys && !stopped) {
     const activeKeys: Keys = keys;
@@ -288,15 +308,21 @@ async function poll() {
       version = 0;
       cursor = -1;
       activity = [];
+      light = true;
     }
     if (Date.now() > keys.expires) {
       if (await reconnect(activeKeys)) continue;
-      await end(false);
-      return;
+      return refused();
     }
     const c = new AbortController();
     active = c;
-    const t = setTimeout(() => c.abort("timeout"), 14500);
+    // Silence is a lost connection. A slow one that still brings something is not.
+    let t: ReturnType<typeof setTimeout>;
+    const alive = () => {
+      clearTimeout(t);
+      t = setTimeout(() => c.abort("timeout"), 14500);
+    };
+    alive();
     try {
       const result = await call(
         keys,
@@ -313,14 +339,19 @@ async function poll() {
                       ...(version >= 7 ? { cursor, visible: !document.hidden } : {}),
                     }
                   : {}),
+                ...(light ? { light: taskLink || ui.wanted() } : {}),
               }
             : {}),
         },
         c.signal,
+        alive,
       );
       if (stopped || c.signal.aborted) continue;
       const directory = mergeCatalog(cached, result);
+      adopted = false;
       rows = merge(rows, result.rooms);
+      shown = fill(rows, shown);
+      light &&= rows.some((r) => r.rest !== undefined);
       since = result.revision;
       cached = directory;
       version = result.version || 0;
@@ -328,9 +359,10 @@ async function poll() {
       cursor = result.activityCursor ?? -1;
       setHostName(result.platform);
       linkStats.connected();
-      ui.update(rows, result.lab, result.proof, {
+      ui.update(shown, result.lab, result.proof, {
         ...directory,
         sharing: result.sharing,
+        awaited: result.awaited,
         serverTime: result.serverTime,
         relay: result.relay,
         selected: result.selected,
@@ -359,14 +391,19 @@ async function poll() {
       if (e instanceof Ended) {
         linkStats.lost("expired");
         if (await reconnect(activeKeys)) continue;
-        await end(false);
-        return;
+        return refused();
+      }
+      // A host that is older than this page does not know the question.
+      if (light && e instanceof Refused && e.message === "format") {
+        light = undefined;
+        continue;
       }
       cached = undefined;
       if (e instanceof Error && e.message === "resync") {
         linkStats.fault("sync");
         since = 0;
         rows = [];
+        if (light !== undefined) light = true;
         continue;
       }
       linkStats.lost(
@@ -382,7 +419,7 @@ async function poll() {
       await waitForConnection(wait);
       wait = Math.min(4500, wait * 2);
     } finally {
-      clearTimeout(t);
+      clearTimeout(t!);
     }
   }
 }
@@ -415,8 +452,10 @@ async function boot() {
       display();
       onLanguageChange(display);
     }
-    if (daily && !keys && (!!destination || (cold && matchMedia("(display-mode: standalone)").matches))) {
-      keys = (await resumeChannel(() => passive(activeSite)).catch(() => null)) ?? null;
+    if (daily && !keys && (!!destination || matchMedia("(display-mode: standalone)").matches)) {
+      keys = (await adopt().catch(() => null)) ?? null;
+      adopted = !!keys;
+      keys ??= (await resumeChannel(() => passive(activeSite)).catch(() => null)) ?? null;
       if (keys && cold) openAfterLogin = { type: "home" };
     }
     if (daily && (!keys || (Date.now() >= keys.expires && !(await reconnect(keys))))) {
@@ -468,6 +507,7 @@ async function dailyConnect() {
   let checking = false,
     until = 0,
     timer = 0,
+    queued = false,
     paused = false;
   let identity: CryptoKeyPair | undefined;
   function unavailable() {
@@ -512,6 +552,8 @@ async function dailyConnect() {
     awaiting = localStorage.getItem(waitHint) === "1";
   } catch {}
   const canReconnect = !!identity && !awaiting;
+  // What a tap on the button means. Only a page that says so takes over from another one.
+  let tap: LoginBy = canReconnect ? "open" : "page";
   if (canReconnect) {
     gateText(label, () => msg("新建会话或接续 Mac 上的工作。"));
     gateText(detail, () => msg("新会话使用真实模型。原生会话沿用 Mac 权限，隔离会话在工作区自动执行工具。"));
@@ -526,7 +568,7 @@ async function dailyConnect() {
     gateText(title, () => (step ? msg("添加到主屏幕，接收通知") : msg("首次连接")));
     gateText(label, () =>
       step
-        ? homeScreenStep() + msg("\n再从新图标进入，申请设备编号。")
+        ? homeScreenStep() + msg("\n再从新图标进入，会显示设备编号。")
         : msg("申请设备编号后，在 Mac 项目目录运行\n./omp-pocket pair"),
     );
     gateText(detail, () =>
@@ -537,11 +579,29 @@ async function dailyConnect() {
     gateText(button, () => msg("申请设备编号"));
   }
   button.hidden = false;
-  async function login(quiet = false) {
+  function stopAsking(
+    heading: () => string,
+    text: () => string,
+    more: () => string,
+    again = () => msg("重新申请"),
+    next: LoginBy = "ask",
+  ) {
+    tap = next;
+    until = 0;
+    queued = false;
+    binding.hidden = keep.hidden = true;
+    binding.textContent = "";
+    gateText(title, heading);
+    gateText(label, text);
+    gateText(detail, more);
+    detail.hidden = false;
+    gateText(button, again);
+  }
+  async function login(quiet = false, by: LoginBy = "page") {
     if (stopped || checking || paused || (keys && keys.expires > Date.now())) return;
     clearTimeout(timer);
     if (until && Date.now() >= until) {
-      pausePending(true);
+      pausePending(!queued);
       return;
     }
     if (document.hidden && quiet) {
@@ -556,6 +616,10 @@ async function dailyConnect() {
     try {
       if (!identity)
         try {
+          // Before there is a key, so that a second tab never takes it for a paired one.
+          try {
+            localStorage.setItem(waitHint, "1");
+          } catch {}
           identity = await enrollIdentity();
         } catch {
           unavailable();
@@ -567,6 +631,7 @@ async function dailyConnect() {
         identity,
         undefined,
         activeSite || undefined,
+        { kind: deviceKind(), by },
       );
       if (paused || stopped) return;
       try {
@@ -590,19 +655,71 @@ async function dailyConnect() {
         try {
           localStorage.setItem(waitHint, "1");
         } catch {}
-        if (!until) until = e.until;
-        binding.textContent = e.code.slice(0, 4) + " " + e.code.slice(4);
+        const code = e.code.slice(0, 4) + " " + e.code.slice(4);
+        // The last look is a little earlier, so that the page never goes on to the next code.
+        if (!until || queued) until = e.until - 10000;
+        queued = false;
+        tap = "page";
+        binding.textContent = code;
         binding.hidden = false;
-        gateText(title, () => msg("本浏览器尚未绑定"));
-        gateText(label, () => msg("请在自己的 Mac 核对编号，其他设备可以继续使用。"));
+        // From the page of another computer nobody can allow it.
+        const others = e.others && !activeSite;
+        gateText(title, () => (others ? msg("等待允许") : msg("本浏览器尚未绑定")));
+        gateText(label, () =>
+          others
+            ? msg("在已配对的设备上打开 Pocket，编号一致就点「允许」。")
+            : msg("请在自己的 Mac 核对编号，其他设备可以继续使用。"),
+        );
         gateText(detail, () =>
-          msg("在 Mac 项目目录运行 ./omp-pocket pair。编号 10 分钟有效，可选择保留旧设备。"),
+          others
+            ? msg(
+                "允许后这里会自动进入。编号 10 分钟有效。手边没有已配对的设备，就在 Mac 项目目录运行 ./omp-pocket pair。",
+              )
+            : msg("在 Mac 项目目录运行 ./omp-pocket pair。编号 10 分钟有效，可选择保留旧设备。"),
         );
         keep.hidden = false;
-        gateText(button, () => msg("已在 Mac 确认"));
+        gateText(button, () => (others ? msg("已经允许") : msg("已在 Mac 确认")));
         if (Date.now() < until)
-          timer = window.setTimeout(() => void login(true), Math.min(4000, until - Date.now()));
+          timer = window.setTimeout(() => void login(true), Math.min(3000, until - Date.now()));
         else pausePending(true);
+      } else if (e instanceof RefusedDevice)
+        stopAsking(
+          () => msg("没有被允许"),
+          () => msg("这次申请被拒绝了。"),
+          () => msg("如果是点错了，过一分钟再重新申请。"),
+        );
+      else if (e instanceof OpenElsewhere) {
+        try {
+          localStorage.removeItem(waitHint);
+        } catch {}
+        // It would take the connection away from the tab the owner works in.
+        stopAsking(
+          () => msg("已在另一个标签页打开"),
+          () => msg("这个浏览器已经配对好了。"),
+          () => msg("在这里打开后，那个标签页会断开。"),
+          () => msg("在这里打开"),
+          "open",
+        );
+      } else if (e instanceof OthersFirst && e.paused) {
+        const at = new Date(e.until + 60000).toLocaleTimeString(uiLocale(), {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        stopAsking(
+          () => msg("暂时不能申请"),
+          () => msg("刚才连续拒绝了三次，先暂停一会儿。"),
+          () => msg("请在 ") + at + msg(" 以后再点「重新申请」。"),
+        );
+      } else if (e instanceof OthersFirst) {
+        const end = queued ? until : Date.now() + 600000;
+        stopAsking(
+          () => msg("请稍等"),
+          () => msg("另一台设备正在等待核对。"),
+          () => msg("处理完那台，或者那台离开申请页面后，这里会自动显示编号。"),
+        );
+        queued = true;
+        until = end;
+        timer = window.setTimeout(() => void login(true), 3000);
       } else {
         gateText(label, () => msg("连接未完成，请刷新确认登录，或检查 Mac 是否在线。"));
         gateText(button, () => msg("重新连接"));
@@ -613,17 +730,19 @@ async function dailyConnect() {
       button.disabled = false;
     }
   }
-  button.onclick = () => void login();
+  button.onclick = () => void login(false, tap);
+  // Signed in is all it takes to get a code. Safari on a phone comes later, after the Home Screen hint.
+  if (!canReconnect && !activeSite && !homeScreenStep()) void login();
   try {
     if (sessionStorage.getItem(scoped("pocket-connection-action")) === "reconnect") {
       sessionStorage.removeItem(scoped("pocket-connection-action"));
-      if (canReconnect) void login();
+      if (canReconnect) void login(false, "open");
     }
   } catch {}
 }
 function away() {
   if (daily && !stopped && keys?.kid) {
-    const hold = ui.version() >= lifecycleVersion ? ui.presence().hold : undefined;
+    const hold = ui.version() >= able.finish ? ui.presence().hold : undefined;
     void sleeping(keys, hold).catch(() => {});
   }
 }

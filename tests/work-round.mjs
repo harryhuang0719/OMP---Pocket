@@ -133,14 +133,25 @@ export async function runRound({ p, name, pair, issue, local, counts, shot }) {
   await input.blur();
   await path.locator("[data-step]").waitFor();
   const second = await pair(true);
-  await second.locator("#observing").waitFor();
-  assert(!(await second.locator("body").innerText()).includes("留在这台设备"));
-  await second.locator("#takeHere").tap();
-  await second.locator("#claimControl").tap();
-  await p.waitForFunction(() => !document.getElementById("observing").hidden);
-  assert.equal(await path.count(), 0);
-  assert.equal((await $(".work-path .path-name").allTextContents()).join(""), "");
+  // The other device works in the same place. What is not sent yet stays on this one.
+  const typed = () =>
+    second.evaluate(() =>
+      [...document.querySelectorAll("textarea, input")].map((field) => field.value).join("\n"),
+    );
+  // It can answer what OMP asks as well. The owner leaves that for later.
+  await second.locator("#questionClose").waitFor();
+  assert.doesNotMatch(await typed(), /留在这台设备|一条未发送的草稿/);
+  await second.locator("#questionClose").tap();
+  // The narrow page has no rail. There the task center opens by its command.
+  await second.locator("#input").fill("/tasks");
+  await second.locator("#send").tap();
+  await second.locator("#devicesHere").filter({ hasText: "2 台设备已连接" }).waitFor();
+  assert.doesNotMatch(
+    (await second.locator("body").innerText()) + (await typed()),
+    /留在这台设备|一条未发送的草稿/,
+  );
+  await path.locator("[data-step]").waitFor();
+  assert.equal(await input.inputValue(), "一条未发送的草稿");
   await expectCounts(6);
-  assert(!(await second.locator("body").innerText()).includes("一条未发送的草稿"));
-  console.log(name, "PASS control transfer clears the path without replay or exporting drafts");
+  console.log(name, "PASS a second device leaves the path and the drafts of the first as they are");
 }

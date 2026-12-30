@@ -216,7 +216,6 @@ type TeamOptions = {
   result: (id: string) => void;
   draft: (id: string, text: string) => boolean;
   recover: () => void;
-  claim: () => void;
   start: () => void;
   request: (cmd: Auxiliary) => Promise<any>;
   status: (label: string) => void;
@@ -804,13 +803,7 @@ export function cooperation(parent: HTMLElement, aside: HTMLElement, main: HTMLE
         ),
       );
     }
-    text(
-      parent,
-      t(
-        "分工草稿仅保留在当前页面。刷新或更换控制设备会清除。",
-        "This plan stays in the page until reload or a change of controller.",
-      ),
-    );
+    text(parent, t("分工草稿仅保留在当前页面。刷新后会清除。", "This plan stays in the page until reload."));
     message();
     const buttons = el("div", "team-actions");
     const discard = button(t("放弃", "Discard"), () => {
@@ -987,8 +980,8 @@ export function cooperation(parent: HTMLElement, aside: HTMLElement, main: HTMLE
               : reason === "taskLimit"
                 ? t("请先在恢复中心处理旧记录。", "Resolve older records in Recovery first.")
                 : t(
-                    "会话或控制权已变。请重新核对分工。",
-                    "Session or control changed. Review the plan again.",
+                    "会话或连接已变。请重新核对分工。",
+                    "The session or connection changed. Review the plan again.",
                   );
       } else {
         sending = false;
@@ -1299,9 +1292,11 @@ export function cooperation(parent: HTMLElement, aside: HTMLElement, main: HTMLE
     if (!allowed()) {
       text(
         parent,
-        t("接手控制后可查看这台设备的分工记录。", "Take control to view this device’s assignments."),
+        t(
+          "连接电脑后可查看这台设备的分工记录。",
+          "Connect to the computer to view this device’s assignments.",
+        ),
       );
-      parent.append(button(t("接手控制", "Take control"), o.claim, "primary", "phoneIcon"));
       return;
     }
     if (!o.hasSupport()) {

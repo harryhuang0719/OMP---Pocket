@@ -172,7 +172,8 @@ export class Deliveries {
   }
   recover(task: SavedTask, item: JournalSource) {
     if (!task.outputs.length) return [];
-    const source = this.source(task, item);
+    // Another device may be reading from it.
+    const source = this.past.get(task.id)?.source ?? this.source(task, item);
     const entries = catalog(source, this.work, this.os).filter((f) => task.outputs.includes(f.key));
     this.indices.set(source, entries);
     this.remember(task.id, source);
@@ -226,12 +227,10 @@ export class Deliveries {
   pastFile(id: string, key: string, offset: number, valid: () => boolean) {
     const view = this.past.get(id);
     requireThat(view && Date.now() < view.expires, 410, "recordGone");
-    return this.read(
-      view.source,
-      key,
-      offset,
-      () => valid() && this.past.get(id) === view && view.expires > Date.now(),
-    );
+    return this.read(view.source, key, offset, () => {
+      const now = this.past.get(id);
+      return valid() && now?.source === view.source && now.expires > Date.now();
+    });
   }
   constructor(
     private work: string,

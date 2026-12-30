@@ -152,6 +152,7 @@ export function board(
           displayTitle(marks[t.ref], shelf.get(t.ref) ?? desk.savedName(t.ref) ?? "#" + t.ref.slice(2)),
         project: room?.project,
         state: t.kind,
+        ...(t.cut ? { cut: t.cut } : {}),
         at: t.at,
         steps: t.steps,
         files: t.count,

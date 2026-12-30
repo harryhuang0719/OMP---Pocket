@@ -64,6 +64,6 @@ def configure(home: Path, system: str, args: list[str], ui):
         finally:
             temp.unlink()
     print(ui("收件已启用。iCloud 云盘 → 快捷指令 → ", "Intake on. iCloud Drive → Shortcuts → ") + NAME)
-    print(ui("仅手动放入可经 iCloud 同步的副本。控制设备选定项目并确认后才归档。",
-             "Add only copies suitable for iCloud. A controller chooses a project and confirms before import."))
+    print(ui("仅手动放入可经 iCloud 同步的副本。在手机上选定项目并确认后才归档。",
+             "Add only copies suitable for iCloud. You choose a project on your phone and confirm before import."))
     return 0

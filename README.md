@@ -8,11 +8,11 @@
 
 OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任务跑在你自己的 Mac、Ubuntu 或 WSL2 上。用 iPhone 回答问题，用 iPad 并排看文件和对话，回到电脑还能接着做。
 
-**[下载 v2.10.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/OMP-Pocket-2.10.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.10.0/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.10.0)
+**[下载 v2.12.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/OMP-Pocket-2.12.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.12.0)
 
 ![OMP Pocket 在手机上查看深色代码会话，在平板上核对表格改动](docs/showcase/cover-zh.webp)
 
-**v2.10.0**　回复里的网址和文件点一下就能打开。点已完成的任务，直接回到那段对话。锁屏或切走时，转写好的文字自动进草稿。Pocket 意外退出后自己重启，并接回手机上开着的会话。[使用说明](docs/USAGE.md#打开回复里的链接和文件) · [全部改动](docs/RELEASE.md)
+**v2.12.0**　手机、iPad 和电脑浏览器可以同时登录、同时操作，谁都不会被挤下线。「待处理」可以一键全部标为已看，点错了能撤销。2.11.0 起，Mac 重启后手机上开着的会话自己接回来，打开也更快。[使用说明](docs/USAGE.md#iphone-和-ipad-同时在线) · [全部改动](docs/RELEASE.md)
 
 ## 先试一分钟
 
@@ -28,7 +28,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
   <a href="docs/showcase/sheet-zh.webp"><img width="31%" src="docs/showcase/sheet-zh.webp" alt="在另一条会话中查看样本表格，核对缺失的日期"></a>
 </p>
 
-「下一项」只看这台主机上本轮列表里的待办，不会自动答题、批准操作或恢复队列。文字和单选草稿暂存在当前页面。多选题每勾选一项都会同步给 OMP。刷新、换设备或交出控制权前，先保存未提交的内容。
+「下一项」只看这台主机上本轮列表里的待办，不会自动答题、批准操作或恢复队列。文字和单选草稿暂存在当前页面。多选题每勾选一项都会同步给 OMP。刷新或换设备前，先保存未提交的内容。
 
 ## 电脑要先开会话吗？
 
@@ -57,7 +57,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 
 ### 在电脑上安装
 
-把 `OMP-Pocket-2.10.0.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
+把 `OMP-Pocket-2.12.0.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
 
 **Apple 芯片 Mac**
 
@@ -91,9 +91,9 @@ Linux 的独立工作区提供五个文件工具，不含 Bash，也没有 macOS
 
 ### 第一次配对
 
-从新图标申请设备编号，在电脑的安装目录运行 `./omp-pocket pair`。核对这台设备的 8 位编号后确认。回到手机，用 `/health` 查版本，再用 `/lab` 试收发。编号、验证码和令牌只留在自己手里。
+打开新图标，屏幕上会显示 8 位设备编号。在电脑的安装目录运行 `./omp-pocket pair`，核对后确认。回到手机，用 `/health` 查版本，再用 `/lab` 试收发。编号、验证码和令牌只留在自己手里。
 
-再加一台 iPad 时用 `./omp-pocket add iPad`。同一台主机一次只由一台设备控制。[设备管理](docs/RESTORE.md#通知与设备)
+再加手机或 iPad 时，在新设备上登录，再到已配对的设备上核对编号，点「允许」。最多 4 台，可以同时使用。[加一台设备](docs/USAGE.md#iphone-和-ipad-同时在线)
 
 ### 开启并测试通知
 

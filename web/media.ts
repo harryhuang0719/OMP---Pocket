@@ -1,5 +1,5 @@
 import { msg } from "./locale.ts";
-import { $, el, glyph, formatText, paintCode } from "./render.ts";
+import { $, el, glyph, formatText, paintCode, tableScroll } from "./render.ts";
 import { delimited, readOffice, type DocumentView, type Sheet } from "./document.ts";
 import {
   column,
@@ -10,6 +10,7 @@ import {
   type ReadingPlace,
 } from "./quote.ts";
 import { canDecode } from "./pixels.ts";
+import { programFile } from "./program.ts";
 function button(name: string, icon: string, run: () => void) {
   const b = el("button", "");
   b.type = "button";
@@ -44,9 +45,9 @@ function table(s: Sheet, change: (h: Highlight) => void, select: (fn: ReturnType
 }
 export async function pdfDocument(file: File, ok: () => boolean) {
   const resolvePdf = (name: string) => new URL("/" + name, location.origin).href;
-  const lib = await import(resolvePdf("pdf.min.mjs"));
+  const lib = await import(new URL(programFile("pdf.min.mjs"), location.origin).href);
   if (!ok()) throw Error("closed");
-  lib.GlobalWorkerOptions.workerSrc = resolvePdf("pdf.worker.min.mjs");
+  lib.GlobalWorkerOptions.workerSrc = new URL(programFile("pdf.worker.min.mjs"), location.origin).href;
   const bytes = await file.arrayBuffer();
   if (!ok()) throw Error("closed");
   return lib.getDocument({
@@ -178,16 +179,13 @@ export function reader(
           if (typeof chunk === "string")
             node.append(el(index === 0 && view.kind === "slides" ? "strong" : "p", "", chunk));
           else {
-            const area = el("div", "table-scroll");
-            area.tabIndex = 0;
             const grid = el("table", "output-grid wide");
             for (const [i, row] of chunk.entries()) {
               const tr = grid.insertRow();
               for (const value of row)
                 tr.append(el(i === 0 ? "th" : "td", /^[\d,.-]+%?$/.test(value) ? "align-right" : "", value));
             }
-            area.append(grid);
-            node.append(area);
+            node.append(tableScroll(grid));
           }
         }
         body.replaceChildren(note, node);

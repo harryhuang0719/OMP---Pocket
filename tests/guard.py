@@ -177,16 +177,17 @@ class Leftovers(unittest.TestCase):
         root = Path(tempfile.mkdtemp(prefix="pl-", dir="/tmp")).resolve()
         self.addCleanup(shutil.rmtree, root)
         procs = {}
+        # Written once and before the first start: a shell that finds its script empty ends at once.
+        for program in (root / "cloudflared", root / "caddy", root / "vi"):
+            program.write_text("#!/bin/sh\nwhile :; do sleep 0.1; done\n")
+            program.chmod(0o700)
         for name, args in {
             "tunnel": ["cloudflared", "tunnel", "--config", str(root / "connector.yml"), "--no-autoupdate"],
             "proxy": ["caddy", "run", "--config", str(root / "private.caddy"), "--adapter", "caddyfile"],
             "other": ["cloudflared", "tunnel", "--config", str(root) + "-other/connector.yml", "run"],
             "editor": ["vi", str(root / "connector.yml")],
         }.items():
-            program = root / args[0]
-            program.write_text("#!/bin/sh\nwhile :; do sleep 0.1; done\n")
-            program.chmod(0o700)
-            procs[name] = subprocess.Popen([str(program), *args[1:]])
+            procs[name] = subprocess.Popen([str(root / args[0]), *args[1:]])
         for proc in procs.values():
             self.addCleanup(proc.wait)
             self.addCleanup(proc.kill)

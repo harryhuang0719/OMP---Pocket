@@ -79,6 +79,21 @@ test("pieces are ordered, single-owner and short-lived; a foreign cancellation c
   expect(calls).toBe(0);
 });
 
+test("a recording that was cancelled while another device spoke does not start afterwards", async () => {
+  let now = 0,
+    calls = 0;
+  const words = Promise.withResolvers<string>(),
+    host = new VoiceInput({ transcribe: () => (calls++, words.promise) }, () => now),
+    first = host.accept({ ...single, id: crypto.randomUUID() }, "phone", signal);
+  // The small cancellation overtakes the recording.
+  await host.accept(cancel, "tablet", signal);
+  words.resolve("text");
+  expect((await first).text).toBe("text");
+  now += 5000;
+  await expect(host.accept(single, "tablet", signal)).rejects.toThrow("voiceChanged");
+  expect(calls).toBe(1);
+});
+
 test("only the active voice transfer extends the lease; a vanished page cannot leave a worker behind", async () => {
   let now = 100,
     calls = 0;

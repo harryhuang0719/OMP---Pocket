@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+import { asks, enters } from "./pairing.mjs";
 
 async function run(engine) {
   const name = engine.name();
@@ -46,12 +47,12 @@ async function run(engine) {
     tab.setDefaultTimeout(17000);
     tab.on("pageerror", (e) => errors.push(e.message));
     await tab.goto(origin);
-    await tab.locator("#retry").tap();
+    await asks(tab);
     const code = tab.locator("#binding");
     await code.waitFor();
     const key = (await code.textContent()).replaceAll(" ", "");
     assert.equal(await local((second ? "add " : "bind ") + key), second ? "added" : "linked");
-    await tab.locator("#retry").tap();
+    await enters(tab);
     await tab.locator("#shell").waitFor();
     return tab;
   };
@@ -179,13 +180,12 @@ async function run(engine) {
     await $("refOutput").locator(".file-link").first().waitFor();
     await $("refClose").tap();
 
-    // An observing device sees the links and is told what is missing.
+    // Another device opens the same links.
     const q = await pair(true);
     const other = q.locator("#entries .line.assistant .file-link").first();
     await other.waitFor();
     await other.tap();
-    await q.locator("#toast").filter({ hasText: "接手控制" }).waitFor();
-    assert.equal(await q.locator("#reference").isVisible(), false);
+    await q.locator("#refOutput").getByText("第二版正文").waitFor();
     await q.close();
 
     // A finished task without files is read in its conversation, from the start of the reply.

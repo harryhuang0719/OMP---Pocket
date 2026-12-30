@@ -150,7 +150,7 @@ test("idempotence and distinct states for sent, observed and mismatched input", 
   expect(room.send(tx, "followUp", "继续").status).toBe("sending");
   expect(room.send(tx, "followUp", "继续").duplicate).toBeTrue();
   expect(() => room.send(tx, "followUp", "different")).toThrow("conflict");
-  expect(() => room.send(uuid(), "followUp", "another")).toThrow("pending");
+  expect(() => room.send(uuid(), "steer", "another")).toThrow("pending");
   expect(sent).toEqual([{ t: "prompt", text: "继续", followUp: true }]);
   entry(room, {
     type: "custom_message",
@@ -344,7 +344,7 @@ test("held next turn is released once only after idle; stop and revoke remove an
   const a = make(),
     b = make(),
     c = make();
-  b.room.cancelQueued(false);
+  b.room.withdraw();
   c.room.close();
   await Bun.sleep(350);
   expect(a.sent).toEqual([{ t: "prompt", text: "delayed", followUp: true }]);
@@ -846,6 +846,63 @@ test("uploads are room-specific and bounded, read-only guests, expired, canceled
   ).rejects.toThrow("upload");
 });
 
+test("what one device uploads or gives up does not depend on another one that sends into the same session", async () => {
+  const root = realpathSync(mkdtempSync(join(scratchRoot(), "opk-upload-"))),
+    storage = new Attachments({ data: root, work: root }),
+    { room } = start(),
+    piece = (id: string, text: string, size = text.length): Piece => ({
+      op: "upload",
+      room: room.id,
+      id,
+      name: "sample.txt",
+      offset: 0,
+      size,
+      hash: new Bun.CryptoHasher("sha256").update(text).digest("hex"),
+      data: Buffer.from(text).toString("base64"),
+    }),
+    [one, two, three] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  try {
+    storage.piece(room, piece(one, "from the phone"));
+    storage.piece(room, piece(two, "from the tablet"));
+    let given = "";
+    const sending = storage.submit(
+      room,
+      crypto.randomUUID(),
+      "followUp",
+      "",
+      [one],
+      () => true,
+      (body) => {
+        given = body;
+        return { status: "sending" };
+      },
+    );
+    // The phone's message is on its way. Meanwhile the tablet thinks better of its file, and takes another.
+    storage.discard(room.id, [one, two]);
+    storage.piece(room, piece(three, "another one"));
+    expect((await sending).status).toBe("sending");
+    expect(given).toContain("sample.txt");
+    storage.discard(room.id, [three]);
+    expect(storage.protected(room.id)).toBeFalse();
+    // Four files are as many as one device can have waiting. The other one still has its own four.
+    const four = Array.from({ length: 4 }, () => crypto.randomUUID());
+    for (const id of four) storage.piece(room, piece(id, id), "phone");
+    expect(() => storage.piece(room, piece(three, "one more"), "phone")).toThrow("uploadLimit");
+    storage.piece(room, piece(three, "one more"), "tablet");
+    storage.discard(room.id, four);
+    storage.discard(room.id, [three]);
+    // Some device is always connected. What was taken yesterday does not count for ever.
+    const day = 86400000,
+      taken = (storage as any).accepted as { at: number; size: number }[];
+    taken.push({ at: Date.now(), size: 512 * 1024 * 1024 });
+    expect(() => storage.piece(room, piece(two, "again"))).toThrow("uploadLimit");
+    for (const t of taken) t.at -= day;
+    expect(storage.piece(room, piece(two, "again")).offset).toBe(5);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 import { compactKeys, floatingWindow, PhoneKeyboard, TabletKeyboard, visibleWindow } from "../web/frame.ts";
 
 test("phone landscape respects the home indicator and reserves both ends of the display", () => {
@@ -1147,8 +1204,8 @@ test("follow-ups await a real next turn after an echo, without consuming later w
   expect(() => room.changeQueue(2, { kind: "remove", id: two })).toThrow("queueStale");
   room.close();
 });
-test("queued work pauses after failures, stop, ownership change and unresolved sends", async () => {
-  const cases = ["failed", "stopped", "takeover", "uncertain"] as const;
+test("queued work pauses after failures, stop and unresolved sends", async () => {
+  const cases = ["failed", "stopped", "uncertain"] as const;
   const sessions = cases.map((reason) => {
     const { room, sent } = start();
     room.receive({ t: "event", event: { type: "agent_start" } });
@@ -1156,7 +1213,6 @@ test("queued work pauses after failures, stop, ownership change and unresolved s
     room.send(uuid(), "followUp", "also held");
     if (reason === "stopped") room.send(uuid(), "stop", "");
     else if (reason === "failed") room.fromAgent("assistant", "", uuid(), "error");
-    else if (reason === "takeover") room.pauseQueue("takeover");
     else room.receive({ t: "error", message: "unknown" } as any);
     room.receive({ t: "event", event: { type: "agent_end" } });
     expect(room.snapshot().queue?.paused).toBe(reason);
@@ -1166,7 +1222,7 @@ test("queued work pauses after failures, stop, ownership change and unresolved s
   await Bun.sleep(400);
   for (const { room, sent } of sessions) {
     expect(sent.some((s) => s.t === "prompt")).toBeFalse();
-    room.cancelQueued(false);
+    room.withdraw();
     expect(room.snapshot().queue).toBeUndefined();
     room.close();
   }
@@ -1193,7 +1249,7 @@ test("cursor paging is isolated and bounded, clear revokes prior anchors, no que
   const patch = updates([room.snapshot()], cursor);
   expect(JSON.stringify(patch)).not.toContain("private future work");
   expect(merge(prior, patch)).toEqual(prior);
-  room.cancelQueued(false);
+  room.withdraw();
   expect(merge(prior, updates([room.snapshot()], cursor))[0].queue).toBeUndefined();
   expect(() => merge([tail], patch)).toThrow("resync");
   room.clearLines();

@@ -113,7 +113,7 @@ final class ProjectMenu {
         let alert = NSAlert()
         alert.messageText = localized("项目目录", "Projects")
         alert.informativeText = list.enabled
-            ? localized("持有控制权的设备可以从这些目录新建原生 OMP 会话。手机输入 /project 查看。", "The device in control can start native OMP sessions here. Use /project on your phone to see these folders.")
+            ? localized("已配对的设备可以从这些目录新建原生 OMP 会话。手机输入 /project 查看。", "Your paired devices can start native OMP sessions here. Use /project on your phone to see these folders.")
             : localized("原生新建尚未开启。可先登记项目，手机上暂时看不到这些入口。", "Native sessions are off. You can register projects now and enable them later.")
         alert.addButton(withTitle: localized("完成", "Done"))
         alert.addButton(withTitle: localized("添加文件夹…", "Add Folder…"))

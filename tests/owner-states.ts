@@ -1,4 +1,4 @@
-// The real page and service on top of alert-lab.ts, for owner-states.mjs. An order is one
+// The real page and service on top of alert-lab.ts, for owner-states.mjs and session-back.mjs. An order is one
 // line: [number, "lab" or the name of a session, what it does, ...]. The answer has the number.
 import { createInterface } from "node:readline";
 import { Lab, type Omp } from "./alert-lab.ts";
@@ -28,9 +28,14 @@ async function follow([n, to, what, ...args]: [number, string, string, ...any[]]
   try {
     const from: any = to === "lab" ? lab : omps.get(to);
     // A project is named together with the session that works in it.
-    const given = what === "project" ? [args[0], omps.get(args[1])] : args;
+    const given =
+      what === "project"
+        ? [args[0], omps.get(args[1])]
+        : what === "hangsUp" || what === "again" || what === "twin"
+          ? [omps.get(args[0]), ...args.slice(1)]
+          : args;
     const found = typeof from[what] === "function" ? await from[what](...given) : from[what];
-    if (what === "omp") omps.set(args[0], found.withWindow());
+    if (what === "omp" || what === "again" || what === "twin") omps.set(args[0], found.withWindow());
     console.log(JSON.stringify([n, typeof found === "object" ? null : (found ?? null)]));
   } catch (e) {
     console.log(JSON.stringify([n, null, String(e)]));
