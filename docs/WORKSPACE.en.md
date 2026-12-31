@@ -106,7 +106,7 @@ Codex sessions that you haven't seen are part of the number at **To do**, up to 
 
 ### What counts as seen
 
-This is about the number in the menu bar and the **Codex** group. Looking at an OMP session in the menu changes neither **Pending** on your phone nor its alerts.
+This is about the number in the menu bar and the **Codex** group. It also decides when a background window that Pocket opened starts to count as idle, on a computer without the menu bar app too. Looking at an OMP session in the menu changes neither **Pending** on your phone nor its alerts.
 
 - Anything the menu has shown.
 - An OMP session that you open on a paired device and keep in front for three seconds. Opening or ticking its latest result counts too. A question that pops up covers the session: it counts once you answer it, or tap **Later** and are back in the session.
@@ -115,7 +115,7 @@ This is about the number in the menu bar and the **Codex** group. Looking at an 
 
 If you only read a reply in the OMP window on the Mac, Pocket doesn't know. The number still counts it until you open the menu, answer in that session or close the window. What you see on another computer's Home doesn't count as seen on this one.
 
-What you have seen stays in the list until you answer, close the OMP window or 24 hours have passed since it finished. What you haven't seen stays for up to seven days. A background window that Pocket started or restored is [closed after five idle minutes](STATUS.en.md#can-i-free-memory-from-the-phone) by default, unless its reply ends with a question. That is like closing the window yourself: the session leaves the menu, seen or not, and its result stays under **To do** on your phone. Everything that was finished when Pocket first looked counts as seen, so there is no number right after an update or right after you add Codex.
+What you have seen stays in the list until you answer, close the OMP window or 24 hours have passed since it finished. What you haven't seen stays for up to seven days. A background window that Pocket started or restored [closes by itself](STATUS.en.md#can-i-free-memory-from-the-phone), unless its reply ends with a question. Once you have seen the reply, that takes five idle minutes by default. If you haven't, the window stays, and the five minutes start only four hours after the reply was finished. It is like closing the window yourself: the session leaves the menu, seen or not, and its result stays under **To do** on your phone. Everything that was finished when Pocket first looked counts as seen, so there is no number right after an update or right after you add Codex.
 
 ### When it cannot be read
 
@@ -191,7 +191,7 @@ Only **Transcribe** sends encrypted audio to that computer for offline recogniti
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.14.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.14.1, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

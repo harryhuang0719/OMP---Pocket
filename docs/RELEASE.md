@@ -2,6 +2,32 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.14.1 · 没看过的先不收起 / Unseen results stay open
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/OMP-Pocket-2.14.1.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/SHA256SUMS) · [使用说明](USAGE.md#什么时候算看过) · [更新与回退](RESTORE.md#更新与回退)
+
+- Pocket 在电脑上打开的后台窗口做完了、结果你还没看过，现在先留着，不再空闲 5 分钟就收起。看过以后，或者写完满 4 小时后，才开始算空闲时间。电脑休眠的时间也算在这 4 小时里，晚上写完的，早上唤醒后几分钟就可能收起。收起以后，菜单里不再列出它，也不再计数。回复还在这条会话的历史里。[什么时候算看过](USAGE.md#什么时候算看过)
+- Linux 和 WSL2 上没有菜单栏程序，窗口也一样先留着。只分享自己打开的终端、没有允许 Pocket 列出历史的，这一版没有变化。
+- 窗口留着的时候，OMP 一直占着内存，也算在 Pocket 后台窗口 6 个的上限里，满了手机上就不能再新建原生会话。想早点腾出来，用 `/resources` 的「释放空闲窗口」或 `/close`，没看过的也会关。「本轮成功后关闭后台」照旧。[主机资源](STATUS.md#手机上怎样释放电脑内存)
+- 一条会话同时只由一个 OMP 写。这样的窗口开着的时候，要在电脑上接着做这条会话，先关掉这个窗口，或者在终端运行 `./omp-pocket mac`，按列表提示进到它里面。[交给 Mac 继续](USAGE.md#交给-mac-继续)
+- `/resources` 里这样的窗口写着「结果还没看过」，没有倒计时。「释放空闲窗口」一次最多 4 个，写着这句的排在最后，确认时也标出来。
+- 回复以问句结尾、还在等你回话的窗口和以前一样，不归这一条管：最长 24 小时不自动收起，`/resources` 里写的是「等你处理」，「释放空闲窗口」不关它，要关用 `/close`。
+
+**更新后做一次**　每台设备都从原图标进入，点会话标题，在详情底部刷新。不用重新配对。菜单栏程序这一版只有版本号变了，已经换成 2.14.0 的不换也能用，更新结束时提示的「请同步更新对应版本」这次可以不管。从 2.14.0 以前的版本升级时，先看下面 2.14.0 的说明。
+
+**验证范围**　整套测试在 Mac 上通过，Linux 那一套在 Ubuntu 22.04、24.04、26.04（arm64 虚拟机）上通过。其中一部分用的是真实的 OMP，Mac 上是 19.9.1，Ubuntu 上是 19.6.1。从 2.14.0、2.12.0 和 2.10.0 升级、退回也演练过。4 小时是在测试里把时钟往前拨验证的，没有真的等过。另外用真实的 OMP 和真实的 5 分钟在 Mac 上看过一次：没看过的窗口过了空闲时间还留着，看过并离开后约 5 分钟收起。这一条还没有在真机上用过，真实屏幕上的菜单和资源页也没有看过。苹果真实的推送服务、WSL2 和 x86_64 的 Linux 没有验证。
+
+- A background window that Pocket opened on the computer now stays while you haven't seen its result. It no longer closes after five idle minutes. The idle period starts once you have seen the result, or four hours after it was finished. Those four hours go on while the computer sleeps, so a window from the evening may close a few minutes after the computer wakes in the morning. Once it has closed, the menu no longer lists or counts it. The reply stays in the history of its session. [What counts as seen](WORKSPACE.en.md#what-counts-as-seen)
+- It is the same on Linux and WSL2, which have no menu bar app. If you only share terminals that you opened yourself and don't let Pocket list your history, nothing changes in this version.
+- While the window stays, OMP keeps its memory, and the window counts toward the limit of six Pocket windows. At six, the phone can't start another native session. To free it sooner, use **Release idle windows** in `/resources` or `/close`. Both close it, seen or not. **Close after this task succeeds** works as before. [Host resources](STATUS.en.md#can-i-free-memory-from-the-phone)
+- Only one OMP at a time writes a session. While such a window is open and you want to go on with its session at the computer, close the window first, or run `./omp-pocket mac` in a terminal there and enter it with the command that it lists.
+- In `/resources` such a window reads **Result not seen yet** and has no countdown. **Release idle windows** takes up to four at a time, windows marked like this last, and shows the mark again when it asks you to confirm.
+- A window whose reply ends with a question, and that still waits for your answer, is not part of this change. As before, it doesn't close by itself for up to 24 hours, `/resources` shows it as **Needs you**, **Release idle windows** leaves it open, and `/close` closes it.
+
+**Once after the update.** On each device, open Pocket from the original icon, tap the session title and refresh at the bottom of the details. You don't need to pair again. In the menu bar app only the version number changed, so if you have the one of 2.14.0, you can keep it, although the updater still asks you to refresh it. If you come from a version before 2.14.0, read the notes of 2.14.0 below first.
+
+**What was tested.** The full test suite passed on a Mac, and the Linux suite on Ubuntu 22.04, 24.04 and 26.04 in arm64 virtual machines. Part of each runs the real OMP: 19.9.1 on the Mac, 19.6.1 on Ubuntu. Updating from 2.14.0, 2.12.0 and 2.10.0 and going back were rehearsed too. The four hours were tested by moving the clock, not by waiting. With the real OMP and five real minutes it was watched once on a Mac: a window with an unseen result stayed past the idle period, and closed about five minutes after the result was seen and the session left. This change has not been tried on real devices, and nobody has looked at the menu or the resource page on a real screen. Apple's real push service, WSL2 and x86_64 Linux are not verified.
+
 ## 2.14.0 · 谁在等我 / Who is waiting for me
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/OMP-Pocket-2.14.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/SHA256SUMS) · [使用说明](USAGE.md#谁在等我) · [更新与回退](RESTORE.md#更新与回退)

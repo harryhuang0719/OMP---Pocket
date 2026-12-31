@@ -420,7 +420,7 @@ export function projects(o: {
           code === "projectChanged"
             ? msg("目录已移动或被移除。请回 Mac 核对项目目录。")
             : code === "max"
-              ? msg("窗口已满。请在 Mac 列表中关闭空闲的 Pocket 后台。")
+              ? msg("窗口已满。请在 Mac 列表中关闭一个 Pocket 后台。")
               : code === "name"
                 ? msg("请使用简短的会话名称。")
                 : msg("未确认启动。请先查看 Mac 列表，避免重复新建。");

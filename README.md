@@ -8,11 +8,11 @@
 
 OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任务跑在你自己的 Mac、Ubuntu 或 WSL2 上。用 iPhone 回答问题，用 iPad 并排看文件和对话，回到电脑还能接着做。
 
-**[下载 v2.14.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/OMP-Pocket-2.14.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.0)
+**[下载 v2.14.1 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/OMP-Pocket-2.14.1.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/SHA256SUMS) · [发布说明](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.1)
 
 ![OMP Pocket 在手机上查看深色代码会话，在平板上核对表格改动](docs/showcase/cover-zh.webp)
 
-**v2.14.0**　Mac 上装了可选的菜单栏程序，图标旁边就写着有几个会话停下来等你、你还没看过，点开能看到是哪个、说了什么。OMP 的会话要先允许列出 Mac 历史才会出现。电脑终端里的 Codex 执行一条命令后也列在里面，手机上同样能看到。2.13.0 起，搜索会话正文一次查完全部历史，回复下面有几句点一下就能用的短回复。[使用说明](docs/USAGE.md#谁在等我) · [全部改动](docs/RELEASE.md)
+**v2.14.1**　Pocket 在电脑上打开的后台窗口，结果你还没看过时先留着，写完满 4 小时后才按空闲收起，不再空闲 5 分钟就关。2.14.0 起，Mac 上装了可选的菜单栏程序，图标旁边就写着有几个会话停下来等你、你还没看过，点开能看到是哪个、说了什么。OMP 的会话要先允许列出 Mac 历史才会出现。电脑终端里的 Codex 执行一条命令后也列在里面，手机上同样能看到。2.13.0 起，搜索会话正文一次查完全部历史，回复下面有几句点一下就能用的短回复。[使用说明](docs/USAGE.md#谁在等我) · [全部改动](docs/RELEASE.md)
 
 ## 先试一分钟
 
@@ -57,7 +57,7 @@ OMP Pocket 是 [Oh My Pi（OMP）](https://omp.sh/) 的自托管移动端。任�
 
 ### 在电脑上安装
 
-把 `OMP-Pocket-2.14.0.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
+把 `OMP-Pocket-2.14.1.zip` 和同版 `SHA256SUMS` 放进同一个空文件夹，在那里打开终端。按系统选择校验命令。看到 `OK` 才解压，失败请重新下载两个文件。**只想试用？解压后直接[打开演示](#先试一分钟)。** 已有同名目录请先看[升级流程](#更新与回退)。
 
 **Apple 芯片 Mac**
 

@@ -304,6 +304,10 @@ class Waits implements WaitingView {
     );
     return this.all.list("codex");
   }
+  // The window of this OMP session is not to be closed for being idle yet.
+  holds(session: string) {
+    return this.all.holds(session);
+  }
   list(source?: WaitingSource) {
     return this.all.list(source);
   }
@@ -444,6 +448,9 @@ export class Desk {
         agent: opts.picker.agent,
         ignore: () => opts.lab?.pid(),
         protect: (id) => this.inCommand.has(id) || this.uploads.protected(id) || !!this.transferActive?.(id),
+        // Asked by the timer, and when a phone asks for the resource page or the list of windows. All of that
+        // comes after `waits` is there.
+        unseen: (session) => this.waits.holds(session),
         ...(opts.fixture
           ? {
               testArgs: [

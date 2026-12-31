@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { english } from "../web/english.ts";
 import { MacCatalog } from "../src/mac-catalog.ts";
 import type { DashboardItem } from "../src/work-items.ts";
 import type { MacRecord } from "../src/commands.ts";
@@ -139,4 +142,22 @@ test("Home accepts only three distinct opaque project ids in preference order", 
   const pins = readProjectPins(JSON.stringify(["/a/b", 1, null, {}, keys[0], ...keys]));
   expect(pins).toEqual(keys.slice(0, 3));
   for (const invalid of [null, "[]", "{}", "null", "not-json"]) expect(readProjectPins(invalid)).toEqual([]);
+});
+test("at the limit of windows no message asks for an idle one: a held one can be closed too", () => {
+  const page = (name: string) => readFileSync(resolve(import.meta.dir, "../web", name), "utf8");
+  for (const [file, zh, en] of [
+    [
+      "projects.ts",
+      "窗口已满。请在 Mac 列表中关闭一个 Pocket 后台。",
+      "Window limit reached. Close a Pocket window in Mac sessions.",
+    ],
+    [
+      "ui.ts",
+      "已有 6 条工作会话运行。可 /close 其中一条，之后用 /resume 恢复。",
+      "Six sessions are open. Use /close on one of them. Reopen later with /resume.",
+    ],
+  ] as const) {
+    expect(page(file)).toContain(zh);
+    expect((english as Record<string, string>)[zh]).toBe(en);
+  }
 });

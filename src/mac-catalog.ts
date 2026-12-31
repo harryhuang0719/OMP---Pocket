@@ -69,6 +69,8 @@ type Config = {
   ignore: () => number | undefined;
   testArgs?: string[];
   protect?: (room: string) => boolean;
+  // Nobody has seen the reply of this OMP session, and it is a few hours old at most.
+  unseen?: (session: string) => boolean;
 };
 const validId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const clean = (text: unknown, limit = 33) =>
@@ -418,7 +420,9 @@ export class MacCatalog {
             ? w.room && this.foreground.has(w.room.id)
               ? "active"
               : "protected"
-            : "idle";
+            : this.unseen(w)
+              ? "unseen"
+              : "idle";
       return {
         entry: w,
         reason: state === "busy" && w.room?.resourceState === "queued" ? "queued" : state,
@@ -430,7 +434,10 @@ export class MacCatalog {
   usage(): WindowUsage[] {
     return this.samples().map(({ entry, reason, idleMs }) => ({
       token: entry.token,
-      state: reason === "queued" || reason === "unverified" ? "busy" : reason,
+      // The list of Pocket's windows shows it like a window with a draft, as "Retained". A word of its own would
+      // be unknown to a page from before this version, and to the page of another computer.
+      state:
+        reason === "queued" || reason === "unverified" ? "busy" : reason === "unseen" ? "protected" : reason,
       idleMs,
       memoryMB: resourceUsage(entry),
     }));
@@ -454,13 +461,25 @@ export class MacCatalog {
   private protected(w: WindowEntry) {
     return !!w.room && this.protectedRoom(w.room.id);
   }
+  // Closing it now would take its row out of the list of who waits, unseen. Only the closing for idleness
+  // waits for this. What the owner asks for does not: one window by hand, all that are idle, or a close
+  // on success. So park() and windowState() know nothing of it.
+  private unseen(w: WindowEntry) {
+    return !!this.cfg.unseen?.(w.host.sessionId);
+  }
   background(at = time()) {
     if (this.closed || this.inspecting || this.ending || !this.minutes || at - this.lastSample < 15000)
       return;
     this.lastSample = at;
     this.inspecting = true;
     try {
-      const list = this.idle.eligible(this.windows(), (w) => this.protected(w), at, this.minutes * 60000);
+      // A window that is passed over has its idle time forgotten: the minutes begin when the hold ends.
+      const list = this.idle.eligible(
+        this.windows(),
+        (w) => this.protected(w) || this.unseen(w),
+        at,
+        this.minutes * 60000,
+      );
       if (!this.opening && list.length) {
         const target = list[0];
         this.idle.forget(target.token);

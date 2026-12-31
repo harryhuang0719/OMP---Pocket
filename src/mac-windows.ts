@@ -210,6 +210,8 @@ export function ownedWindow(
 // The one rule for closing a window. The owner may close it once its run is over, after
 // being told about background work. Nothing automatic may while that goes on, while the
 // reply waits for the owner, or while OMP has not said that it is done.
+// The closing for idleness waits for one thing more, which is not asked here: a reply that nobody
+// has seen. See MacCatalog.background().
 export function windowState(w: WindowEntry, byHand = false): WindowHint {
   const r = w.room,
     h = w.host;

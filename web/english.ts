@@ -968,8 +968,8 @@ export const english = {
   "名称可包含中英文、数字、空格和短横线。": "Use Chinese or English characters, digits, spaces and hyphens.",
   "正在 Mac 项目中启动…": "Starting in project…",
   "目录已移动或被移除。请回 Mac 核对项目目录。": "Folder moved or removed. Check the project on your Mac.",
-  "窗口已满。请在 Mac 列表中关闭空闲的 Pocket 后台。":
-    "Window limit reached. Close idle Pocket windows in Mac sessions.",
+  "窗口已满。请在 Mac 列表中关闭一个 Pocket 后台。":
+    "Window limit reached. Close a Pocket window in Mac sessions.",
   "请使用简短的会话名称。": "Use a shorter session name.",
   "未确认启动。请先查看 Mac 列表，避免重复新建。":
     "Start unconfirmed. Check Mac sessions before trying again.",
@@ -1392,8 +1392,8 @@ export const english = {
   "这条操作由 Mac 原会话控制，请在原终端执行。": "Run this in the original Mac terminal.",
   "命令不可用。输入 /command 查看可用命令。": "Command unavailable. Enter /command for options.",
   "参数不正确，请查看命令提示。": "Check the command arguments.",
-  "已有 6 条工作会话运行。可 /close 一条空闲会话，之后用 /resume 恢复。":
-    "Six sessions are open. Use /close on an idle session. Reopen later with /resume.",
+  "已有 6 条工作会话运行。可 /close 其中一条，之后用 /resume 恢复。":
+    "Six sessions are open. Use /close on one of them. Reopen later with /resume.",
   "没有等待发送的消息。": "No message waiting.",
   "只可查看当前工作目录中的普通文本和文件夹。": "Only text files and folders in the workspace are available.",
   "请用普通文字描述任务。文件路径请写成工作目录下的相对路径。":

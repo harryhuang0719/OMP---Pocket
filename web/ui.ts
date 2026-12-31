@@ -169,7 +169,7 @@ export const errors: Record<string, string> = localizedLabels({
   host: "这条操作由 Mac 原会话控制，请在原终端执行。",
   command: "命令不可用。输入 /command 查看可用命令。",
   args: "参数不正确，请查看命令提示。",
-  max: "已有 6 条工作会话运行。可 /close 一条空闲会话，之后用 /resume 恢复。",
+  max: "已有 6 条工作会话运行。可 /close 其中一条，之后用 /resume 恢复。",
   nothing: "没有等待发送的消息。",
   path: "只可查看当前工作目录中的普通文本和文件夹。",
   input: "请用普通文字描述任务。文件路径请写成工作目录下的相对路径。",

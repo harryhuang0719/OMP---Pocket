@@ -8,11 +8,11 @@ You're in the elevator when OMP asks, “Two rows have no dates. Drop them?”
 
 OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh/). Tasks run on your Mac, Ubuntu or WSL2 host. Answer from your iPhone, check a file beside the conversation on iPad and pick up the same session at your desk.
 
-**[v2.14.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/OMP-Pocket-2.14.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.0)
+**[v2.14.1 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/OMP-Pocket-2.14.1.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.1)
 
 ![A dark terminal on an iPhone and a spreadsheet revision on an iPad in OMP Pocket](docs/showcase/cover-en.webp)
 
-**New in v2.14.0.** With the optional menu bar app on a Mac, a number beside its icon says how many sessions wait for you that you haven't seen yet. Open the menu to see which ones and what they say. OMP sessions are listed when session discovery is on. One command adds Codex sessions from a terminal on the same computer, and your phone shows those too. Since 2.13.0 a search reads your whole history in one go, and a finished reply has a few short answers under it. [How it works](docs/WORKSPACE.en.md#who-is-waiting-for-me) · [All changes](docs/RELEASE.md)
+**New in v2.14.1.** A background window that Pocket opened no longer closes after five idle minutes while you haven't seen its result. It waits four hours first. Since 2.14.0, with the optional menu bar app on a Mac, a number beside its icon says how many sessions wait for you that you haven't seen yet. Open the menu to see which ones and what they say. OMP sessions are listed when session discovery is on. One command adds Codex sessions from a terminal on the same computer, and your phone shows those too. Since 2.13.0 a search reads your whole history in one go, and a finished reply has a few short answers under it. [How it works](docs/WORKSPACE.en.md#who-is-waiting-for-me) · [All changes](docs/RELEASE.md)
 
 ## Try it in a minute
 
@@ -57,7 +57,7 @@ Your computer hosts Pocket. You don't need to rent a server. Domain registration
 
 ### Install on your computer
 
-Put `OMP-Pocket-2.14.0.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
+Put `OMP-Pocket-2.14.1.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
 
 **Apple silicon Mac**
 

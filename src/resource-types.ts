@@ -8,6 +8,8 @@ export type HoldReason =
   | "protected"
   | "attached"
   | "unverified"
+  // Idle, and not closed for that yet: nobody has seen its reply. The owner may close it.
+  | "unseen"
   | "idle";
 // MiB. RSS is not physical footprint; never substitute one for the other.
 // Child totals exclude the root itself and separately displayed process trees.

@@ -73,7 +73,9 @@ const ROWS = 12,
   MINUTE = 60000,
   DAY = 86400000,
   // After that a reply is listed no longer, whatever is known of it.
-  WEEK = 7 * DAY;
+  WEEK = 7 * DAY,
+  // So long a window that Pocket started is not closed for being idle while nobody has seen its reply.
+  HOLD = 4 * 60 * MINUTE;
 const latest = ([, a]: [string, Mark], [, b]: [string, Mark]) => (b.gone ?? 0) - (a.gone ?? 0) || b.at - a.at;
 const unseen = (r: Row) => !!r.mark && r.mark.seen === undefined;
 
@@ -312,6 +314,12 @@ export class Waiting implements WaitingView {
   // Whether there is a mark of this reply, on offer or not.
   knows(source: WaitingSource, key: string) {
     return this.marks.get(key)?.source === source;
+  }
+  // Whether the reply of this OMP session keeps its window open: nobody has seen it, and it was finished
+  // less than four hours ago, by the clock and whichever way that was set since. Listed or not.
+  holds(session: string) {
+    const now = this.o.now();
+    return this.rows.some((r) => r.session === session && unseen(r) && Math.abs(now - r.item.at) < HOLD);
   }
   count(source?: WaitingSource) {
     return this.current(source).filter(unseen).length;

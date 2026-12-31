@@ -669,11 +669,14 @@ test("nothing automatic closes such a window either, and what is in doubt stays 
   writeFileSync(tmux, `#!/bin/sh\necho '${pane}'\n`, { mode: 0o700 });
   const mux = Bun.listen({ unix: socket, socket: { data() {} } });
   chmodSync(socket, 0o600);
+  // Nobody has seen the reply of this session.
+  let unseen = false;
   const catalog = new MacCatalog(bridge, {
     client: { cwd: root, env: {}, binary: "omp" },
     data: join(root, "data"),
     agent: join(root, "agent"),
     ignore: () => undefined,
+    unseen: (session) => unseen && session === id,
   });
   const host = {
     ...{ sessionId: id, pid: process.pid, access: "control", participants: 1 },
@@ -710,14 +713,38 @@ test("nothing automatic closes such a window either, and what is in doubt stays 
     ]);
     write(said("assistant", "清单整理好了。缺日期的两份要剔除吗？"), said("user", "剔除"));
     expect([state(), await close(true)]).toEqual([["idle", undefined], "closed"]);
+    // A reply that nobody has seen keeps the window from being closed for idleness, and from that alone:
+    // what else closes by itself, on success or with all that are idle, gets through.
+    unseen = true;
+    expect([state(), await close(true), await close(false)]).toEqual([
+      ["unseen", undefined],
+      "closed",
+      "closed",
+    ]);
+    // The looks of ten minutes close nothing. Once it is seen the five minutes begin. What they would close is
+    // only counted: the process of this window is this test.
+    let at = Date.now(),
+      closed = 0;
+    const park = spyOn(catalog, "park").mockImplementation(async () => (closed++, { status: "parked" }));
+    const looks = (count: number) => {
+      for (; count; count--) catalog.background((at += 15_000));
+      return closed;
+    };
+    expect(looks(40)).toBe(0);
+    unseen = false;
+    expect([looks(20), looks(1)]).toEqual([0, 1]);
+    park.mockRestore();
+    unseen = true;
     const details = { async: { state: "running", jobId: "check-1", type: "bash" } };
     write(said("toolResult", "", { toolName: "bash", toolCallId: "c1", details }));
+    // Work that is left counts before that.
     expect([state(), await close(true), await close(false), await close(false, true)]).toEqual([
       ["busy", 1],
       "background",
       "background",
       "closed",
     ]);
+    unseen = false;
     // OMP wrote on while the file was read.
     expect((catalog as any).unattended(host, { file, last: 1 })).toEqual({ leftover: 1 });
     // Once the clock was set on, as in WSL2 after the computer slept, Linux dates the start of OMP

@@ -33,6 +33,7 @@ function reason(r: ProcessRow) {
     protected: t("草稿或传输中", "Draft or transfer"),
     attached: t("有其他连接或无独占控制权", "Another connection or no exclusive control"),
     unverified: t("未核实窗口归属", "Window ownership unverified"),
+    unseen: t("结果还没看过", "Result not seen yet"),
     idle: r.kind === "managed" && r.idleMs ? t("空闲 ", "Idle ") + duration(r.idleMs) : t("空闲", "Idle"),
   }[r.reason];
 }
@@ -225,7 +226,10 @@ export function resourceView(o: {
       release.id = "releaseIdle";
       release.disabled = !eligible.length;
       actions.append(release);
-      if (eligible.length === 4 && managed.filter((x) => x.reason === "idle").length > 4)
+      if (
+        eligible.length === 4 &&
+        managed.filter((x) => x.reason === "idle" || x.reason === "unseen").length > 4
+      )
         actions.append(note(t("每次最多释放 4 个窗口。", "Release up to four windows at a time.")));
     }
     // The host consumes a one-minute plan. Expire sooner if an idle window comes due.
@@ -294,7 +298,17 @@ export function resourceView(o: {
       actions.replaceChildren(title);
       if (!n) {
         const list = el("ul", "release-list");
-        for (const item of eligible) list.append(el("li", "", label(item) + "  ·  " + mainMemory(item)));
+        // The row of a result that nobody has seen leaves the menu with its window. So it is said here.
+        for (const item of eligible)
+          list.append(
+            el(
+              "li",
+              "",
+              [label(item), mainMemory(item), ...(item.reason === "unseen" ? [reason(item)] : [])].join(
+                "  ·  ",
+              ),
+            ),
+          );
         actions.append(list);
       }
       actions.append(
@@ -364,8 +378,8 @@ export function resourceView(o: {
           );
           finish.dataset.state = r.finishClose;
           line.append(finish);
-        } else if (kind === "managed" && r.reason === "idle" && page.minutes) {
-          if (r.eligible && r.idleMs !== undefined) {
+        } else if (kind === "managed" && (r.reason === "idle" || r.reason === "unseen") && page.minutes) {
+          if (r.reason === "idle" && r.eligible && r.idleMs !== undefined) {
             const remaining = page.minutes * 60000 - r.idleMs;
             if (remaining > 0) expires = Math.min(expires, received + remaining);
             const node = el("span", "idle-countdown");

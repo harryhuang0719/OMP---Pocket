@@ -5,7 +5,7 @@
 
 **Project hub** · On a host with session discovery and native creation enabled, open [`/hub`](HUB.en.md). Select a project to see its materials, sessions and results. Share-only hosts keep using `/attach`.
 
-**v2.14.0 stable** uses the same ZIP for Mac, Ubuntu and WSL2. The phone identifies this host as Linux or WSL2. The command remains `/mac`. Keep OMP and Pocket in the same Ubuntu distribution.
+**v2.14.1 stable** uses the same ZIP for Mac, Ubuntu and WSL2. The phone identifies this host as Linux or WSL2. The command remains `/mac`. Keep OMP and Pocket in the same Ubuntu distribution.
 
 For a five-minute tour, open `OMP-Pocket.html` on your computer. The sample files and conversations work offline. After verifying and extracting the ZIP, run `./omp-pocket install --terminal` for the [installer](WORKSPACE.en.md). A reachable host on a [LAN or VPN](WORKSPACE.en.md#lan-or-existing-vpn) can use a private address. The manual public setup below requires your own OMP provider account, domain, email and Cloudflare account. The repository contains no deployment credentials.
 
@@ -34,12 +34,12 @@ Group-writable sessions may be hidden. Use `umask 022` for a session created fro
 
 ## 2. Download and verify the release
 
-Download [OMP-Pocket-2.14.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/OMP-Pocket-2.14.0.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/SHA256SUMS) from the **Assets** section of the [v2.14.0 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.0). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
+Download [OMP-Pocket-2.14.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/OMP-Pocket-2.14.1.zip) and [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/SHA256SUMS) from the **Assets** section of the [v2.14.1 release](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.1). Keep the filenames. If you already have `~/omp-pocket`, read [Update and roll back](#update-and-roll-back) before extracting anything.
 
 Place both files in your Linux home folder. In WSL, replace `example` with your Windows username and copy the two files from Downloads. Move an older `SHA256SUMS` out of Downloads before you download, or the new one is saved as `SHA256SUMS (1)`. Skip this step on standalone Ubuntu.
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.14.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.14.1.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 In Ubuntu, install the tools and check the download. Continue only if the output shows `OK` and `No errors detected`. If either check fails, download both files again.
@@ -48,14 +48,14 @@ In Ubuntu, install the tools and check the download. Continue only if the output
 sudo apt update
 sudo apt install python3 tmux lsof unzip curl openssl qrencode
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.14.0.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.14.1.zip
 ```
 
 **First install only.** This extracts the archive only when the destination is free. Check that all four filenames appear.
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.14.0.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.14.1.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -131,7 +131,7 @@ Linux has no menu bar app, so there is no number for [who is waiting for you](WO
 
 Ubuntu often sets umask 002, so the folder that Codex creates may be writable for your group. Pocket doesn't read such a folder. It says that others can change it and tells you to use `chmod go-w`. If that comes back later, add the line `umask 022` to `~/.profile`, sign in again and reopen Codex. Keep an existing stricter setting such as 077. WSL2 usually has 022.
 
-**Tool directory check after an upgrade.** Run `./omp-pocket skills` as the same Ubuntu user that runs Pocket. Version 2.14.0 can show known local executables even when OMP reports only session commands. A name alone does not establish service ownership or access. [Troubleshoot the directory](WORKSPACE.en.md#when-the-tool-directory-looks-empty).
+**Tool directory check after an upgrade.** Run `./omp-pocket skills` as the same Ubuntu user that runs Pocket. Version 2.14.1 can show known local executables even when OMP reports only session commands. A name alone does not establish service ownership or access. [Troubleshoot the directory](WORKSPACE.en.md#when-the-tool-directory-looks-empty).
 
 ## 6. Optional startup and recovery
 
@@ -178,7 +178,7 @@ If the update ends with an error, run `cd ~/omp-pocket` and `./omp-pocket --vers
 **Any other installation.** Replace the folder by hand with these steps.
 
 1. Save drafts and attachments. Finish pending approvals and active jobs. Back up the old code and keep `~/.config/omp-pocket`, `~/.local/share/omp-pocket`, `~/Workspaces/OMP-Pocket`, OMP settings and project folders private on this host.
-2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-2.14.0.zip -d ~/pocket-update-2.14.0`. Run `./omp-pocket stop` in the old project. Rename the old code folder, then run `mv -T ~/pocket-update-2.14.0/omp-pocket ~/omp-pocket`. `Directory not empty` means that the old folder still has its name. Keep your existing settings.
+2. Run the download checks above. Extract the ZIP into a fresh folder with `cd ~ && unzip -nq OMP-Pocket-2.14.1.zip -d ~/pocket-update-2.14.1`. Run `./omp-pocket stop` in the old project. Rename the old code folder, then run `mv -T ~/pocket-update-2.14.1/omp-pocket ~/omp-pocket`. `Directory not empty` means that the old folder still has its name. Keep your existing settings.
 3. Run `cd ~/omp-pocket`, `chmod +x ./omp-pocket`, `bun install --frozen-lockfile --ignore-scripts` and `./omp-pocket doctor`. If you use autostart, register the new path with `./omp-pocket autostart on`. Then run `./omp-pocket start`, with or without autostart. It waits until the service is ready.
 4. Check `./omp-pocket --version` and `./omp-pocket check`. Reopen the same home screen icon. Tap the session title and refresh. Your browser keeps its original pairing. On a device with alerts, the page asks once whether they may show task details. Tap **Turn on** or **No thanks**. Try `/lab` before resuming a real task.
 5. To roll back, stop Pocket, put the previous Linux-compatible code back and repeat step 3. Keep the backup until you've checked your original sessions.

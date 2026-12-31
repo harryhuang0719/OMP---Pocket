@@ -51,6 +51,7 @@ for (const engine of [webkit, chromium]) {
           },
           { kind: "managed", reason: "idle", finishClose: "settling", memoryMB: 356 },
           { kind: "managed", reason: "protected" },
+          { kind: "managed", reason: "unseen", eligible: true, idleMs: 0 },
         ],
         minutes: 5,
       };
@@ -86,9 +87,20 @@ for (const engine of [webkit, chromium]) {
     assert.match(await text(".finish-close"), en ? /Checking before exit/ : /核对退出条件/);
     assert.match(await text('[data-state="protected"]'), en ? /Draft or transfer/ : /草稿或传输中/);
     assert.doesNotMatch(await text(root), /private-snapshot-grant|\b0 MiB/);
+    // A window that stays because nobody has seen its result says so. It is not said to be idle and no
+    // time is counted down for it, but the owner's button takes it like an idle one.
+    const unseen = await text('[data-state="unseen"] .process-facts');
+    assert.match(unseen, en ? /^Result not seen yet$/ : /^结果还没看过$/);
     assert.equal(await p.locator(".idle-countdown").count(), 1);
+    assert.match(await text("#releaseIdle"), /· 2$/);
     await p.locator("#releaseIdle").click();
-    assert.equal(await p.locator(".release-list li").count(), 1);
+    assert.equal(await p.locator(".release-list li").count(), 2);
+    // The owner is told which of them holds a result that nobody has seen.
+    const listed = await p.locator(".release-list li").allInnerTexts();
+    assert.deepEqual(
+      listed.map((l) => l.includes(en ? "Result not seen yet" : "结果还没看过")),
+      [false, true],
+    );
     await p.clock.fastForward(56000);
     assert.match(await text(".idle-countdown"), en ? /expired/ : /已过期/);
     assert.deepEqual(await requests(), ["resources"], "countdown must not poll");
@@ -99,6 +111,29 @@ for (const engine of [webkit, chromium]) {
     await p.evaluate(() => probe.catalog.client.epoch++);
     await p.locator(".resource-confirm").click();
     assert.deepEqual(await requests(), ["resources", "resources"], "controller changed");
+    // Four at a time, whatever keeps the fifth: the note counts the windows that stay unseen as well.
+    const four = () => p.getByText(en ? "Release up to four windows at a time." : "每次最多释放 4 个窗口。");
+    assert.equal(await four().count(), 0);
+    await p.evaluate(async () => {
+      const idle = { kind: "managed", reason: "idle", eligible: true, idleMs: 0 },
+        unseen = { kind: "managed", reason: "unseen", eligible: true, idleMs: 0 };
+      probe.sample.rows = [idle, unseen, unseen, unseen, { ...unseen, eligible: undefined }];
+      await probe.view.load();
+    });
+    assert.equal(await four().count(), 1);
+    assert.match(await text("#releaseIdle"), /· 4$/);
+    const outside = en ? " · Outside this batch of four" : " · 不在本批 4 个窗口内";
+    assert.deepEqual(
+      (await p.locator(".process-facts").allInnerTexts()).map((l) => l.includes(outside)),
+      [false, false, false, false, true],
+    );
+    await p.locator("#releaseIdle").click();
+    assert.deepEqual(
+      (await p.locator(".release-list li").allInnerTexts()).map((l) =>
+        l.includes(en ? "Result not seen yet" : "结果还没看过"),
+      ),
+      [false, true, true, true],
+    );
     await p.evaluate(async () => {
       probe.catalog.version = 25;
       delete probe.sample.host;
@@ -120,7 +155,7 @@ for (const engine of [webkit, chromium]) {
     assert.match(await text(".speech-peak"), en ? /Last sampled peak/ : /上次采样峰值/);
     assert.match(await text(".finish-close"), en ? /Close on success enabled/ : /已选择成功后关闭/);
     assert.equal(await p.locator("#resourceBody button, .speech-current").count(), 0);
-    assert.deepEqual(await requests(), ["resources", "resources", "resources"], "demo reads no host");
+    assert.deepEqual(await requests(), Array(4).fill("resources"), "demo reads no host");
     console.log(
       engine.name(),
       "PASS resource metrics, expiry, controller change, legacy host and offline sample",

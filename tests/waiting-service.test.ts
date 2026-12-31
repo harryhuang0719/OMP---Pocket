@@ -7,9 +7,11 @@ import { COLLAB_PROTO, type HostFrame } from "@oh-my-pi/pi-wire";
 import { box, call, enterTrial, importKey, newIdentity, secret, unbox } from "../src/channel.ts";
 import { controlSocket } from "../src/console.ts";
 import { createService } from "../src/service.ts";
+import type { WindowUsage } from "../src/mac-windows.ts";
+import type { ProcessRow } from "../src/resource-types.ts";
 import { Session } from "../src/session.ts";
 import { waitingKey, type WaitingItem } from "../src/waiting-types.ts";
-import { hour, Lab, minute, Omp, second, withCodex, type Phone } from "./alert-lab.ts";
+import { ask, hour, Lab, minute, Omp, second, withCodex, type Phone } from "./alert-lab.ts";
 import { hidden, makeCodexHome, type CodexHome } from "./codex-home.ts";
 
 const labs: Lab[] = [];
@@ -2014,3 +2016,180 @@ test("a new link counts work that began before it, and only while OMP will repor
   expect(s.underway).toBeFalse();
   s.close();
 });
+
+// A window that Pocket started is closed once it is idle. Not while nobody has seen its reply: then the row
+// and the number would leave the menu with it. That holds for four hours, and only against the closing for
+// idleness. What the owner asks for is done as before.
+const result = "三处差异已经定位，都改好了。";
+// OMP is in its own list as long as its process runs. `failing`: that list cannot be read.
+const lists = (lab: Lab, omp: Omp, is: { failing?: boolean } = {}) =>
+  Object.assign((lab.app.desk as any).desktop, {
+    shared: async () =>
+      is.failing ? Object.assign([], { unreadable: "failed" }) : omp.open ? [omp.listed] : [],
+  });
+// Its reply has just been finished. `before`: while OMP is at work.
+async function finished(words = result, before: (phone: Phone, omp: Omp) => unknown = () => {}) {
+  const lab = await computer(),
+    is: { failing?: boolean } = {};
+  const omp = await lab.omp("账本对账"),
+    phone = await lab.phone();
+  lists(lab, omp, is);
+  await lab.records(omp);
+  omp.withWindow();
+  await omp.owner("核对账本");
+  await before(phone, omp);
+  await lab.pass(40 * second);
+  await omp.ends(words);
+  const state = () => [omp.open, lab.app.desk!.waits.count()];
+  return { lab, omp, phone, is, state };
+}
+// What the resource page is told of Pocket's windows, and the list of them among the sessions.
+const told = async (phone: Phone) => ({
+  page: ((await phone.op("resources", { keep: [] })).rows as ProcessRow[])
+    .filter((r) => r.kind === "managed")
+    .map(({ reason, eligible, idleMs }) => ({
+      reason,
+      eligible: !!eligible,
+      idle: Math.floor(idleMs! / minute),
+    })),
+  list: ((await phone.op("windows", {})).windows as WindowUsage[]).map((w) => w.state),
+});
+
+test("a window that Pocket started stays while nobody has seen its reply", async () => {
+  const { lab, phone, state } = await finished(),
+    { waits } = lab.app.desk!;
+  await lab.pass(20 * minute);
+  expect(state()).toEqual([true, 1]);
+  // It is idle and may be released. The page says why it stays, and counts no time down.
+  expect(await told(phone)).toEqual({
+    page: [{ reason: "unseen", eligible: true, idle: 0 }],
+    list: ["protected"],
+  });
+  waits.look(waits.list().map((i) => i.key));
+  await lab.pass(3 * minute + 50 * second);
+  expect(state()).toEqual([true, 0]);
+  // Seen, it is a window like any other. Its idle time began with Pocket's next look, 15 s later at most.
+  expect(await told(phone)).toEqual({ page: [{ reason: "idle", eligible: true, idle: 3 }], list: ["idle"] });
+  await lab.pass(2 * minute + 10 * second);
+  expect(state()).toEqual([false, 0]);
+}, 30_000);
+
+test("and for four hours, then it closes like any other and takes its row along", async () => {
+  const { lab, phone, state } = await finished();
+  await lab.pass(4 * hour - minute);
+  expect((await told(phone)).page).toEqual([{ reason: "unseen", eligible: true, idle: 0 }]);
+  await lab.pass(4 * minute + 45 * second);
+  expect(state()).toEqual([true, 1]);
+  // Nobody has seen it still. The idle minutes have begun all the same, and the page counts them.
+  expect((await told(phone)).page).toEqual([{ reason: "idle", eligible: true, idle: 3 }]);
+  await lab.pass(2 * minute + 15 * second);
+  expect(state()).toEqual([false, 0]);
+}, 30_000);
+
+test("a phone that has its session in front has seen it", async () => {
+  const { lab, omp, phone, state } = await finished();
+  await lab.pass(20 * minute);
+  await phone.opens(omp.room, 4 * second);
+  await phone.lock();
+  expect(state()).toEqual([true, 0]);
+  await lab.pass(6 * minute);
+  expect(state()).toEqual([false, 0]);
+}, 30_000);
+
+test.each<[string, (phone: Phone, omp: Omp) => unknown]>([
+  ["by hand", (phone, { key, token, room }) => phone.call({ op: "park", key, token, room })],
+  [
+    "with the button for all that are idle",
+    async (phone) => {
+      const { check } = await phone.op("resources", { keep: [] });
+      expect(await phone.op("releaseIdle", { keep: [], check })).toEqual({ closed: 1, kept: 0, unknown: 0 });
+    },
+  ],
+])(
+  "the owner still closes such a window %s",
+  async (_, close) => {
+    const { lab, omp, phone, state } = await finished();
+    await lab.pass(20 * minute);
+    expect(state()).toEqual([true, 1]);
+    await close(phone, omp);
+    await lab.pass(30 * second); // Until the next look at OMP.
+    expect(state()).toEqual([false, 0]);
+  },
+  30_000,
+);
+
+// It closes within seconds, before its row is in the list. So nothing holds it yet: the next test has the hold.
+test("and the choice to close on success still holds", async () => {
+  const { lab, state } = await finished(result, (phone, { room, token, session }) =>
+    phone.op("finishClose", { room, token, start: session.taskState.start, enabled: true }),
+  );
+  await lab.pass(10 * second);
+  expect(state()).toEqual([false, 0]);
+});
+
+// Closed that soon the window is gone before its row is in the list. A draft on a phone keeps it until then.
+test("also when a draft has kept it until its row was there, and the draft goes before the hold", async () => {
+  const { lab, phone, state } = await finished(result, async (phone, { room, token, session }) => {
+    await phone.op("finishClose", { room, token, start: session.taskState.start, enabled: true });
+    await phone.call({ op: "away", hold: [room] });
+  });
+  await lab.pass(minute);
+  expect(state()).toEqual([true, 1]);
+  // Another device is told of the draft, not that the window may be released.
+  const { page } = await told(await lab.phone());
+  expect(page).toEqual([{ reason: "protected", eligible: false, idle: 0 }]);
+  await phone.call({ op: "away", hold: [] });
+  await lab.pass(30 * second); // Until the next look at OMP.
+  expect(state()).toEqual([false, 0]);
+});
+
+test("a reply that nobody has seen holds its own window and no other", async () => {
+  const { lab, omp, phone } = await finished(),
+    // Both ids begin alike. So what Pocket shows of them is the same.
+    other = await lab.twin(omp);
+  await lab.records(other);
+  other.withWindow();
+  Object.assign((lab.app.desk as any).desktop, {
+    shared: async () => [omp, other].filter((o) => o.open).map((o) => o.listed),
+  });
+  await other.answers(result);
+  await phone.opens(other.room, 4 * second);
+  await phone.lock();
+  await lab.pass(6 * minute);
+  expect([omp.open, other.open, lab.app.desk!.waits.count()]).toEqual([true, false, 1]);
+}, 30_000);
+
+test("a question stays longer than that, as before", async () => {
+  const { lab, phone, state } = await finished(result + "\n\n" + ask);
+  await lab.pass(5 * hour);
+  expect(state()).toEqual([true, 1]);
+  expect((await told(phone)).page).toEqual([{ reason: "waiting", eligible: false, idle: 0 }]);
+}, 30_000);
+
+// The lab's link to a window that was there already lasts an hour, so this is late in the four.
+test("a start of Pocket in between changes nothing about the four hours", async () => {
+  const { lab, omp } = await finished();
+  await lab.pass(3 * hour + 50 * minute);
+  await lab.restart();
+  const again = await lab.relinks(omp);
+  again.child = omp.child;
+  lists(lab, again);
+  const state = () => [again.open, lab.app.desk!.waits.count()];
+  await lab.pass(13 * minute);
+  expect(state()).toEqual([true, 1]);
+  await lab.pass(3 * minute);
+  expect(state()).toEqual([false, 0]);
+}, 30_000);
+
+// Shorter than the five idle minutes. In this lab only the list of who waits fails, and the closing goes on
+// seeing the window: after a longer while it would close it unseen, for nothing remembers what the list said
+// last. In the product the closing asks the same programs, so it sees no window either.
+test("nor does a while, shorter than the idle minutes, in which OMP cannot be asked", async () => {
+  const { lab, is, state } = await finished();
+  await lab.pass(20 * minute);
+  is.failing = true;
+  await lab.pass(4 * minute);
+  is.failing = false;
+  await lab.pass(20 * minute);
+  expect(state()).toEqual([true, 1]);
+}, 30_000);

@@ -110,10 +110,14 @@ export function scanResources(
     }
     if (pid) byPid.set(pid, { sample: row, since, birth });
   };
-  for (const { entry: w, reason, idleMs, leftover } of managed) {
+  // Four at a time: what is held because nobody has seen it goes last.
+  const rank = (s: WindowSample) => Number(s.reason === "unseen");
+  for (const { entry: w, reason, idleMs, leftover } of managed.toSorted((a, b) => rank(a) - rank(b))) {
     const { room, key, token, activity, fileStamp } = w;
     if (byPid.has(w.host.pid)) continue;
-    const state = reason === "idle" && room && keep.has(room.id) ? "protected" : reason;
+    // A window that stays because nobody has seen its reply is idle for all that the owner does here.
+    const free = reason === "idle" || reason === "unseen",
+      state = free && room && keep.has(room.id) ? "protected" : reason;
     const row: ProcessRow = {
       kind: "managed",
       room: room?.id,
@@ -124,7 +128,7 @@ export function scanResources(
     };
     // Only the exact displayed batch is eligible, never a fresh match by
     // session name. The native park path rechecks the proof twice.
-    if (state === "idle" && minutes && windowState(w) === "idle" && targets.length < 4) {
+    if (free && state === reason && minutes && windowState(w) === "idle" && targets.length < 4) {
       row.eligible = true;
       targets.push({ key, token, activity, fileStamp, roomId: room?.id });
     }

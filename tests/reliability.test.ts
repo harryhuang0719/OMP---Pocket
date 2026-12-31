@@ -136,12 +136,18 @@ test("scan projects no ownership evidence and cannot release a shared, held, que
       "protected",
       "busy",
       "unverified",
+      "unseen",
     ].map((reason, i) => ({ reason: reason as WindowSample["reason"], entry: owned(i), idleMs: 5 }));
     const { targets, page } = scanResources([s], sample, 5, new Set());
-    expect(page.rows).toHaveLength(9);
+    expect(page.rows).toHaveLength(10);
     expect(page.rows.at(-1)?.kind).toBe("shared");
-    expect(page.rows.filter((r) => r.eligible)).toHaveLength(1);
-    expect(targets).toHaveLength(1);
+    // A window that stays because nobody has seen its reply is idle for the owner: the button takes it.
+    // It is said why it stays, and no idle time is counted for it.
+    expect(page.rows.filter((r) => r.eligible).map((r) => [r.reason, r.idleMs])).toEqual([
+      ["idle", 5],
+      ["unseen", 0],
+    ]);
+    expect(targets.map((t) => t.token)).toEqual([sample[0], sample[8]].map((w) => w.entry.token));
     expect(JSON.stringify(page)).not.toMatch(/private name|fixture|fileStamp|pid|token|activity|instanceId/);
     const target = targets[0],
       original = sample[0].entry;
@@ -155,13 +161,23 @@ test("scan projects no ownership evidence and cannot release a shared, held, que
     ])
       expect(matchesCandidate(target, { ...original, ...patch })).toBe(false);
     const own = { ...original, room: s, host: { ...original.host, participants: 2 } };
-    expect(
-      scanResources([s], [{ entry: own, reason: "idle", idleMs: 0 }], 5, new Set([s.id])).targets,
-    ).toHaveLength(0);
+    // What this phone keeps, a draft for one, is kept whatever else is said of the window.
+    for (const reason of ["idle", "unseen"] as const) {
+      const kept = scanResources([s], [{ entry: own, reason, idleMs: 0 }], 5, new Set([s.id]));
+      expect([kept.targets, kept.page.rows.map((r) => [r.reason, r.eligible])]).toEqual([
+        [],
+        [["protected", undefined]],
+      ]);
+    }
     expect(scanResources([s], sample, undefined, new Set()).targets).toHaveLength(0);
     expect(scanResources([s], sample, null, new Set()).targets).toHaveLength(0);
     const batch = [1, 2, 3, 4, 5].map((i) => ({ entry: owned(i), idleMs: 0, reason: "idle" as const }));
     expect(scanResources([], batch, 15, new Set()).targets).toHaveLength(4);
+    // What nobody has seen goes last: those that the owner has seen are not left over for it.
+    const mixed = batch.map((w, i) => ({ ...w, reason: i < 3 ? ("unseen" as const) : w.reason }));
+    expect(scanResources([], mixed, 15, new Set()).targets.map((t) => t.token)).toEqual(
+      [3, 4, 0, 1].map((i) => mixed[i].entry.token),
+    );
     let calls = 0;
     const result = await releaseChecked(
       [target, { ...target, roomId: s.id }, target, target],

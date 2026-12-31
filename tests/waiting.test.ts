@@ -184,6 +184,57 @@ test("a reply is on offer also when it has no place in the list", () => {
   expect(offered(old)).toEqual([false]);
 });
 
+// Pocket closes the windows that it started once they are idle. A reply that nobody has seen holds its
+// window for four hours. What is asked is the session, as OMP names it.
+test("a reply that nobody has seen holds its session for four hours, listed or not", () => {
+  const { store } = memory();
+  const { w, clock, names } = bench({ store });
+  const of = (session: string, ago: number) => reply(session, ago, { session });
+  const young = of("young", 1),
+    old = of("old", 4 * 60),
+    seen = of("seen", 1),
+    all = { candidates: [young, old, seen] };
+  const holds = (list = w) => ["young", "old", "seen", "other", "codex0"].map((s) => list.holds(s));
+  w.offer("omp", all);
+  // Twelve newer ones take the list. A reply of Codex names no session, and has no window of Pocket.
+  w.offer("codex", {
+    candidates: Array.from({ length: 12 }, (_, n) => reply("codex" + n, 0, {}, "codex")),
+  });
+  w.look([seen.key]);
+  expect(names()).not.toContain("young");
+  expect(holds()).toEqual([true, false, false, false, false]);
+  // A look that is taken back counts again.
+  w.look([seen.key], false);
+  expect(holds()).toEqual([true, false, true, false, false]);
+  // The four hours begin when the reply was finished. A start of Pocket does not begin them anew.
+  clock.now = young.at + 4 * HOUR - 1;
+  const again = bench({ store, fresh: clock.now });
+  again.w.offer("omp", all);
+  expect(holds(again.w)).toEqual([true, false, true, false, false]);
+  expect(holds()).toEqual([true, false, true, false, false]);
+  clock.now++;
+  expect(holds()).toEqual([false, false, false, false, false]);
+  // A clock that was set back far does not hold it for as long as that.
+  clock.now = young.at - 4 * HOUR;
+  expect(holds()[0]).toBeFalse();
+  clock.now++;
+  expect(holds()[0]).toBeTrue();
+  // While OMP cannot be read nothing is known of its windows.
+  w.offer("omp", { unreadable: "failed" });
+  expect(holds()).toEqual([false, false, false, false, false]);
+});
+
+test("what was there at the first look holds nothing, what comes after it does, however it ended", () => {
+  const { w, clock } = bench({ fresh: true }),
+    old = reply("old", 1, { session: "old" }),
+    ends = ["finished", "question", "failed"] as const;
+  w.offer("omp", { candidates: [old] });
+  expect([w.list()[0].seen, w.holds("old")]).toEqual([true, false]);
+  clock.now += MINUTE;
+  w.offer("omp", { candidates: [old, ...ends.map((state) => reply(state, -1, { session: state, state }))] });
+  expect(["old", ...ends].map((s) => w.holds(s))).toEqual([false, true, true, true]);
+});
+
 test("a row that was in front of the owner is seen, stays in the list, and is seen for good", () => {
   const { w, unseen, names } = bench();
   const a = reply("a", 1),

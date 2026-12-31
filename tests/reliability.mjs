@@ -262,6 +262,9 @@ for (const engine of [webkit, chromium]) {
     await p.context().setOffline(false);
     await $("entries").getByText("最后比对原始文件", { exact: false }).last().waitFor();
     await idle();
+    // In front long enough for this reply to count as seen. A window whose result nobody has seen is held,
+    // and has no countdown where one is expected below.
+    await p.waitForTimeout(6000);
     assert.equal((await counts()).turns, 3);
     await type("/health");
     await $("statusLines")
