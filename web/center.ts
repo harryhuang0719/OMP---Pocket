@@ -1,16 +1,16 @@
 import { able } from "../src/lifecycle.ts";
 import { diagnostics } from "./diagnostics.ts";
 import { testRoomLabel } from "./system-copy.ts";
-import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
+import { localizedLabels, onLanguageChange, quantity, msg, uiLocale } from "./locale.ts";
 import { askingTicket, createInbox, type InboxMode } from "./inbox.ts";
-import { resultKind, stateWord, waitsFor, waitWord } from "./brief.ts";
+import { resultKind, stateWord, waited, waitsFor, waitWord } from "./brief.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { ReplyRequest } from "../src/reply-parts.ts";
 import type { UsageRequest } from "../src/usage-types.ts";
 import type { VoiceRequest } from "../src/voice-types.ts";
-import { alerts } from "./alerts.ts";
+import { alerts, type seenRows } from "./alerts.ts";
 import { joining } from "./joining.ts";
 import { downloads } from "./downloads.ts";
 import { roomRef, displayTitle, type Ticket, type Organize } from "../src/shared.ts";
@@ -44,6 +44,7 @@ export type Auxiliary =
   | { op: "intakeCount"; epoch: number }
   | { op: "shareCheck"; epoch: number }
   | { op: "board" }
+  | import("../src/waiting-types.ts").WaitingSeen
   | { op: "work"; epoch: number }
   | { op: "recover"; kind: "restore" | "discard"; epoch: number; revision: string; room: string; id: string }
   | {
@@ -129,6 +130,7 @@ export function createCenter(o: {
   keep: () => string[];
   records: () => void;
   online: () => boolean;
+  seen: ReturnType<typeof seenRows>;
 }) {
   const panel = $<HTMLDialogElement>("center"),
     content = $("centerContent"),
@@ -177,6 +179,8 @@ export function createCenter(o: {
   function tick() {
     for (const item of Array.from(content.querySelectorAll<HTMLTimeElement>("time[data-began]")))
       item.textContent = elapsed(Date.now() - Number(item.dataset.began));
+    for (const item of Array.from(content.querySelectorAll<HTMLTimeElement>("time[data-since]")))
+      item.textContent = waited(Date.now() - Number(item.dataset.since));
   }
   // The conversation ends with this result and there is no file or change to open with it.
   // A page over the conversation would only repeat what stands there.
@@ -221,8 +225,19 @@ export function createCenter(o: {
       })
       .catch(() => toast(msg("任务结果暂时不可读，状态未变。")));
   }
+  // Over a list the answer to a tap lies on the last rows, so it goes again. A toast would be hidden
+  // behind this sheet.
+  let passing = 0;
+  const brief = (text: string) => {
+    note(text);
+    clearTimeout(passing);
+    passing = window.setTimeout(() => {
+      if (result.textContent === text) note("");
+    }, 4000);
+  };
   const inbox = createInbox({
     ...o,
+    note: brief,
     visible: () => panel.open && tab === "tasks",
     open: () => open(),
     visit,
@@ -320,6 +335,8 @@ export function createCenter(o: {
     const next = JSON.stringify([
       activity[0]?.seq,
       o.catalog().library?.completed.map((x) => [x.id, x.unread]),
+      o.catalog().library?.waiting,
+      o.catalog().library?.waitingUnreadable,
       o.online(),
       o.catalog().library?.marks,
       list.map((r) => [
@@ -368,6 +385,7 @@ export function createCenter(o: {
     if (inbox.present()) {
       tick();
       content.scrollTop = held;
+      inbox.settle();
       return;
     }
     past();
@@ -496,7 +514,11 @@ export function createCenter(o: {
     if (!panel.open) {
       panel.showModal();
       window.clearInterval(clock);
-      clock = window.setInterval(tick, 1000);
+      clock = window.setInterval(() => {
+        // Drawn first: a session at work gets its clock from the tick.
+        inbox.follow();
+        tick();
+      }, 1000);
     }
     select(which === "resources" ? "health" : which, which === "resources", initial);
   }
@@ -549,6 +571,13 @@ export function createCenter(o: {
       }
     }
   }
+  // Whoever comes back to an open list, or changes its language, sees it as it is then.
+  const anew = () => {
+    signature = "";
+    inbox.renew();
+  };
+  document.addEventListener("visibilitychange", anew);
+  onLanguageChange(anew);
   const claim = $<HTMLButtonElement>("claimControl");
   claim.onclick = async () => {
     const epoch = peer()?.epoch;

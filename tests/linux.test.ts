@@ -907,6 +907,7 @@ describe("task 9: keep-awake off on Linux (6.6)", () => {
           desk: {
             organizer: { enabled, power },
             nativeNew: false,
+            waits: {},
             relay: "ws://127.0.0.1:17864",
             selected: "",
             sharing: () => ({ stage: "idle", connected: 0, pending: 0 }),

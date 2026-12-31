@@ -26,7 +26,9 @@ export const protectedInput = (text: unknown) =>
 // The public host does not ship an index provider. Only a trusted host
 // integration may supply this callback, never an HTTP request or a project.
 // The callback must independently verify access with the service.
-export type SearchPolicy = (executable: string, home: string) => Promise<boolean>;
+// "outdated": the provider on this computer is a version that the callback cannot check. That is
+// no permission. /health says so, in place of an entry that is silently gone.
+export type SearchPolicy = (executable: string, home: string) => Promise<boolean | "outdated">;
 
 function trustedFile(path: string, privateOnly: boolean) {
   const s = lstatSync(path);
@@ -83,13 +85,18 @@ function registered(c: Client, root: string) {
   }
 }
 
+type Verdict = { granted: boolean; outdated: boolean };
 export class KnowledgeAccess {
-  private checked?: { stamp: string; allowed: boolean; expires: number };
-  private flight?: { stamp: string; work: Promise<boolean> };
+  private checked?: { stamp: string; allowed: boolean; expires: number; outdated: boolean };
+  private flight?: { stamp: string; work: Promise<Verdict> };
+  // The answer that the lists show is another one now.
+  onChange?: () => void;
   constructor(
     private client?: Client,
     private root = "",
     private readonly policy?: SearchPolicy,
+    // A policy that has not answered by then has said no. Nobody waits for it longer.
+    private readonly patience = 6500,
   ) {}
 
   private local() {
@@ -107,23 +114,46 @@ export class KnowledgeAccess {
     return !!this.local();
   }
 
+  // A permission to send: the service said yes within the last minute.
   get current() {
     return !!(this.local() && this.checked?.allowed && Date.now() < this.checked.expires);
+  }
+  // What the lists show: the last answer for this registration, while renew() asks again.
+  get shown() {
+    return !!(this.local() && this.checked?.allowed);
+  }
+  // The provider on this computer is not one that the integration can check. Nothing is shown then.
+  get outdated() {
+    return !!(this.local() && this.checked?.outdated);
+  }
+  // Asks again when the answer got old, and never waits for it.
+  renew() {
+    const reg = this.local();
+    if (!reg || !this.client || this.flight?.stamp === reg.stamp) return;
+    if (this.checked && Date.now() < this.checked.expires) return;
+    void this.allowed().catch(() => {});
   }
 
   async allowed(fresh = false) {
     const reg = this.local();
     if (!reg || !this.client) return false;
-    if (this.flight?.stamp === reg.stamp) return (await this.flight.work) && this.current;
+    if (this.flight?.stamp === reg.stamp) return (await this.flight.work).granted && this.current;
     if (!fresh && this.checked && Date.now() < this.checked.expires) return this.checked.allowed;
-    const work = Promise.resolve()
-      .then(() => this.policy!(reg.exe, this.client!.env.HOME!))
-      .catch(() => false);
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const work: Promise<Verdict> = Promise.race([
+      Promise.resolve().then(() => this.policy!(reg.exe, this.client!.env.HOME!)),
+      new Promise<false>((no) => (limit = setTimeout(() => no(false), this.patience))),
+    ])
+      .then((answer) => ({ granted: answer === true, outdated: answer === "outdated" }))
+      .catch(() => ({ granted: false, outdated: false }))
+      .finally(() => clearTimeout(limit));
     this.flight = { stamp: reg.stamp, work };
     try {
-      const granted = await work;
+      const { granted, outdated } = await work;
       if (this.flight?.work !== work || this.local()?.stamp !== reg.stamp) return false;
-      this.checked = { stamp: reg.stamp, allowed: granted, expires: Date.now() + 60_000 };
+      const before = !!this.checked?.allowed;
+      this.checked = { stamp: reg.stamp, allowed: granted, expires: Date.now() + 60_000, outdated };
+      if (before !== granted) this.onChange?.();
       return granted;
     } finally {
       if (this.flight?.work === work) this.flight = undefined;
@@ -137,7 +167,7 @@ export class KnowledgeAccess {
   }
 
   library(view: LibraryView, controller: boolean): LibraryView {
-    if (controller && this.current) return { ...view, search: knowledge };
+    if (controller && this.shown) return { ...view, search: knowledge };
     const safe = { ...view };
     delete safe.search;
     return {

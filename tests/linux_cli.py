@@ -6,6 +6,7 @@ import contextlib
 import dataclasses
 import errno
 import fcntl
+import http.client
 import importlib
 import inspect
 import io
@@ -288,6 +289,261 @@ class KeepAwakeStatus(unittest.TestCase):
         self.assertIn("长任务保活  待命   手机 /health 可调整", self.render(keepAwake=True, awake=False))
         self.assertIn("长任务保活  生效中", self.render(keepAwake=True, awake=True))
         self.assertIn("长任务保活  关闭", self.render(keepAwake=False, awake=False))
+
+
+class Reasons(unittest.TestCase):
+    """Why Codex or OMP cannot be read: the codes of the service and their words in the terminal and in the menu."""
+
+    OMP = ("lsof", "registry", "version", "folder", "failed")
+    # One line of a menu has less room than a terminal.
+    SHORTER = {
+        ("codex", "missing", "zh"),
+        ("codex", "link", "en"),
+        ("codex", "mode", "en"),
+        ("codex", "newer", "en"),
+        ("codex", "column", "en"),
+        ("codex", "side", "zh"), ("codex", "side", "en"),
+        ("codex", "failed", "en"),
+        ("omp", "folder", "en"),
+    }
+
+    @staticmethod
+    def table(name):
+        text = (APP / "macos/Waiting.swift").read_text(encoding="utf-8")
+        return re.search(rf"^let {name}: .*? = \[\n(.*?)^\]\n", text, re.M | re.S)[1]
+
+    @classmethod
+    def menu(cls):
+        """The table in macos/Waiting.swift."""
+        table = cls.table("waitingReasons")
+        found = {}
+        for line in table.splitlines():
+            if source := re.fullmatch(r'    "(\w+)": \[', line):
+                words = found[source[1]] = {}
+            elif row := re.fullmatch(r'        "(\w+)": \("([^"\\]+)", "([^"\\]+)"\),', line):
+                words[row[1]] = row.groups()[1:]
+            elif line != "    ],":
+                raise AssertionError("a line that this test cannot read: " + line)
+        return found
+
+    def test_every_code_of_the_service_has_words(self):
+        codes = typescript("./src/codex.ts", "m.codexReasons")
+        self.assertIn("marker", codes)
+        self.assertEqual(list(selfhost.REASONS["codex"]), codes)
+        self.assertEqual(tuple(selfhost.REASONS["omp"]), self.OMP)
+        self.assertLessEqual({reason.partition(":")[0] for reason in selfhost.CODEX_FOLDER}, set(codes))
+        for source, words in (*selfhost.REASONS.items(), ("folder", selfhost.CODEX_FOLDER)):
+            for code, (zh, en) in words.items():
+                with self.subTest(source + " " + code):
+                    self.assertRegex(zh, r"[\u4e00-\u9fff]")
+                    self.assertNotRegex(en, r"[^\x20-\x7e]")
+                    self.assertEqual(zh.count("{x}"), en.count("{x}"))
+                    for text in (zh, en):
+                        self.assertEqual(text.strip(), text)
+                        self.assertNotEqual(text, code)
+                        self.assertNotIn(text[-1], "。.")  # It stands in the middle of a line.
+                        # Typed alone, "codex on" starts Codex with "on" as the task.
+                        self.assertNotRegex(text, r"(?<!\./omp-pocket )codex (on|off|status)")
+
+    def test_a_reason_says_what_to_do(self):
+        """Or that nothing has to be done. The few that only say what is wrong name the file that it is about."""
+        only = {("codex", "off"), ("codex", "kind"), ("codex", "link"), ("codex", "owner")}
+        found = set()
+        for source, words in (*selfhost.REASONS.items(), ("folder", selfhost.CODEX_FOLDER)):
+            for code, (zh, en) in words.items():
+                with self.subTest(source + " " + code):
+                    says = [bool(re.search(r"执行|更新|打开一次|重开|chmod|核对|自己再试", zh)), bool(re.search(r"\b(run|[Uu]pdate|open Codex|opening Codex|reopen|chmod|check|again)\b", en))]
+                    self.assertEqual(says[0], says[1])
+                    if not says[0]:
+                        found.add((source, code))
+        self.assertEqual(found, only)
+
+    def test_the_codes_of_omp_are_those_in_its_source(self):
+        """What shared() in src/mac-catalog.ts and the functions that it asks refuse with. A function that it comes to
+        ask later is not found here."""
+        found = set()
+        for file, start in (
+            ("mac-catalog.ts", "  async shared("),
+            ("mac-catalog.ts", "  private async present("),
+            ("mac-catalog.ts", "  private filesOf("),
+            ("desktop.ts", "export async function peerPids("),
+            ("collab.ts", "export async function sharedHosts("),
+            ("collab.ts", "async function shareCli("),
+            ("collab.ts", "function listing("),
+            ("waiting-omp.ts", "  private async look("),
+        ):
+            with self.subTest(start):
+                text = (APP / "src" / file).read_text(encoding="utf-8")
+                (body,) = re.findall("^" + re.escape(start) + ".*?^" + " " * (len(start) - len(start.lstrip())) + "}$", text, re.M | re.S)
+                # Asking for a link is another question, and what the list said is only passed on.
+                body = body.replace('args[0] === "link" ? "link" : ', "").replace("unreadable: windows.unreadable", "")
+                codes = re.findall(r'(?:Fault|requireThat)\([^;]*?\b\d{3}, "(\w+)"\)|unreadable: [^}]*?"(\w+)"', body)
+                self.assertEqual(len(codes), len(re.findall(r"new Fault\(|requireThat\(|unreadable: ", body)), "a code that this test cannot read")
+                found |= {a or b for a, b in codes}
+        self.assertEqual(found, set(self.OMP))
+
+    def test_the_menu_says_the_same(self):
+        menu = self.menu()
+        self.assertEqual({s: list(w) for s, w in menu.items()}, {s: list(w) for s, w in selfhost.REASONS.items()})
+        other = set()
+        for source, words in selfhost.REASONS.items():
+            for code, full in words.items():
+                for language, long, short in zip(("zh", "en"), full, menu[source][code]):
+                    if long != short:
+                        other.add((source, code, language))
+                        self.assertLess(len(short), len(long), code)
+                        self.assertEqual(short.count("{x}"), long.count("{x}"), code)
+        self.assertEqual(other, self.SHORTER)
+        # The folder itself: word for word the same.
+        rows = re.findall(r'^    "([\w:]+)": \("([^"\\]+)", "([^"\\]+)"\),$', self.table("codexFolder"), re.M)
+        self.assertEqual({code: (zh, en) for code, zh, en in rows}, selfhost.CODEX_FOLDER)
+        self.assertEqual(len(rows), len(self.table("codexFolder").splitlines()), "a line that this test cannot read")
+        # And its own test, which measures the lines, leaves no code out.
+        text = (APP / "tests/menu-client.swift").read_text(encoding="utf-8")
+        table = re.search(r"static let reasons = \[\n(.*?)^    \]\n", text, re.M | re.S)[1]
+        measured = {s: set(re.findall(r'"(\w+)[:"]', rest)) for s, rest in re.findall(r'"(\w+)": \[(.*?)\]', table, re.S)}
+        self.assertEqual(measured, {s: set(w) for s, w in selfhost.REASONS.items()})
+        self.assertLessEqual(set(selfhost.CODEX_FOLDER), set(re.findall(r'"([\w:.-]+)"', table)))
+
+    def test_a_code_is_taken_apart_at_its_first_colon(self):
+        for source, reason, zh, en in (
+            ("codex", "off", "没有打开", "switched off"),
+            ("codex", "missing:folder", "找不到它的文件夹，重新执行 ./omp-pocket codex on", "its folder is missing, run ./omp-pocket codex on again"),
+            ("codex", "missing:state_5.sqlite", "找不到 state_5.sqlite，打开一次 Codex 就有，还没有就更新 Codex", "state_5.sqlite is missing, open or update Codex"),
+            # "The folder is not a folder" would be no sentence.
+            ("codex", "kind:folder", "它的文件夹变成了一个文件，重新执行 ./omp-pocket codex on", "its folder is now a file, run ./omp-pocket codex on again"),
+            ("codex", "kind:state_5.sqlite", "state_5.sqlite 不是普通文件", "state_5.sqlite is not a plain file"),
+            ("codex", "link:folder", "Codex 的文件夹是链接，重新执行 ./omp-pocket codex on", "its folder is a link, run ./omp-pocket codex on again"),
+            ("codex", "link:queue_1.sqlite", "queue_1.sqlite 是链接，Pocket 不跟着链接走", "queue_1.sqlite is a link, and Pocket does not follow links"),
+            ("codex", "owner:folder", "它的文件夹是别的用户的，重新执行 ./omp-pocket codex on", "its folder is not yours, run ./omp-pocket codex on again"),
+            ("codex", "owner:state_5.sqlite", "state_5.sqlite 是别的用户的", "state_5.sqlite belongs to another user"),
+            ("codex", "mode:folder", "Codex 的文件夹别人也能改，在终端用 chmod go-w 去掉", "others can change the Codex folder, use chmod go-w"),
+            ("codex", "mode:state_5.sqlite", "state_5.sqlite 别人也能改，在终端用 chmod go-w 去掉", "others can change state_5.sqlite, use chmod go-w"),
+            ("codex", "column:threads.name", "请更新 Pocket 和 Codex（threads.name）", "update Pocket and Codex (threads.name)"),
+            ("codex", "table:a:b", "请更新 Pocket 和 Codex（a:b）", "update Pocket and Codex (a:b)"),
+            ("codex", "failed:state_5.sqlite", "state_5.sqlite 打不开，重开 Codex 试试", "state_5.sqlite cannot be opened, try to reopen Codex"),
+            # Without a file it is the folder that may not be read, see read() in src/codex.ts.
+            ("codex", "failed", "它的文件夹打不开，重新执行 ./omp-pocket codex on", "its folder will not open, run ./omp-pocket codex on again"),
+            ("codex", "missing", "找不到 Codex 的记录，打开一次 Codex 就有，还没有就更新 Codex", "a record of Codex is missing, open or update Codex"),
+            ("codex", "slow", "上次读太久没读完，Pocket 十分钟内会自己再试", "it took too long, Pocket tries again within ten minutes"),
+            ("omp", "version", "这个版本还不认识，请更新 Pocket", "this version is not known yet, update Pocket"),
+            ("omp", "lsof", "没查出哪些窗口连着 Pocket，稍后会自己再试", "its windows were not found, Pocket tries again by itself"),
+            ("omp", "registry", "OMP 没有回答，稍后会自己再试", "OMP did not answer, Pocket tries again by itself"),
+            ("omp", "folder", "打开的窗口都没有可以读的对话文件，请核对 ~/.omp/agent 的权限", "no access to its conversations, check the permissions in ~/.omp/agent"),
+            ("omp", "failed", "读窗口时出了错，稍后会自己再试", "reading its windows failed, Pocket tries again by itself"),
+            # A service of a later version. The code says more than nothing.
+            ("codex", "novel:state_9.sqlite", "novel:state_9.sqlite", "novel:state_9.sqlite"),
+            ("codex", "lsof", "lsof", "lsof"),
+            ("other", "folder", "folder", "folder"),
+            ("omp", "missing:folder", "missing:folder", "missing:folder"),
+        ):
+            for language, words in (("zh", zh), ("en", en)):
+                with self.subTest(source + " " + reason, language=language), mock.patch.object(selfhost, "LANGUAGE", language):
+                    self.assertEqual(selfhost.reason_words(source, reason), words)
+
+
+class CodexSwitch(unittest.TestCase):
+    """What tests/setup.py cannot reach from outside. It has the tests of ./omp-pocket codex itself."""
+
+    def setUp(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        self.home, self.root = profile_home(self)
+        (self.root / "settings.json").write_text("{}")
+        for name, value in (("BASE", self.root), ("SOCK", self.root / "control.sock")):
+            patcher = mock.patch.object(pocket, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def main(self, *words):
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["pocket.py", *words]), contextlib.redirect_stdout(out):
+            return pocket.main(), out.getvalue()
+
+    def test_without_any_variable_it_stays_in_this_profile(self):
+        (self.home / ".codex").mkdir(mode=0o700)
+        bare = {k: v for k, v in os.environ.items() if k not in ("HOME", "CODEX_HOME", "CODEX_SQLITE_HOME")}
+        # Without HOME Python asks here, and would get the real home of whoever runs this test.
+        real = mock.patch.object(pwd, "getpwuid", side_effect=AssertionError("the home of this account"))
+        with mock.patch.dict(os.environ, bare, clear=True), real:
+            self.assertEqual(self.main("codex", "on")[0], 0)
+            self.assertEqual((self.root / "codex.json").read_text(), '{"home": "' + str(self.home / ".codex") + '"}')
+            self.assertIn(str(self.home / ".codex"), self.main("codex")[1])
+            self.assertIn("  Codex       已打开", selfhost.codex_line())
+            self.assertEqual(self.main("codex", "off")[0], 0)
+        self.assertFalse((self.root / "codex.json").exists())
+
+    def test_a_path_that_leaves_no_room_in_the_file(self):
+        # No folder on a Mac can have such a path, so this asks for the file alone.
+        for letter in ("a", "账"):
+            most = (4096 - len('{"home": "/"}')) // len(letter.encode())
+            self.assertLessEqual(len(pocket.codex_file("/" + letter * most)), 4096)
+            with self.assertRaisesRegex(ValueError, "路径太长"):
+                pocket.codex_file("/" + letter * (most + 1))
+        for odd in ("\n", "\x7f", "\udcff"):  # The last is a byte that is no text, as Python has it.
+            with self.assertRaisesRegex(ValueError, "换行一类"):
+                pocket.codex_file("/a" + odd)
+
+    def test_the_file_is_private_and_whole_when_it_takes_its_place(self):
+        folder, marker, told = self.home / ".codex", self.root / "codex.json", []
+        folder.mkdir(mode=0o700)
+        marker.write_bytes(b"the old one")
+        make, move = tempfile.NamedTemporaryFile, os.replace
+
+        def state(path):
+            return Path(path).parent, stat.S_IMODE(os.lstat(path).st_mode), Path(path).read_text()
+
+        def made(*args, **kw):
+            file = make(*args, **kw)
+            told.append(("made", *state(file.name)))
+            return file
+
+        def moved(new, place):
+            told.append(("moved", *state(new), place, marker.read_bytes()))
+            move(new, place)
+
+        # Nothing helps the new file to its mode here: it has it from the first byte, or not at all.
+        os.umask(0)
+        with mock.patch.dict(os.environ, {"CODEX_HOME": str(folder), "CODEX_SQLITE_HOME": ""}), mock.patch.object(os, "umask"), \
+                mock.patch.object(tempfile, "NamedTemporaryFile", made), mock.patch.object(os, "replace", moved):
+            self.assertEqual(self.main("codex", "on")[0], 0)
+        text = '{"home": "' + str(folder) + '"}'
+        self.assertEqual(told, [("made", self.root, 0o600, ""), ("moved", self.root, 0o600, text, marker, b"the old one")])
+        self.assertEqual(state(marker), (self.root, 0o600, text))
+
+    def test_a_configuration_folder_of_another_user_is_left_alone(self):
+        (self.home / ".codex").mkdir(mode=0o700)
+        with mock.patch.object(os, "getuid", return_value=os.getuid() + 1):
+            for action in ("on", "off"):
+                with self.subTest(action), self.assertRaisesRegex(ValueError, "文件归属"):
+                    self.main("codex", action)
+
+    def test_a_switch_file_of_another_user_does_not_count(self):
+        marker = self.root / "codex.json"
+        marker.write_text('{"home": "/made/up"}')
+        marker.chmod(0o600)
+        self.assertEqual(selfhost.codex_marker(), (True, "/made/up"))
+        # No test can make a file of somebody else. So the same one is looked at as another user.
+        with mock.patch.object(os, "getuid", return_value=os.getuid() + 1):
+            self.assertEqual(selfhost.codex_marker(), (True, None))
+
+    def test_a_service_that_hangs_does_not_hold_the_doctor_up(self):
+        with mock.patch.object(pocket, "Local") as local, mock.patch.object(selfhost, "doctor") as doctor:
+            self.main("doctor")
+            local.return_value.getresponse.side_effect = TimeoutError
+            (ask,), _ = doctor.call_args
+            self.assertRaises(TimeoutError, ask)
+        local.assert_called_once_with("pocket.local", timeout=5)
+
+    def test_the_doctor_takes_a_state_that_is_no_object(self):
+        (self.root / "codex.json").write_text('{"home": "/made/up"}')
+        (self.root / "codex.json").chmod(0o600)
+        for status, body, words in (
+            *((200, body, "已打开，正在运行的服务还不会读，请重启或更新 Pocket") for body in (b"[]", b"null", b"7", b'"codex"')),
+            (500, b"[]", "已打开，服务没有回答"),
+        ):
+            with self.subTest(body, status=status), mock.patch.object(pocket, "Local") as local:
+                local.return_value.getresponse.return_value = mock.Mock(status=status, read=lambda _, body=body: body)
+                self.assertEqual(selfhost.codex_line(pocket.codex_state), "  Codex       " + words)
 
 
 class StartChecks(unittest.TestCase):
@@ -2020,8 +2276,8 @@ print(d.PASSED)
 
     def test_selfhost_doctor_dispatches_only_on_linux(self):
         with mock.patch.object(selfhost, "SYSTEM", "linux"), mock.patch.object(linux_doctor, "doctor", return_value=7) as d:
-            self.assertEqual(selfhost.doctor(), 7)
-        d.assert_called_once_with()
+            self.assertEqual(selfhost.doctor("asks the service"), 7)
+        d.assert_called_once_with(ask="asks the service")
 
     def test_darwin_doctor_output_is_unchanged(self):
         app = self.tmp / "mac-app"
@@ -2033,7 +2289,7 @@ print(d.PASSED)
         def run(argv, **kw):
             return subprocess.CompletedProcess(argv, 0, VERSIONS[Path(argv[0]).name] + "\n", "")
 
-        def doctor(control):
+        def doctor(control, ask=None):
             out = io.StringIO()
             with (
                 mock.patch.object(selfhost, "SYSTEM", "darwin"),
@@ -2041,11 +2297,12 @@ print(d.PASSED)
                 mock.patch.object(selfhost, "PATH", str(self.bin)),
                 mock.patch.object(selfhost, "APP", app),
                 mock.patch.object(selfhost, "CONTROL", control),
+                mock.patch.object(selfhost, "ROOT", self.home / selfhost.PROFILE_DIR),
                 mock.patch.object(selfhost.subprocess, "run", run),
                 mock.patch.object(selfhost.subprocess, "check_output", lambda *a, **k: help_text[0]),
                 contextlib.redirect_stdout(out),
             ):
-                return selfhost.doctor(), out.getvalue()
+                return selfhost.doctor(ask), out.getvalue()
 
         b = str(self.bin)
         self.assertEqual(
@@ -2056,9 +2313,14 @@ print(d.PASSED)
                 "  omp         omp/19.6.1  " + b + "/omp\n"
                 "  tmux        tmux 3.4  " + b + "/tmux\n"
                 "  cloudflared cloudflared version 2026.12.0 (built 2026-12-03)  " + b + "/cloudflared\n"
+                "  Codex       没有打开。需要时执行 ./omp-pocket codex on\n"
                 "本机依赖检查通过。模型登录和回复需在 OMP 里单独确认。\n",
             ),
         )
+        # Pocket itself is fine when Codex cannot be read.
+        self.switch_codex_on()
+        code, text = doctor(Path("/Users/example/.config/omp-pocket/control.sock"), lambda: {"on": True, "readable": False, "reason": "missing:folder"})
+        self.assertEqual((code, text.splitlines()[-2:]), (0, ["  Codex       已打开，读不了：找不到它的文件夹，重新执行 ./omp-pocket codex on", linux_doctor.PASSED]))
         help_text[0] = b"usage"
         code, text = doctor(Path("/Users/" + "u" * 80 + "/.config/omp-pocket/control.sock"))
         self.assertEqual(code, 1)
@@ -2071,6 +2333,51 @@ print(d.PASSED)
         self.assertIn("  bun         1.3.14  " + b + "/bun\n  × 需要 Bun 1.4.5 或更新，现为 1.3.14。请运行 ", text)
         self.assertEqual(doctor(Path("/" + "u" * 102))[0], 0)  # 103 bytes
         self.assertIn("macOS 的本机套接字路径上限", doctor(Path("/" + "u" * 103))[1])  # 104 bytes
+
+    def switch_codex_on(self, text='{"home": "/made/up"}'):
+        root = self.home / selfhost.PROFILE_DIR
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "codex.json").write_text(text)
+        (root / "codex.json").chmod(0o600)
+
+    def test_the_line_about_codex(self):
+        def fail(error):
+            def ask():
+                raise error
+            return ask
+
+        def lines(ask, language):
+            with mock.patch.object(selfhost, "LANGUAGE", language):
+                return self.lines(linux_doctor.check_codex, ask=ask)
+
+        never = fail(AssertionError("asked for nothing"))
+        for language, off in (("zh", "没有打开。需要时执行 ./omp-pocket codex on"), ("en", "Off. Run ./omp-pocket codex on if you want it")):
+            self.assertEqual(lines(never, language), ["  Codex       " + off])
+        self.switch_codex_on("{}")
+        for language, bad in (("zh", "已打开，读不了：开关文件不对，请重新执行 ./omp-pocket codex on"), ("en", "On, cannot be read: the switch file is not valid, run ./omp-pocket codex on again")):
+            self.assertEqual(lines(never, language), ["  Codex       " + bad])
+        self.switch_codex_on()
+        on = {"on": True, "home": "/made/up", "readable": True, "send": False, "waiting": 2, "unseen": 1}
+        for ask, zh, en in (
+            (lambda: on, "已打开，可以读", "On, can be read"),
+            (lambda: {**on, "readable": False, "reason": "newer:state_6.sqlite"}, "已打开，读不了：Codex 已换用新的记录文件 state_6.sqlite，要更新 Pocket",
+             "On, cannot be read: Codex has moved to state_6.sqlite, Pocket needs an update"),
+            (lambda: {**on, "readable": False}, "已打开，读不了", "On, cannot be read"),
+            (lambda: {}, "已打开，正在运行的服务还不会读，请重启或更新 Pocket", "On, but the running service does not read it yet. Restart or update Pocket"),
+            (lambda: None, "已打开，服务启动后才能看到", "On. Shown once the service runs"),
+            (None, "已打开，服务启动后才能看到", "On. Shown once the service runs"),
+            *((fail(e), "已打开，服务没有回答", "On, but the service did not answer")
+              for e in (TimeoutError(), ConnectionResetError(), ValueError("busy"), http.client.BadStatusLine("x"))),
+        ):
+            for language, words in (("zh", zh), ("en", en)):
+                self.assertEqual(lines(ask, language), ["  Codex       " + words])
+        self.assertIn(linux_doctor.check_codex, linux_doctor.HINTS)
+        machine = self.machine()
+        with mock.patch.object(linux_doctor, "Machine", lambda ask, **kw: dataclasses.replace(machine, ask=ask)), contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(linux_doctor.doctor(ask=lambda: on), 0)
+        self.assertIn("  Codex       已打开，可以读\n", said.getvalue())
+        # The summary is for others to read, and the switch is nobody's business.
+        self.assertNotIn("Codex", self.report()[1])
 
     def test_project_path_hint(self):
         mac = "请选自己拥有且其他用户不可写的项目目录，不能用链接、主目录或磁盘根目录。"
@@ -2110,7 +2417,7 @@ print(d.PASSED)
             self.assertEqual(calls.count(prefix + "known_omp_version"), 1)
             self.assertEqual(calls.count(prefix + "require_bun"), 1)
             self.assertEqual(calls.count(prefix + "omp_version_hint"), 1)
-        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0", "19.8.6", "19.8.15", "19.8.16"))
+        self.assertEqual(selfhost.TESTED_OMP, ("19.6.1", "19.7.0", "19.8.6", "19.8.15", "19.8.16", "19.9.1"))
         for build in selfhost.TESTED_OMP:
             self.assertTrue(selfhost.known_omp_version("omp/" + build))
             self.assertIn(build, selfhost.omp_version_hint())

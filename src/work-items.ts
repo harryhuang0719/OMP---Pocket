@@ -1,5 +1,6 @@
 // The dashboard projection never contains a prompt, file path or device key.
 // Its one-line notes have passed outward() in prose.ts.
+import type { WaitingItem } from "./waiting-types.ts";
 export type HostSettings = { name: string; peers: { origin: string; name: string }[]; allowed: string[] };
 export function privateOrigin(value: string) {
   const m = /^https:\/\/(\d{1,3}(?:\.\d{1,3}){3}):8443$/.exec(value);
@@ -82,6 +83,12 @@ export type HostBoard = {
   alerts: number;
   pickupRooms?: string[];
   issue?: boolean;
+  // Sessions of another agent on that computer whose latest reply waits for the owner.
+  // Left out by a computer that does not watch one.
+  waiting?: WaitingItem[];
+  // That computer watches them and cannot read them right now, which is not the same as nobody
+  // waiting. Why, it says on its own screen only.
+  waitingUnreadable?: true;
 };
 export type WorkState =
   | "unsent"

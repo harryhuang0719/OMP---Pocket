@@ -27,7 +27,7 @@
 
 如果要用终端解压，可用 `ditto -x -k "/路径/源码包.zip" "/路径/空目录"`，避免中文文件名乱码。
 
-1. 下载本版的 [OMP-Pocket-2.12.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/OMP-Pocket-2.12.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/SHA256SUMS) 到「下载」文件夹。如果只看到文件夹、没有 ZIP，说明 Safari 已自动解压。到废纸篓找回原来的 ZIP，放回「下载」再校验。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.12.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
+1. 下载本版的 [OMP-Pocket-2.14.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/OMP-Pocket-2.14.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/SHA256SUMS) 到「下载」文件夹。如果只看到文件夹、没有 ZIP，说明 Safari 已自动解压。到废纸篓找回原来的 ZIP，放回「下载」再校验。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.14.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
 2. 找到包含 `README.md`、`package.json` 和 `omp-pocket` 的文件夹，把这个文件夹重命名为 `omp-pocket`。按 **⌘C** 复制这个文件夹，按 **⇧⌘H** 打开个人主目录，再按 **⌘V** 粘贴。已有同名文件夹时请先看[更新方法](RESTORE.md#更新与回退)，不要覆盖。
 3. 按 **⌘ 空格**，搜索「终端」并打开。下文的代码块在这里逐行粘贴，按回车执行。若报错，先解决这一行再继续。每次新开终端先回到项目目录。
 
@@ -70,7 +70,7 @@ bun install --frozen-lockfile --ignore-scripts
 
 ## 3. 安装 OMP，先让电脑能回答问题
 
-先运行 `omp --version`。若提示 `command not found`，继续安装。本机测试覆盖 19.6.1、19.7.0、19.8.6、19.8.15 和 19.8.16。其他版本可以先运行 `bun run omp:check`，约半分钟，不联网，也不读你的会话。它说对不上的部分，以电脑上显示的为准。已经有可用的独立版就跳过安装，保留自己的版本和登录。首次安装请先查看[上游安装脚本](https://omp.sh/install)。下面的命令选择 [OMP 19.6.1 独立版](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md)。
+先运行 `omp --version`。若提示 `command not found`，继续安装。本机测试覆盖 19.6.1、19.7.0、19.8.6、19.8.15、19.8.16 和 19.9.1。其他版本可以先运行 `bun run omp:check`，约半分钟，不联网，也不读你的会话。它说对不上的部分，以电脑上显示的为准。已经有可用的独立版就跳过安装，保留自己的版本和登录。首次安装请先查看[上游安装脚本](https://omp.sh/install)。下面的命令选择 [OMP 19.6.1 独立版](https://github.com/can1357/oh-my-pi/blob/v19.6.1/README.md)。
 
 ```sh
 curl -fsSL https://omp.sh/install | sh -s -- --binary --ref v19.6.1

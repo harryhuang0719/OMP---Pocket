@@ -1179,6 +1179,26 @@ body.wrap #workspace pre,
   margin-top: 6px;
   overflow-wrap: anywhere;
 }
+#shortReplies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 2px var(--cell);
+}
+#shortReplies button {
+  min-height: var(--target);
+  padding: 0 14px;
+  border: 1px solid var(--high);
+  border-radius: 22px;
+  color: var(--text);
+  font: 540 var(--label-size) var(--ui);
+  white-space: nowrap;
+}
+#shortReplies [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
 #saved button,
 .copyShare {
   color: var(--accent);

@@ -43,11 +43,13 @@ import {
   type Organize,
 } from "../src/shared.ts";
 import { createLookup, directoryView, skillCompletion } from "./skills.ts";
+import { rowsInFront, seenRows } from "./alerts.ts";
 import { createCenter, type Auxiliary, type Peer } from "./center.ts";
 import { recovery } from "./vault.ts";
 import type { Activity } from "../src/activity.ts";
 import { recent, desktopState } from "./recent.ts";
 import { quickSkills } from "./quick-skills.ts";
+import { shortReplies } from "./short-replies.ts";
 import { reconcile, revealMatch } from "./history.ts";
 import { followCaret } from "./caret.ts";
 import { viewport, readAnchor, restoreAnchor, type Anchor } from "./viewport.ts";
@@ -402,7 +404,21 @@ export function createUI(
       )
       .map((r) => r.id);
   }
+  const seen = seenRows({
+    demo,
+    catalog: () => catalog,
+    online: () => !offline,
+    front: rowsInFront,
+    request,
+    replace: (waiting) => {
+      if (demo) sandboxLibrary.waiting = waiting;
+      else catalog = { ...catalog, library: { ...book(), waiting } };
+      render();
+    },
+  });
+  document.addEventListener("visibilitychange", seen.again);
   const center = createCenter({
+    seen,
     keep: () => Array.from(new Set([...heldRooms(), ...(selected ? [selected] : [])])),
     records: () => workbench.show("work"),
     answer: () => void inquiry.show(),
@@ -482,6 +498,7 @@ export function createUI(
       }
     },
     lookup: async (room, tx) => (await request({ op: "receipt", room, tx })).status,
+    changed: () => answerShort(),
   });
 
   try {
@@ -525,6 +542,36 @@ export function createUI(
     if (drafts.get(selected) !== input.value && (drafts.has(selected) || !!input.value))
       void vault.write(current(), input.value);
     drafts.set(selected, input.value);
+    answerShort();
+  }
+  const shortAnswers = shortReplies({
+    room: () => selected,
+    text: () => input.value,
+    fill: (text) => {
+      // An open list of commands would make Send run a command.
+      editorUI.dismiss();
+      fillDraft(text);
+    },
+  });
+  // OMP has said its last word and waits for the owner, who has nothing of their own on the way: no
+  // words in the field, no draft to take back, no file, no message that is not confirmed yet.
+  function answerShort() {
+    const s = current();
+    shortAnswers.sync(
+      !!s &&
+        !offline &&
+        center.allowed() &&
+        s.access !== "view" &&
+        !$("composer").hidden &&
+        !(s.working || s.waiting || s.stopping || s.pending || s.queue || s.rest !== undefined) &&
+        !(s.saved && !restored.has(s.saved.id)) &&
+        !uncertain.has(selected) &&
+        !files.has(selected) &&
+        !submitted.has(selected) &&
+        shortAnswers.free() &&
+        !vault.reserved(s) &&
+        visibleRows().at(-1)?.role === "assistant",
+    );
   }
   const files = attachments({
     current,
@@ -536,6 +583,7 @@ export function createUI(
       resize();
       switcher.draw();
       onPresence();
+      answerShort();
     },
   });
   let previousInputWidth = 0,
@@ -2263,6 +2311,7 @@ export function createUI(
       ? (saved.uncertain ? msg("送达待核对 · ") : msg("已撤下，未发送 · ")) + saved.text
       : "";
     $("restore").hidden = !!saved?.uncertain;
+    answerShort();
     center.sync();
     reader.sync(changed, fresh);
     marks.sync(changed);
@@ -2407,6 +2456,9 @@ export function createUI(
       quick.close();
       editorUI.dismiss();
       recentSkills.length = 0;
+      // A list of projects that is open still names the skill.
+      const again = $<HTMLButtonElement>("projectReload");
+      if ($<HTMLDialogElement>("projectDialog").open && !again.hidden && !again.disabled) again.click();
       $("probeSearch").hidden = true;
       $("probeSearch").textContent = "";
       $("statusLines").replaceChildren();
@@ -3746,6 +3798,7 @@ export function createUI(
   });
   $("hubInfo").onclick = () => workbench.hub({ current: true });
   const workbench = station({
+    seen,
     openProject: (mode, id) => void folders.fromHub(mode, id),
     deferForNavigation: inquiry.deferForNavigation,
     canNavigate: inquiry.canNavigate,
@@ -3854,10 +3907,25 @@ export function createUI(
       return true;
     },
   });
+  // Something of Pocket lies over the conversation: the workbench, a sheet or a dialog, the list at the
+  // side, a file as wide as the page. The session below is still the chosen one, but nobody reads it.
+  // A reply on a page of its own is this conversation, and is read, as long as nothing came after it: that
+  // page shows neither a newer reply nor a failure or a question.
+  // The same holds while the owner works in another program: a window on a desk stays in sight then. A
+  // phone shows one page at a time, and what its browser says of the focus tells nothing.
+  const passed = () =>
+    !!document.querySelector("#readerNext:enabled") || !!current()?.waiting || !!current()?.notice;
+  const covered = () =>
+    workbench.visible() ||
+    $("workspace").inert ||
+    !!document.querySelector("dialog[open]:not(#immersive)") ||
+    (!!document.querySelector("#immersive[open]") && passed()) ||
+    (matchMedia("(pointer: fine)").matches && !document.hasFocus());
   layout.measure();
   prefs();
   return {
     update,
+    covered,
     land: workbench.land,
     openHomeDemo() {
       if (!demo) return;

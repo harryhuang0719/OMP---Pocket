@@ -58,6 +58,8 @@ async function scan(
   check: (p: Part) => boolean,
   at?: Step,
   byteBudget = Infinity,
+  // Stops like the budget does, at the end of a line and never without having read something.
+  deadline = Infinity,
 ) {
   if (!current()) throw new Fault(410, "closed");
   if (realpathSync(item.file) !== item.file) throw new Fault(409, "stale");
@@ -127,7 +129,7 @@ async function scan(
       if (
         !hit &&
         !skip &&
-        position - from >= byteBudget &&
+        (position - from >= byteBudget || Date.now() > deadline) &&
         position < st.size &&
         position - pending.length > from
       ) {
@@ -161,11 +163,15 @@ type Bookmark = {
   q: string;
   expires: number;
 };
+// What one device looks for: its latest request, and where the next one goes on.
+type Seeker = { turn: number; running: number; bookmark?: Bookmark };
 export class HistorySearch {
-  private bookmark?: Bookmark;
-  private busy = false;
-  async find(query: string, cursor: string, sources: JournalSource[], current: () => boolean) {
-    requireThat(!this.busy, 409, "searchBusy");
+  private readonly seekers = new Map<string, Seeker>();
+  // One request reads until its time is up. The bytes only keep a broken clock from reading forever.
+  constructor(private readonly limits = { bytes: 1024 * 1024 * 1024, ms: 3600 }) {}
+  // `who`: the device. Its new request ends the one it had before, and no device has to wait for
+  // another or loses its place to it.
+  async find(query: string, cursor: string, sources: JournalSource[], valid: () => boolean, who = "") {
     requireThat(
       typeof query === "string" &&
         query.trim().length > 0 &&
@@ -175,7 +181,14 @@ export class HistorySearch {
       "args",
     );
     const q = query.trim().toLowerCase();
-    const mark = cursor ? this.bookmark : undefined;
+    for (const [name, s] of this.seekers)
+      if (name !== who && !s.running && !((s.bookmark?.expires ?? 0) > Date.now())) this.seekers.delete(name);
+    requireThat(this.seekers.size < 32 || this.seekers.has(who), 429, "budget");
+    const seeker = this.seekers.get(who) ?? { turn: 0, running: 0 };
+    this.seekers.set(who, seeker);
+    const mine = ++seeker.turn,
+      current = () => valid() && seeker.turn === mine;
+    const mark = cursor ? seeker.bookmark : undefined;
     let index = 0;
     requireThat(
       !cursor || (mark && mark.q === digest(q) && mark.expires > Date.now() && mark.token === cursor),
@@ -191,15 +204,17 @@ export class HistorySearch {
         return s?.id === m.id ? [s] : [];
       });
     }
-    this.busy = true;
-    let remaining = 32 * 1024 * 1024,
+    seeker.running++;
+    let remaining = this.limits.bytes,
       off = mark && mark.remaining[0]?.id === sources[0]?.id ? mark.stamp : undefined;
     const matches: Match[] = [];
-    const start = Date.now();
+    const start = Date.now(),
+      late = () => Date.now() - start > this.limits.ms;
     let omitted = 0;
     try {
       for (; index < sources.length; index++) {
-        if (remaining <= 0 || matches.length >= 32 || Date.now() - start > 3600) break;
+        // The first session is always begun, so that every request gets somewhere.
+        if (remaining <= 0 || matches.length >= 32 || (index > 0 && late())) break;
         if (!current()) throw new Fault(410, "closed");
         const src = sources[index];
         let match: Match | undefined;
@@ -225,6 +240,7 @@ export class HistorySearch {
             },
             off,
             remaining,
+            start + this.limits.ms,
           );
           remaining -= p.bytes;
           if (p.limited) omitted++;
@@ -239,7 +255,7 @@ export class HistorySearch {
         off = undefined;
       }
       requireThat(current(), 410, "closed");
-      this.bookmark =
+      seeker.bookmark =
         index < sources.length
           ? {
               q: digest(q),
@@ -249,9 +265,16 @@ export class HistorySearch {
               expires: Date.now() + 180000,
             }
           : undefined;
-      return { matches, omitted, cursor: this.bookmark?.token ?? "" };
+      // `done` sessions were read to their end by this request, `rest` are still to come.
+      return {
+        matches,
+        omitted,
+        cursor: seeker.bookmark?.token ?? "",
+        done: index,
+        rest: sources.length - index,
+      };
     } finally {
-      this.busy = false;
+      seeker.running--;
     }
   }
 }

@@ -161,7 +161,8 @@ for (const engine of [webkit, chromium]) {
         await back();
         await waitHome();
         assert.equal(await rows.count(), 2);
-        assert.equal(await $("#station .mc-row").count(), 3, "seen, but nobody answered it");
+        // Three of OMP and five of Codex.
+        assert.equal(await $("#station .mc-row").count(), 8, "seen, but nobody answered it");
         assert.equal(
           await $("#station .mc-row.mc-asks .mc-when b").innerText(),
           en ? "Reply needed" : "等你回复",

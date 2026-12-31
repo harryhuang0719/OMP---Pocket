@@ -15,7 +15,7 @@ People who leave work running in Oh My Pi on their own computers. They use a pho
 See what needs a decision across trusted computers. Answer in the original context, inspect the result and continue from a different screen.
 
 ## Positioning
-Pocket brings the user's own OMP installation, project permissions, and tools to a compact mobile terminal. Each host remains independently managed.
+Pocket brings the user's own OMP installation, project permissions, and tools to a compact mobile terminal. Each host remains independently managed. Pocket is for OMP. It can also show which Codex sessions on the same computer are waiting, once the owner switches that on.
 
 ## Operating Context
 Frequent short visits, long tasks, soft keyboards, device rotation, background tabs and intermittent connectivity. A cold start should surface pending decisions. A brief background interruption should leave the current session in place. A notification should take precedence over the default landing page.

@@ -1,3 +1,4 @@
+import type { Desk } from "./desk.ts";
 import type { createService } from "./service.ts";
 import { version } from "../package.json";
 import { chmodSync } from "node:fs";
@@ -5,12 +6,40 @@ import type { Devices } from "./devices.ts";
 import { Fault, requireThat } from "./session.ts";
 import { randomUUID } from "node:crypto";
 import { wakeState } from "./power.ts";
+import { isWaitingKey, type WaitingView } from "./waiting-types.ts";
+
+// What the menu bar app may say about itself. One wrong field refuses the whole report.
+const keys = (value: unknown) => Array.isArray(value) && value.length <= 32 && value.every(isWaitingKey);
+const fields: Record<string, (value: unknown) => boolean> = {
+  drawn: keys,
+  shown: keys,
+  idle: (value) => typeof value === "number" && value >= 0,
+  locked: (value) => typeof value === "boolean",
+  notify: (value) => value === "allowed" || value === "denied" || value === "unknown",
+};
+const report = (data: object) =>
+  Object.entries(data).every(([name, value]) => Object.hasOwn(fields, name) && fields[name]!(value));
+
+// How it stands with Codex, for this computer alone: the folder is a full path. The numbers are those
+// of the list, which leaves out what is too old. While Codex is off, and until the first look after it
+// was switched on, there are none: "nobody waits" would be a guess.
+function codexState({ waits }: Desk) {
+  if (!waits.codex) return {};
+  const { waiting: _, ...status } = waits.codex.status();
+  const numbers = waits.knowsCodex && {
+    // All of them: a list has room for twelve.
+    waiting: waits.size("codex"),
+    unseen: waits.count("codex"),
+  };
+  return { codex: { ...status, ...numbers } };
+}
 export function controlSocket(
   socket: string,
   app: Awaited<ReturnType<typeof createService>>,
   devices: Devices,
   getStats: () => unknown,
   manager?: { status: () => string; start: () => void; stop: () => void },
+  waiting?: WaitingView,
 ) {
   const desk = app.desk;
   if (!desk) throw Error("no desk");
@@ -54,6 +83,7 @@ export function controlSocket(
           bun: Bun.version,
           ...wakeState(desk.organizer.enabled, desk.organizer.power),
           nativeNew: desk.nativeNew,
+          ...codexState(desk),
           relay: desk.relay,
           selected: desk.selected,
           live: app.bridge.snapshot().map((r) => ({
@@ -106,6 +136,24 @@ export function controlSocket(
             cancelStop();
             throw error;
           }
+        }
+        // Answered at once and never inside track(): the menu asks all the time, and that must
+        // not hold up a stop.
+        if (waiting && path === "/waiting") {
+          if (!report(data)) return new Response(null, { status: 400 });
+          // What is left says something about the owner, and only what was given is passed on.
+          const { drawn, shown, ...said } = data;
+          waiting.reported?.(said);
+          if (drawn?.length) waiting.look(drawn);
+          return Response.json({
+            items: waiting.list(),
+            count: waiting.count(),
+            // The list ends at twelve. The menu says how many more there are.
+            total: waiting.size(),
+            minutes: waiting.minutes,
+            remind: [],
+            notes: waiting.notes(),
+          });
         }
         if (path === "/projects") {
           const projects = desk.projects.local(data);

@@ -707,6 +707,50 @@ test("nothing after a line about a password or a code is sent, since it may be t
   );
   expect(lead("I reviewed your code.\n\nThree functions can go.")).toBe("I reviewed your code.");
 });
+// Each line alone is harmless, and joined they are a label with its value. An alert looks at the whole.
+test("a value that stands under its label is shown in a row no more than in an alert", () => {
+  for (const [reply, line] of [
+    ["弄好了。\n\nBasic auth：\n\n482137", ""],
+    ["Key:\n\n482137", ""],
+    ["482137\n\n上面是提取码。", ""],
+    ["PIN 是\n\nK7Q2", ""],
+    // Without a value under it a label says nothing of one.
+    ["弄好了。\n\n换了一把新的 key。", "弄好了。换了一把新的 key。"],
+  ])
+    expect([reply, gist(reply), lead(reply, 60)]).toEqual([reply, { ask: "", line }, line]);
+  const labels = [
+    ...["Key:", "License key:", "激活 key：", "auth 头：", "Basic auth：", "新的 auth token：", "PIN 是"],
+    ...["Your PIN is", "**Key:**", "## Key", "Credential:", "secret：", "Token：", "app key："],
+  ];
+  const below = [
+    "上面是提取码。",
+    "这是你的登录码。",
+    "That is the PIN.",
+    "以上是卡号后几位。",
+    "记得改掉 pwd。",
+  ];
+  const values = ["482137", "4821", "Ab12cd34", "x7Kp2mQ9", "Tiger26x", "9f86d081", "K7Q2", "20271231"];
+  const replies = values.flatMap((v) => [
+    ...labels.flatMap((l) =>
+      ["L\n\nV", "L\n\n`V`", "L\n\n**V**", "L\n\n- V", "弄好了。\n\nL\n\nV", "弄好了。\n\nL V"].map((way) => [
+        v,
+        way.replace("L", l).replace("V", v),
+      ]),
+    ),
+    ...below.flatMap((l) =>
+      ["V\n\nL", "**V**\n\nL", "已生成：\n\n- V\n- L"].map((way) => [v, way.replace("L", l).replace("V", v)]),
+    ),
+  ]);
+  const more = replies.filter(([value, reply]) => {
+    const said = gist(reply),
+      alert = sealed(said);
+    return (
+      ((said.line + said.ask).includes(value) && !((alert.line ?? "") + (alert.ask ?? "")).includes(value)) ||
+      (lead(reply).includes(value) && !outward(lead(reply), 90).includes(value))
+    );
+  });
+  expect(more.map(([, reply]) => reply)).toEqual([]);
+});
 test("text planted to be slow cannot hold up the service", () => {
   const began = performance.now();
   lead(

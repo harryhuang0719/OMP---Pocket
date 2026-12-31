@@ -205,6 +205,16 @@ export function diagnostics(o: {
       if (d.commands.length) metric(msg("命令行"), d.commands.join(" · "));
       for (const [name, count] of d.services) metric(name, quantity(count, " 个工具"));
     } else metric(msg("工具清单"), msg("不可用"));
+    if (d.searchOutdated) {
+      metric(msg("外部检索"), msg("入口已关闭"), true);
+      lines.append(
+        el(
+          "p",
+          "file-note",
+          msg("电脑上的检索客户端换了版本，这版 OMP Pocket 核对不了权限。请更新 OMP Pocket。"),
+        ),
+      );
+    }
     probe.hidden = !d.searchTitle;
     probe.textContent = d.searchTitle ? msg("测试 ") + d.searchTitle + msg(" 语义检索") : "";
     if (d.probe && d.searchTitle) {

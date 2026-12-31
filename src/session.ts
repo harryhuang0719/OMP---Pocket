@@ -164,10 +164,11 @@ export class Session {
   // The last run ended with a question to the owner, who has not written since. Alerts,
   // the workbench and everything that closes a window by itself read this one state.
   get asks() {
-    // A message on its way is the answer already.
-    const answered =
-      !!this.pending || this.queuedOnHost > 0 || (this.queue.items.length > 0 && !this.queue.paused);
-    return !answered && this.brief.asks(this.tasking ? this.turnBegan : undefined);
+    return !this.answered && this.brief.asks(this.tasking ? this.turnBegan : undefined);
+  }
+  // A message on its way is the answer already.
+  private get answered() {
+    return !!this.pending || this.queuedOnHost > 0 || (this.queue.items.length > 0 && !this.queue.paused);
   }
   get askedAt() {
     return this.brief.askedAt;
@@ -333,6 +334,21 @@ export class Session {
   private get awaited() {
     return this.jobs.expected + this.agentJobs;
   }
+  // The three below are for the list of who waits for the owner. The next word is with OMP: it works,
+  // it has a message coming, or it still has to report on work that this link did not see begin.
+  get underway() {
+    return this.tasking || this.answered || !!this.turnGuard || (!this.run && this.awaited > 0);
+  }
+  // The form or approval that OMP asked for first, by its number.
+  get openRequest() {
+    return this.waiting.size ? String(Math.min(...this.waiting.keys())) : undefined;
+  }
+  // A new link gets the conversation first and what is open after that, and OMP does not say when that
+  // is all. So a link without a question counts only after a moment.
+  get told() {
+    return this.live && !this.ended && (this.waiting.size > 0 || this.linked >= 3);
+  }
+  private linked = 0; // In ticks, as below.
   // Once a second, for what OMP does not say: `/clear` on the Mac drops a
   // waiting run with its jobs, and a quick command just ends. A Stop during the
   // wait takes effect at once, so never keep the phone locked for long.
@@ -346,6 +362,7 @@ export class Session {
   unended = false;
   private shownLeftover = 0;
   tick() {
+    if (this.live) this.linked++;
     const endless = this.retry || this.agentJobs || this.unnamed,
       limit = this.stopRequested ? 10_000 : endless ? Infinity : this.jobs.patience,
       same = (this.run === "open" || this.loop) && !this.working && this.awaited === this.pausedFor;

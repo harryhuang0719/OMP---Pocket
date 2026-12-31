@@ -18,16 +18,20 @@ import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
 import { makeBridge } from "../src/collab.ts";
 import { savedSessions } from "../src/mac-catalog.ts";
+import { HistorySearch } from "../src/records.ts";
 import { privatePanes, procStamp } from "../src/mac-windows.ts";
 import { checkLease } from "../src/native-picker.ts";
 import { launchFixture, until, pause } from "../scripts/fixture.ts";
 import { pilotRoom } from "../scripts/pilot.ts";
 import { createInterface } from "node:readline";
 import { artifacts } from "./artifacts.ts";
+import { makeCodexHome } from "./codex-home.ts";
 import { scratchRoot } from "./scratch.mjs";
 import { stopTmux } from "./tmux.ts";
 const root = mkdtempSync(join(scratchRoot(), "opk-")),
   socket = root + "/preview.sock";
+// Also after an error, which never comes to end().
+process.on("exit", () => rmSync(root, { recursive: true, force: true }));
 const id = { aud: "b".repeat(64), email: "lab-preview@example.invalid" };
 const keys = await generateKeyPair("RS256"),
   jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(keys.publicKey)), kid: "test" }] });
@@ -44,6 +48,11 @@ const macBrowse = process.argv[2] === "desktop";
 const nativeNew = process.argv[2] === "native";
 const shareOnly = process.argv[2] === "share-only";
 const daily = process.argv[2] === "terminal" || macBrowse || nativeNew || shareOnly;
+// Paired devices and a made-up folder of Codex. No OMP is started, whatever a page asks for.
+const codexOnly = process.argv[2] === "codex";
+const paired = daily || codexOnly;
+// Without its socket nobody could stop this one any more.
+if (macBrowse || nativeNew) process.prependListener("exit", () => stopTmux(root + "/data/mac.tmux.sock"));
 const fakeHost = daily ? makeBridge() : undefined;
 const relayPort = macBrowse || shareOnly ? Number(new URL(fakeHost!.relay).port) : 0;
 if (macBrowse || shareOnly) fakeHost!.close();
@@ -106,12 +115,19 @@ if (nativeNew && fixture && process.argv[3] === "bare") {
   }
 }
 const dev = new Devices(root);
+const codex = codexOnly ? makeCodexHome(root, { live: true }) : undefined,
+  codexConfig = root + "/config";
+if (codex) mkdirSync(codexConfig, { mode: 0o700 });
 const internal = await createService({
   lab: true,
   trial: {
     socket,
     allow: authorize(id, jwks),
-    ensureRoom: lab.ensureRoom,
+    ensureRoom: codexOnly
+      ? async () => {
+          throw Error("no OMP here");
+        }
+      : lab.ensureRoom,
     proof: lab.proof,
     terminal: fixture
       ? {
@@ -142,7 +158,14 @@ const internal = await createService({
               },
             }),
         }
-      : undefined,
+      : codexOnly
+        ? {
+            port: 0,
+            devices: dev,
+            open: (b) =>
+              new Desk(b, { work: root + "/work", data: root + "/data", codex: { config: codexConfig } }),
+          }
+        : undefined,
   },
 });
 if (shareOnly && fixture) {
@@ -239,8 +262,8 @@ async function end() {
   if (!macBrowse && !shareOnly) fakeHost?.close();
   if (macBrowse || nativeNew) stopTmux(root + "/data/mac.tmux.sock");
   await fixture?.close();
+  codex?.close();
   await lab.close();
-  rmSync(root, { recursive: true, force: true });
   process.exit(0);
 }
 const ttl = setTimeout(() => void end(), 30 * 60 * 1000);
@@ -252,6 +275,26 @@ const seenPanes = new Set<number>();
 // Keep raw PID probes unchanged. Also track the specific child of each pane
 // for the multi-window test: a Linux parent may reap it at a later point.
 const seenChildren = new Map<number, { id: string; start?: string }>();
+// A suite does not wait the twenty seconds in which Codex may go on by itself.
+if (codex) Object.assign(internal.desk!.waits.codex!, { settleMs: 0 });
+// The made-up sessions of Codex by their names, each with the turn that it is in or that it ended last.
+const threads = new Map<string, { thread: string; turn: string; busy: boolean }>();
+function codexStarts(name: string) {
+  const now = Date.now(),
+    thread = threads.get(name)?.thread ?? codex!.thread({ name, updated: now }),
+    begun = { thread, turn: codex!.turn(thread, { at: now - 60_000 }), busy: true };
+  threads.set(name, begun);
+  return begun;
+}
+function codexEnds(name: string, words: string, status = "completed") {
+  const at = threads.get(name),
+    one = at?.busy ? at : codexStarts(name);
+  one.busy = false;
+  // Codex writes whole seconds. Rounded down it could have ended before Pocket looked for the first time.
+  codex!.reply(one.thread, one.turn, words, { at: Date.now() + 1000, status });
+}
+let searchRequests = 0,
+  searchAsOlder = false;
 for await (const l of rl) {
   if (privateTest && fixture && ["test-grant", "test-revoke"].includes(l)) {
     writeFileSync(
@@ -580,6 +623,50 @@ for await (const l of rl) {
     console.log("fixture-project-history");
     continue;
   }
+  if (nativeNew && fixture && l === "search-pages") {
+    // Sessions newer than the ones that are there, so that a search reads them first. And a host
+    // that reads a little with every request, as one of an older version does.
+    const bucket = join(fixture.agent, "sessions", "synthetic-search");
+    mkdirSync(bucket, { recursive: true, mode: 0o700 });
+    // A session whose folder is gone is not read.
+    const cwd = join(fixture.home, "Projects", "SearchSample");
+    mkdirSync(cwd, { recursive: true, mode: 0o700 });
+    for (let i = 0; i < 6; i++) {
+      const id = crypto.randomUUID();
+      writeFileSync(
+        join(bucket, "list_" + id + ".jsonl"),
+        JSON.stringify({ id, type: "session", cwd, title: "检索样本 " + (i + 1) }) +
+          "\n" +
+          JSON.stringify({ type: "message", message: { role: "user", content: "合成内容 ".repeat(800) } }) +
+          "\n",
+        { mode: 0o600, flag: "wx" },
+      );
+    }
+    const search = new HistorySearch({ bytes: 3000, ms: 3600 }),
+      find = search.find.bind(search);
+    search.find = async (...given) => {
+      searchRequests++;
+      const { done, rest, ...older } = await find(...given);
+      // A host before 2.13.0 does not say how far it is.
+      return (searchAsOlder ? older : { ...older, done, rest }) as Awaited<ReturnType<typeof find>>;
+    };
+    Object.assign(internal.desk!.organizer, { search });
+    await internal.desk!.command("", crypto.randomUUID(), "/mac");
+    internal.bridge.change();
+    console.log("fixture-search-pages");
+    continue;
+  }
+  if (nativeNew && fixture && l === "search-older") {
+    searchAsOlder = true;
+    console.log("fixture-search-older");
+    continue;
+  }
+  // How many requests the search before this took.
+  if (nativeNew && fixture && l === "search-asked") {
+    console.log(searchRequests);
+    searchRequests = 0;
+    continue;
+  }
   if (nativeNew && fixture && l === "project-questions") {
     const target = internal.bridge.sessions.get(internal.desk!.selected);
     if (!target?.live || !target.info?.windowId) throw Error("missing test session");
@@ -782,32 +869,53 @@ for await (const l of rl) {
     );
     continue;
   }
-  if (daily && l.startsWith("bind ")) {
+  // What happens in Codex. A session is known by its name: "codex-ends 月度汇总". Without a name it is
+  // 账本对账. The answer comes when the service has looked at it, so a page has it with its next question.
+  const [, step, rest] = (codex && /^codex-(on|off|starts|ends|asks|fails|reads)(?: (.+))?$/.exec(l)) || [];
+  if (codex && step) {
+    const name = rest ?? "账本对账";
+    if (step === "on") codex.on(codexConfig, rest === "send");
+    else if (step === "off") rmSync(codexConfig + "/codex.json", { force: true });
+    else if (step === "starts") codexStarts(name);
+    else if (step === "ends") codexEnds(name, "三份样本都核对完了，结果一致。");
+    else if (step === "asks") codexEnds(name, "三份样本都核对完了。\n\n缺日期的两份要剔除吗？");
+    else if (step === "fails") codexEnds(name, "", "failed");
+    else {
+      const { thread, turn } = threads.get(name) ?? codexStarts(name);
+      codex.receipt(thread, turn);
+    }
+    const waits = internal.desk!.waits as unknown as { looked: { codex?: number } };
+    waits.looked.codex = undefined;
+    await until(() => waits.looked.codex, "a look at Codex");
+    console.log("fixture-" + l);
+    continue;
+  }
+  if (paired && l.startsWith("bind ")) {
     dev.confirm(l.slice(5).trim());
     internal.revoke();
     console.log("linked");
     continue;
   }
-  if (daily && l.startsWith("add ")) {
+  if (paired && l.startsWith("add ")) {
     dev.confirm(l.slice(4).trim(), true, "iPad");
     internal.reconcile();
     console.log("added");
     continue;
   }
-  if (daily && l === "deny") {
+  if (paired && l === "deny") {
     dev.deny();
     internal.reconcile();
     console.log("denied");
     continue;
   }
-  if (daily && l.startsWith("revoke ")) {
+  if (paired && l.startsWith("revoke ")) {
     const id = l.slice(7).trim();
     dev.forget(id === "last" ? dev.list().at(-1)!.id : id);
     internal.reconcile();
     console.log("revoked");
     continue;
   }
-  if (daily && l.trim() === "forget") {
+  if (paired && l.trim() === "forget") {
     dev.forget();
     internal.revoke();
     continue;

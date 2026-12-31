@@ -299,7 +299,9 @@ function opening(lines: string[], max: number): string {
   const text = say(i);
   // "处理好了。" needs the line after it.
   const n = length(text) < 12 && !/[：:]$/.test(text) && !listed.test(lines[i]) ? next(i) : -1;
-  return clip(n < 0 ? whole(i, max) : joined(text, whole(n, max - length(text) - 1)), max);
+  const said = n < 0 ? whole(i, max) : joined(text, whole(n, max - length(text) - 1));
+  // "Key:" and the line under it are harmless one by one. An alert looks at the whole once more, too.
+  return outward(clip(said, max), max);
 }
 export const lead = (markdown: string, max = 90) => opening(prose(markdown).first, max);
 

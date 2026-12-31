@@ -35,6 +35,16 @@
 - 通知在 Mac 上加密，只有收件设备能解开。苹果、Google 或 Mozilla 的推送服务仍能看到设备的推送地址、发送时间、大小、缓急、保留时长、每个会话固定的编号、你的 Pocket 域名和这台 Mac 的公网 IP。
 - 设备离线时，推送服务最多保留 24 小时。还没送出的提醒由 Pocket 记在这台 Mac 上，也是最多 24 小时，只有设备、编号、状态和时间，没有文字。Access 登录到期后通知照常送达，配对满 30 天或在 Mac 上撤销设备后不再发送。设备丢失时请立即撤销。已交给推送服务的仍可能在 24 小时内到达，已显示的会留在设备上。
 
+### 读取 Codex
+
+- Pocket 默认不读 Codex。只有在电脑终端执行 `./omp-pocket codex on` 才会打开，手机和网页都不能打开它。`./omp-pocket codex off` 关闭。
+- 打开后，Pocket 从 Codex 的文件夹（一般是 `~/.codex`）里的三个记录库读会话的短名字、状态、最后那条回复和写完的时间，另看有没有排着的下一条消息、你在 Codex 里读过没有。不读会话的文件路径、所在文件夹和对话历史，也不读登录信息。不启动 Codex。
+- 有一处例外。回复里有数字时，Pocket 在本机看一眼同一轮里你写的话，和 Codex 在这条回复之前说的最后一段，看是不是在说密码或验证码。如果是，带数字的那一行不显示。看过的内容不保存，也不发出去。
+- Pocket 自己不在 Codex 的文件夹里新建、删除或改动任何文件。有一种少见的情况：最后一个 Codex 恰好在 Pocket 读的那几毫秒里关掉，Codex 就会把自己的两个附属文件（`-wal` 和 `-shm`）留在那里，等你下次用 Codex 时再清掉。里面的内容不受影响。
+- 电脑的菜单栏和每台已配对的设备会得到会话名（最多 24 个字）、状态、时间、回复的开头（最多 90 个字）和它问你的话。从你允许的另一台电脑的工作台打开这台电脑时，也会看到这些。链接、路径和像密钥的字符会先去掉，但认不全，人名、公司名和金额照原样显示。请不要把密码写进对话。
+- 读不到 Codex 时，手机页面只写读不到，以及在电脑上用哪条命令看原因。原因不发给任何设备，只在这台电脑上写，在菜单栏、`./omp-pocket codex` 和 `./omp-pocket doctor` 里。
+- 哪些看过，加密记在这台电脑上。里面只有时间、来自 OMP 还是 Codex，和由会话编号算出、还原不了的代号，没有会话名和文字。[数据位置](docs/RESTORE.md#数据留在哪里)
+
 ### 用量与语音
 
 - 仅在已配对设备打开的非测试可写会话中按需查询。`/usage` 可能让电脑上的 OMP 向服务商查询额度。Pocket 只传输筛选后的数字、套餐和状态，不发送账号标识和原始响应，也不往会话里写入用量报告。
@@ -77,6 +87,16 @@
 - An alert uses only the session name and text that OMP wrote. It never carries the command OMP is about to run, tool output, file contents, your answers, images or annotations, but OMP can mention any of these in its own words. Pocket compares the command in an approval request, on your Mac only, to find the reason that belongs to it. Without a match the alert gives just the name of the tool. A session you have not named is called after the first message you sent from the phone, never after its folder. File names, names of people and companies, and amounts stay. Pocket removes links, paths and anything that looks like a key. Once a line mentions a password or a code, that line and everything after it stay on your Mac. None of this can catch everything. Don't approve an action from an alert alone. Check the command on your Mac.
 - Your Mac encrypts each alert so that only the receiving device can read it. The push service (Apple, Google or Mozilla) still sees the device's push address, the time, size, urgency and expiry, a fixed number for each session, your Pocket hostname and your Mac's public IP address.
 - If a device is offline, the push service keeps an alert for up to 24 hours. Your Mac remembers alerts it could not send for up to 24 hours as well, with the device, numbers, state and time but no text. Alerts continue after the Access login expires. They end 30 days after pairing, or as soon as you revoke the device on your Mac. Revoke a lost device right away. Alerts already handed over can still arrive within those 24 hours, and alerts already shown stay on the device.
+
+### Reading Codex
+
+- Pocket does not read Codex by default. Only `./omp-pocket codex on` in a terminal on the computer switches it on. No phone or web page can. `./omp-pocket codex off` switches it off.
+- Once it is on, Pocket reads three record stores in the Codex folder, usually `~/.codex`: the short name of a session, its state, its last reply and when that was finished, whether a next message is queued and whether you have read the reply in Codex. It never reads the file path of a session, the folder it works in, its history or any login data. It doesn't start Codex.
+- There is one exception. When a reply has digits in it, Pocket looks on this computer at what you wrote in the same turn and at what Codex said last before the reply in that turn, to tell whether they are about a password or a code. If so, the line with the digits is not shown. What Pocket looked at is not kept and not sent.
+- Pocket itself creates, removes and changes no file in the Codex folder. There is one rare case: if the last Codex closes in the few milliseconds in which Pocket reads, Codex leaves two side files of its own (`-wal` and `-shm`) there and clears them away when you next use it. What is in them is not affected.
+- The menu on the Mac and every paired device get the name of a session (up to 24 characters), its state, the time, the start of the reply (up to 90 characters) and its question to you. The Home of another computer that you have allowed shows them too when it opens this one. Links, paths and anything that looks like a key are removed first, but this can't catch everything. Names of people and companies and amounts stay. Keep passwords out of the chat.
+- When Codex can't be read, the phone page only says so and names the command that shows the reason on the computer. The reason itself is not sent to any device. It is shown on this computer only, in the menu and by `./omp-pocket codex` and `./omp-pocket doctor`.
+- What you have seen is recorded on this computer, encrypted. The record holds times, whether a session is from OMP or Codex, and a code that is computed from its ID and can't be turned back. It holds no name and no text. [Where data lives, in Chinese](docs/RESTORE.md#数据留在哪里)
 
 ### Usage and voice
 

@@ -244,7 +244,7 @@ body.keyboard #notices {
   font-size: 12px;
   opacity: 1;
 }
-#center .inboxAssist {
+:is(#center, #station) .inboxAssist {
   position: absolute;
   overflow: hidden;
   clip-path: inset(50%);
@@ -583,6 +583,55 @@ body.tiny #taskQuick,
   #center #tasksView .inboxHead {
     margin-top: 7px;
   }
+}
+/* A session of Codex cannot be opened here. What the row says is all there is, so the words get the
+   whole width below the name and the time. */
+#center #jobEvents .codexRow {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+#center .codexRow .jobLabel {
+  display: contents;
+}
+#center .codexRow .inboxIcon {
+  align-self: start;
+  margin-top: 1px;
+}
+#center .codexRow .inboxTime {
+  align-self: start;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+/* The longest a computer sends at the largest text size, on 320 px: three lines with the fonts of a
+   Mac or an iPhone, four with those of a Linux browser. */
+#center .codexRow .jobLabel strong {
+  -webkit-line-clamp: 4;
+}
+#center .codexRow .jobLabel small {
+  grid-column: 2 / -1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 8;
+  -webkit-box-orient: vertical;
+}
+#center .codexRow[data-seen="true"] :is(strong, .inboxIcon svg) {
+  color: var(--muted);
+}
+#center .codexRow[data-seen="true"] strong {
+  font-weight: 450;
+}
+/* The command that says why Codex cannot be read is not broken at its hyphen. */
+.codexCommand {
+  white-space: nowrap;
+}
+/* What a tap says stays in sight, wherever the list has been scrolled to. */
+#center #tasksView:not([hidden]) ~ #centerResult {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--raised);
+  border-radius: 14px;
 }
 
 /* File review uses the same protected sheet space as a pending question. */

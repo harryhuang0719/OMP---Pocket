@@ -1,5 +1,5 @@
 import { accessSync, constants, statSync } from "node:fs";
-import { type Bridge, type Client, type Host, sharedHosts } from "./collab.ts";
+import { type Bridge, type Client, type Host, printed, sharedHosts } from "./collab.ts";
 import { Fault, Session } from "./session.ts";
 import { hostLabel } from "./platform.ts";
 
@@ -88,16 +88,7 @@ export async function peerPids(port: number, signal: AbortSignal) {
   const lsof = lsofPath();
   if (!lsof) throw new Fault(503, "lsof");
   try {
-    const proc = Bun.spawn([lsof, ...lsofArgs(port)], {
-      stdin: "ignore",
-      stderr: "ignore",
-      stdout: "pipe",
-      timeout: 2000,
-      signal,
-    });
-    const [code, raw] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
-    if (code !== 0 || signal.aborted) throw new Error();
-    return lsofPeers(raw, port);
+    return lsofPeers(await printed([lsof, ...lsofArgs(port)], 2000, signal), port);
   } catch {
     throw new Fault(503, "lsof");
   }

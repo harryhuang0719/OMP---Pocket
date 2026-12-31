@@ -293,7 +293,7 @@ def tool(name, system=None):
 
 # Keep the onboarding guide and doctor aligned with the standalone OMP versions
 # checked in a clean home. Other versions receive a warning, not a hard block.
-TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6", "19.8.15", "19.8.16")
+TESTED_OMP = ("19.6.1", "19.7.0", "19.8.6", "19.8.15", "19.8.16", "19.9.1")
 
 
 def omp_version_hint():
@@ -380,11 +380,113 @@ def require_lsof(system=None, exists=None):
         raise ValueError(LSOF_MISSING)
 
 
-def doctor():
+# Why Codex or OMP cannot be read, and what to do about it. The codes are those of codexReasons in src/codex.ts and of
+# MacCatalog.shared() in src/mac-catalog.ts. {x} is what follows the colon. macos/Waiting.swift says the same, shorter
+# where a menu has no room for it; tests/linux_cli.py compares all of them.
+REASONS = {
+    "codex": {
+        "off": ("没有打开", "switched off"),
+        "marker": ("开关文件不对，请重新执行 ./omp-pocket codex on", "the switch file is not valid, run ./omp-pocket codex on again"),
+        "missing": ("找不到 {x}，打开一次 Codex 就有，还没有就更新 Codex", "{x} is missing, open or update Codex"),
+        "kind": ("{x} 不是普通文件", "{x} is not a plain file"),
+        "link": ("{x} 是链接，Pocket 不跟着链接走", "{x} is a link, and Pocket does not follow links"),
+        "owner": ("{x} 是别的用户的", "{x} belongs to another user"),
+        "mode": ("{x} 别人也能改，在终端用 chmod go-w 去掉", "others can change {x}, use chmod go-w"),
+        "newer": ("Codex 已换用新的记录文件 {x}，要更新 Pocket", "Codex has moved to {x}, Pocket needs an update"),
+        "table": ("请更新 Pocket 和 Codex（{x}）", "update Pocket and Codex ({x})"),
+        "column": ("请更新 Pocket 和 Codex（{x}）", "update Pocket and Codex ({x})"),
+        "side": (
+            "{x} 暂时读不了，打开一次 Codex 通常就好，已经开着就关掉再开",
+            "{x} cannot be read right now; opening Codex usually helps, and if it is open, close and open it",
+        ),
+        "failed": ("{x} 打不开，重开 Codex 试试", "{x} cannot be opened, try to reopen Codex"),
+        "slow": ("上次读太久没读完，Pocket 十分钟内会自己再试", "it took too long, Pocket tries again within ten minutes"),
+    },
+    "omp": {
+        "lsof": ("没查出哪些窗口连着 Pocket，稍后会自己再试", "its windows were not found, Pocket tries again by itself"),
+        "registry": ("OMP 没有回答，稍后会自己再试", "OMP did not answer, Pocket tries again by itself"),
+        "version": ("这个版本还不认识，请更新 Pocket", "this version is not known yet, update Pocket"),
+        # The folder of the conversations may be all right and the files in it not. Either way this is true.
+        "folder": ("打开的窗口都没有可以读的对话文件，请核对 ~/.omp/agent 的权限", "no access to its conversations, check the permissions in ~/.omp/agent"),
+        "failed": ("读窗口时出了错，稍后会自己再试", "reading its windows failed, Pocket tries again by itself"),
+    },
+}
+# The whole codes that are about the folder of Codex itself. The command looks at the folder again and says what is to be
+# done about it. "failed" without a file: the look came to none, because the folder may not be read.
+CODEX_FOLDER = {
+    "missing:folder": ("找不到它的文件夹，重新执行 ./omp-pocket codex on", "its folder is missing, run ./omp-pocket codex on again"),
+    "kind:folder": ("它的文件夹变成了一个文件，重新执行 ./omp-pocket codex on", "its folder is now a file, run ./omp-pocket codex on again"),
+    "link:folder": ("Codex 的文件夹是链接，重新执行 ./omp-pocket codex on", "its folder is a link, run ./omp-pocket codex on again"),
+    "owner:folder": ("它的文件夹是别的用户的，重新执行 ./omp-pocket codex on", "its folder is not yours, run ./omp-pocket codex on again"),
+    "failed": ("它的文件夹打不开，重新执行 ./omp-pocket codex on", "its folder will not open, run ./omp-pocket codex on again"),
+}
+
+
+def reason_words(source, reason):
+    """A code that is not known here is shown as it is. That still says more than nothing."""
+    code, _, what = reason.partition(":")
+    words = (CODEX_FOLDER.get(reason) if source == "codex" else None) or REASONS.get(source, {}).get(code)
+    if not words:
+        return reason
+    text = ui(*words)
+    name = {"folder": ui("Codex 的文件夹", "the Codex folder"), "": ui("Codex 的记录", "a record of Codex")}.get(what)
+    if name and LANGUAGE != "en":
+        text = text.replace("{x} ", "{x}")  # Chinese words stand together. The space is for the name of a file.
+    return text.replace("{x}", name or what)
+
+
+CODEX_MARKER = "codex.json"
+
+
+def codex_marker(root=None):
+    """Whether ./omp-pocket codex on left its file here, and the folder in it. None for the folder: the service would
+    not take the file either. The same rules as marked() in src/codex.ts."""
+    path = (root or ROOT) / CODEX_MARKER
+    if not os.path.lexists(path):
+        return False, None
+    try:
+        file = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            s = os.fstat(file)
+            if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_uid != os.getuid() or s.st_mode & 0o022 or s.st_size > 4096:
+                return True, None
+            data = json.loads(os.read(file, 4096).decode())
+        finally:
+            os.close(file)
+        home = data.pop("home")
+        if not data and os.path.isabs(home) and ".." not in home.split("/") and not re.search(r"[\x00-\x1f\x7f]", home):
+            return True, home
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        pass
+    return True, None
+
+
+def codex_line(ask=None, root=None):
+    """For both doctors. `ask` tells what the running service says, see codex_state() in pocket.py."""
+    line = "  " + "Codex".ljust(12)
+    on, home = codex_marker(root)
+    if not on:
+        return line + ui("没有打开。需要时执行 ./omp-pocket codex on", "Off. Run ./omp-pocket codex on if you want it")
+    line += ui("已打开", "On")
+    try:
+        said = {"reason": "marker"} if not home else ask() if ask else None
+    except (OSError, ValueError, http.client.HTTPException):
+        return line + ui("，服务没有回答", ", but the service did not answer")
+    if said is None:
+        return line + ui("，服务启动后才能看到", ". Shown once the service runs")
+    if not said:
+        return line + ui("，正在运行的服务还不会读，请重启或更新 Pocket", ", but the running service does not read it yet. Restart or update Pocket")
+    if said.get("readable") is True:
+        return line + ui("，可以读", ", can be read")
+    why = said.get("reason")
+    return line + ui("，读不了", ", cannot be read") + (ui("：", ": ") + reason_words("codex", str(why)) if why else "")
+
+
+def doctor(ask=None):
     if SYSTEM == "linux":
         import linux_doctor
 
-        return linux_doctor.doctor()
+        return linux_doctor.doctor(ask=ask)
     ok = True
     for name, arg in (
         ("bun", "--version"),
@@ -436,6 +538,7 @@ def doctor():
     if len(os.fsencode(CONTROL)) >= 104:
         print(ui("  × 当前用户目录过长，超出 macOS 的本机套接字路径上限。", "  × Home path too long for a macOS local socket."))
         ok = False
+    print(codex_line(ask))
     if ok:
         print(ui("本机依赖检查通过。模型登录和回复需在 OMP 里单独确认。", "Local dependency checks passed. Verify sign-in and a reply in OMP separately."))
     return 0 if ok else 1

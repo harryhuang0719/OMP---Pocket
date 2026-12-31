@@ -242,7 +242,7 @@ const words = (content: unknown): string =>
 // "检查在后台跑，跑完我再汇报。" is over once the next reply is here. What else the line said stays.
 const coming =
   /在后台|后台(?:还在|正在|跑|运行)|[还正]在(?:跑|运行|进行|等|下载|构建|编译)|(?:[跑做查测装]完|(?:完成|结束|出来|有结果)[了后]|(?:之|以)后)(?:我|再|就|会)|再(?:向你|给你|跟你|来)?(?:汇报|报告|告诉|通知|同步)|\b(?:in the background|still running|i(?:'ll| will) (?:report|let you|tell|update|share|post)|(?:when|once|after|as soon as) (?:it|they|that|this)\b.{0,8}\b(?:done|finished|complete|ready|over))\b/i;
-const settled = (line: string) =>
+export const settled = (line: string) =>
   line
     .split(/(?<=[，,；;。！!]|\.\s)/)
     .filter((part) => !coming.test(part))

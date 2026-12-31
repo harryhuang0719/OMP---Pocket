@@ -1,6 +1,6 @@
 import { excerpt, outlineRow } from "./outline.ts";
 import { testRoomLabel } from "./system-copy.ts";
-import { localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
+import { isEnglish, localizedLabels, quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, glyph, toast } from "./render.ts";
 import { waitsFor, waitWord } from "./brief.ts";
 import { displayTitle, roomRef, type Organize, type Match } from "../src/shared.ts";
@@ -82,6 +82,13 @@ export function recent(o: {
     busy = false,
     serial = 0,
     summary = "",
+    // Sessions that the host has read for this search, and those still to come. An older host does not say.
+    read = 0,
+    left: number | undefined,
+    // Some records could not be read. The search broke off before its end.
+    skipped = false,
+    failed = false,
+    asking: AbortController | undefined,
     editing = "";
   const marks = () => o.context().catalog.library?.marks ?? {};
   function closeEdit() {
@@ -125,50 +132,105 @@ export function recent(o: {
     void save({ kind: "archive", ref: editing, value: !marks()[editing]?.archived });
   function invalidate() {
     serial++;
+    // The host reads for seconds. It need not go on for a search that nobody waits for.
+    asking?.abort();
+    asking = undefined;
     busy = false;
     hits = [];
     cursor = "";
     summary = "";
+    read = 0;
+    left = undefined;
+    skipped = failed = false;
   }
+  const t = (zh: string, en: string) => (isEnglish() ? en : zh);
+  const progress = () =>
+    left === undefined
+      ? ""
+      : t(`已查 ${read}/${read + left} 个会话`, `${read} of ${read + left} sessions read`);
+  const searching = () => [msg("正在搜索消息正文…"), progress()].filter(Boolean).join(" ");
+  // The host reads for a few seconds with every request. It is asked again without a tap, until a
+  // screenful is found or every session is read.
   async function searchBody(more = false) {
     const q = query.value.trim();
     if (busy || !q || !o.canManage()) return;
     const id = ++serial;
     busy = true;
-    summary = msg("正在搜索消息正文…");
     if (!more) {
       hits = [];
       cursor = "";
+      read = 0;
+      left = undefined;
+      skipped = false;
     }
+    failed = false;
+    summary = searching();
+    const wanted = hits.length + 32,
+      mine = (asking = new AbortController());
     draw();
     try {
-      const data = o.demo
-        ? {
-            matches: o.context().rooms.flatMap((r) => {
-              const x = r.rows.find(
-                (row) => ["phone", "mac", "assistant"].includes(row.role) && fold(row.text).includes(fold(q)),
-              );
-              return x
-                ? [{ ref: roomRef(r) || "d:" + r.id, preview: x.text.slice(0, 118), role: "user", at: x.at }]
-                : [];
-            }),
-            cursor: "",
-            omitted: 0,
-          }
-        : await o.send({ op: "search", query: q, cursor });
-      if (serial !== id || !o.canManage()) return;
-      hits.push(...data.matches);
-      cursor = data.cursor;
-      summary = quantity(hits.length, " 条会话") + (data.omitted ? msg(" · 部分记录不可读取") : "");
+      for (let round = 0; ; round++) {
+        const data = await page(q, mine.signal);
+        if (serial !== id || !o.canManage()) return;
+        hits.push(...data.matches);
+        cursor = data.cursor;
+        skipped ||= !!data.omitted;
+        if (typeof data.rest === "number") {
+          read += data.done ?? 0;
+          left = data.rest;
+        }
+        if (!cursor || hits.length >= wanted || round >= 63 || o.context().offline) break;
+        summary = searching();
+        draw();
+      }
+      summary =
+        (hits.length
+          ? quantity(hits.length, " 条会话")
+          : cursor
+            ? t("还没有找到。", "Nothing found yet.")
+            : left === undefined
+              ? t("没有找到。", "Nothing found.")
+              : t(`没有找到。已查全部 ${read} 个会话。`, `Nothing found. All ${read} sessions were read.`)) +
+        (skipped ? msg(" · 部分记录不可读取") : "");
       if (more) limit += 32;
-    } catch {
-      if (id === serial) summary = msg("搜索未完成。请稍后重试。");
+    } catch (e) {
+      if (id === serial) {
+        // The host no longer knows where this search was. It can only begin again.
+        if ((e as Error)?.message === "stale") cursor = "";
+        failed = true;
+        summary = msg("搜索未完成。请稍后重试。");
+      }
     } finally {
       if (serial === id) {
         busy = false;
         draw();
       }
     }
+  }
+  async function page(
+    q: string,
+    signal: AbortSignal,
+  ): Promise<{
+    matches: Match[];
+    cursor: string;
+    omitted: number;
+    done?: number;
+    rest?: number;
+  }> {
+    return o.demo
+      ? {
+          matches: o.context().rooms.flatMap((r) => {
+            const x = r.rows.find(
+              (row) => ["phone", "mac", "assistant"].includes(row.role) && fold(row.text).includes(fold(q)),
+            );
+            return x
+              ? [{ ref: roomRef(r) || "d:" + r.id, preview: x.text.slice(0, 118), role: "user", at: x.at }]
+              : [];
+          }),
+          cursor: "",
+          omitted: 0,
+        }
+      : await o.send({ op: "search", query: q, cursor }, signal);
   }
   function mode(which: string) {
     tab = which;
@@ -467,8 +529,15 @@ export function recent(o: {
                   : msg("还没有会话。"),
         ),
       );
-    if (tab === "body" && cursor) {
-      const more = el("button", "moreRecords", msg("继续搜索"));
+    // With results in view, a search that broke off still has to say so.
+    if (tab === "body" && failed && total) fragment.append(el("p", "no", summary));
+    // While it reads on, the results that are there stay in view and this line says how far it is.
+    if (tab === "body" && cursor && (total || !busy)) {
+      const more = el(
+        "button",
+        "moreRecords",
+        busy ? searching() : [msg("继续搜索"), progress()].filter(Boolean).join(" · "),
+      );
       more.disabled = busy;
       more.onclick = () => void searchBody(true);
       fragment.append(more);

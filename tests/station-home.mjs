@@ -169,7 +169,8 @@ for (const [name, engine] of Object.entries({ webkit, chromium })) {
         await nav("home").tap();
         console.log(name, width, "PASS project hub split breakpoint, question, receipt and Home pin");
         await ui.locator('[data-mode="actions"]').tap();
-        assert.equal(await ui.locator(".mc-row").count(), 5);
+        // Five of OMP and five of Codex.
+        assert.equal(await ui.locator(".mc-row").count(), 10);
         const asking = ui.locator(".mc-row.mc-asks");
         assert.equal(await asking.count(), 1);
         assert.match(await asking.innerText(), en ? /Release notes[^]*Reply needed/ : /发布说明[^]*等你回复/);

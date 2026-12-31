@@ -2,6 +2,10 @@ import { KnowledgeAccess, knowledge, publicDirectory } from "./knowledge.ts";
 import type { Client } from "./collab.ts";
 import type { Diagnostics } from "./shared.ts";
 import { version } from "../package.json";
+// Whether Pocket looks at Codex on this computer, and whether it can. Every device gets this. Why it
+// cannot is told on this computer only: by GET /state on the control socket and by the notes for the menu.
+export type CodexHealth = { on: boolean; readable?: boolean };
+export type Health = Diagnostics & { codex?: CodexHealth };
 export async function ompVersion(c: Client) {
   try {
     const p = Bun.spawn([c.binary, "--version"], {
@@ -96,7 +100,7 @@ export class Check {
       skills: string[];
       sessionOnly?: true;
     }>,
-    base: Pick<Diagnostics, "mode" | "awake" | "keepAwake" | "error">,
+    base: Pick<Health, "mode" | "awake" | "keepAwake" | "error" | "codex">,
   ) {
     const [omp, raw] = await Promise.all([ompVersion(c), summary().catch(() => undefined)]);
     // Recheck the independent service before returning even cached status.
@@ -114,7 +118,7 @@ export class Check {
     const diagnosis = remote && config && this.last ? await this.last.data : undefined;
     const visible = config && this.access.probeClient()?.stamp === config.stamp;
     const shown = info && !visible ? publicDirectory(info) : info;
-    const result: Diagnostics = {
+    const result: Health = {
       version,
       omp,
       commands: shown?.commands ?? [],
@@ -123,6 +127,7 @@ export class Check {
       ...(shown?.sessionOnly ? { sessionOnly: true as const } : {}),
       ...base,
       ...(visible ? { searchTitle: knowledge.title, ...diagnosis } : {}),
+      ...(this.access.outdated ? { searchOutdated: true as const } : {}),
     };
     return result;
   }

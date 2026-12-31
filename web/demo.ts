@@ -7,6 +7,7 @@ import { toast } from "./render.ts";
 import { applyQueueEdit, maxHeld, type QueueView } from "../src/turns.ts";
 import { roomRef, type LibraryView } from "../src/shared.ts";
 import { parseLine, type CmdReply } from "../src/commands.ts";
+import type { WaitingItem } from "../src/waiting-types.ts";
 import { createUI, type Send, type Room } from "./ui.ts";
 const now = Date.now();
 function base(id: string, alias: string, view = false): Room {
@@ -234,6 +235,13 @@ onLanguageChange(() => {
     });
   });
   desktops.forEach((d, i) => (d.alias = next.desktops[i].alias));
+  if (demoTransfers?.waiting) {
+    const translated = codexSamples();
+    for (const w of demoTransfers.waiting) {
+      const { name, line, ask } = translated.find((x) => x.key === w.key) ?? w;
+      Object.assign(w, { name, line, ask });
+    }
+  }
   samples.set("sample", msg("移动端示例"));
   if (samples.has("import")) samples.set("import", msg("样本导入"));
 });
@@ -394,6 +402,35 @@ const sheetId = crypto.randomUUID(),
   patchId = crypto.randomUUID();
 const questions = new Map<string, { title: string; kind: "editor" | "select" }>();
 let startedInbox = false;
+// Sessions of Codex in every state, as a computer that watches it would send them: those that nobody
+// has seen first. None of it comes from a real project.
+function codexSamples(): WaitingItem[] {
+  const row = (n: number, state: WaitingItem["state"], minutes: number, seen: boolean, name: string) => ({
+    key: "00000000-0000-4000-8000-" + String(n).padStart(12, "0"),
+    source: "codex" as const,
+    canReply: false,
+    at: now - minutes * 60000,
+    name,
+    state,
+    seen,
+  });
+  return [
+    {
+      ...row(1, "question", 6, false, msg("旧照片归档")),
+      line: msg("两个文件夹里有 38 张重复的照片。"),
+      ask: msg("只留较大的那一张吗？"),
+    },
+    {
+      ...row(2, "finished", 42, false, msg("社区图书角借还登记表与逾期提醒草稿的整理和核对")),
+      line: msg(
+        "登记表里 214 条借还记录都对上了，其中 9 本逾期超过两周，已经按楼栋分好组，提醒的草稿放在同一个文件夹，没有发出去。还有 3 本找不到借阅人，门牌号也对不上。",
+      ),
+    },
+    { ...row(3, "failed", 95, false, msg("阳台浇水计时")), line: msg("缺少温度传感器的读数，没有算完。") },
+    { ...row(4, "queued", 130, true, msg("菜谱换算成两人份")) },
+    { ...row(5, "finished", 1390, true, ""), line: msg("周末的骑行路线排好了，全程 46 公里。") },
+  ];
+}
 document.addEventListener("demo-inbox", (event) => {
   if (startedInbox) {
     toast(msg("刷新离线演示可重置示例任务。"));
@@ -402,6 +439,7 @@ document.addEventListener("demo-inbox", (event) => {
   const book = (event as CustomEvent<LibraryView>).detail;
   demoTransfers = book;
   startedInbox = true;
+  book.waiting = codexSamples();
   for (const [s, project, alias, title, kind] of [
     [a, msg("样本导入"), msg("日期补齐"), msg("A03、A07 缺少日期，导入时如何处理？"), "editor"],
     [b, "OMP Pocket", msg("适配复测"), msg("先在哪台设备上复测？"), "select"],

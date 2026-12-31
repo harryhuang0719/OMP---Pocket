@@ -57,7 +57,7 @@ function hostMessage(source: Message, text: string) {
   if (isEnglish() && source === "连接我的 Mac") return "Connect to " + host;
   if (isEnglish() && source === "连接你的 Mac") return "Connect to " + host;
   if (isEnglish() && source === "连接 Mac") return "Connect to " + host;
-  return text.replace(/\byour Mac\b/g, "your " + host + " host").replace(/\bMac\b/g, host);
+  return text.replace(/\b([Yy]our) Mac\b/g, "$1 " + host + " host").replace(/\bMac\b/g, host);
 }
 export const msg = (source: Message): string => hostMessage(source, isEnglish() ? english[source] : source);
 // Only use with Pocket's own static HTML, command metadata and fixed labels.

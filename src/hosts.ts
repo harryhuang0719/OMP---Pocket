@@ -183,5 +183,6 @@ export function board(
     recoverable: control ? recoverable : 0,
     alerts: control ? alerts : 0,
     issue: control && issue,
+    ...(control ? desk.waits.forDevices() : {}),
   };
 }

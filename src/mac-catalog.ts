@@ -49,12 +49,14 @@ import { privateFolder } from "./workspace.ts";
 import { launchArgs, type Project } from "./projects.ts";
 import { checkLease, createMacJournal, createProjectJournal, type MacPicker } from "./native-picker.ts";
 import type { MacRecord } from "./commands.ts";
+import type { OmpWindows } from "./waiting-omp.ts";
 
 type Saved = {
   id: string;
   file: string;
   cwd: string;
   alias: string;
+  title?: string; // As it was given, not yet fit for a list.
   project: string;
   last: number;
   missing: boolean;
@@ -113,7 +115,8 @@ function readSaved(file: string): Saved | undefined {
       missing = !statSync(requested).isDirectory();
     } catch {}
     const project = clean(basename(requested), 32) || hostLabel();
-    const label = clean(meta.title) || clean(header.title);
+    const title = [meta.title, header.title].find((t) => clean(t)),
+      label = clean(title);
     const stamp = new Date(st.mtimeMs);
     const fmt = (n: number) => String(n).padStart(2, "0");
     return {
@@ -122,6 +125,7 @@ function readSaved(file: string): Saved | undefined {
       cwd: requested,
       missing,
       project,
+      title,
       alias:
         label ||
         project +
@@ -140,7 +144,8 @@ function readSaved(file: string): Saved | undefined {
   }
 }
 // The last part of a conversation file, one JSON text per line.
-function journalTail(file: string, expected: number) {
+export const tailBytes = 384 * 1024;
+export function journalTail(file: string, expected: number, most = tailBytes) {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const st = fstatSync(fd);
@@ -149,7 +154,7 @@ function journalTail(file: string, expected: number) {
       409,
       "stale",
     );
-    const start = Math.max(0, st.size - 384 * 1024);
+    const start = Math.max(0, st.size - most);
     const bytes = Buffer.alloc(st.size - start);
     const lines = bytes
       .subarray(0, readSync(fd, bytes, 0, bytes.length, start))
@@ -161,11 +166,29 @@ function journalTail(file: string, expected: number) {
     closeSync(fd);
   }
 }
-export function savedSessions(agent: string) {
+// The folder is there, and what is in it may not be read. `missing`: nor may the conversation of one
+// of these sessions, which is there by its name. A folder that cannot be looked into may hold it.
+function refused(agent: string, missing?: ReadonlySet<string>) {
+  const dir = join(agent, "sessions");
+  if (!existsSync(dir)) return false;
+  if (!(goodDir(agent) && goodDir(dir))) return true;
+  if (!missing) return false;
+  return readdirSync(dir, { withFileTypes: true }).some((bucket) => {
+    try {
+      return bucket.isDirectory() && readdirSync(join(dir, bucket.name)).some((n) => missing.has(idIn(n)));
+    } catch {
+      return true;
+    }
+  });
+}
+// The name of a conversation file ends with the id of its session.
+const idIn = (name: string) => (name.endsWith(".jsonl") ? name.slice(-42, -6) : "");
+// `wanted`: only the files of these sessions are opened.
+export function savedSessions(agent: string, wanted?: ReadonlySet<string>) {
   const dir = join(agent, "sessions");
   const entries = new Map<string, Saved>(),
     duplicate = new Set<string>();
-  if (!existsSync(dir) || !goodDir(agent) || !goodDir(dir)) return entries;
+  if (!existsSync(dir) || refused(agent)) return entries;
   for (const bucket of readdirSync(dir, { withFileTypes: true })) {
     if (!bucket.isDirectory() || bucket.name.startsWith(".")) continue;
     const project = join(dir, bucket.name);
@@ -173,6 +196,7 @@ export function savedSessions(agent: string) {
       if (!goodDir(project)) continue;
       for (const f of readdirSync(project, { withFileTypes: true })) {
         if (!f.isFile() || f.name.startsWith(".") || !f.name.endsWith(".jsonl")) continue;
+        if (wanted && !wanted.has(idIn(f.name))) continue;
         try {
           const record = readSaved(join(project, f.name));
           if (!record || duplicate.has(record.id)) continue;
@@ -576,12 +600,15 @@ export class MacCatalog {
     if (!this.b.pending() && !this.connected.size) return [];
     const owners = clients(Number(new URL(this.b.relay).port));
     if (!owners.size) return [];
-    return hosts(this.cfg.client).filter(
-      (h) =>
-        owners.has(h.pid) &&
-        h.pid !== this.cfg.ignore() &&
-        validId.test(h.sessionId) &&
-        (h.access === "view" || h.access === "control"),
+    return hosts(this.cfg.client).filter((h) => this.shares(h, owners));
+  }
+  // It is connected to this Pocket and lets it read along.
+  private shares(h: Host, owners: ReadonlySet<number>) {
+    return (
+      owners.has(h.pid) &&
+      h.pid !== this.cfg.ignore() &&
+      validId.test(h.sessionId) &&
+      (h.access === "view" || h.access === "control")
     );
   }
   private async held(ids: string[]) {
@@ -859,6 +886,75 @@ export class MacCatalog {
         !this.connected.get(h.sessionId)?.live,
     );
   }
+  // The relay knows by its connections whether any OMP is there. A session that has ended has none.
+  private anyone() {
+    return !this.closed && (this.b.pending() > 0 || [...this.connected.values()].some((s) => !s.ended));
+  }
+  // Every window that shares itself with this Pocket, linked or not, with the file of its conversation.
+  // An error is an empty list that says why.
+  async shared(): Promise<OmpWindows> {
+    if (!this.anyone()) return [];
+    try {
+      const { at, hosts: windows } = await this.present(),
+        files = this.filesOf(windows),
+        ids = new Set(windows.map((w) => w.sessionId));
+      requireThat(files.size || !ids.size || !refused(this.cfg.agent, ids), 403, "folder");
+      return windows.flatMap(({ sessionId: id, sessionName, cwd, access, inputRequired }) => {
+        const saved = files.get(id);
+        if (!saved) return [];
+        const { file } = saved,
+          title = sessionName || saved.title,
+          folder = basename(cwd ?? saved.cwd),
+          // What OMP has written since then may be the answer. Its next list says whether a form is open.
+          asks = inputRequired === true && Math.floor(saved.last) <= at;
+        return [{ id, file, title, folder, access, ...(asks ? { asks } : {}) }];
+      });
+    } catch (e) {
+      // The last window may have been closed while it was looked for.
+      if (!this.anyone()) return [];
+      return Object.assign([], { unreadable: e instanceof Fault ? e.code : "failed" });
+    }
+  }
+  // Only a file that is new or has changed is opened.
+  private files = new Map<string, Saved>();
+  private filesOf(windows: Host[]) {
+    const found = new Map<string, Saved>(),
+      rest = new Set<string>();
+    for (const { sessionId: id } of windows) {
+      const saved = this.files.get(id);
+      if (saved && lstatSync(saved.file, { throwIfNoEntry: false })?.mtimeMs === saved.last)
+        found.set(id, saved);
+      else rest.add(id);
+    }
+    if (rest.size) for (const [id, saved] of savedSessions(this.cfg.agent, rest)) found.set(id, saved);
+    return (this.files = found);
+  }
+  // Asking costs two processes, and one of them is OMP. So an answer serves for half a minute, and for
+  // two when the next one fails, as long as no window came or went. OMP is in its own list only a
+  // moment after it has connected. `at`: when OMP was asked.
+  private listed?: { at: number; hosts: Host[] };
+  private moved = 0;
+  private unwatch?: () => void;
+  private async present() {
+    const at = time();
+    if (!this.unwatch) {
+      this.moved = at;
+      this.unwatch = this.b.watchHosts(() => (this.moved = time()));
+    }
+    this.moved = Math.min(this.moved, at); // The clock may have been set back.
+    const last = this.listed,
+      holds = (ms: number) => !!last && last.at - this.moved >= 10_000 && Math.abs(at - last.at) < ms;
+    if (holds(30_000)) return last!;
+    try {
+      const signal = AbortSignal.timeout(6000),
+        port = Number(new URL(this.b.relay).port),
+        [owners, all] = await Promise.all([peerPids(port, signal), sharedHosts(this.cfg.client, signal)]);
+      return (this.listed = { at, hosts: all.filter((h) => this.shares(h, owners)) });
+    } catch (e) {
+      if (holds(120_000)) return last!;
+      throw e;
+    }
+  }
   // Join one of them. connect() checks again that it is the same window with the same access.
   rejoin(host: Host) {
     return this.connect(host.sessionId.slice(0, 13).toLowerCase(), () => !this.closed, false, host);
@@ -982,6 +1078,7 @@ export class MacCatalog {
   }
   shutdown() {
     this.closed = true;
+    this.unwatch?.();
     this.connected.clear();
     this.pids.clear();
     this.hostRoots.clear();

@@ -2,6 +2,7 @@
 // this projection is a file path, a process identifier or an execution token.
 import type { Delivery } from "./transfer.ts";
 import type { RoomInfo } from "./session.ts";
+import type { WaitingItem } from "./waiting-types.ts";
 
 export type SessionMark = { pinned?: true; archived?: true; title?: string; auto?: string };
 export type Shortcut = { alias: string; skill: string; instruction: string };
@@ -38,6 +39,9 @@ export type LibraryView = {
   awake: boolean;
   outputs?: Record<string, { at: number; count: number; total: number; stamp: string }>;
   storageIssue?: true;
+  // As HostBoard.waiting and waitingUnreadable, for the list of things to look at on this computer.
+  waiting?: WaitingItem[];
+  waitingUnreadable?: true;
 };
 export type Organize =
   | { kind: "pin" | "archive"; ref: string; value: boolean }
@@ -77,6 +81,8 @@ export type Diagnostics = {
   uptime?: number;
   sessionOnly?: true;
   searchTitle?: string;
+  // A private search is set up on the computer, but its client is a version this Pocket cannot check.
+  searchOutdated?: true;
   version: string;
   omp: string;
   skills?: number;

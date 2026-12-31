@@ -68,6 +68,9 @@ coverage/
 **/.cloudflared/
 **/.ssh/
 **/.omp/
+**/.codex/
+**/codex.json
+**/codex-send.enabled
 **/*.keychain*
 **/Pocket-Out/
 **/materials-v1/

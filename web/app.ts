@@ -70,6 +70,27 @@ function announcePresence() {
   }, 85);
 }
 const ui = createUI(submit, () => void end(true), false, announcePresence, submit);
+// Something was opened over the conversation or closed again. The computer hears of it at once: the answer
+// that is under way can take eight seconds, and a look at the conversation is shorter than that.
+let tell = () => {},
+  tellTimer = 0,
+  over = ui.covered();
+if (daily) {
+  const changed = () => {
+    if (over === ui.covered()) return;
+    over = !over;
+    clearTimeout(tellTimer);
+    tellTimer = window.setTimeout(() => tell(), 85);
+  };
+  new MutationObserver(changed).observe(document.body, {
+    subtree: true,
+    attributes: true,
+    // "disabled": the button for the next reply, on the page for one reply.
+    attributeFilter: ["open", "inert", "disabled"],
+  });
+  // On a desk another program came in front, or the owner is back in this window.
+  for (const name of ["focus", "blur"]) addEventListener(name, changed);
+}
 let taskLink = daily && /^#task=([0-9a-f-]{36})?$/.test(location.hash) ? location.hash.slice(6) : undefined;
 if (daily)
   navigator.serviceWorker?.addEventListener("message", (e) => {
@@ -300,6 +321,30 @@ async function poll() {
   // Undefined: this host cannot do that.
   let light: boolean | undefined = true;
   let channel = keys;
+  const question = (light?: string) => ({
+    op: "sync",
+    since,
+    ...(keys?.delta
+      ? {
+          marks: marks(rows, version >= 7),
+          ...(cached?.catalogId
+            ? {
+                catalogId: cached.catalogId,
+                ...(version >= 6 ? ui.presence() : {}),
+                ...(version >= 7 ? { cursor, visible: !document.hidden } : {}),
+                ...(version >= able.waiting ? { over: (over = ui.covered()) } : {}),
+              }
+            : {}),
+          ...(light === undefined ? {} : { light }),
+        }
+      : {}),
+  });
+  // Beside the question that waits, which stays as it is: a computer lets only a few of them wait and may
+  // not hear that one was given up. One with `light` never waits. Nobody needs what comes back.
+  tell = () => {
+    if (keys && !stopped && cached?.catalogId && version >= able.waiting)
+      void call(keys, question(ui.wanted() || ""), AbortSignal.timeout(8000)).catch(() => {});
+  };
   while (keys && !stopped) {
     const activeKeys: Keys = keys;
     if (channel !== activeKeys) {
@@ -324,28 +369,7 @@ async function poll() {
     };
     alive();
     try {
-      const result = await call(
-        keys,
-        {
-          op: "sync",
-          since,
-          ...(keys.delta
-            ? {
-                marks: marks(rows, version >= 7),
-                ...(cached?.catalogId
-                  ? {
-                      catalogId: cached.catalogId,
-                      ...(version >= 6 ? ui.presence() : {}),
-                      ...(version >= 7 ? { cursor, visible: !document.hidden } : {}),
-                    }
-                  : {}),
-                ...(light ? { light: taskLink || ui.wanted() } : {}),
-              }
-            : {}),
-        },
-        c.signal,
-        alive,
-      );
+      const result = await call(keys, question(light ? taskLink || ui.wanted() : undefined), c.signal, alive);
       if (stopped || c.signal.aborted) continue;
       const directory = mergeCatalog(cached, result);
       adopted = false;

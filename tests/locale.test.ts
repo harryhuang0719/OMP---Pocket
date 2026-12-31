@@ -48,6 +48,7 @@ test("the notes of an older Pocket on another computer have English copy too", (
 });
 
 import { msg, setHostName, uiLabel } from "../web/locale.ts";
+import { unreadableAt } from "../web/inbox.ts";
 test("host labels update only Pocket controls, never arbitrary titles or command text", () => {
   try {
     setHostName("WSL2");
@@ -58,7 +59,49 @@ test("host labels update only Pocket controls, never arbitrary titles or command
     expect(msg("Mac")).toBe("WSL2");
     setHostName("Linux");
     expect(msg("Mac")).toBe("Linux");
+    expect(unreadableAt()).toBe("Linux 现在读不到 Codex，在 Linux 上运行 ./omp-pocket codex 看原因");
   } finally {
     setHostName("Mac");
   }
+});
+
+test("the rows of Codex speak English on an English page", () => {
+  const page = `
+    globalThis.window = globalThis;
+    Object.defineProperty(navigator, "language", { value: "en-US" });
+    const { answerAt, unreadableAt, waitingWords } = await import("./web/inbox.ts");
+    const { waited } = await import("./web/brief.ts");
+    const { setHostName } = await import("./web/locale.ts");
+    const on = (host) => (setHostName(host), unreadableAt());
+    const row = (state, more) => waitingWords({ state, ...more });
+    console.log(JSON.stringify([
+      row("queued"), row("failed", { line: "No space left." }), row("failed"), row("question"), row("finished"),
+      row("question", { ask: "Which one first?" }),
+      answerAt(), answerAt("Studio"), answerAt("", "queued"), answerAt("Studio", "queued"),
+      unreadableAt(), on("Linux"), on("WSL2"), unreadableAt("Studio"),
+      ...[1435, 1440, 2880].map((minutes) => waited(minutes * 60_000)),
+    ]));`;
+  const run = Bun.spawnSync([process.execPath, "--no-env-file", "-e", page], {
+    cwd: resolve(import.meta.dir, ".."),
+  });
+  expect(run.stderr.toString()).toBe("");
+  expect(JSON.parse(run.stdout.toString())).toEqual([
+    "Queued",
+    "Failed: No space left.",
+    "Failed",
+    "Has a question for you",
+    "Finished",
+    "Which one first?",
+    "Answer in the Codex window on your computer",
+    "Answer in the Codex window on Studio",
+    "Queued. Codex gets to it when this session is open on your computer",
+    "Queued. Codex gets to it when this session is open on Studio",
+    "Your Mac cannot read Codex now. Run ./omp-pocket codex on it to see why",
+    "Your Linux host cannot read Codex now. Run ./omp-pocket codex on it to see why",
+    "Your WSL2 host cannot read Codex now. Run ./omp-pocket codex on it to see why",
+    "Studio cannot read Codex now. Run ./omp-pocket codex on that computer to see why",
+    "23h 55m",
+    "1 day",
+    "2 days",
+  ]);
 });

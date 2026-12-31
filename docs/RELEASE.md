@@ -2,6 +2,40 @@
 
 [中文安装](INSTALL.md) · [English setup](INSTALL.en.md) · [更新与回退](RESTORE.md#更新与回退) · [使用手册](USAGE.md)
 
+## 2.14.0 · 谁在等我 / Who is waiting for me
+
+[安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/OMP-Pocket-2.14.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.0/SHA256SUMS) · [使用说明](USAGE.md#谁在等我) · [更新与回退](RESTORE.md#更新与回退)
+
+- Mac 菜单栏图标旁边多了一个数字，写着有几个会话停下来等你、你还没看过。点开菜单，最上面的「在等你」写着是哪个会话、过了多久，还有它问你的话或回复的开头。这要用可选的菜单栏程序。OMP 的窗口要连着 Pocket，主机也要允许列出 Mac 历史，新安装默认没有允许。[在菜单里看](USAGE.md#谁在等我)
+- 你在电脑终端里用 Codex 开的会话也可以列进来。Pocket 默认不读 Codex，在终端执行 `./omp-pocket codex on` 打开，`./omp-pocket codex off` 关闭。Pocket 自己不改 Codex 文件夹里的任何东西。Codex 做到一半等你批准时，这里看不到。[把 Codex 算进来](USAGE.md#把-codex-算进来) · [读什么、不读什么](../SECURITY.md#读取-codex)
+- 让 Pocket 读 Codex 以后，手机的工作台和 `/tasks` 里多一组「Codex」。手机上只能看，不发通知，回话仍在电脑上的 Codex 窗口里。「全部标为已看」也管这一组。
+- 在菜单里显示过，或者在手机上停留 3 秒，就算看过，数字跟着减少。看过的还在列表里，颜色变淡。[什么时候算看过](USAGE.md#什么时候算看过)
+- 读不到 OMP 或 Codex 时，菜单里会写明原因，不会当成没有会话在等。[怎么处理](USAGE.md#写着读不了或读不到时)
+
+**更新后做一次**　每台设备都从原图标进入，点会话标题，在详情底部刷新。不用重新配对。装了菜单栏程序的，还要[另外构建并替换](RESTORE.md#更新菜单栏程序)，数字才会出现。更新前已经写完的会话都算看过，所以开始时没有数字。还在用 Bun 1.4.5 以前的版本时，先更新 Bun。
+
+**验证范围**　整套测试在 Mac 和 Ubuntu 22.04、24.04、26.04（arm64 虚拟机）上通过，用的是真实的 OMP，Mac 上是 19.9.1，Ubuntu 上是 19.6.1。从 2.12.0、2.10.0 和 2.9.2 升级、退回也演练过。读 Codex 用的是按它的格式生成的记录，在 Mac 和这三个 Ubuntu 版本上都跑过，没有在日常使用的 Codex 上试过。菜单在测试里只画成图片，没有在真实屏幕上看过，读屏软件也没有试。这一版还没有在真机上用过。苹果真实的推送服务、WSL2 和 x86_64 的 Linux 没有验证。
+
+- A number beside the icon in the Mac menu bar says how many sessions have stopped and wait for you that you haven't seen yet. **Waiting for you** at the top of the menu shows which sessions they are, how long ago they stopped, and their question or the start of the reply. This needs the optional menu bar app. OMP windows are listed when they are connected to Pocket and session discovery is on. It is off after a fresh install. [In the menu](WORKSPACE.en.md#who-is-waiting-for-me)
+- Sessions that you started with Codex in a terminal on the same computer can be in the list as well. Pocket doesn't read Codex by default. `./omp-pocket codex on` in a terminal switches this on, and `./omp-pocket codex off` switches it off. Pocket itself changes nothing in the Codex folder. Pocket can't tell when Codex stops halfway for an approval. [Add Codex](WORKSPACE.en.md#add-codex) · [What Pocket reads](../SECURITY.md#reading-codex)
+- Once Pocket reads Codex, Home on your phone and `/tasks` have a **Codex** group. You can look at it there, without alerts, and answer in the Codex window on the computer. **Mark all caught up** includes it.
+- A session counts as seen once the menu has shown it or it was in view on your phone for three seconds, and the number goes down. It stays in the list, dimmed. [What counts as seen](WORKSPACE.en.md#what-counts-as-seen)
+- If OMP or Codex can't be read, the menu says why, so it doesn't look as if nobody were waiting. [What to do](WORKSPACE.en.md#when-it-cannot-be-read)
+
+**Once after the update.** On each device, open Pocket from the original icon, tap the session title and refresh at the bottom of the details. You don’t need to pair again. If you use the menu bar app, [build and replace it separately](INSTALL.en.md#the-menu-bar-app). The number appears only then. Sessions that finished before the update count as seen, so there is no number at first. If you still have a Bun older than 1.4.5, update Bun first.
+
+**What was tested.** The full test suite passed with the real OMP on a Mac (19.9.1) and on Ubuntu 22.04, 24.04 and 26.04 in arm64 virtual machines (19.6.1). Updating from 2.12.0, 2.10.0 and 2.9.2 and going back were rehearsed too. Reading Codex was tested with records generated in its format, on the Mac and on those three Ubuntu versions, not with a Codex in daily use. The tests only draw the menu as a picture: nobody has looked at it on a real screen or tried it with a screen reader. This version has not been tried on real devices. Apple's real push service, WSL2 and x86_64 Linux are not verified.
+
+## 2.13.0 · 搜索一次查完，短回复点一下 / Search in one go, short answers in one tap（随 2.14.0 发布 / Released with 2.14.0）
+
+- 搜索会话正文不用再反复点「继续搜索」。以前每次只查 32 MB，没找到就显示「0 条会话」。现在自动查完全部会话，页面写明已经查了多少个。结果超过 32 条时才需要点「继续搜索」。[搜索正文](USAGE.md#整理与搜索会话)
+- OMP 做完、等你说话时，最后一条回复下面有「可以，开始吧」「继续」「可以」「批准」。点一下把这句话填进输入框，你再点发送。再点一次同一个按钮就取消。Pocket 不会替你发出。[短回复](USAGE.md#在手机回答-omp)
+
+<!-- -->
+
+- A search through your conversations no longer needs **Keep searching** again and again. A request used to read 32 MB and then show “0 sessions”. Now Pocket reads every session by itself and says how many it has read. You tap **Keep searching** only when there are more than 32 results. [Search](WORKSPACE.en.md#home-and-the-terminal)
+- When OMP has finished and waits for you, the last reply has **Yes, go ahead**, **Continue**, **OK** and **Approve** under it. One tap puts the words into the field, and you tap Send. A second tap on the same answer takes them out. Pocket never sends them for you. [Short answers](WORKSPACE.en.md#home-and-the-terminal)
+
 ## 2.12.0 · 几台设备一起用，待处理一键看完 / Several devices at once, Pending in one tap
 
 [安装 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/OMP-Pocket-2.12.0.zip) · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.12.0/SHA256SUMS) · [使用说明](USAGE.md#iphone-和-ipad-同时在线) · [更新与回退](RESTORE.md#更新与回退)

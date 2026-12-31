@@ -44,6 +44,9 @@ Open a question or result from Home. Use **Next** to move through the current li
 - **Terminal** is the icon at the top right. The shortcut bar keeps slash, Tab, arrows and Esc. Use `/home` to return, `/tasks` for this computer’s tasks and `/close` to close an idle Pocket window. If background work is still running there, Pocket tells you first. Terminals you started yourself stay open.
 - **One task only.** In a native window launched by Pocket, tap progress or use `/close` → **Close after this task succeeds**. This is off by default. Return to Home, switch sessions or leave the page. Pocket waits for a saved result and no viewers, drafts, transfers or pending input. With background work left, it waits until that ends. A reply that ends with a question keeps the window. Use `/close` to cancel. Failure, interruption, another turn, removing the device that chose it or a service restart cancels the choice. Notifications and ordinary idle cleanup stay as configured. Check `/tasks` for results and `/resume` for history.
 
+- **Search** with `/search words`, or tap the clock, then **Text**. Pocket looks through your own messages and the final replies of the sessions you may open, and reads every session by itself. A line says how many it has read. Tap **Keep searching** only when there are more than 32 results.
+- **Short answers** appear under the last reply when OMP has finished and waits for you: **Yes, go ahead**, **Continue**, **OK** and **Approve**. One tap puts the words into the field, and you tap Send. A second tap takes them out. They stay away while OMP works or asks a question, and while the field holds your own words.
+
 **Diagrams** appear in place as soon as OMP finishes an `svg`, `mermaid` or `mmd` block. Tap to zoom and tap again to fit. Choose **Source** to inspect the code. Copy code always takes the original source. Rendering stays on your device. Unsupported or unsafe content stays as code. If a diagram extends beyond the initial preview, choose **Load full reply**. Send “Diagram example” in the offline terminal to try it.
 
 **Full screen**: Tap the expand button at the bottom right of a diagram. Pinch to zoom, drag to pan, or double-tap a detail to zoom in and again to reset. **Fit width** starts at the top of a tall diagram. Tap the percentage for actual size, **Fit** for the whole diagram, or **Done** to return to the conversation. Keyboard: `+` and `-` zoom, arrows pan, `0` fits, `1` restores actual size and `Esc` closes.
@@ -66,6 +69,67 @@ A trusted page retries on foreground or network return. After a host restart it 
 ## Finished tasks
 
 Tap a finished task or its alert. If the session is open, still ends with that result and there is no file or code change to show, you go straight to the start of that reply. Otherwise the saved result opens.
+
+## Who is waiting for me
+
+With several sessions open, you don't have to go through the windows to find the one that has finished and waits for you. The number beside the icon in the Mac menu bar says how many you haven't seen yet. Open the menu to see which sessions they are, how long ago they stopped and what they say. OMP windows and Codex on the same computer share one list. Pocket reads Codex only after you [tell it to](#add-codex).
+
+**What counts as waiting.** A session that finished, asked you something, needs your approval or failed, as long as you haven't dealt with it. One that is still working doesn't count, and neither does one that you stopped yourself. When Codex stops halfway for an approval or a choice, Pocket can't see that and doesn't list it.
+
+**In the menu.** Click the OMP icon in the menu bar. **Waiting for you** is at the top. When there is nothing to show, the menu has no such section. Each session takes two lines. The first has **OMP** or **Codex**, the name of the session and how long ago it stopped. The second has its question or the start of the reply. A failed one starts with **Failed**. The reason is in the session itself. Those you haven't seen come first, and the others are dimmed. Clicking a row does nothing. Answer in the session itself.
+
+The number counts only what you haven't seen and goes away when you have seen everything. It is updated about every 20 seconds. The menu lists up to eight at a time and sums up the rest, such as “3 more”. Any of those that you haven't seen are listed when you open the menu again. Pocket first reads the OMP windows about 20 seconds after it starts, so they join the number a little later. It links them again one after the other, so in the first minute or two the number can be higher by one or a few. It usually falls back by itself.
+
+The menu bar app is [installed and updated](INSTALL.en.md#the-menu-bar-app) separately from Pocket. An older one shows no number.
+
+**Which OMP windows are listed.** Session discovery has to be on, and the window has to be connected to this Pocket: with the command from `/attach`, through automatic sharing, or because Pocket opened it. It counts even if you never opened it on your phone. Discovery is off after a fresh install, so the menu shows none from OMP. To turn it on, stop Pocket, run `./omp-pocket setup`, answer `y` to “List live and saved Mac sessions?” and start Pocket again. Paired devices can then also preview the saved sessions of this Mac and resume them with its permissions. An installation for a private network can't change this, so its menu lists Codex only. Sessions in the separate workspace are not in the menu either. Look for them under **To do** on your phone.
+
+### Add Codex
+
+Pocket doesn't read Codex unless you say so. To let it, run the first command below in Terminal, in the `~/omp-pocket` folder. A running service notices within half a minute, without a restart.
+
+| Command | What it does |
+| --- | --- |
+| `./omp-pocket codex on` | Switches it on and says which folder Pocket reads, what it reads and what it doesn't. The folder is `~/.codex`, or the one in `CODEX_HOME` if you set that |
+| `./omp-pocket codex` | Shows whether it is on, whether Codex can be read, how many sessions wait for you in all and how many of them you haven't seen |
+| `./omp-pocket codex off` | Switches it off. The Codex sessions leave the lists within half a minute |
+
+Pocket reads the short name of a session, its state, whether a message is queued, its last reply and when that was finished. It doesn't read the history of the conversation, with one exception that the [security page](../SECURITY.md#reading-codex) explains. Pocket itself changes nothing in the Codex folder.
+
+**When Codex keeps its records elsewhere.** If `CODEX_SQLITE_HOME` in that terminal points to another folder, `./omp-pocket codex on` doesn't switch it on and says why. If the place was changed in Codex's own configuration, Pocket can't tell. New sessions then never show, or Pocket keeps saying that a file is missing.
+
+**Which sessions are listed.** Those that you started with Codex in a terminal and used in the past seven days. Sessions started anywhere else, such as in an editor panel, are left out. So are archived sessions, subagents and sessions run by a program. A session is listed 20 seconds after it finished at the earliest, and not at all if it went on by itself in that time. The menu can take up to about a minute. If you already queued the next message in Codex, it reads **Queued** and isn't in the number.
+
+**On your phone.** On a paired device, Home has a **Codex** group under **All** and **To do**. `/tasks` has it under **Pending**. It holds up to 12 sessions, each with its name, its state, and its question or the start of the reply. It is there only when there is something to show. Tap one and Pocket says **Answer in the Codex window on your computer**, or for one that reads **Queued**: **Queued. Codex gets to it when this session is open on your computer**. You can't answer from the phone, and Codex sends no alerts to it. The Home of another computer that you have allowed shows these sessions too and names this computer when you tap one.
+
+Codex sessions that you haven't seen are part of the number at **To do**, up to 12 of them. That number also counts other items and results from OMP that you haven't opened, so it can be higher than the one in the menu bar. Questions and results from OMP stay where they were. The offline demo has the group too, on Home and in `/tasks`.
+
+### What counts as seen
+
+This is about the number in the menu bar and the **Codex** group. Looking at an OMP session in the menu changes neither **Pending** on your phone nor its alerts.
+
+- Anything the menu has shown.
+- An OMP session that you open on a paired device and keep in front for three seconds. Opening or ticking its latest result counts too. A question that pops up covers the session: it counts once you answer it, or tap **Later** and are back in the session.
+- A Codex session that is in view on your phone for three seconds, or that you read in the Codex window itself.
+- Everything you clear with **Mark all caught up**, including Codex. **Undo** takes that back, except for what you have seen in the menu or in the session itself. If Pocket was restarted in between, those come back as well.
+
+If you only read a reply in the OMP window on the Mac, Pocket doesn't know. The number still counts it until you open the menu, answer in that session or close the window. What you see on another computer's Home doesn't count as seen on this one.
+
+What you have seen stays in the list until you answer, close the OMP window or 24 hours have passed since it finished. What you haven't seen stays for up to seven days. A background window that Pocket started or restored is [closed after five idle minutes](STATUS.en.md#can-i-free-memory-from-the-phone) by default, unless its reply ends with a question. That is like closing the window yourself: the session leaves the menu, seen or not, and its result stays under **To do** on your phone. Everything that was finished when Pocket first looked counts as seen, so there is no number right after an update or right after you add Codex.
+
+### When it cannot be read
+
+When Pocket can't read something, it says so. It doesn't look as if nobody were waiting. The phone says **Your Mac cannot read Codex now. Run `./omp-pocket codex` on it to see why**. For a Linux or WSL2 host it says **Your Linux host** or **Your WSL2 host** instead. The reason itself is shown on the computer only and not sent to the phone. The menu has it after **Codex cannot be read:**, and `./omp-pocket codex` gives it in full, along with where the Codex folder is.
+
+Most reasons say what to do. Where one tells you to use `chmod go-w`, add the path of that file or folder, such as `chmod go-w ~/.codex/state_5.sqlite`. Three of them need a few more words.
+
+| The reason in `./omp-pocket codex` | What to do |
+| --- | --- |
+| A file **is a link, and Pocket does not follow links**, **is not a plain file** or **belongs to another user** | Pocket reads only plain files of your own in the Codex folder. Quit Codex first. Then put the file itself in place of the link, or make yourself its owner again. Move away what is not a plain file and open Codex once |
+| **update Pocket and Codex** or **Codex has moved to** another file | Most likely an update of Codex has changed how it keeps its records, in a way that this version of Pocket doesn't know. Look for a [newer Pocket](#upgrade-and-roll-back). If there is none, you can use `./omp-pocket codex off`. Pocket reads the records of Codex 0.180.0. An older Codex may not work either and needs an update |
+| **it took too long, Pocket tries again within ten minutes** | Nothing. Reading usually takes only a moment. Last time it still hadn't worked after a few seconds, so Pocket pauses to keep from getting stuck itself. Until then it lists no Codex sessions |
+
+After **OMP cannot be read:** the menu says what to do as well, and Pocket keeps trying. If the line stays, run `./omp-pocket doctor` to see whether your version of OMP has been tested. **Cannot be read right now** on its own means that the Pocket service did not answer. Check it with `./omp-pocket status`.
 
 ## Several devices at once
 
@@ -90,7 +154,7 @@ Pair up to four browsers and use them side by side. No device signs another one 
 - A computer that still runs Pocket 2.11 or older lets one device act at a time. Open `/tasks` and tap **Use this device instead**, or update that computer.
 - `./omp-pocket devices` lists the devices and which of them are connected. `./omp-pocket revoke DEVICE_ID` removes one, together with the messages it still had in a queue. The others go on.
 
-**Clear Pending with one tap.** Open `/tasks` and tap **Mark all caught up**. New results and replies that end with a question leave the list. Questions and approvals that OMP waits for stay, and so do paused queues. **Undo** in the same place brings everything back.
+**Clear Pending with one tap.** Open `/tasks` and tap **Mark all caught up**. New results and replies that end with a question leave the list. Questions and approvals that OMP waits for stay, and so do paused queues. The sessions of [Codex](#add-codex) count as seen too but stay in the list. **Undo** in the same place brings them back. With more than 12 Codex sessions that you haven't seen, the next ones move up at once and there is no **Undo**.
 
 ## When OMP is closed
 
@@ -127,7 +191,7 @@ Only **Transcribe** sends encrypted audio to that computer for offline recogniti
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.12.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.14.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

@@ -178,6 +178,7 @@ class Machine:
     python: tuple = tuple(sys.version_info[:3])
     executable: str = sys.executable
     umask: Optional[int] = field(default_factory=shell_umask)
+    ask: Optional[Callable[[], Optional[dict]]] = None
 
     def find(self, name: str) -> Optional[str]:
         which = self.which or (lambda n: shutil.which(n, path=selfhost.service_path("linux")))
@@ -603,6 +604,10 @@ def check_mcp(m: Machine) -> Iterator[str]:
         )
 
 
+def check_codex(m: Machine) -> Iterator[str]:
+    yield selfhost.codex_line(m.ask, m.home / selfhost.PROFILE_DIR)
+
+
 def check_windows_drive(m: Machine) -> Iterator[str]:
     if any(re.match(r"/mnt/[A-Za-z](/|$)", str(p)) for p in (m.app, m.home)):
         yield ui(
@@ -665,6 +670,7 @@ HINTS = (
     check_qrencode,
     check_sessions,
     check_mcp,
+    check_codex,
     check_windows_drive,
     check_windows_projects,
     check_variables,
@@ -745,8 +751,8 @@ def summary(m: Optional[Machine] = None) -> int:
     return 1 if blocked else 0
 
 
-def doctor(m: Optional[Machine] = None) -> int:
-    m = m or Machine(home=selfhost.HOME, app=selfhost.APP)
+def doctor(m: Optional[Machine] = None, ask: Optional[Callable] = None) -> int:
+    m = m or Machine(home=selfhost.HOME, app=selfhost.APP, ask=ask)
     ok = True
     for check in REQUIRED + HINTS:
         # Each line is printed as the check yields it: a check that fails part-way keeps the lines it already had.

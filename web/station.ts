@@ -12,9 +12,19 @@ import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
 import { el, glyph, toast, $ } from "./render.ts";
 import { isEnglish, msg, onLanguageChange, uiLocale } from "./locale.ts";
-import { approvalLine, asks, ran, stateWord, whyLine, workLine } from "./brief.ts";
+import { approvalLine, asks, ran, stateWord, waited, whyLine, workLine } from "./brief.ts";
 import { waiting } from "./hub-model.ts";
-import { askingTicket } from "./inbox.ts";
+import {
+  answerAt,
+  askingTicket,
+  codexGroup,
+  seenWord,
+  unreadableLine,
+  waitingIcon,
+  waitingWords,
+} from "./inbox.ts";
+import type { WaitingItem } from "../src/waiting-types.ts";
+import type { seenRows } from "./alerts.ts";
 
 type Tab = "hub" | "team" | "home" | "sessions" | "files" | "settings" | "hosts" | "work" | "new";
 type Phase = "all" | "actions" | "live" | "past";
@@ -216,6 +226,8 @@ function localBoard(rooms: Room[], catalog: Catalog, demo: boolean): HostBoard {
     items,
     recoverable: 0,
     alerts: 0,
+    waiting: catalog.library?.waiting,
+    waitingUnreadable: catalog.library?.waitingUnreadable,
   };
 }
 
@@ -258,6 +270,7 @@ type Props = {
   ) => void;
   recover: (room: string, text: string) => boolean;
   canSwitch: () => Promise<boolean>;
+  seen: ReturnType<typeof seenRows>;
   create: (kind: "default" | "isolated", alias: string) => void;
 };
 
@@ -295,6 +308,14 @@ export function station(o: Props) {
   let timer = 0,
     delayed = 0,
     createdTitle = "";
+  // The rows of Codex per computer as this page first heard of them since it was opened.
+  const held = new Map<Machine, WaitingItem[]>();
+  // They hold still for an owner who taps, scrolls or types here or has just come back. A page that
+  // nobody has touched for a minute follows the computer: otherwise one session would leave a row for
+  // each of its replies. `moved`: where a drawing has put the list, which is no scroll of the owner's.
+  let touched = 0,
+    moved = -1;
+  const touch = () => void (touched = Date.now());
   const buttons = new Map<Tab, HTMLButtonElement>();
   const keepInert = new Set<HTMLElement>();
   const heading = el("h1", "");
@@ -314,7 +335,10 @@ export function station(o: Props) {
   logo.append(img, el("strong", "", "omp pocket"));
   const mainHosts = el("div", "mc-computers");
   const closeBtn = icon("shellIcon", "", hide),
-    refreshBtn = icon("refreshIcon", "", () => void refresh(true)),
+    refreshBtn = icon("refreshIcon", "", () => {
+      held.clear();
+      void refresh(true);
+    }),
     addBtn = icon("plus", "", () => (tab === "team" ? team.start() : show("new")), "mc-primary");
   const phoneBrand = el("button", "mc-origin");
   phoneBrand.append(glyph("pc"), el("span", ""), glyph("chev"));
@@ -532,6 +556,17 @@ export function station(o: Props) {
   }
   const observer = new ResizeObserver(size);
   observer.observe(root);
+  // Keys go to the page itself when the row that had the focus was drawn anew.
+  for (const what of ["pointerdown", "wheel", "keydown"])
+    window.addEventListener(what, touch, { capture: true, passive: true });
+  root.addEventListener(
+    "scroll",
+    (e) => {
+      if (e.target === main && main.scrollTop === moved) moved = -1;
+      else touch();
+    },
+    true,
+  );
   type IntakeStatus = {
     count: number;
     remote?: number;
@@ -575,6 +610,9 @@ export function station(o: Props) {
     if (which !== "new") createdTitle = "";
     reset();
     tab = which;
+    held.clear();
+    touch();
+    o.seen.again();
     if (place) {
       phase = place.phase;
       origin = place.origin;
@@ -774,7 +812,10 @@ export function station(o: Props) {
     }
     tabs.hidden = tab !== "home";
     find.hidden = tab !== "sessions" && tab !== "files";
+    // A list that got shorter moves by itself.
+    const top = main.scrollTop;
     draw();
+    if (main.scrollTop !== top) moved = main.scrollTop;
     path.align();
   }
   const all = () =>
@@ -873,6 +914,41 @@ export function station(o: Props) {
     } else button.onclick = () => visit(e);
     return button;
   }
+  const codexOf = (h: Machine) => codexGroup(h.board, held.get(h));
+  function codexRow(h: Machine, w: WaitingItem, name: string) {
+    const button = el("button", "mc-row mc-codex"),
+      sign = el("span", "mc-sign"),
+      block = el("span", "mc-label");
+    button.type = "button";
+    button.dataset.waiting = w.key;
+    button.dataset.kind = w.state;
+    button.dataset.seen = String(w.seen);
+    // Another computer hears nothing from here.
+    if (!w.seen && h === local && !activeSite) button.dataset.unseen = w.key;
+    sign.append(glyph(waitingIcon(w)));
+    block.append(
+      el("strong", "", w.name || "Codex"),
+      el("time", "", waited(Date.now() - w.at)),
+      el("small", "", waitingWords(w)),
+      ...seenWord(w),
+    );
+    button.append(sign, block);
+    // As long as in the pending list: this is a whole sentence.
+    button.onclick = () => toast(answerAt(name, w.state), 4000);
+    return button;
+  }
+  function codexRows(h: Machine) {
+    const group = codexOf(h),
+      name = h === local && !activeSite ? "" : hostLabel(h);
+    if (!group) return;
+    groupTitle(
+      content,
+      "Codex" + (hosts.size > 1 ? " · " + hostLabel(h) : ""),
+      group.rows.length || undefined,
+    );
+    content.append(...group.rows.map((w) => codexRow(h, w, name)));
+    if (group.unreadable) content.append(unreadableLine("mc-note", name));
+  }
   function rows(part: HTMLElement, section: string, text: string, entries: Entry[], count = 100) {
     if (!entries.length) return;
     groupTitle(part, text, entries.length);
@@ -921,8 +997,16 @@ export function station(o: Props) {
     const pendingFiles = inbox?.count ?? 0;
     const n =
       (pendingFiles ? 1 : 0) +
-      available.reduce((sum, h) => sum + (h.board?.recoverable ?? 0) + (h.board?.alerts ?? 0), todo.length);
-    const focus = document.activeElement instanceof HTMLElement && document.activeElement.dataset.job;
+      available.reduce(
+        (sum, h) =>
+          sum +
+          (h.board?.recoverable ?? 0) +
+          (h.board?.alerts ?? 0) +
+          (h.board?.waiting ?? []).filter((w) => !w.seen).length,
+        todo.length,
+      );
+    const at = document.activeElement instanceof HTMLElement ? document.activeElement.dataset : undefined,
+      focus = at?.job ?? at?.waiting;
     content.replaceChildren();
     aside.replaceChildren();
     groupTitle(aside, t("快捷操作", "Quick actions"));
@@ -985,6 +1069,7 @@ export function station(o: Props) {
             );
         }
         rows(content, "actions", t("等你处理", "Needs you"), todo);
+        for (const h of available) codexRows(h);
         if (inbox && (pendingFiles || inbox.enabled || inbox.failed)) {
           const hint = inbox.failed
             ? t("暂时无法读取，点此检查", "Unavailable · Check intake")
@@ -1009,6 +1094,7 @@ export function station(o: Props) {
         if (
           !n &&
           !inbox?.failed &&
+          !available.some(codexOf) &&
           available.every((h) => h.status === "online" && h.board?.host.control && !h.board.issue)
         )
           note(content, t("暂时没有待处理的事项。", "You're caught up."));
@@ -1117,9 +1203,10 @@ export function station(o: Props) {
     else if (tab === "new") create();
     else if (tab === "work") records();
     if (focus)
-      Array.from(content.querySelectorAll<HTMLElement>("[data-job]"))
-        .find((el) => el.dataset.job === focus)
+      Array.from(content.querySelectorAll<HTMLElement>("[data-job],[data-waiting]"))
+        .find((el) => (el.dataset.job ?? el.dataset.waiting) === focus)
         ?.focus({ preventScroll: true });
+    o.seen.watch();
   }
 
   function settings() {
@@ -1671,11 +1758,16 @@ export function station(o: Props) {
         if (gen !== shown || !active) return;
         h.status = result ? "online" : "login";
         h.board = result;
+        if (Date.now() - touched > 60_000) held.delete(h);
+        const codex = codexOf(h);
+        if (codex) held.set(h, codex.rows);
+        else held.delete(h);
         h.seen = Date.now();
       } catch {
         if (gen !== shown || !active) return;
         h.status = "offline";
         h.board = undefined;
+        held.delete(h);
       }
       if (gen !== shown || !active) return;
       if (
@@ -1738,6 +1830,7 @@ export function station(o: Props) {
       intake = undefined;
       team.reset();
       local.board = undefined;
+      held.delete(local);
       page = undefined;
       if (active) paint();
       if (active) {
@@ -1748,6 +1841,8 @@ export function station(o: Props) {
     if (!active) return;
     if (o.offline()) {
       local.board = undefined;
+      held.delete(local);
+      o.seen.again();
       local.status = "offline";
       reconnectWork = tab === "work";
       page = undefined;
@@ -1782,6 +1877,8 @@ export function station(o: Props) {
           s.now?.said?.at,
         ]),
       o.catalog().library?.completed.map((c) => [c.id, c.unread]),
+      o.catalog().library?.waiting,
+      o.catalog().library?.waitingUnreadable,
       tab === "hub" ? o.catalog().catalogId : undefined,
     ]);
     if (key !== signature) {
@@ -1804,10 +1901,13 @@ export function station(o: Props) {
   pickup.onclick = () => go("pickup");
   labels();
   onLanguageChange(() => {
+    held.clear();
     labels();
     if (active) paint();
   });
   document.addEventListener("visibilitychange", () => {
+    held.clear();
+    touch();
     if (active && !document.hidden) {
       checkedIntake = 0;
       tick();

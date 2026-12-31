@@ -89,22 +89,57 @@ function cli(client: Client, args: string[]) {
     throw new Fault(503, "registry");
   }
 }
+// What a program printed, once it has ended well. After `ms`, or when `signal` says so, whoever asks gets
+// an error instead and can ask again. A program that has not ended by then is killed, for it may not listen
+// when it is told to. One that has ended and left its output to another program is not waited for either.
+export async function printed(
+  command: string[],
+  ms: number,
+  signal: AbortSignal,
+  where: Partial<Pick<Client, "cwd" | "env">> = {},
+) {
+  signal.throwIfAborted();
+  const p = Bun.spawn(command, {
+    ...where,
+    stdin: "ignore",
+    stderr: "ignore",
+    stdout: "pipe",
+    timeout: ms,
+    killSignal: "SIGKILL",
+    signal,
+  });
+  const output = p.stdout.getReader(),
+    parts: Uint8Array[] = [];
+  const read = async () => {
+    for (let one; !(one = await output.read()).done; ) parts.push(one.value);
+  };
+  const ended = async () => {
+    if ((await p.exited) !== 0) throw new Error();
+  };
+  let give = () => {};
+  const late = new Promise<never>((_, no) => (give = () => no(new Error())));
+  // When Pocket itself was held up the time is over, and the answer has come and was not read yet.
+  let timer = setTimeout(() => (timer = setTimeout(give, 200)), ms);
+  signal.addEventListener("abort", give);
+  try {
+    await Promise.race([Promise.all([ended(), read()]), late]);
+    signal.throwIfAborted();
+    return Buffer.concat(parts).toString();
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", give);
+    // Or this end of it stays open as long as that other program runs.
+    void output.cancel().catch(() => {});
+  }
+}
 // Automatic discovery must leave the relay responsive while OMP is starting.
 // No raw subprocess output (which can contain a room link) goes into errors.
 async function shareCli(client: Client, args: string[], signal: AbortSignal) {
   try {
-    const p = Bun.spawn([client.binary, "collab", ...args, "--json"], {
-      cwd: client.cwd,
-      env: client.env,
-      stdin: "ignore",
-      stderr: "ignore",
-      stdout: "pipe",
-      timeout: 5500,
-      signal,
-    });
-    const [code, body] = await Promise.all([p.exited, new Response(p.stdout).text()]);
-    if (code !== 0 || signal.aborted) throw new Error();
-    return JSON.parse(body);
+    const { cwd, env } = client;
+    return JSON.parse(
+      await printed([client.binary, "collab", ...args, "--json"], 5500, signal, { cwd, env }),
+    );
   } catch {
     throw new Fault(503, args[0] === "link" ? "link" : "registry");
   }

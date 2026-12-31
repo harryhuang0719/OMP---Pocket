@@ -29,6 +29,7 @@ import { chmodSync, readdirSync } from "node:fs";
 import { makeBridge, type Bridge } from "./collab.ts";
 import type { Say } from "./brief.ts";
 import { Fault, requireThat, thisHost, type Session } from "./session.ts";
+import { isWaitingKey } from "./waiting-types.ts";
 import { WindowEnds, type Guest, type Run } from "./window-end.ts";
 import { box, unbox, importKey, secret } from "./channel.ts";
 import { resolve } from "node:path";
@@ -47,8 +48,11 @@ type Device = {
   // The last revision this page was sent, and the last one it confirmed.
   given?: number;
   known?: number;
-  // Since when it has been in front.
+  // Since when it has been in front, and since when with this session.
   front?: number;
+  shows?: { room: string; at: number };
+  // Whether something else of Pocket lies over that session. Undefined: nobody knows.
+  over?: boolean;
   awayAt?: number;
   resourcePlan?: { epoch: number; expires: number; scan: Scan };
   resourceReads?: number[];
@@ -230,6 +234,19 @@ export async function createService(options: { lab?: boolean; now?: () => number
     if (d.id && (visible || open)) push?.seen(d.id, d.known ?? 0, d.front);
     d.visible = visible;
   }
+  // When a session last moved on, by the number that a page confirms.
+  const moved = new WeakMap<Session, { mark: string; revision: number }>();
+  // A session that was open in front of the owner for a moment has been seen, up to what the page has
+  // confirmed. The page also names the one that was chosen last while something else lies over it: that
+  // keeps its window open, and shows nothing of it. A page of another computer does not count.
+  function watched(d: Device) {
+    const front = d.id && !d.peer && d.over === false && foreground(d.id),
+      s = front ? bridge.sessions.get(d.focus ?? "") : undefined;
+    if (!s?.live) return;
+    if (d.shows?.room !== s.id) d.shows = { room: s.id, at: now() };
+    if (now() - Math.max(d.shows.at, d.front ?? 0) < 3000) return;
+    if ((d.known ?? 0) >= (moved.get(s)?.revision ?? Infinity)) desk?.shown(s);
+  }
   // Bound to the current enrollment, not just the short device identifier.
   const stamp = (id: string) => {
     const device = terminal?.devices.list().find((d) => d.id === id);
@@ -300,7 +317,11 @@ export async function createService(options: { lab?: boolean; now?: () => number
   function sample() {
     if (!terminal) return;
     const sessions = [...bridge.sessions.values()];
-    for (const s of sessions) if (!s.beforeClose) s.beforeClose = () => leaving(s);
+    for (const s of sessions) {
+      if (!s.beforeClose) s.beforeClose = () => leaving(s);
+      const mark = s.activityMark;
+      if (moved.get(s)?.mark !== mark) moved.set(s, { mark, revision });
+    }
     activity.sample(sessions.map((s) => s.taskState));
     desk?.organizer.sample(now());
     desk?.onChange?.();
@@ -496,6 +517,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
     if (!stopping) {
       finish?.tick();
       desk?.background();
+      for (const phone of phones.values()) watched(phone);
+      desk?.waits.tick([...phones.values()].some((t) => now() - (t.last ?? 0) < 90000));
     }
   }, 1000);
   timer.unref();
@@ -715,6 +738,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
         "search",
         "result",
         "health",
+        "waitingSeen",
       ].includes(m?.op);
     if (mutates) {
       writes++;
@@ -723,7 +747,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
     try {
       const controllerRead = m?.op === "replyPart" || m?.op === "usage" || m?.op === "voice";
       if (mutates || controllerRead) requireThat(d.id, 409, "observer");
-      if (peer && ["push", "pushTest", "pushDetail", "admit"].includes(m?.op)) throw new Fault(403, "view");
+      if (peer && ["push", "pushTest", "pushDetail", "admit", "waitingSeen"].includes(m?.op))
+        throw new Fault(403, "view");
       if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
         await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
         if (!current(d) || req.signal.aborted) return blank(401);
@@ -894,6 +919,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
           requireThat(typeof light === "string" && light.length <= 64 && m.marks, 400, "format");
           delete m.light;
         }
+        const { over } = m;
+        requireThat(over === undefined || typeof over === "boolean", 400, "format");
+        delete m.over;
         const presenceKeys = ["op", "since", "marks", "catalogId", "focus", "hold"];
         const life =
           exact(m, [...presenceKeys, "visible", "cursor"]) &&
@@ -911,6 +939,12 @@ export async function createService(options: { lab?: boolean; now?: () => number
           desk && (keep || exact(m, ["op", "since", "marks", "catalogId"])) && validCatalogId(m.catalogId);
         const delta = (matched || exact(m, ["op", "since", "marks"])) && validMarks(m.marks);
         requireThat((delta || exact(m, ["op", "since"])) && Number.isSafeInteger(m.since), 400, "format");
+        if (at >= (d.presenceStamp ?? 0)) {
+          // Without the chosen session it says nothing. After anything else in front the look at a
+          // session begins anew.
+          d.over = keep ? over : undefined;
+          if (d.over !== false || m.focus !== d.focus) d.shows = undefined;
+        }
         if (keep && at >= (d.presenceStamp ?? 0)) {
           d.presenceStamp = at;
           d.focus = m.focus;
@@ -930,7 +964,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           await Bun.sleep(65);
         }
         if (!current(d)) return blank(401);
-        if (desk && d.id) await desk.prepareLibrary();
+        if (desk && d.id) desk.renewLibrary();
         const desktop = desk ? await desk.macList() : undefined;
         if (!current(d)) return blank(401);
         const rooms = bridge.snapshot(d.id ? stamp(d.id) : undefined);
@@ -1238,11 +1272,27 @@ export async function createService(options: { lab?: boolean; now?: () => number
           m.change,
           () => current(d) && m.epoch === controlVersion && !req.signal.aborted,
         );
+        if (!peer) desk.reviewed(m.change);
         value = { status: "ok", library: desk.library(true, d.id) };
       } else if (m?.op === "search" && desk && d.id && exact(m, ["op", "query", "cursor"])) {
-        value = await desk.organizer.find(m.query, m.cursor, () => current(d) && !req.signal.aborted);
+        value = await desk.organizer.find(m.query, m.cursor, () => current(d) && !req.signal.aborted, d.id);
       } else if (m?.op === "result" && desk && d.id && exact(m, ["op", "id"])) {
         value = await desk.organizer.result(m.id, () => current(d) && !req.signal.aborted);
+        if (!peer) desk.opened(m.id);
+      } else if (m?.op === "waitingSeen" && desk && d.id) {
+        const { seen = true, ...rest } = m;
+        requireThat(
+          exact(rest, ["op", "epoch", "keys"]) &&
+            Array.isArray(m.keys) &&
+            m.keys.length > 0 &&
+            m.keys.length <= 32 &&
+            m.keys.every(isWaitingKey) &&
+            typeof seen === "boolean",
+          400,
+          "format",
+        );
+        requireThat(current(d) && m.epoch === controlVersion && !req.signal.aborted, 409, "stale");
+        value = { waiting: desk.waits.seenRows(m.keys, seen) };
       } else if (m?.op === "ping" && desk && d.id && exact(m, ["op"])) {
         value = { status: "ok" };
       } else if (
@@ -1622,6 +1672,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
       clearInterval(timer);
       revoke();
       push?.close();
+      desk?.waits.stop();
       desk?.organizer.close();
       bridge.close();
       server.stop(true);

@@ -32,13 +32,16 @@ for (const engine of [webkit, chromium]) {
     });
     p.setDefaultTimeout(5500);
     try {
+      await p.addInitScript(() =>
+        document.addEventListener("demo-inbox", (e) => (globalThis.library = e.detail)),
+      );
       await p.goto(pathToFileURL(resolve(import.meta.dirname, "../OMP-Pocket.html")).href + "#terminal");
       await $("input").fill("/tasks");
       await tap("send");
       await tap("inboxTry");
       await $("jobList").getByText("日期", { exact: false }).first().waitFor();
       await shot("inbox");
-      assert.equal(await $("inboxCount").textContent(), "5");
+      assert.equal(await $("inboxCount").textContent(), "8");
       const active = async () => {
         await $("center").waitFor();
         await $("openJobs").waitFor();
@@ -48,22 +51,22 @@ for (const engine of [webkit, chromium]) {
       await visible();
       const entry = (label) => p.locator("#tasksView .inboxLine").filter({ hasText: label }).first();
       const headings = () => p.locator("#tasksView .inboxHead > span").allTextContents();
-      assert.deepEqual(await headings(), ["等你回复", "新成果"]);
+      assert.deepEqual(await headings(), ["等你回复", "新成果", "Codex"]);
       // One tap clears what only wants to be seen. What OMP waits for stays, and it can be taken back.
       const clear = p.locator("#jobList .inboxClear button");
       assert.equal((await clear.innerText()).trim(), "全部标为已看");
       await shot("clear");
       await clear.tap();
       await p.waitForFunction(() => document.getElementById("inboxCount").textContent === "2");
-      assert.deepEqual(await headings(), ["等你回复"]);
+      assert.deepEqual(await headings(), ["等你回复", "Codex"]);
       assert.equal(await p.locator("#pastJobs .receipt-row").count(), 0);
-      assert.match(await p.locator("#jobList .inboxClear").innerText(), /已看 3 项/);
+      assert.match(await p.locator("#jobList .inboxClear").innerText(), /已看 6 项/);
       await visible();
       await shot("cleared");
       assert.equal((await clear.innerText()).trim(), "撤销");
       await clear.tap();
-      await p.waitForFunction(() => document.getElementById("inboxCount").textContent === "5");
-      assert.deepEqual(await headings(), ["等你回复", "新成果"]);
+      await p.waitForFunction(() => document.getElementById("inboxCount").textContent === "8");
+      assert.deepEqual(await headings(), ["等你回复", "新成果", "Codex"]);
       assert.equal((await clear.innerText()).trim(), "全部标为已看");
       await entry("如何处理").tap();
       await $("questionText").fill("单独保存缺少日期的两条记录。");
@@ -75,7 +78,7 @@ for (const engine of [webkit, chromium]) {
       await entry("看表格").tap();
       await p.locator(".sheet-grid").waitFor();
       await shot("sheet");
-      await p.waitForFunction(() => document.getElementById("quickCount").textContent === "4");
+      await p.waitForFunction(() => document.getElementById("quickCount").textContent === "7");
       await tap("taskQuick");
       await active();
       await entry("续答").tap();
@@ -103,8 +106,8 @@ for (const engine of [webkit, chromium]) {
       await $("input").fill("/inbox");
       await tap("send");
       await active();
-      assert.deepEqual(await headings(), ["等你回复"]);
-      assert.equal(await $("inboxCount").textContent(), "1");
+      assert.deepEqual(await headings(), ["等你回复", "Codex"]);
+      assert.equal(await $("inboxCount").textContent(), "4");
       const asking = entry("发布说明");
       assert.match(await asking.innerText(), /回复$/);
       await shot("asking");
@@ -125,10 +128,17 @@ for (const engine of [webkit, chromium]) {
         return right(text) - Math.min(right(node), right(node.parentElement));
       });
       assert(cut <= 1, "the header hides " + cut + " px of what the session waits for at " + width);
-      assert.equal(await $("quickCount").textContent(), "1", "looking is no answer");
+      assert.equal(await $("quickCount").textContent(), "4", "looking is no answer");
       await shot("asking-session");
       await $("input").fill("放到最前面。");
       await tap("send");
+      await p.waitForFunction(() => document.getElementById("quickCount").textContent === "3");
+      // What is left are the sessions of Codex, which are answered on the computer.
+      await p.evaluate(() => {
+        library.waiting = [];
+        // Any setting draws the page anew. Twice leaves it as it was.
+        for (let i = 0; i < 2; i++) document.getElementById("foldTools").click();
+      });
       await p.waitForFunction(() => document.getElementById("taskQuick").hidden);
       await $("input").fill("/inbox");
       await tap("send");

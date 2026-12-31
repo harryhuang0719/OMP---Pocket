@@ -37,6 +37,8 @@ export function recovery(opts: {
   input: HTMLTextAreaElement;
   put: (text: string, n: number) => void;
   lookup: (room: string, tx: string) => Promise<string>;
+  // The offer of a saved draft has come or gone.
+  changed?: () => void;
 }) {
   let owner = "",
     generation = 0;
@@ -85,6 +87,10 @@ export function recovery(opts: {
     bar.hidden = true;
   }
   function paint() {
+    offer();
+    opts.changed?.();
+  }
+  function offer() {
     const r = opts.active();
     toggle.setAttribute("aria-checked", String(on));
     if (!can(r)) return hideRecovery();

@@ -3,7 +3,15 @@
 // and the clock are made up. Nothing leaves this computer.
 import { setSystemTime } from "bun:test";
 import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { COLLAB_PROTO, type HostFrame } from "@oh-my-pi/pi-wire";
@@ -13,7 +21,9 @@ import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
 import type { WindowEntry } from "../src/mac-windows.ts";
 import { createService } from "../src/service.ts";
+import type { OmpWindow } from "../src/waiting-omp.ts";
 import { Session, type Outbound } from "../src/session.ts";
+import { makeCodexHome, type CodexHome } from "./codex-home.ts";
 import { scratchRoot } from "./scratch.mjs";
 
 export const second = 1000,
@@ -21,7 +31,9 @@ export const second = 1000,
   hour = 60 * minute;
 // The time in which an alert arrives. The end of a task is reported a moment later.
 export const soon = 3 * second;
-const site = "desk.example.net";
+const site = "desk.example.net",
+  // Another computer of the owner. Its page shows this one too, see visitor().
+  office = "https://office.example.net";
 const script = readFileSync(join(import.meta.dir, "../web/notify.js"), "utf8");
 const turn = () => new Promise<void>((done) => setImmediate(done));
 
@@ -37,19 +49,33 @@ export const table = (text: string) =>
     return cells.length > 1 ? [cells] : [];
   });
 
+// What a computer needs so that its Pocket may look at Codex. The folder of Codex is made up as well.
+export const withCodex = (home: string) => ({ codex: { config: join(home, "config") } });
+
 export class Lab {
   app!: Awaited<ReturnType<typeof createService>>;
   private clock = new Date(2027, 0, 4, 9, 0).getTime();
   // `live`: for a real page, see owner-states.ts. Then the time is the one of this computer.
-  constructor(private readonly live = false) {}
+  // `more`: what else the computer of this lab has, by its home folder.
+  constructor(
+    private readonly live = false,
+    private readonly more: (home: string) => Partial<ConstructorParameters<typeof Desk>[1]> = () => ({}),
+  ) {}
   get now() {
     return this.live ? Date.now() : this.clock;
   }
   private readonly root = mkdtempSync(join(scratchRoot(), "opk-alerts-"));
+  get home() {
+    return this.root;
+  }
   readonly devices = new Devices(this.root);
   private readonly phones: Phone[] = [];
   private omps: Omp[] = [];
   private beats: { every: number; due: number; run: () => void }[] = [];
+  // Codex on this computer, when it may be looked at. See codexOn().
+  codex!: CodexHome;
+  private config = "";
+  private readonly turns = new Map<string, string>();
   // Sessions whose OMP is gone, as scripts/open-sessions.ts keeps them.
   private awaited: ReturnType<Desk["awaited"]> = [];
   socket = "";
@@ -67,18 +93,28 @@ case "$1 $2" in
 esac
 `;
     writeFileSync(join(this.root, "omp"), free, { mode: 0o700 });
+    this.config = this.more(this.root).codex?.config ?? "";
+    if (this.config) {
+      mkdirSync(this.config, { recursive: true, mode: 0o700 });
+      this.codex = makeCodexHome(this.root, { live: true, now: this.now });
+    }
     globalThis.fetch = this.fetch as typeof fetch;
     await this.start();
   }
-  private fetch = async (url: string, init: RequestInit) => {
+  private fetch = async (url: string, init: BunFetchRequestInit) => {
+    if (init.unix) return this.before.fetch(url, init); // A test that knows the way itself.
     const phone = this.phones.find((p) => p.endpoint === url);
     if (phone) return phone.push(init);
-    if (!url.startsWith("/")) throw Error("The lab has no way to " + url);
-    return this.before.fetch("http://localhost" + url, {
+    const here = "https://" + site,
+      across = url.startsWith(here + "/peer/");
+    if (!url.startsWith("/") && !across) throw Error("The lab has no way to " + url);
+    return this.before.fetch("http://localhost" + (across ? url.slice(here.length) : url), {
       unix: this.socket,
       method: "POST",
       body: String(init.body),
-      headers: { host: site, origin: "https://" + site, "content-type": "application/jose" },
+      headers: across
+        ? { host: site, origin: office, "content-type": "text/plain" }
+        : { host: site, origin: here, "content-type": "application/jose" },
     });
   };
   private async start() {
@@ -95,6 +131,7 @@ esac
         discoverMac: true,
         nativeNew: () => true,
         fixture: { binary, env },
+        ...this.more(root),
       });
     const allow = async () => true,
       ensureRoom = async () => {},
@@ -116,6 +153,7 @@ esac
     Object.assign(this.desktop, {
       active: () => this.omps.filter((o) => !o.session.ended).map((o) => o.host),
       windows: () => this.omps.filter((o) => o.open && !o.session.ended).map((o) => o.window),
+      shared: async () => this.omps.flatMap((o) => (o.file && !o.gone ? [o.listed] : [])),
     });
   }
   private get desktop() {
@@ -142,6 +180,11 @@ esac
   // The Mac sleeps. Its clock goes on, everything else stands still.
   sleep(ms: number) {
     setSystemTime((this.clock += ms));
+  }
+  // Someone sets the clock of the Mac. The timers go by another one.
+  sets(ms: number) {
+    this.sleep(ms);
+    for (const b of this.beats) b.due += ms;
   }
   async restart() {
     this.app.close();
@@ -183,6 +226,20 @@ esac
     await phone.lock();
     return phone;
   }
+  // The same phone on the page of another computer that this one lets in. No alerts come that way.
+  async visitor() {
+    writeFileSync(
+      join(this.root, "hosts-v2.json"),
+      JSON.stringify({ version: 2, name: "", peers: [], allowed: [office] }),
+      { mode: 0o600 },
+    );
+    const phone = new Phone(this, "zh-CN"),
+      enter = () => enterTrial("", undefined, phone.key, undefined, "https://" + site);
+    phone.key = await newIdentity();
+    this.devices.confirm((await enter().catch((e: AwaitingDevice) => e as any)).code, true, "Office");
+    phone.keys = await enter();
+    return phone;
+  }
   // `called`: the title in OMP. Without one Pocket makes up a name from the folder.
   // `history`: what was said before Pocket linked to the session, and whether OMP is at work.
   omp(name = "样本核对", called = name, history: History = [], busy = false) {
@@ -206,6 +263,69 @@ esac
   twin(omp: Omp) {
     const id = omp.id.slice(0, 13) + crypto.randomUUID().slice(13);
     return this.links(new Omp(this, omp.called, omp.called, id));
+  }
+  // OMP lists this window from now on and writes its conversation down. `linked`: Pocket has opened it
+  // for a device. `file`: a conversation that goes on.
+  async records(omp: Omp, linked = true, file = "") {
+    const folder = join(this.root, "agent/sessions/demo"),
+      { id } = omp;
+    omp.file = file || join(folder, "2027_" + id + ".jsonl");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    if (!file)
+      writeFileSync(omp.file, JSON.stringify({ type: "session", id, cwd: this.root }) + "\n", {
+        mode: 0o600,
+      });
+    // Any number does. Nobody asks for the process of this window.
+    if (linked) this.desktop.pids.set(id, 4711);
+    return omp;
+  }
+  // Pocket links to that window once more, and OMP sends what it has written down.
+  async relinks(omp: Omp) {
+    const lines = readFileSync(omp.file, "utf8").trim().split("\n").slice(1),
+      again = await this.again(
+        omp,
+        lines.map((line) => JSON.parse(line) as object),
+      );
+    return this.records(again, true, omp.file);
+  }
+  // A window that no device has opened.
+  async alone(name = "样本核对", called = name) {
+    const omp = new Omp(this, name, called);
+    this.omps.push(omp);
+    omp.session.receive({ ...welcome(omp.id, called), state: state(false, called).state } as any);
+    return this.records(omp, false);
+  }
+  // What the owner does in the terminal, `./omp-pocket codex on` and `off`. The file tells when that was.
+  codexOn(send = false, codex = this.codex) {
+    codex.on(this.config, send);
+    const at = new Date(this.now);
+    utimesSync(join(this.config, "codex.json"), at, at);
+  }
+  codexOff() {
+    rmSync(join(this.config, "codex.json"), { force: true });
+  }
+  // The owner writes to Codex and it begins, in a new session or in one that is there. The id of the
+  // session comes back.
+  codexStarts(
+    name: string | null = "账本对账",
+    thread = this.codex.thread({ name, updated: this.now }),
+    asked?: string,
+  ) {
+    this.touches(thread);
+    this.turns.set(thread, this.codex.turn(thread, { at: this.now, asked }));
+    return thread;
+  }
+  // Its reply. Pocket believes it after twenty seconds, for Codex may go on by itself.
+  codexEnds(thread: string, words = result, status = "completed") {
+    this.touches(thread);
+    this.codex.reply(thread, this.turns.get(thread)!, words, { at: this.now, status });
+  }
+  // The owner looks at that reply in the terminal.
+  codexReads(thread: string) {
+    this.codex.receipt(thread, this.turns.get(thread)!);
+  }
+  private touches(thread: string) {
+    this.codex.run("state_5.sqlite", "update threads set updated_at_ms = ? where id = ?", this.now, thread);
   }
   // A command that the owner types on the Mac.
   types(omp: Omp, line: string) {
@@ -237,11 +357,12 @@ esac
     this.omps.push(omp);
     this.app.bridge.sessions.set(omp.room, omp.session);
     this.desktop.connected.set(omp.id, omp.session);
-    const entries = history.map(([role, words, at = this.now]) => ({
+    const said = ([role, words, at = this.now]: Said) => ({
       ...message({ role, content: text(words), ...(role === "assistant" ? { stopReason: "stop" } : {}) })
         .entry,
       timestamp: new Date(at).toISOString(),
-    }));
+    });
+    const entries = history.map((h) => (Array.isArray(h) ? said(h as Said) : h));
     await omp.send(
       {
         ...welcome(omp.id, called, omp.access === "view"),
@@ -319,14 +440,16 @@ esac
     for (const o of this.omps) o.child?.kill();
     await Promise.all(this.omps.map((o) => o.child?.exited));
     this.app?.close();
+    this.codex?.close();
     Object.assign(globalThis, this.before);
     setSystemTime();
     rmSync(this.root, { recursive: true, force: true });
   }
 }
 
-// Without a time it was said just before the link.
-type History = [role: string, words: string, at?: number][];
+// Without a time it was said just before the link. Or an entry as OMP wrote it down.
+type Said = [role: string, words: string, at?: number];
+type History = (Said | object)[];
 type Shown = { text: string; tag: string; close(): void };
 // A phone with Pocket on its home screen, locked and in a pocket.
 export class Phone {
@@ -446,11 +569,24 @@ export class Phone {
     await this.lock();
     return this.call({ op, epoch: client.epoch, ...more });
   }
-  look(since = 0) {
+  // Whether something else of Pocket lies over the session, as the page says it. Undefined: a page from
+  // before this version, which does not say it.
+  over?: boolean = false;
+  look(since = 0, focus = "", visible = true) {
     this.lab.app.bridge.change(); // A page is answered as soon as something is new.
-    const page = { marks: [], catalogId: "0".repeat(32), focus: "", hold: [], visible: true, cursor: 0 };
-    return this.call({ op: "sync", since, ...page });
+    const page = { marks: [], catalogId: "0".repeat(32), focus, hold: [], visible, cursor: 0 },
+      { over } = this;
+    return this.call({ op: "sync", since, ...page, ...(over === undefined ? {} : { over }) });
   }
+  // The owner has this session in front, or with "" none that is chosen. After that the page is still
+  // there and says nothing more, as when iOS stops it. Not `visible`: behind another program.
+  async opens(room: string, ms: number, visible = true) {
+    for (const end = this.lab.now + ms; ; await this.lab.pass(second)) {
+      this.at = (await this.look(this.at, room, visible)).revision;
+      if (this.lab.now >= end) return;
+    }
+  }
+  private at = 0;
   // The owner opens Pocket, no matter which page, and locks the phone again. A page
   // that has got the news asks for the next at once, and says so when it goes away.
   async reads(ms = 4 * second) {
@@ -518,6 +654,11 @@ export class Omp {
   readonly session: Session;
   // Stands for the process of OMP where a test wants to see its window close.
   child?: Bun.Subprocess;
+  // The conversation as OMP writes it down, see Lab.records(). `gone`: this window is closed.
+  file = "";
+  gone = false;
+  // OMP's own list says that it waits for input, whatever the link knows.
+  needs?: boolean;
   // Commands that OMP left alone, with their process numbers. Taken out here they are over.
   private readonly left = new Map<string, number>();
   private streaming = false;
@@ -581,6 +722,11 @@ export class Omp {
       participants: 2,
     } as Host;
   }
+  // As MacCatalog.shared() has it.
+  get listed(): OmpWindow {
+    const { id, file, called: title, access, needs: asks = this.session.needsInput } = this;
+    return { id, file, title, folder: "demo", access, asks };
+  }
   get window(): WindowEntry {
     const { session: room, key, token, host } = this,
       leftover = room.leftover || undefined,
@@ -590,6 +736,8 @@ export class Omp {
   // Every frame arrives on its own.
   async send(...frames: object[]) {
     for (const frame of frames) {
+      const { t, entry } = frame as { t?: string; entry?: object };
+      if (this.file && t === "entry") appendFileSync(this.file, JSON.stringify(entry) + "\n");
       this.session.receive(JSON.parse(JSON.stringify(frame)) as HostFrame);
       await this.lab.settle();
     }

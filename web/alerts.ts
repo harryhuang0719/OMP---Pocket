@@ -1,7 +1,13 @@
 import { activeSite } from "./sites.ts";
 import { msg, isEnglish } from "./locale.ts";
 import { $, toast } from "./render.ts";
+import { able } from "../src/lifecycle.ts";
+import type { WaitingItem, WaitingSeen } from "../src/waiting-types.ts";
+import type { Catalog } from "./ui.ts";
 import type { Auxiliary, Peer } from "./center.ts";
+
+// The owner has seen what was in front for this long. A glance counts for nothing.
+const glance = 3000;
 
 function decode(value: string) {
   const s = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -196,11 +202,10 @@ export function alerts(
       // After an upgrade iOS may go on with the old worker unless it is asked.
       if (!updated) void reg?.update().catch(() => {});
       updated = true;
-      // The app shows it all now. iOS never clears a web app's old alerts itself. A glance
-      // counts for nothing, here as on the Mac.
+      // The app shows it all now. iOS never clears a web app's old alerts itself.
       clearing = window.setTimeout(async () => {
         for (const old of (await reg?.getNotifications().catch(() => [])) ?? []) old.close();
-      }, 3000);
+      }, glance);
       if (ok && (current.lost || !(await reg?.pushManager.getSubscription()))) {
         await subscribe(current, mode);
         toast(msg("通知曾断开，已自动恢复。"));
@@ -272,4 +277,127 @@ export function alerts(
     }
   };
   return { paint, sync, check };
+}
+// The rows that wait to be seen and stand in front: the middle is on the screen and nothing covers it.
+// One that has to be scrolled to is not. Undefined: there is no such row on the page.
+export function rowsInFront() {
+  const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-unseen]"));
+  if (!rows.length) return;
+  const front = rows.filter((row) => {
+    const box = row.getBoundingClientRect();
+    return (
+      box.height > 0 &&
+      row.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+    );
+  });
+  return Array.from(new Set(front.map((row) => row.dataset.unseen!)));
+}
+// Tells this computer which rows of another agent its owner has seen here. Both lists use this one.
+export function seenRows(o: {
+  demo: boolean;
+  catalog: () => Pick<Catalog, "client" | "version" | "library">;
+  online: () => boolean;
+  front: () => string[] | undefined;
+  request: (q: WaitingSeen) => Promise<{ waiting?: WaitingItem[] }>;
+  // The answer is the list as it is then.
+  replace: (waiting: WaitingItem[]) => void;
+  site?: string;
+  hidden?: () => boolean;
+  // The first pointer of this device is a mouse or a trackpad, and the owner works in this page.
+  fine?: () => boolean;
+  focused?: () => boolean;
+  now?: () => number;
+}) {
+  const {
+    site = activeSite,
+    hidden = () => document.hidden,
+    fine = () => matchMedia("(pointer: fine)").matches,
+    focused = () => document.hasFocus(),
+    now = Date.now,
+  } = o;
+  // A window on a desk stays in sight while its owner works in another program. A phone shows one page
+  // at a time.
+  const inFront = () => !hidden() && (!fine() || focused());
+  const since = new Map<string, number>(),
+    told = new Set<string>(),
+    missed = new Set<string>();
+  let last = 0,
+    timer = 0,
+    here = false;
+  // Only a page of this computer can say it, and only a computer that is new enough takes it.
+  const takes = () =>
+    !site && !!o.catalog().client?.control && o.online() && (o.catalog().version ?? 0) >= able.waiting;
+  async function send(keys: string[], seen?: boolean) {
+    // Whatever comes of it, these are done until a list is opened again. Otherwise a computer that
+    // refuses would be asked without end, and an undo would last three seconds.
+    for (const key of keys) told.add(key);
+    if (o.demo) {
+      const all = o.catalog().library?.waiting ?? [];
+      o.replace(all.map((w) => (keys.includes(w.key) ? { ...w, seen: seen !== false } : w)));
+      return true;
+    }
+    const epoch = o.catalog().client?.epoch;
+    if (!takes() || epoch === undefined) return false;
+    try {
+      const reply = await o.request({
+        op: "waitingSeen",
+        epoch,
+        keys,
+        ...(seen === undefined ? {} : { seen }),
+      });
+      if (o.catalog().client?.epoch !== epoch || !Array.isArray(reply?.waiting)) return false;
+      o.replace(reply.waiting);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function look() {
+    const t = now(),
+      was = here;
+    here = inFront();
+    // Back from another program: a report that did not arrive is made again. An undo stays the last word.
+    if (here && !was) {
+      for (const key of missed) told.delete(key);
+      missed.clear();
+    }
+    const keys = o.demo || !takes() || !here ? [] : (o.front() ?? []);
+    // The page looks about once a second. After a longer gap it slept, and so did its owner.
+    if (Math.abs(t - last) > 2500) since.clear();
+    last = t;
+    for (const key of since.keys()) if (!keys.includes(key)) since.delete(key);
+    for (const key of keys) if (!since.has(key)) since.set(key, t);
+    // An open list goes on showing as new what the computer knows of by now.
+    const fresh = new Set(o.catalog().library?.waiting?.flatMap((w) => (w.seen ? [] : [w.key])));
+    const due = keys
+      .filter((key) => fresh.has(key) && !told.has(key) && t - since.get(key)! >= glance)
+      .slice(0, 32);
+    if (due.length)
+      void send(due).then((ok) => {
+        if (!ok) for (const key of due) missed.add(key);
+      });
+  }
+  return {
+    // What the owner tapped, not what he looked at.
+    send,
+    can: () => o.demo || takes(),
+    look,
+    // Rows were drawn. It goes on as long as there are any.
+    watch() {
+      if (o.demo || site || !o.front()) return;
+      look();
+      timer ||= window.setInterval(() => {
+        if (o.front()) return look();
+        clearInterval(timer);
+        timer = 0;
+      }, 1000);
+    },
+    // A list is opened, or the page went out of sight or came back. A report that did not arrive is
+    // made again then.
+    again() {
+      since.clear();
+      told.clear();
+      missed.clear();
+    },
+  };
 }

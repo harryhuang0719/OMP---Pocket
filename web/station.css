@@ -1076,6 +1076,48 @@ body:is(.type-mode, .shallow, .focus) #sessionHeader #stationOpen {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+/* Codex cannot be opened here, so its row has no status column: name and time, then the words. */
+#station .mc-codex .mc-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: start;
+}
+/* At the largest text size and on 320 px a name needs four lines beside a week of waiting. */
+#station .mc-codex strong {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  line-height: 1.4;
+}
+#station .mc-codex time {
+  font: 400 var(--detail-size) / 1.45 var(--term);
+  color: var(--dim);
+  margin-top: 1px;
+  white-space: nowrap;
+}
+/* A line has ninety characters at most. The fonts of a Linux browser are wider: seven lines there. */
+#station .mc-codex small {
+  grid-column: 1 / -1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 8;
+  -webkit-box-orient: vertical;
+}
+#station .mc-codex[data-kind="question"] .mc-sign {
+  color: var(--accent);
+}
+#station .mc-codex[data-kind="failed"] .mc-sign {
+  color: var(--red);
+}
+#station .mc-codex[data-seen="true"] :is(strong, .mc-sign) {
+  color: var(--dim);
+}
+#station .mc-codex[data-seen="true"] strong {
+  font-weight: 450;
+}
 /* A side-by-side status has to leave enough room for the question,
    including wide fallback fonts. Measure the lane in reading-size units. */
 #station:not([data-tab="hub"], [data-tab="team"]) .mc-main,

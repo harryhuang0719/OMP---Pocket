@@ -1,10 +1,22 @@
 import { combine, grouped, versionOf, bounded, type Annotation } from "../web/review-model.ts";
-import { askingTicket, inboxCount, ticketVerb } from "../web/inbox.ts";
+import {
+  answerAt,
+  askingTicket,
+  clearable,
+  clearAll,
+  codexGroup,
+  inboxCount,
+  ticketVerb,
+  unreadableAt,
+  waitingWords,
+} from "../web/inbox.ts";
+import { seenRows } from "../web/alerts.ts";
 import { awayCounts, awayLabel, awayText, cutName } from "../web/away.ts";
-import { noteLine, stateWord, waitsFor, whyLine } from "../web/brief.ts";
+import { noteLine, ran, stateWord, waited, waitsFor, whyLine } from "../web/brief.ts";
 import { troubleText } from "../src/brief.ts";
 import { artifact } from "../src/organizer.ts";
 import type { Organize, Ticket } from "../src/shared.ts";
+import type { WaitingItem } from "../src/waiting-types.ts";
 import type { Room } from "../web/ui.ts";
 import { test, expect } from "bun:test";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, symlinkSync, statSync } from "node:fs";
@@ -388,6 +400,122 @@ test("search continuation follows saved IDs, omits withdrawn records and ignores
     expect(two.matches[0].ref).toBe(many[33].ref);
     expect(two.cursor).toBe("");
     expect(new Set(one.matches.concat(two.matches).map((m) => m.ref)).size).toBe(42);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+// `mb` megabytes of what the owner wrote, in lines of about `width` times 7 bytes, then the last line.
+function longJournal(folder: string, i: number, mb: number, last: string, width = 25000) {
+  const item = {
+    ref: "m:" + i.toString(16).padStart(8, "0"),
+    alias: "Test",
+    last: now,
+    id: crypto.randomUUID(),
+    cwd: folder,
+    file: join(folder, i + ".jsonl"),
+  };
+  const line = (content: string) => JSON.stringify({ type: "message", message: { role: "user", content } });
+  writeFileSync(
+    item.file,
+    [
+      JSON.stringify({ type: "session", id: item.id, cwd: folder }),
+      ...Array.from({ length: Math.round((mb * 125000) / width) }, () => line("样本 ".repeat(width))),
+      line(last),
+    ].join("\n"),
+  );
+  return item;
+}
+test("one request reads through a history far larger than the old 32 MB step", async () => {
+  const folder = scratch();
+  try {
+    const many = [0, 1, 2, 3].map((i) =>
+      longJournal(folder, i, 12, i === 3 ? "松江的样本在这里" : "别的内容"),
+    );
+    const page = await new HistorySearch().find("松江", "", many, () => true);
+    expect(page.matches.map((m) => m.ref)).toEqual([many[3].ref]);
+    expect([page.cursor, page.done, page.rest]).toEqual(["", 4, 0]);
+    const none = await new HistorySearch().find("没有这个词", "", many, () => true);
+    expect([none.matches.length, none.cursor, none.done, none.rest]).toEqual([0, "", 4, 0]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+test("a request that runs out of time stops inside a file and the next one goes on from there", async () => {
+  const folder = scratch();
+  try {
+    // Some 800 lines in each file, and a request reads 128 KB at a time.
+    const many = [0, 1, 2].map((i) =>
+      longJournal(folder, i, 1, i === 1 ? "松江的样本在这里" : "别的内容", 150),
+    );
+    // Always late: every request still gets somewhere.
+    const search = new HistorySearch({ bytes: 2 ** 30, ms: -1 });
+    const found: string[] = [];
+    let cursor = "",
+      pages = 0,
+      done = 0,
+      rest = -1;
+    do {
+      const page = await search.find("松江", cursor, many, () => true);
+      found.push(...page.matches.map((m) => m.ref));
+      expect(page.done + page.rest).toBe(3 - done);
+      done += page.done;
+      ({ cursor, rest } = page);
+    } while (cursor && ++pages < 100);
+    expect(found).toEqual([many[1].ref]);
+    expect([cursor, done, rest]).toEqual(["", 3, 0]);
+    // Several requests for a file of a megabyte, and far fewer than it has lines.
+    expect(pages).toBeGreaterThan(9);
+    expect(pages).toBeLessThan(100);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+test("what one device searches leaves the place of another device alone", async () => {
+  const folder = scratch();
+  try {
+    const many = [0, 1, 2].map((i) => longJournal(folder, i, 1, i === 2 ? "松江的样本在这里" : "别的内容"));
+    const search = new HistorySearch({ bytes: 600_000, ms: 3600 });
+    const first = await search.find("松江", "", many, () => true, "phone");
+    expect(first.cursor).not.toBe("");
+    // The tablet looks for something else, to the end.
+    let other = await search.find("别的", "", many, () => true, "tablet");
+    while (other.cursor) other = await search.find("别的", other.cursor, many, () => true, "tablet");
+    // The phone goes on where it was.
+    const found = first.matches.map((m) => m.ref);
+    for (let cursor = first.cursor; cursor; ) {
+      const page = await search.find("松江", cursor, many, () => true, "phone");
+      found.push(...page.matches.map((m) => m.ref));
+      cursor = page.cursor;
+    }
+    expect(found).toEqual([many[2].ref]);
+    // The place of one device is nothing to another.
+    const again = await search.find("松江", "", many, () => true, "phone");
+    expect(again.cursor).not.toBe("");
+    await expect(search.find("松江", again.cursor, many, () => true, "tablet")).rejects.toThrow("stale");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+test("a new search of the same device ends the one before it and is not turned away", async () => {
+  const folder = scratch();
+  try {
+    const many = [0, 1, 2].map((i) => longJournal(folder, i, 12, i === 2 ? "松江的样本在这里" : "别的内容"));
+    const search = new HistorySearch();
+    const before = search
+      .find("松江", "", many, () => true, "phone")
+      .then(
+        () => "read to the end",
+        (e) => String(e.message),
+      );
+    const next = await search.find("别的", "", many, () => true, "phone");
+    expect(await before).toBe("closed");
+    expect([next.matches.length, next.cursor]).toEqual([2, ""]);
+    // Another device is not ended by it.
+    const [a, b] = await Promise.all([
+      search.find("松江", "", many, () => true, "phone"),
+      search.find("松江", "", many, () => true, "tablet"),
+    ]);
+    expect([a.matches.length, b.matches.length]).toEqual([1, 1]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -861,3 +989,374 @@ for (const existingAlias of [
     }
   });
 }
+
+// Rows of another agent, as the computer sends them.
+const codex = (n: number, more: Partial<WaitingItem> = {}): WaitingItem => ({
+  key: "00000000-0000-4000-8000-" + String(n).padStart(12, "0"),
+  source: "codex",
+  name: "样本 " + n,
+  state: "finished",
+  at: now - n * 60_000,
+  line: "第 " + n + " 份核对完了。",
+  seen: false,
+  canReply: false,
+  ...more,
+});
+test("a row of Codex says how it stands in the words of the menu on the Mac", () => {
+  const line = "三处差异已定位。",
+    ask = "先改哪一处？";
+  for (const [more, words] of [
+    [{ state: "queued", line, ask }, "已排队"],
+    [{ state: "failed", line, ask }, "失败：" + line],
+    [{ state: "failed", line: undefined }, "失败"],
+    [{ state: "question", line, ask }, ask],
+    // A question that must not be shown arrives as dots.
+    [{ state: "question", line, ask: "…" }, line],
+    [{ state: "question", line: undefined, ask: "…" }, "有问题要问你"],
+    [{ state: "question", line: undefined }, "有问题要问你"],
+    [{ state: "finished", line, ask }, line],
+    [{ state: "finished", line: undefined, ask }, ask],
+    [{ state: "finished", line: undefined, ask: "…" }, "写完了"],
+    [{ state: "finished", line: undefined }, "写完了"],
+  ] as [Partial<WaitingItem>, string][])
+    expect([more, waitingWords(codex(1, more))]).toEqual([more, words]);
+  const mac = readFileSync(join(import.meta.dir, "../macos/Waiting.swift"), "utf8");
+  for (const [zh, en] of [
+    ["已排队", "Queued"],
+    ["失败：", "Failed: "],
+    ["失败", "Failed"],
+    ["有问题要问你", "Has a question for you"],
+    ["写完了", "Finished"],
+  ])
+    expect(mac).toContain(`say("${zh}", "${en}")`);
+});
+test("a row of Codex can only be read, and says where to answer", () => {
+  for (const state of [undefined, "finished", "failed", "question"] as const) {
+    expect(answerAt("", state)).toBe("请在电脑上的 Codex 窗口里回复");
+    expect(answerAt("书房", state)).toBe("请在 书房 上的 Codex 窗口里回复");
+  }
+  // His answer waits there already. One more would be a second one.
+  expect(answerAt("", "queued")).toBe("已排队，在电脑上打开这个会话就会处理");
+  expect(answerAt("书房", "queued")).toBe("已排队，在 书房 上打开这个会话就会处理");
+});
+test("when Codex cannot be read the line says where the reason is to be found", () => {
+  expect(unreadableAt()).toBe("Mac 现在读不到 Codex，在 Mac 上运行 ./omp-pocket codex 看原因");
+  expect(unreadableAt("书房")).toBe("书房 现在读不到 Codex，在那台电脑上运行 ./omp-pocket codex 看原因");
+});
+test("a wait of a day or more is told in days, as in the menu on the Mac", () => {
+  const minute = 60_000,
+    day = 24 * 60 * minute;
+  for (const [ms, words] of [
+    [0, "1 分钟"],
+    [42 * minute, "42 分钟"],
+    [day - 1, "23 小时 59 分"],
+    [day, "1 天"],
+    [2 * day - 1, "1 天"],
+    [7 * day - 1, "6 天"],
+  ] as const)
+    expect([ms, waited(ms)]).toEqual([ms, words]);
+  expect(readFileSync(join(import.meta.dir, "../macos/Waiting.swift"), "utf8")).toMatch(
+    /24 \* 60\), "天", "day"/,
+  );
+  // How long a session has been at work is told as before.
+  expect(ran(7 * day - minute)).toBe("167 小时 59 分");
+});
+test("the group of Codex shows what the computer sent and in that order, or is not there", () => {
+  const rows = [codex(3), codex(1), codex(2, { seen: true, name: "" })];
+  expect(codexGroup({ waiting: rows })).toEqual({ rows, unreadable: false });
+  // "Cannot read" is never the same as "nobody waits".
+  expect(codexGroup({ waiting: [], waitingUnreadable: true })).toEqual({ rows: [], unreadable: true });
+  expect(codexGroup({ waitingUnreadable: true })).toEqual({ rows: [], unreadable: true });
+  expect(codexGroup({ waiting: rows, waitingUnreadable: true })).toEqual({ rows, unreadable: true });
+  // An older computer, one that does not watch Codex, and one where nobody waits.
+  for (const none of [undefined, {}, { waiting: [] }]) expect(codexGroup(none)).toBeUndefined();
+  // Switched off while the list is open.
+  expect(codexGroup({}, rows)).toBeUndefined();
+});
+test("while a list stays open its rows neither move nor turn grey, and a new one comes last", () => {
+  const [a, b, c] = [codex(1), codex(2), codex(3)],
+    shown = codexGroup({ waiting: [a, b] })!.rows;
+  // Seen, in another order, with other words. One session went on, and another has finished since.
+  const later = [c, { ...b, seen: true, state: "queued" as const, line: undefined }];
+  expect(codexGroup({ waiting: later }, shown)?.rows).toEqual([a, b, c]);
+  expect(codexGroup({ waiting: [] }, shown)?.rows).toEqual([a, b]);
+  expect(codexGroup({ waiting: [], waitingUnreadable: true }, shown)).toEqual({
+    rows: [a, b],
+    unreadable: true,
+  });
+  // Opened again.
+  expect(codexGroup({ waiting: later })?.rows).toEqual(later);
+});
+test("rows of Codex that nobody has seen count with what counts today", () => {
+  const ticket: Ticket = { ...event, kind: "finished", count: 0, id: uuid, ref, reply: true, unread: true };
+  const rows = [codex(1), codex(2, { seen: true }), codex(3, { state: "failed" })];
+  expect(inboxCount([], [ticket], rows)).toBe(3);
+  expect(inboxCount([], [ticket], [rows[1]])).toBe(1);
+  expect(inboxCount([], [ticket], undefined)).toBe(1);
+  expect(inboxCount([], [], [codex(4, { state: "queued", seen: true })])).toBe(0);
+});
+
+// The page looks once a second. The test moves the clock.
+function watcher(more: { demo?: boolean; site?: string; version?: number; control?: boolean } = {}) {
+  const [a, b] = [codex(1), codex(2)];
+  const at = {
+    now: 5_000_000,
+    hidden: false,
+    // A phone. What a browser says of the focus there is nobody's business.
+    fine: false,
+    focused: false,
+    online: true,
+    front: [a.key] as string[] | undefined,
+    sent: [] as unknown[],
+    list: [a, b],
+    epoch: 7,
+    refuse: false,
+  };
+  const rows = seenRows({
+    demo: false,
+    site: "",
+    ...more,
+    catalog: () => ({
+      version: more.version ?? 31,
+      client: { id: uuid, control: more.control ?? true, epoch: at.epoch, connected: 1 },
+      library: { waiting: at.list } as any,
+    }),
+    online: () => at.online,
+    hidden: () => at.hidden,
+    fine: () => at.fine,
+    focused: () => at.focused,
+    now: () => at.now,
+    front: () => at.front,
+    request: async (q) => {
+      at.sent.push(q);
+      if (at.refuse) throw Error("epoch");
+      return { waiting: at.list.map((w) => (q.keys.includes(w.key) ? { ...w, seen: q.seen ?? true } : w)) };
+    },
+    replace: (waiting) => void (at.list = waiting),
+  });
+  const pass = async (seconds: number) => {
+    for (let i = 0; i < seconds; i++) {
+      at.now += 1000;
+      rows.look();
+      await Promise.resolve();
+    }
+  };
+  return { a, b, at, rows, pass };
+}
+test("a row of Codex in front for three seconds is told as seen, once, and the answer is the list", async () => {
+  const { a, b, at, rows, pass } = watcher();
+  rows.look();
+  await pass(2);
+  expect(at.sent).toEqual([]);
+  await pass(1);
+  expect(at.sent).toEqual([{ op: "waitingSeen", epoch: 7, keys: [a.key] }]);
+  expect(at.list).toEqual([{ ...a, seen: true }, b]);
+  // The other one is scrolled to later and has its own three seconds.
+  at.front = [a.key, b.key];
+  await pass(3);
+  expect(at.sent).toHaveLength(1);
+  await pass(1);
+  expect(at.sent.slice(1)).toEqual([{ op: "waitingSeen", epoch: 7, keys: [b.key] }]);
+  await pass(20);
+  expect(at.sent).toHaveLength(2);
+  // Opened again: the computer knows of both by now. Then another page takes one back.
+  rows.again();
+  await pass(4);
+  expect(at.sent).toHaveLength(2);
+  at.list = [a, { ...b, seen: true }];
+  rows.again();
+  await pass(4);
+  expect(at.sent.slice(2)).toEqual([{ op: "waitingSeen", epoch: 7, keys: [a.key] }]);
+});
+test("a glance is not a look: hidden, covered, scrolled away or asleep, the three seconds start over", async () => {
+  const breaks: [string, (w: ReturnType<typeof watcher>) => void | Promise<void>][] = [
+    [
+      "covered or scrolled away",
+      async ({ at, a, pass }) => {
+        at.front = [];
+        await pass(1);
+        at.front = [a.key];
+      },
+    ],
+    [
+      "hidden",
+      async ({ at, pass }) => {
+        at.hidden = true;
+        await pass(9);
+        at.hidden = false;
+      },
+    ],
+    // Shorter than two looks. The page hears of it by itself.
+    ["hidden for a moment", ({ rows }) => rows.again()],
+    // A lid that was closed says nothing before, and the clock is hours on.
+    ["asleep", ({ at }) => void (at.now += 3_600_000)],
+    [
+      "offline",
+      async ({ at, pass }) => {
+        at.online = false;
+        await pass(5);
+        at.online = true;
+      },
+    ],
+  ];
+  for (const [name, gap] of breaks) {
+    const w = watcher();
+    w.rows.look();
+    await w.pass(2);
+    await gap(w);
+    await w.pass(3);
+    expect([name, w.at.sent]).toEqual([name, []]);
+    await w.pass(1);
+    expect([name, w.at.sent.length]).toEqual([name, 1]);
+  }
+});
+test("on a desk a window counts as in front only while the owner works in it, on a phone while it is not hidden", async () => {
+  for (const [fine, focused, told] of [
+    [true, true, 1],
+    [true, false, 0],
+    [false, true, 1],
+    [false, false, 1],
+  ] as const) {
+    const w = watcher();
+    Object.assign(w.at, { fine, focused });
+    await w.pass(12);
+    expect([fine, focused, w.at.sent.length]).toEqual([fine, focused, told]);
+  }
+  // Another tab is in front of it.
+  const tab = watcher();
+  Object.assign(tab.at, { fine: true, focused: true, hidden: true });
+  await tab.pass(12);
+  expect(tab.at.sent).toEqual([]);
+  // A report that did not arrive is made again after another program was in front, and only then. What
+  // was taken back stays so.
+  const missed = watcher();
+  Object.assign(missed.at, { fine: true, focused: true });
+  const leaves = async () => {
+    missed.at.focused = false;
+    await missed.pass(5);
+    missed.at.focused = true;
+    await missed.pass(20);
+    return missed.at.sent.splice(0).length;
+  };
+  missed.at.refuse = true;
+  await missed.pass(20);
+  expect(missed.at.sent.splice(0)).toHaveLength(1);
+  missed.at.refuse = false;
+  await missed.pass(60);
+  expect(missed.at.sent).toEqual([]);
+  expect(await leaves()).toBe(1);
+  await missed.rows.send([missed.a.key], false);
+  missed.at.sent.splice(0);
+  expect(await leaves()).toBe(0);
+  // Back from another program: three seconds from then on.
+  const w = watcher();
+  Object.assign(w.at, { fine: true, focused: true });
+  await w.pass(3);
+  w.at.focused = false;
+  await w.pass(9);
+  w.at.focused = true;
+  await w.pass(3);
+  expect(w.at.sent).toEqual([]);
+  await w.pass(1);
+  expect(w.at.sent).toHaveLength(1);
+});
+test("nothing is told from a page that nobody looks at, of another computer, of the demo or to an older one", async () => {
+  for (const more of [
+    { site: "https://office.example.com" },
+    { demo: true },
+    { version: 30 },
+    { version: 0 },
+    { control: false },
+  ]) {
+    const w = watcher(more);
+    await w.pass(12);
+    expect([more, w.at.sent, w.at.list]).toEqual([more, [], [w.a, w.b]]);
+  }
+  for (const state of [{ hidden: true }, { online: false }, { front: [] }, { front: undefined }]) {
+    const w = watcher();
+    Object.assign(w.at, state);
+    await w.pass(12);
+    expect([state, w.at.sent]).toEqual([state, []]);
+  }
+});
+test("a computer that refuses is not asked again and again, and a stale answer changes nothing", async () => {
+  const w = watcher();
+  w.at.refuse = true;
+  await w.pass(12);
+  expect(w.at.sent).toHaveLength(1);
+  expect(w.at.list).toEqual([w.a, w.b]);
+  // The page belongs to another pairing by the time the answer is there.
+  const other = watcher();
+  other.rows.look();
+  await other.pass(2);
+  other.at.now += 1000;
+  other.rows.look();
+  other.at.epoch++;
+  await Bun.sleep(0);
+  expect(other.at.sent).toHaveLength(1);
+  expect(other.at.list).toEqual([other.a, other.b]);
+});
+test("one tap marks all as seen with a message for OMP and one for Codex, and so does its undo", async () => {
+  const ticket: Ticket = { ...event, kind: "finished", count: 0, id: uuid, ref, reply: true, unread: true };
+  const room: Room = { ...fake().snapshot(), asks: true, askedAt: now + 9000 };
+  const rows = [codex(1), codex(2, { seen: true }), codex(3)],
+    keys = [rows[0].key, rows[2].key];
+  const said: unknown[] = [];
+  let saves = true;
+  const to = {
+    manage: async (change: Organize) => (said.push(change), true),
+    saw: async (keys: string[], seen: boolean) => (said.push({ keys, seen }), saves),
+  };
+  const all = clearable([room], [ticket], rows);
+  expect(all).toEqual({ tasks: [uuid], asked: [{ room: room.id, at: now + 9000 }], keys, count: 4 });
+  const change = { kind: "caughtUp", tasks: all.tasks, asked: all.asked };
+  expect(await clearAll(all, true, to)).toBe(true);
+  expect(said.splice(0)).toEqual([
+    { keys, seen: true },
+    { ...change, value: true },
+  ]);
+  expect(await clearAll(all, false, to)).toBe(true);
+  expect(said.splice(0)).toEqual([
+    { keys, seen: false },
+    { ...change, value: false },
+  ]);
+  // The rows keep their look in the open list, but are done.
+  expect(clearable([], [], rows, all, new Set(keys)).count).toBe(0);
+  // Only rows of Codex, only results of OMP: nothing is sent for what is not there.
+  const alone = clearable([], [], rows);
+  expect(alone).toEqual({ tasks: [], asked: [], keys, count: 2 });
+  await clearAll(alone, true, to);
+  await clearAll(clearable([], [ticket], [rows[1]]), true, to);
+  expect(said.splice(0)).toEqual([
+    { keys, seen: true },
+    { kind: "caughtUp", tasks: [uuid], asked: [], value: true },
+  ]);
+  // When Codex says no, OMP hears nothing: its results would leave the list, and with them the way back.
+  saves = false;
+  expect(await clearAll(all, true, to)).toBe(false);
+  expect(said).toEqual([{ keys, seen: true }]);
+});
+test("a tap on mark all, and its undo, is the last word on a row until the list is opened again", async () => {
+  const { a, at, rows, pass } = watcher();
+  rows.look();
+  await pass(1);
+  expect(await rows.send([a.key], true)).toBe(true);
+  expect(await rows.send([a.key], false)).toBe(true);
+  expect(at.sent).toEqual([
+    { op: "waitingSeen", epoch: 7, keys: [a.key], seen: true },
+    { op: "waitingSeen", epoch: 7, keys: [a.key], seen: false },
+  ]);
+  // Otherwise the undo would last three seconds.
+  await pass(12);
+  expect(at.sent).toHaveLength(2);
+  expect(at.list[0].seen).toBe(false);
+  // The demo has no computer. Its rows change on the page alone.
+  const demo = watcher({ demo: true });
+  expect(await demo.rows.send([demo.b.key], true)).toBe(true);
+  expect(demo.at.list).toEqual([demo.a, { ...demo.b, seen: true }]);
+  expect(demo.at.sent).toEqual([]);
+  // A page of another computer cannot say it.
+  const peer = watcher({ site: "https://office.example.com" });
+  expect(await peer.rows.send([peer.a.key], true)).toBe(false);
+  expect(peer.at.sent).toEqual([]);
+});

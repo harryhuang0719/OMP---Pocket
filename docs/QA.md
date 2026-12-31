@@ -102,6 +102,26 @@ bun run browser:webkit
 
 上面的 `bun run setup:test` 也会跑 `tests/linux_cli.py`，Linux 命令行逻辑在 Mac 上照样核对。Linux 与 WSL 的测试清单、虚拟机里的 systemd 检查和 WSL 实机验收，见 [Linux 与 WSL 说明](LINUX.md#复验)。Linux 通过不等于 Mac 通过。
 
+## 2.14.0 谁在等我
+
+- `bun test tests/waiting.test.ts tests/waiting-types.test.ts`：最多列 12 个、没看过的在前，数字不受 12 个限制；看过的 24 小时后移走，没看过的留 7 天；第一次读时已经写完的都算看过；重启后看过和没看过的都不变；记录只有本人能读，坏了就重建，不会一下子冒出一堆。
+- `bun test tests/waiting-omp.test.ts tests/waiting-omp-core.test.ts`：从会话文件里看 OMP 停在哪里。写完、提问、等批准和失败都算，你停掉的不算，只说「跑完再汇报」的，等结果来了，或者连接说 OMP 已经空下来，才算。没有在手机上点开的窗口也算。
+- `bun test tests/codex.test.ts`：对着生成的 Codex 文件夹，只列你在终端里开的会话，写完 20 秒后才列；读过之后文件夹原样不动；问过密码的那一轮不露出数字；每种读不了都有原因。
+- `bun test tests/waiting-service.test.ts tests/waiting-socket.test.ts`：OMP 和 Codex 放进同一个服务。运行中打开和关闭 Codex，哪些操作算看过，撤销恢复哪些，重启后不重来，设备只拿到名字、状态和过滤后的句子，拿不到读不了的原因；菜单怎么问、服务怎么答。
+- `bun run setup:test` 里的 `CodexCommand` 在临时主目录里运行 `./omp-pocket codex`，核对中英文的输出，文件夹不合要求、或者 Codex 的记录放在别处时不做改动。`tests/linux_cli.py` 核对读不了的原因在服务、终端和菜单里都有、说法一致。
+- `bun run menu:test` 核对菜单栏的数字和每一行，画出来的才算看过，服务不回答时写「暂时读不到」。菜单只画在内存里，不出现在屏幕上。想用眼睛看，按 `tests/menu-preview.swift` 开头的命令画成图片。
+- `bun run lifecycle:test` 里的 `tests/waiting-rows.mjs` 用离线演示和假的主机，核对工作台和 `/tasks` 两处的字、排版、停留 3 秒、「全部标为已看」和撤销，以及从另一台电脑看时不算。`tests/waiting-online.mjs` 用真实的服务和生成的 Codex 文件夹从头走一遍。
+- 真机补验：换上新的菜单栏程序，让一个 OMP 会话写完，看数字出现，点开菜单后消失。执行 `./omp-pocket codex on`，在真实的 Codex 里做完一件事，一分钟内菜单和手机上都能看到。在 Codex 里接着说一句，再打开菜单和手机上的列表，那一条都不在了。在 iPhone 和 iPad 上看一遍「Codex」这一组，再点「全部标为已看」和「撤销」。深色和浅色菜单各看一眼。
+- 整套测试已在 Mac 和 Ubuntu 22.04、24.04、26.04（arm64 虚拟机）上跑过，用的是真实的 OMP（Mac 上 19.9.1，Ubuntu 上 19.6.1），从 2.12.0、2.10.0、2.9.2 升级和退回也演练过。真实的 Codex、真实屏幕上的菜单和读屏软件还没有试过，真机上还没有用过。没有验证：苹果真实的推送服务、WSL2 和 x86_64 的 Linux。
+
+## 2.13.0 搜索与短回复
+
+- `bun test tests/continuity.test.ts`：一次请求读完 48 MB 的历史，时间用完时停在会话中间、下一次从那里接着读，每次都写明读完几个、还剩几个。
+- `bun run workflows` 最后一段让主机每次只读一个会话：页面不用点就查到底，查不到时写明已查全部多少个会话。
+- `bun run lifecycle:test` 里的 `tests/short-replies.mjs`：OMP 做完才出现短回复，点一下只填输入框、不发送，再点取消；自己写了内容、OMP 在做或在提问时不出现；320 像素宽的英文界面每个按钮都完整。
+- `bun test tests/private-access.test.ts`：主机接了外部检索时，同步不等它的权限检查，答案变了手机会收到；旧答案在重新检查期间照旧显示，但不能凭它发送；迟迟不回答的检查按拒绝算。
+- 真机补验：搜一个只在很早的会话里出现的词；在一条做完的回复下点短回复再发送。
+
 ## 2.12.0 多台设备同时使用、一键看完
 
 - `bun test tests/together.test.ts tests/deployment.test.ts tests/v2.test.ts`：两台设备同时给一个会话发消息、改同一个队列，移除其中一台时只撤回它排队的那几条，一台的连接到期不影响另一台，未配对的设备什么都拿不到。

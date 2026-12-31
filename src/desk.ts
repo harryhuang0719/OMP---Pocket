@@ -20,6 +20,11 @@ import { MacCatalog } from "./mac-catalog.ts";
 import { ProfileSummary, summarize } from "./skills.ts";
 import { attachShared } from "./desktop.ts";
 import { hostLabel } from "./platform.ts";
+import { CodexWatch } from "./codex.ts";
+import type { CodexHealth } from "./health.ts";
+import { OmpWatch, type Linked } from "./waiting-omp.ts";
+import { Waiting, waitingStore } from "./waiting.ts";
+import type { MenuReport, Offer, WaitingItem, WaitingSource, WaitingView } from "./waiting-types.ts";
 
 type Item = { id: string; short: string; alias: string; last: number; journal?: true };
 type Special = {
@@ -43,17 +48,299 @@ type Options = {
   model?: string;
   effort?: string;
   onVerified?: (key: string) => void;
+  // Where `./omp-pocket codex on` leaves its mark. Without this nothing of Codex is ever looked for.
+  codex?: { config: string };
 };
 const uuidRx = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 const cleanName = (name: string) => /^[\p{L}\p{N} _·().-]{1,34}$/u.test(name) && name === name.trim();
 import { Deliveries } from "./deliveries.ts";
 import { Organizer } from "./organizer.ts";
-import { roomRef } from "./shared.ts";
+import { roomRef, spokenTitle, type Organize } from "./shared.ts";
 import { Check } from "./health.ts";
 import type { SessionUsage } from "./usage-types.ts";
 import { KnowledgeAccess, protectedName, protectedInput } from "./knowledge.ts";
 import { ReviewWatch } from "./review-watch.ts";
+
+// Who waits for the owner on this computer: the one list, what fills it, and how often that looks.
+const often = 5000,
+  seldom = 30_000,
+  // The menu bar app asks every 20 seconds.
+  asking = 90_000,
+  // Sessions that were open are linked again a while after a start, and a new link says nothing for some
+  // seconds more. Until then they look as if they had none, and a file says less than a link.
+  linking = 20_000,
+  // OMP writes a reply down a moment before or after Pocket has the time of its result.
+  near = 3000,
+  never = -Infinity;
+// What paired devices have done with the results of one OMP session. Each says something of the replies
+// up to its own time and of no later one: a window without a link goes on and makes no other result.
+type Read = {
+  // The last one that was opened or ticked, and the last one of a clearing that stands.
+  opened: number;
+  cleared: number;
+  // One that is taken back although nothing is known of its clearing: Pocket has started since.
+  undone: number;
+  // The key of the reply that a clearing has made seen. An undo is for this one alone.
+  by?: string;
+};
+class Waits implements WaitingView {
+  private readonly all: Waiting;
+  private readonly omp?: OmpWatch;
+  readonly codex?: CodexWatch;
+  // What the last look at Codex came to. Undefined before the first one.
+  health?: CodexHealth;
+  // The switch of Codex, and as it was at that look.
+  private readonly marker?: string;
+  private marked?: bigint;
+  private readonly began = Date.now();
+  private looked: Partial<Record<WaitingSource, number>> = {};
+  private menu = -Infinity;
+  private looking = false;
+  // The last look at OMP could not read it. Each one starts two programs, so the next takes its time.
+  private failing = false;
+  private over = false;
+  // What each OMP session has on offer, and what was done with its results.
+  private offered = new Map<string, { key: string; at: number }>();
+  private reads = new Map<string, Read>();
+  // The replies of Codex that the menu has shown. A list that is open on a phone does not tell.
+  private drawn = new Set<string>();
+  // What Codex had on offer when it could be read last. Undefined until that was once: Pocket has started since.
+  private had?: Set<string>;
+  constructor(o: {
+    data: string;
+    codex?: { config: string };
+    omp?: Pick<ConstructorParameters<typeof OmpWatch>[0], "windows" | "linked">;
+    changed: () => void;
+  }) {
+    const now = () => Date.now();
+    this.all = new Waiting({ now, store: waitingStore(o.data), changed: o.changed });
+    if (o.omp) this.omp = new OmpWatch({ ...o.omp, now });
+    if (o.codex) {
+      this.codex = new CodexWatch({ config: o.codex.config, now });
+      this.marker = join(o.codex.config, "codex.json");
+    }
+  }
+  // Once a second. `near`: a paired device is there to be shown the list.
+  tick(near: boolean) {
+    const now = Date.now(),
+      // The clock may have been set back.
+      since = (at = -Infinity) => Math.abs(now - at),
+      pace = near || since(this.menu) <= asking ? often : seldom;
+    if (this.codex && since(this.looked.codex) >= pace) {
+      this.looked.codex = now;
+      this.readCodex(this.codex);
+    }
+    const patience = this.failing ? seldom : pace;
+    if (this.omp && !this.looking && since(this.began) >= linking && since(this.looked.omp) >= patience) {
+      this.looked.omp = now;
+      void this.readOmp(this.omp);
+    }
+    this.all.settle();
+  }
+  private readCodex(codex: CodexWatch) {
+    // Before the look: what is switched meanwhile counts with the next one.
+    this.marked = this.switchedOn();
+    this.take(
+      () => codex.read(),
+      (offer) => this.takeCodex(offer),
+    );
+  }
+  // What a look brings goes into the list, and one that brings nothing of use has failed. No error may leave
+  // from here, whatever comes back and whatever the list says to it: everything else hangs on this timer.
+  private take(look: () => Offer, into: (offer: Offer) => void) {
+    try {
+      into(look());
+    } catch {
+      try {
+        into({ unreadable: "failed" });
+      } catch {
+        /* The next look comes in its time. */
+      }
+    }
+  }
+  private takeCodex(offer: Offer) {
+    if ("unreadable" in offer && offer.unreadable === "off") {
+      this.health = { on: false };
+      this.all.resetSource("codex");
+      return;
+    }
+    this.health = { on: true, readable: !("unreadable" in offer) };
+    this.all.offer("codex", offer, Number((this.marked ?? 0n) / 1_000_000n));
+    if ("unreadable" in offer) return;
+    const had = (this.had = new Set(offer.candidates.map((c) => c.key)));
+    for (const key of this.drawn) if (!had.has(key)) this.drawn.delete(key);
+  }
+  // When Codex was switched on, in nanoseconds: `codex on` writes a new file, unless this one leads to that
+  // folder already. Undefined while it is off.
+  private switchedOn() {
+    try {
+      return lstatSync(this.marker!, { bigint: true }).mtimeNs;
+    } catch {
+      return;
+    }
+  }
+  // Codex has been looked at since it was switched on. Before that a number says nothing.
+  get knowsCodex() {
+    return this.marked !== undefined && this.marked === this.switchedOn();
+  }
+  // Nothing waits for this, a stop least of all. What comes after the end counts no more.
+  private async readOmp(omp: OmpWatch) {
+    this.looking = true;
+    let offer: Offer;
+    try {
+      offer = await omp.read();
+    } catch {
+      offer = { unreadable: "failed" };
+    } finally {
+      this.looking = false;
+    }
+    if (this.over) return;
+    this.take(
+      () => offer,
+      (offer) => this.takeOmp(offer),
+    );
+  }
+  private takeOmp(offer: Offer) {
+    this.failing = "unreadable" in offer;
+    // No row is there now that could be changed. What is done meanwhile counts with the next offer.
+    this.offered.clear();
+    this.all.offer("omp", offer);
+    if ("unreadable" in offer) return;
+    // The clock was set back: a look from ahead of it says nothing of what is finished until then.
+    const now = Date.now();
+    for (const r of this.reads.values()) {
+      if (r.opened > now) r.opened = never;
+      if (r.cleared > now) r.cleared = never;
+    }
+    for (const { session, key, at } of offer.candidates) this.offered.set(session!, { key, at });
+    for (const session of this.offered.keys()) this.judge(session);
+  }
+  // A paired device of this computer had this session in front of the owner, by its id in OMP.
+  saw(session: string) {
+    const r = this.about(session);
+    r.by = undefined;
+    r.undone = never;
+    this.all.sawSession(session);
+  }
+  // Or it has opened or ticked results, or cleared all there were: the sessions of these, each with the
+  // time of the last one.
+  read(results: Map<string, number>, clearing = false) {
+    const now = Date.now();
+    for (const [session, at] of results) {
+      const r = this.about(session),
+        what = clearing ? "cleared" : "opened";
+      // The reply on offer has the time of its result, also when both lie ahead of a clock that was put back.
+      r[what] = Math.max(r[what], at + near);
+      r.undone = never;
+      this.judge(session);
+      // What comes after this moment has not been shown.
+      r[what] = Math.min(r[what], now);
+    }
+  }
+  // A clearing is taken back. What the owner has seen in another way, before or since, stays seen.
+  unclear(results: Map<string, number>) {
+    for (const [session, at] of results) {
+      const known = this.reads.has(session),
+        r = this.about(session);
+      if (!known) r.undone = at + near;
+      if (r.cleared <= at + near) r.cleared = never;
+      if (r.by) this.all.look([r.by], false);
+      r.by = undefined;
+      // A result that was opened meanwhile still counts, and so does the clearing of a later one.
+      this.judge(session);
+    }
+  }
+  private about(session: string) {
+    const r = this.reads.get(session) ?? { opened: never, cleared: never, undone: never };
+    // The latest last. One clearing names 108 at most.
+    this.reads.delete(session);
+    this.reads.set(session, r);
+    if (this.reads.size > 128) this.reads.delete(this.reads.keys().next().value!);
+    return r;
+  }
+  // What that means for the reply on offer. The next offer asks again: the reply of a result may come
+  // into the list only after the result was seen.
+  private judge(session: string) {
+    const r = this.reads.get(session),
+      row = this.offered.get(session);
+    if (!r || !row) return;
+    const { key, at } = row;
+    if (at <= r.opened) this.all.look([key]);
+    else if (at <= r.undone) {
+      r.undone = never;
+      this.all.look([key], false);
+    } else if (at <= r.cleared) {
+      // The number knows of every row, the list of twelve.
+      const before = this.all.count("omp");
+      this.all.look([key]);
+      if (this.all.count("omp") < before) r.by = key;
+    }
+  }
+  stop() {
+    this.over = true;
+  }
+  // All that a device may know of the list: the rows of Codex. That they cannot be read is not the
+  // same as nobody waiting, and why is told on this computer only.
+  forDevices(): { waiting?: WaitingItem[]; waitingUnreadable?: true } {
+    if (!this.health?.on) return {};
+    return {
+      waiting: this.all.list("codex"),
+      ...(this.health.readable ? {} : { waitingUnreadable: true as const }),
+    };
+  }
+  // The rows of Codex that a paired device has shown, or takes that back for. A key that is not among
+  // the rows it can have got says nothing. The rows as they are then come back.
+  seenRows(keys: string[], seen: boolean) {
+    const sent = new Set(this.all.list("codex").map((row) => row.key));
+    this.all.look(
+      keys.filter((key) =>
+        // A row may have left the list by being seen: it is more than a day old, or the thirteenth.
+        // Before the first look only the marks know which rows a device can have got.
+        seen
+          ? sent.has(key)
+          : (this.had ? this.had.has(key) : this.all.knows("codex", key)) && !this.drawn.has(key),
+      ),
+      seen,
+    );
+    return this.all.list("codex");
+  }
+  list(source?: WaitingSource) {
+    return this.all.list(source);
+  }
+  count(source?: WaitingSource) {
+    return this.all.count(source);
+  }
+  size(source?: WaitingSource) {
+    return this.all.size(source);
+  }
+  // The menu has shown these rows. No device takes that back.
+  look(keys: readonly string[], seen = true) {
+    this.all.look(keys, seen);
+    // A session is known from here on, also after a start: its reply was not seen by a clearing alone.
+    if (seen) {
+      for (const [session, { key }] of this.offered)
+        if (keys.includes(key)) this.about(session).by = undefined;
+      // Also while the windows cannot be read and no row is on offer.
+      for (const r of this.reads.values()) if (r.by && keys.includes(r.by)) r.by = undefined;
+    }
+    for (const key of keys)
+      if (!seen) this.drawn.delete(key);
+      // Also while Codex cannot be read, or was not looked at yet, and no row is on offer.
+      else if (this.all.knows("codex", key)) this.drawn.add(key);
+  }
+  get minutes() {
+    return this.all.minutes;
+  }
+  notes() {
+    return this.all.notes();
+  }
+  // The menu bar app is there and shows the list.
+  reported(_: MenuReport) {
+    this.menu = Date.now();
+  }
+}
 export class Desk {
+  readonly waits: Waits;
   readonly reviews = new ReviewWatch();
   readonly deliveries: Deliveries;
   readonly organizer: Organizer;
@@ -72,6 +359,7 @@ export class Desk {
         awake: power.active,
         keepAwake: this.organizer.enabled,
         error: power.failed ? "power" : undefined,
+        codex: this.waits.health,
       },
     );
     return {
@@ -102,6 +390,7 @@ export class Desk {
     private opts: Options,
   ) {
     this.access = new KnowledgeAccess(opts.mac, opts.operatorRoot, opts.searchPolicy);
+    this.access.onChange = () => this.bridge.change();
     this.check = new Check(this.access);
     this.projects = new Projects(opts.data, opts.picker?.home ?? "");
     this.deliveries = new Deliveries(opts.work);
@@ -175,6 +464,63 @@ export class Desk {
           : {}),
       });
     } else if (opts.mac) this.observer = attachShared(bridge, opts.mac, (pid) => pid === opts.lab?.pid());
+    const { desktop } = this;
+    this.waits = new Waits({
+      data: opts.data,
+      codex: opts.codex,
+      ...(desktop
+        ? { omp: { windows: () => desktop.shared(), linked: (id: string) => this.linked(id) } }
+        : {}),
+      changed: () => bridge.change(),
+    });
+  }
+  // What a paired device of this computer has done with results. In the list of who waits a session is
+  // seen when its latest one is: an earlier one says nothing of what came after it.
+  opened(result: string) {
+    this.waits.read(this.sessionsOf([result]));
+  }
+  reviewed(change: Organize) {
+    if (change.kind === "reviewTask" && change.read) this.opened(change.id);
+    if (change.kind !== "caughtUp") return;
+    const { tasks, asked, value } = change;
+    if (value) this.waits.read(this.sessionsOf(tasks, asked), true);
+    // Another result may have come since. The one that was cleared is taken back all the same.
+    else this.waits.unclear(this.sessionsOf(tasks, asked, false));
+  }
+  shown(s: Session) {
+    const id = this.guest(s)?.id;
+    if (id) this.waits.saw(id);
+  }
+  // The OMP sessions of these results and questions, each with the time of the last of them.
+  private sessionsOf(results: string[], asked: { room: string; at: number }[] = [], latest = true) {
+    const { completed } = this.organizer.view(true),
+      newest = new Map<string, number>(),
+      sessions = new Map<string, number>();
+    const add = (id: string | undefined, at: number) => {
+      if (id) sessions.set(id, Math.max(at, sessions.get(id) ?? 0));
+    };
+    for (const { ref, at } of completed) newest.set(ref, Math.max(at, newest.get(ref) ?? 0));
+    for (const { id, ref, at } of completed)
+      if (results.includes(id) && ref.startsWith("m:") && (!latest || at === newest.get(ref)))
+        add(this.desktop?.identity(ref.slice(2)), at);
+    for (const { room, at } of asked) {
+      const s = this.bridge.sessions.get(room);
+      if (s?.askedAt === at) add(this.guest(s)?.id, at);
+    }
+    return sessions;
+  }
+  // What the link to an OMP window knows of it. Undefined when there is none, or not enough yet.
+  private linked(id: string): Linked | undefined {
+    const s = [...this.bridge.sessions.values()].find((s) => this.guest(s)?.id === id);
+    if (!s?.told) return;
+    const mark = this.organizer.view(true).marks[roomRef(s)];
+    return {
+      working: s.underway,
+      question: s.openRequest,
+      stopped: s.taskState.result === "stopped",
+      // As spokenName() has it. But the first words of a prompt are no name here, nor is a folder.
+      name: mark?.title || spokenTitle(s.called ?? ""),
+    };
   }
   background() {
     this.uploads.clean((id) => !!this.bridge.sessions.get(id)?.live);
@@ -361,11 +707,13 @@ export class Desk {
       )
     );
   }
-  async prepareLibrary() {
-    if (this.canInspect() && this.access.installed) await this.access.allowed();
+  // A sync takes the answer that is there. A new one reaches the phones when it has come.
+  renewLibrary() {
+    if (this.canInspect() && this.access.installed) this.access.renew();
   }
   library(controller: boolean, device?: string) {
     const view = this.access.library(this.organizer.view(controller), controller && this.canInspect());
+    if (controller) Object.assign(view, this.waits.forDevices());
     if (controller && device) {
       const refs: NonNullable<typeof view.reviewScopes> = {};
       for (const s of this.bridge.sessions.values()) {
@@ -487,7 +835,7 @@ export class Desk {
   projectCards() {
     if (!this.nativeNew || !this.desktop) return [];
     const cards = this.projects.cards((root) => this.desktop!.keysFor(root));
-    return this.access.current
+    return this.access.shown
       ? cards
       : cards.map((p) => ({ ...p, skills: p.skills.filter((name) => !protectedName(name)) }));
   }
@@ -1062,6 +1410,7 @@ export class Desk {
   }
   async shutdown() {
     this.stopping = true;
+    this.waits.stop();
     this.organizer.close();
     this.uploads.clear();
     this.materials.clear();

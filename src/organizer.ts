@@ -382,7 +382,7 @@ export class Organizer {
     }
     return id;
   }
-  async find(query: string, cursor: string, valid: () => boolean) {
+  async find(query: string, cursor: string, valid: () => boolean, device = "") {
     requireThat(typeof query === "string" && query.trim().length > 0 && query.length <= 80, 400, "args");
     await this.o.mac()?.list(true);
     requireThat(valid(), 410, "closed");
@@ -415,7 +415,7 @@ export class Organizer {
         !matched.has(x.ref) &&
         (!x.ref.startsWith("m:") || live.has(x.ref) || this.o.mac()?.isStored(x.ref.slice(2))),
     );
-    const page = await this.search.find(query, cursor, saved, valid);
+    const page = await this.search.find(query, cursor, saved, valid, device);
     const visible = [...matches, ...page.matches];
     const allowed = new Set<string>();
     for (let i = 0; i < visible.length; i += 4) {

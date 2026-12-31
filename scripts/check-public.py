@@ -21,10 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_FILE = 12 * 1024**2
 MAX_TOTAL = 128 * 1024**2
 NAMES = re.compile(
-    r"(?i)(?:^|/)(?:\.env[^/]*|\.ssh|\.config|\.cloudflared|\.local|\.git|\.omp|\.netrc|\.npmrc|"
+    r"(?i)(?:^|/)(?:\.env[^/]*|\.ssh|\.config|\.cloudflared|\.local|\.git|\.omp|\.codex|\.netrc|\.npmrc|"
     r"hosts-v2\.json(?:\..*)?|version-backup\.json(?:\..*)?|private\.caddy|network-data|[^/]*-v2\.(?:key|sealed)(?:\..*)?|"
     r"node_modules|__pycache__|\.DS_Store|Pocket-Out|OMP-Pocket-Inbox|materials-v1|uploads|secrets|credentials|runtime|"
-    r"id_(?:rsa|ed25519)[^/]*|connector\.ya?ml|[^/]*-token\.txt|(?:device|identity|settings|"
+    r"id_(?:rsa|ed25519)[^/]*|connector\.ya?ml|[^/]*-token\.txt|codex-send\.enabled|(?:device|identity|settings|codex|"
     r"projects-v1|intake-v1|library-v1|sessions|daily|credentials|private-install|mcp|tunnel[^/]*)\.json(?:\..*)?|"
     r"[^/]+\.(?:token|pem|key|pfx|p12|har|sqlite\d*(?:-wal|-shm|-journal)?|db|secret|pid|log|jsonl|sock|once|bak|zip|tgz|tar|gz))"
     r"(?:/|$)"

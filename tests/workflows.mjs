@@ -374,6 +374,33 @@ for (const engine of [webkit, chromium]) {
     passed(
       "real PID + tmux exit, draft protection, detach without exit, filter, reattach and /close with preview",
     );
+    step = "search in pages";
+    assert.equal(await local("search-pages"), "fixture-search-pages");
+    await type("/search 已核对");
+    await $("recents").getByText("已核对", { exact: false }).first().waitFor();
+    // Read to the end without a tap: nothing is left to continue.
+    await p.waitForFunction(() => !document.querySelector("#recents .moreRecords"));
+    await shot("search-pages");
+    await tap("recentClose");
+    // The host gave a part with every request, and the page asked for all of them.
+    assert(Number(await local("search-asked")) >= 6);
+    await type("/search 没有这个词");
+    await $("recents").getByText("没有找到", { exact: false }).waitFor();
+    assert.match(await $("recents").innerText(), /已查全部 \d+ 个会话/);
+    assert(Number(await local("search-asked")) >= 6);
+    await tap("recentClose");
+    // A host of an older version gives a part with every request too, and does not say how far it is.
+    assert.equal(await local("search-older"), "fixture-search-older");
+    await type("/search 已核对");
+    await $("recents").getByText("已核对", { exact: false }).first().waitFor();
+    await p.waitForFunction(() => !document.querySelector("#recents .moreRecords"));
+    await tap("recentClose");
+    assert(Number(await local("search-asked")) >= 6);
+    await type("/search 没有这个词");
+    await $("recents").getByText("没有找到。", { exact: true }).waitFor();
+    assert(Number(await local("search-asked")) >= 6);
+    await tap("recentClose");
+    passed("a search goes on by itself until every session is read, and says how many it read");
     assert.deepEqual(errors, []);
   } catch (e) {
     console.log(name, step, "error", errors);

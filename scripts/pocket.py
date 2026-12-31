@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Host-only front end. The HTTPS service never accepts these operator routes."""
-import os,sys,http.client,json,socket,stat,select,subprocess,time,re,unicodedata
+import os,sys,http.client,errno,fcntl,json,shlex,socket,stat,select,subprocess,time,re,unicodedata
 from pathlib import Path
 from datetime import datetime
 APP=Path(__file__).resolve().parent.parent
@@ -13,6 +13,8 @@ def url():
     return selfhost.address(selfhost.read())
 def safe(v):
     return ''.join(c for c in str(v) if c=='\n' or not unicodedata.category(c).startswith('C'))
+def one_line(v):
+    return ' '.join(safe(v).splitlines())
 class Local(http.client.HTTPConnection):
     def connect(self):
         selfhost.private(BASE, stat.S_ISDIR)
@@ -21,13 +23,15 @@ class Local(http.client.HTTPConnection):
         self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
         self.sock.settimeout(self.timeout);self.sock.connect(str(SOCK))
 def api(path="/state",**data):
-    c=Local('pocket.local',timeout=5 if path.startswith('/shutdown/') else 185)
+    return request(path,data,5 if path.startswith('/shutdown/') else 185)
+def request(path,data,limit):
+    c=Local('pocket.local',timeout=limit)
     try:
         c.request("GET" if path=="/state" else "POST",path,body=None if path=="/state" else json.dumps(data))
         r=c.getresponse()
         d=json.loads(r.read(3000000))
         if path.startswith('/shutdown/') and not isinstance(d,dict):raise ValueError("local")
-        if r.status!=200:raise ValueError(d.get("error","local"))
+        if r.status!=200:raise ValueError(d.get("error","local") if isinstance(d,dict) else "local")
         return d
     finally:c.close()
 LABEL=r'[\w .-]{1,32}'
@@ -223,6 +227,131 @@ def native_mode(action):
         print(ui("手机 /new 和 ＋ 仅新建隔离工作区。", "On your phone, /new and + start isolated workspaces only."))
     if action!='status':print(ui("刷新手机页面后生效。已有会话不变。", "Reload on the phone to apply. Existing sessions are unchanged."))
     return 0
+def codex_state():
+    """What the running service says of Codex. None: no service runs. Empty: it does not read Codex yet."""
+    try:
+        state=request("/state",{},5)
+    except (FileNotFoundError,ConnectionRefusedError):
+        return None
+    said=state.get("codex") if isinstance(state,dict) else None
+    return said if isinstance(said,dict) else {}
+def codex_folder():
+    """The folder of Codex for this shell, spelled as the disk spells it and without a link on the way. What own() in
+    src/codex.ts would refuse is refused here, with a sentence that says what to do."""
+    given=os.environ.get("CODEX_HOME")
+    path=str(given or selfhost.HOME/".codex")
+    check=ui("请核对 CODEX_HOME，", "Check CODEX_HOME, then")
+    clear=check if given else ui("请先把它移走，打开一次 Codex，", "Move it away and open Codex once, then")
+    try:
+        real=os.path.realpath(path,strict=True)
+        folder=os.open(real,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise ValueError(ui(f"找不到 {path}。", f"{path} is missing. ")+(check if given else ui("请先打开一次 Codex，", "Open Codex once, then"))) from None
+    except NotADirectoryError:
+        raise ValueError(ui(f"{path} 不是文件夹。", f"{path} is not a folder. ")+clear) from None
+    except OSError as e:
+        # A name that is too long, or a link that leads to itself. No rights would help.
+        fix=clear if e.errno in (errno.ENAMETOOLONG,errno.ELOOP) else ui("请核对它的权限，", "Check its permissions, then")
+        raise ValueError(ui(f"打不开 {path}（{e.strerror}）。", f"{path} cannot be opened ({e.strerror}). ")+fix) from None
+    try:
+        s=os.fstat(folder)
+        # On a Mac capitals and accents may differ from what was typed. Only the system knows how the disk has them.
+        if hasattr(fcntl,"F_GETPATH"):
+            real=os.fsdecode(fcntl.fcntl(folder,fcntl.F_GETPATH,bytes(1024)).split(b"\0")[0])
+    finally:
+        os.close(folder)
+    if s.st_uid!=os.getuid():
+        raise ValueError(ui(f"{real} 不属于当前用户。请改用属于自己的 Codex 文件夹，", f"{real} belongs to another user. Use a Codex folder of your own, then"))
+    if s.st_mode&0o022:
+        if one_line(real)!=real:
+            # A command made of what can be shown would name another folder.
+            raise ValueError(ui(f"{real} 允许别人写入，路径里还有显示不出来的字符。请去掉别人的写入权限，", f"{real} can be changed by others, and its path has characters that cannot be shown. Take the right to write away from others, then"))
+        fix="chmod go-w "+shlex.quote(real)
+        raise ValueError(ui(f"{real} 允许别人写入。请执行 {fix}，", f"{real} can be changed by others. Run {fix}, then"))
+    if not os.access(real,os.X_OK):
+        # Its names can be read and none of its files. "On" would only lead back to here.
+        raise ValueError(ui(f"打不开 {real} 里的文件。请核对它的权限，", f"The files in {real} cannot be opened. Check its permissions, then"))
+    return real
+def codex_elsewhere(home):
+    """What to say when Codex, started from this shell, keeps its records neither in its folder nor in this one, which is
+    read. Nothing when it does. Old records may still lie here: Pocket would read those and never show a new reply."""
+    given=os.environ.get("CODEX_SQLITE_HOME","").strip()
+    def there(folder):
+        # By name for one that is gone, and as the disk has it for capitals and accents.
+        return os.path.realpath(given)==os.path.realpath(folder) or os.path.exists(given) and os.path.exists(folder) and os.path.samefile(given,folder)
+    if not given or there(home) or there(os.environ.get("CODEX_HOME") or selfhost.HOME/".codex"):return ""
+    return ui("这个终端设置了 CODEX_SQLITE_HOME，Codex 的记录不在它的文件夹里，这一版 Pocket 读不到。",
+              "CODEX_SQLITE_HOME is set in this shell, so Codex keeps its records outside its folder, and this version of Pocket cannot read them.")
+def codex_file(home):
+    """Exactly what marked() in src/codex.ts takes."""
+    if re.search(r"[\x00-\x1f\x7f\ud800-\udfff]",home):
+        raise ValueError(ui("Codex 文件夹的路径里有换行一类的字符，Pocket 不能用。请给文件夹改名，", "The path of the Codex folder has a line break or another character that Pocket cannot use. Rename the folder, then"))
+    data=json.dumps({"home":home},ensure_ascii=False).encode()
+    if len(data)>4096:
+        raise ValueError(ui("Codex 文件夹的路径太长，Pocket 不能用。请把它放到短一些的路径，", "The path of the Codex folder is too long for Pocket. Move it to a shorter path, then"))
+    return data
+def codex_mode(args):
+    if args not in ([],['on'],['off'],['status']):raise ValueError(ui("使用 ./omp-pocket codex on、off 或 status", "Use ./omp-pocket codex on, off or status"))
+    action=args[0] if args else 'status'
+    if action=='status':return codex_status()
+    selfhost.private(BASE,stat.S_ISDIR)
+    marker=BASE/selfhost.CODEX_MARKER
+    try:
+        if marker.is_dir() and not marker.is_symlink():
+            raise ValueError(ui(f"{marker} 是一个文件夹。请先把它移走，", f"{marker} is a folder. Move it away, then"))
+        if action=='on':
+            home=codex_folder()
+            if away:=codex_elsewhere(home):
+                # Not "run it again": that would not help.
+                print(ui("没有改动。", "Nothing was changed. ")+away);return 1
+            # Its time says since when Codex is read, and what ended before that is old. So the same folder once more
+            # leaves the file alone. Else a new one takes the place of whatever is there. A link there is not followed.
+            if selfhost.codex_marker(BASE)!=(True,home):selfhost.replace(marker,codex_file(home))
+    except ValueError as e:
+        # Not through main(), which cuts an error at 200 characters: a path and a command have to stay whole.
+        print(ui("没有改动。", "Nothing was changed. ")+one_line(e)+ui("再执行 ", " run ")+"./omp-pocket codex "+action+ui("。", " again."));return 1
+    if action=='off':
+        if not os.path.lexists(marker):print(ui("读 Codex 本来就没有打开。", "Reading Codex was not switched on."));return 0
+        marker.unlink()
+        print(ui("已关闭。Codex 的会话半分钟内从列表里消失，不用重启。", "Off. The Codex sessions leave the lists within half a minute, no restart needed."));return 0
+    print(ui("已打开。Pocket 会读这个文件夹：", "On. Pocket reads this folder: ")+safe(home))
+    print(ui("会读：会话的短名字、状态、有没有排着的消息、最后那条回复，和它写完的时间。", "It reads the short name of a session, its state, whether a message is queued, its last reply and when that was finished."))
+    print(ui("不读：会话的文件路径、所在文件夹和对话历史。Codex 文件夹里的东西一概不改。", "It never reads the file path of a session, the folder it works in or its history, and it never changes anything in the Codex folder."))
+    # The rule of Brief.unless, see secret() in src/codex.ts.
+    print(ui("例外：回复里有数字时，会在本机看一眼这一轮里前面的话，只为了不露出密码一类的内容，不保存，也不发出去。",
+             "One exception: when a reply has digits in it, Pocket looks at what was said before it in the same turn, only to keep passwords and the like out of sight. That is not kept and not sent."))
+    print(ui("已配对的设备会显示这些会话的名字、状态、回复的开头和里面的问题；你允许的另一台电脑的工作台也会。",
+             "Paired devices show the name and the state of these sessions, the start of the reply and a question in it, and so does the Home of another computer that you have allowed."))
+    print(ui("运行中的服务半分钟内就会发现，不用重启。查看用 ./omp-pocket codex，关闭用 ./omp-pocket codex off。",
+             "A running service notices within half a minute, no restart needed. See ./omp-pocket codex, and switch it off with ./omp-pocket codex off."))
+    return 0
+def codex_status():
+    said=codex_state()
+    on,home=(said.get("on") is True,said.get("home")) if said else selfhost.codex_marker()
+    if said is None:print(ui("Pocket 服务没有运行。启动用 ./omp-pocket start。", "The Pocket service is not running. Start it with ./omp-pocket start."))
+    elif not said:print(ui("正在运行的服务还不会读 Codex。请重启 Pocket，还是这样就用 ./omp-pocket update 更新。", "The running service does not read Codex yet. Restart Pocket. If that does not help, update it with ./omp-pocket update."))
+    print(ui("读 Codex  ", "Codex     ")+(ui("已打开", "On") if on else ui("没有打开。要打开就执行 ", "Off. Switch it on with ")+"./omp-pocket codex on"))
+    if not on:return 0
+    if home:print(ui("文件夹    ", "Folder    ")+safe(home))
+    else:said=said or {"reason":"marker"}
+    label=ui("状态      ", "Status    ")
+    if said is None:print(label+ui("服务启动后才能看到", "Shown once the service runs"))
+    elif said and said.get("readable") is not True:
+        # No number of sessions here: it would look as if nobody waited.
+        why=said.get("reason")
+        print(label+ui("读不了", "Cannot be read")+(ui("：", ": ")+safe(selfhost.reason_words("codex",str(why))) if why else ""))
+    elif said:
+        print(label+ui("可以读", "Can be read"))
+        waiting,unseen=said.get("waiting"),said.get("unseen")
+        if type(waiting) is not int or type(unseen) is not int:
+            # Switched on a moment ago, and the service has not looked yet. That is not "nobody waits".
+            words=ui("还没读完，过半分钟再看", "Not known yet, look again in half a minute")
+        else:
+            waiting=max(waiting,unseen)  # The list ends at twelve, the other number has no end.
+            words=ui(f"{waiting} 个会话，{unseen} 个还没看过", f"{waiting} session{'' if waiting==1 else 's'}, {unseen} not seen yet") if waiting else ui("没有", "None")
+        print(ui("在等你    ", "Waiting   ")+words)
+    if home and (away:=codex_elsewhere(home)):print(away)
+    return 0
 def project_menu(args):
     import argparse
     parser = argparse.ArgumentParser(prog="./omp-pocket project",
@@ -301,7 +430,7 @@ def main():
         return linux_doctor.summary()
     if op in ('doctor', 'setup', 'address', 'start', 'stop', 'login', 'check') and len(args)!=1:
         print(ui("此操作不接受额外参数。令牌只在 setup 的隐藏提示中粘贴。", "No extra arguments allowed. Paste the token only at the hidden setup prompt."));return 2
-    if op=='doctor':return selfhost.doctor()
+    if op=='doctor':return selfhost.doctor(codex_state)
     if op=="update":
         import updates
         return updates.update(args[1:],"harryhuang0719/OMP---Pocket",False,api)
@@ -331,6 +460,7 @@ def main():
         if selfhost.SYSTEM=='linux':
             print(ui("              doctor --summary   只显示本机检查摘要，便于反馈", "              doctor --summary   Local check summary for sharing"))
         print(ui("              add [设备名称] | devices | rename <设备ID> <名称> | revoke <设备ID> | native on/off/status | skills [关键词]", "              add [device name] | devices | rename <device ID> <name> | revoke <device ID> | native on/off/status | skills [filter]"))
+        print(ui("              codex on/off/status   读 Codex 的会话，看哪些在等你", "              codex on/off/status   Read Codex sessions and see which wait for you"))
         print(ui("              project list | project add 目录 [--name 名称] | project remove 名称", "              project list | project add folder [--name name] | project remove name"))
         print(ui("              share | view <编号> | resume <编号> | mac [编号] | menu | autostart on/off/status", "              share | view <id> | resume <id> | mac [id] | menu | autostart on/off/status"))
         return 0
@@ -347,6 +477,7 @@ def main():
         show_skills(' '.join(args[1:]))
         return 0
     if op=='native' and len(args)<=2:return native_mode(args[1] if len(args)==2 else 'status')
+    if op=='codex':return codex_mode(args[1:])
     if op=='mac' and len(args)<=2:return mac_panes(args[1] if len(args)==2 else '')
     if args==['menu-stop'] and selfhost.SYSTEM=='darwin':
         try:return menu_stop()

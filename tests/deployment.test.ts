@@ -266,6 +266,7 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       result: "recordGone",
       keepAwake: process.platform === "darwin" ? "done" : "action", // Only a Mac has it.
       download: "format",
+      waitingSeen: "done",
     };
     for (const q of [
       { op: "earlier", room: "old", before: crypto.randomUUID(), epoch: snapshot.client.epoch },
@@ -286,6 +287,7 @@ test("self-hosted Access, Origin, browser signature and Mac control stay on the 
       { op: "result", id: crypto.randomUUID() },
       { op: "organize", change: { kind: "keepAwake", value: true }, epoch: snapshot.client.epoch },
       { op: "download", room: "old", key: "old", offset: 0 },
+      { op: "waitingSeen", epoch: snapshot.client.epoch, keys: ["01234567-89ab-cdef-0123-456789abcdef"] },
     ]) {
       const name = "change" in q ? q.change!.kind : q.op,
         wanted = answers[name as keyof typeof answers];
@@ -668,6 +670,7 @@ test("a console on another site cannot change or test the alerts of this Mac", a
       { op: "push", mode: "off", subscription: null },
       { op: "pushTest" },
       { op: "pushDetail", detail: true },
+      { op: "waitingSeen", epoch: 1, keys: ["01234567-89ab-cdef-0123-456789abcdef"] },
     ] as const)
       await expect(call(remote, q)).rejects.toThrow("view");
     // The page of another computer cannot let a further device in, and does not hear of one that asks.

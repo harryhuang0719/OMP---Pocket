@@ -101,6 +101,7 @@ async function start() {
             operatorRoot: root,
             discoverMac: settings.discoverMac,
             nativeNew,
+            codex: { config: root },
             lab: {
               async start(bridge) {
                 await lab.ensureRoom(bridge);
@@ -125,11 +126,18 @@ async function start() {
   });
   app.desk!.awaited = open.awaited;
   let closing = false;
-  const local = controlSocket(owner, app, devices, () => stats, {
-    status: tunnel.status,
-    start: tunnel.start,
-    stop: () => void stop(),
-  });
+  const local = controlSocket(
+    owner,
+    app,
+    devices,
+    () => stats,
+    {
+      status: tunnel.status,
+      start: tunnel.start,
+      stop: () => void stop(),
+    },
+    app.desk!.waits,
+  );
   async function stop() {
     if (closing) return;
     closing = true;

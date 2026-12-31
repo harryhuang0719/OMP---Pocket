@@ -55,6 +55,7 @@ private func stopConfirmation() -> NSAlert {
 @MainActor
 private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private let projects = ProjectMenu(base: root)
+    private let waiting = WaitingMenu(ask: { WaitingClient(folder: control).ask($0) })
     private var item: NSStatusItem!
     private var indicator: NSMenuItem!
     private var toggle: NSMenuItem!
@@ -83,16 +84,20 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
     }
     func applicationDidFinishLaunching(_ notification:Notification) {
         if ProcessInfo.processInfo.arguments.contains("--enable-login") {try? switchLogin(true)}
-        item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+        item=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         if let image=Bundle.main.image(forResource:"pocket"){image.size=NSSize(width:18,height:18);item.button?.image=image}
-        else {item.button?.title="π"}
         item.button?.toolTip=title
+        if let button = item.button { showNumber("", on: button) }
         rebuildMenu()
         runService("login")
+        waiting.changed = { [weak self] in
+            if let self, let button = self.item.button { showNumber(self.waiting.number, on: button) }
+        }
+        waiting.stopped = { [weak self] in ["正在停止", "已停止"].contains(self?.stage) }
+        waiting.start()
     }
     private func rebuildMenu() {
         let menu=NSMenu()
-        menu.delegate=self
         indicator=entry(title,nil,"",menu)
         menu.addItem(.separator())
         entry(localized("手机连接指南…", "Connect a Device…"),#selector(guide),"",menu)
@@ -116,6 +121,8 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         entry(localized("系统登录项设置…", "Login Items Settings…"),#selector(systemSettings),"",menu)
         menu.addItem(.separator())
         entry(localized("退出菜单栏，保留服务", "Quit Menu Bar and Keep Service Running"),#selector(quit),"q",menu)
+        // Now that every entry is there: the delegate changes some of them.
+        menu.delegate=self
         item.menu=menu
     }
     @objc private func setLanguage(_ sender: NSMenuItem) {
@@ -124,6 +131,8 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         UserDefaults.standard.set(language.rawValue, forKey: PocketLanguage.key)
         rebuildMenu()
         item.button?.toolTip = title + " · " + visibleStage
+        // Its words for a screen reader are in the language of the menu.
+        if let button = item.button { showNumber(waiting.number, on: button) }
     }
     private var visibleStage: String {
         switch stage {
@@ -147,7 +156,9 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         if menuItem === launch { return !busy }
         return true
     }
-    func menuWillOpen(_ menu:NSMenu) {
+    // The section comes last: a check mark moves the titles of the other entries, and its rows
+    // start where those do.
+    func menuNeedsUpdate(_ menu: NSMenu) {
         let enabled=loginState()
         toggle.title=enabled=="approval" ? localized("登录时自动启动（待系统允许）", "Open at Login (Approval Needed)"):localized("登录时自动启动", "Open at Login")
         toggle.state=enabled=="enabled" ? .on : .off
@@ -156,6 +167,11 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
             if (stage == "已停止" && socket) || (stage == "运行中" && !socket) { stage = "状态未确认" }
         }
         indicator.title=title+" · "+visibleStage
+        waiting.fill(menu)
+    }
+    func menuDidClose(_ menu: NSMenu) { waiting.closed() }
+    func menuWillOpen(_ menu:NSMenu) {
+        waiting.opened()
         item.button?.toolTip=indicator.title
         record()
     }

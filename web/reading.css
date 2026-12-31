@@ -618,7 +618,7 @@ body.tiny #outlineSheet.choosing #quoteStatus {
   border-radius: 5px;
   box-shadow: -3px 0 var(--accent-bg);
 }
-#feed.past-window :is(#stream, #saved, #pending, #outputHint) {
+#feed.past-window :is(#stream, #saved, #pending, #outputHint, #shortReplies) {
   display: none;
 }
 #loadLater {

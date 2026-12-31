@@ -19,6 +19,7 @@ import { blankLibrary } from "../src/shared.ts";
 import { expandPrivate, parseLine, skillRequest, skillDraft } from "../src/commands.ts";
 import { parseSkills } from "../src/skills.ts";
 import { scratchRoot } from "./scratch.mjs";
+import { Lab } from "./alert-lab.ts";
 
 const id = knowledge.skill;
 const sample = {
@@ -30,6 +31,12 @@ const sample = {
   commands: ["uv"],
   projectSkills: [id, "project-notes"],
 };
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 300 && !done(); i++) await Bun.sleep(10);
+  expect(done()).toBeTrue();
+};
+// The last answer is a minute old.
+const expireNow = (access: any) => (access.checked.expires = 0);
 const base = { mode: true, keepAwake: false, awake: false };
 const library = () => ({
   ...blankLibrary(),
@@ -253,6 +260,156 @@ test("a grouped MCP service requires a valid local grant even if its command is 
     expect(denied.servers).toEqual([["notes", 14]]);
     expect(denied.skills).toEqual([]);
     expect(JSON.stringify(denied)).not.toContain(id);
+  } finally {
+    close();
+  }
+});
+
+test("reading the library never waits for the access check, and hears of a changed answer once", async () => {
+  const { c, root, token, marker, write, close } = temp();
+  try {
+    write(marker);
+    write(token, "offline-test-grant");
+    let calls = 0;
+    const access = new KnowledgeAccess(c, root, async () => {
+      calls++;
+      await Bun.sleep(600);
+      return true;
+    });
+    let told = 0;
+    access.onChange = () => told++;
+    const at = performance.now();
+    access.renew();
+    access.renew();
+    expect(performance.now() - at).toBeLessThan(100);
+    expect(access.library(library(), true).search).toBeUndefined();
+    await until(() => told > 0);
+    expect(access.library(library(), true).search).toEqual(knowledge);
+    expect(calls).toBe(1);
+    // Known and fresh: nothing starts.
+    access.renew();
+    await Bun.sleep(100);
+    expect([told, calls]).toEqual([1, 1]);
+  } finally {
+    close();
+  }
+});
+test("while an old answer is checked again the entry stays, and a refusal takes it away", async () => {
+  const { c, root, token, marker, write, close } = temp();
+  try {
+    write(marker);
+    write(token, "offline-test-grant");
+    let answer = true,
+      takes = 0;
+    const access = new KnowledgeAccess(c, root, async () => {
+      await Bun.sleep(takes);
+      return answer;
+    });
+    expect(await access.allowed()).toBeTrue();
+    answer = false;
+    takes = 400;
+    expireNow(access);
+    let told = 0;
+    access.onChange = () => told++;
+    access.renew();
+    // It may be shown, but it is not a permission to send.
+    expect(access.library(library(), true).search).toEqual(knowledge);
+    expect(access.current).toBeFalse();
+    await until(() => told > 0);
+    expect(access.library(library(), true).search).toBeUndefined();
+    expect(JSON.stringify(access.library(library(), true))).not.toContain(id);
+    // A removed permit takes effect at once, without a check.
+    answer = true;
+    takes = 0;
+    expect(await access.allowed(true)).toBeTrue();
+    unlinkSync(marker);
+    expect(access.library(library(), true).search).toBeUndefined();
+  } finally {
+    close();
+  }
+});
+test("a provider that the integration cannot check is told apart from a refusal", async () => {
+  const { c, root, token, marker, write, close } = temp();
+  try {
+    write(marker);
+    write(token, "offline-test-grant");
+    let answer: boolean | "outdated" = false;
+    const access = new KnowledgeAccess(c, root, async () => answer);
+    expect(await access.allowed(true)).toBeFalse();
+    expect(access.outdated).toBeFalse();
+    expect((await new Check(access).run(c, true, async () => sample, base)).searchOutdated).toBeUndefined();
+    answer = "outdated";
+    expect(await access.allowed(true)).toBeFalse();
+    expect(access.outdated).toBeTrue();
+    const d = await new Check(access).run(c, true, async () => sample, base);
+    expect(d.searchOutdated).toBeTrue();
+    expect(JSON.stringify(d)).not.toContain(id);
+    unlinkSync(marker);
+    expect(access.outdated).toBeFalse();
+  } finally {
+    close();
+  }
+});
+test("a page that syncs does not wait for the check, and gets the entry once the answer is there", async () => {
+  const lab = new Lab(false, (home) => {
+    const root = join(home, ".config/omp-pocket"),
+      exe = join(root, "search-adapter");
+    for (const d of [root, join(home, ".omp/agent")]) mkdirSync(d, { recursive: true, mode: 0o700 });
+    writeFileSync(join(root, "private-search.enabled"), "", { mode: 0o600 });
+    writeFileSync(join(root, "search.token"), "offline-test-grant", { mode: 0o600 });
+    writeFileSync(exe, "#!/bin/sh\n", { mode: 0o700 });
+    writeFileSync(
+      join(home, ".omp/agent/mcp.json"),
+      JSON.stringify({ mcpServers: { [id]: { command: exe, args: ["serve"] } } }),
+      { mode: 0o600 },
+    );
+    return {
+      operatorRoot: root,
+      searchPolicy: async () => {
+        await Bun.sleep(1500);
+        return true;
+      },
+    };
+  });
+  try {
+    await lab.open();
+    const phone = await lab.phone(),
+      at = performance.now();
+    let page = await phone.call({ op: "sync", since: 0, marks: [] });
+    expect(performance.now() - at).toBeLessThan(1000);
+    expect(page.library.search).toBeUndefined();
+    // The page waits as always. The answer of the service wakes it.
+    for (let i = 0; i < 6 && !page.library?.search; i++)
+      page = { ...page, ...(await phone.call({ op: "sync", since: page.revision, marks: [] })) };
+    expect(page.library.search).toEqual(knowledge);
+    expect(performance.now() - at).toBeLessThan(6000);
+  } finally {
+    await lab.close();
+  }
+});
+
+test("a policy that never answers is a refusal after a while, and the next check asks again", async () => {
+  const { c, root, token, marker, write, close } = temp();
+  try {
+    write(marker);
+    write(token, "offline-test-grant");
+    let calls = 0;
+    const access = new KnowledgeAccess(
+      c,
+      root,
+      () => {
+        calls++;
+        return new Promise(() => {});
+      },
+      150,
+    );
+    const at = performance.now();
+    expect(await access.allowed(true)).toBeFalse();
+    expect(performance.now() - at).toBeLessThan(1500);
+    access.renew();
+    expect(await access.allowed(true)).toBeFalse();
+    expect(calls).toBe(2);
+    expect(access.library(library(), true).search).toBeUndefined();
   } finally {
     close();
   }

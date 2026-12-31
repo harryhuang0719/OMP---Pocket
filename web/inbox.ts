@@ -1,5 +1,5 @@
 import { testRoomLabel } from "./system-copy.ts";
-import { quantity, msg, uiLocale } from "./locale.ts";
+import { isEnglish, quantity, msg, uiLocale } from "./locale.ts";
 import { $, el, glyph, hhmm } from "./render.ts";
 import {
   displayTitle,
@@ -7,18 +7,24 @@ import {
   spokenTitle,
   type Ticket,
   type InboxHints,
+  type LibraryView,
   type Organize,
 } from "../src/shared.ts";
+import type { WaitingItem } from "../src/waiting-types.ts";
 import type { Room, Catalog } from "./ui.ts";
 import type { Auxiliary } from "./center.ts";
 import { returnDigest } from "./away.ts";
 import { able } from "../src/lifecycle.ts";
-import { approvalLine, asks, resultKind, stateWord, waitsFor, waitWord, workLine } from "./brief.ts";
+import { approvalLine, asks, resultKind, stateWord, waited, waitsFor, waitWord, workLine } from "./brief.ts";
+import { activeSite, siteName } from "./sites.ts";
+import type { seenRows } from "./alerts.ts";
 
 const emptyHints = (): InboxHints => ({ questions: [], projects: [], filenames: {} });
 export type InboxMode = "attention" | "projects" | "all";
 type Section = InboxMode;
 type Clearing = Extract<Organize, { kind: "caughtUp" }>;
+// What one tap clears: what OMP holds, and the rows of Codex by their keys.
+export type Cleared = Pick<Clearing, "tasks" | "asked"> & { keys: string[]; count: number };
 type Block = { key: string; name: string; open?: string; buttons: HTMLElement[] };
 // The result with the question this session waits with, by the same rule as the workbench:
 // Session.carries, and the oldest one of these.
@@ -34,12 +40,110 @@ export function askingTicket(r: Room, tasks: Ticket[]) {
       (t.room === r.id || (!!ref && t.ref === ref)),
   );
 }
-export function inboxCount(rooms: Room[], tasks: Ticket[]) {
+export function inboxCount(rooms: Room[], tasks: Ticket[], waiting: WaitingItem[] = []) {
   const asked = new Set(rooms.map((r) => askingTicket(r, tasks)));
   return (
     rooms.filter((r) => waitsFor(r) || (!r.waiting && r.queue?.paused)).length +
-    tasks.filter((t) => t.unread && !asked.has(t)).length
+    tasks.filter((t) => t.unread && !asked.has(t)).length +
+    waiting.filter((w) => !w.seen).length
   );
+}
+// Sessions of Codex that wait for the owner. The computer decides which, in what order and what they
+// say. This page only shows them. The same words stand in the menu on the Mac (macos/Waiting.swift).
+export function waitingWords(w: Pick<WaitingItem, "state" | "line" | "ask">) {
+  // A question that must not be shown arrives as dots.
+  const question = w.ask === "…" ? "" : w.ask;
+  switch (w.state) {
+    case "queued":
+      return msg("已排队");
+    case "failed":
+      return w.line ? msg("失败：") + w.line : msg("失败");
+    case "question":
+      return question || w.line || msg("有问题要问你");
+    default:
+      return w.line || question || msg("写完了");
+  }
+}
+// Colour and weight tell the eye that a row was seen. A screen reader gets the word.
+export const seenWord = (w: WaitingItem) => (w.seen ? [el("span", "inboxAssist", msg("已看"))] : []);
+export const waitingIcon = (w: WaitingItem) =>
+  ({ queued: "clock", failed: "warningMark", question: "prompt", finished: "tick" })[w.state] ?? "tick";
+// With the name of the computer when it is not the one this page belongs to.
+export function answerAt(host = "", state?: WaitingItem["state"]) {
+  // The owner has answered this one already. Codex takes it once the session is open there.
+  if (state === "queued")
+    return !host
+      ? msg("已排队，在电脑上打开这个会话就会处理")
+      : isEnglish()
+        ? "Queued. Codex gets to it when this session is open on " + host
+        : "已排队，在 " + host + " 上打开这个会话就会处理";
+  return !host
+    ? msg("请在电脑上的 Codex 窗口里回复")
+    : isEnglish()
+      ? "Answer in the Codex window on " + host
+      : "请在 " + host + " 上的 Codex 窗口里回复";
+}
+// The page is not told the reason. The command on that computer says it.
+export const unreadableAt = (host = "") =>
+  !host
+    ? msg("Mac 现在读不到 Codex，在 Mac 上运行 ./omp-pocket codex 看原因")
+    : host +
+      (isEnglish()
+        ? " cannot read Codex now. Run ./omp-pocket codex on that computer to see why"
+        : " 现在读不到 Codex，在那台电脑上运行 ./omp-pocket codex 看原因");
+// Whoever types the command has to see it in one piece. A browser would end a line at its hyphen.
+export function unreadableLine(kind: string, host = "") {
+  const text = unreadableAt(host),
+    command = "./omp-pocket codex",
+    at = text.lastIndexOf(command),
+    line = el("p", kind, text.slice(0, at));
+  line.append(el("span", "codexCommand", command), text.slice(at + command.length));
+  return line;
+}
+// `shown`: the rows of a list that is open. They stay as and where they are until it is opened again
+// or nobody has touched it for a while, also those of a session that went on since. A new one comes
+// below them.
+export function codexGroup(from?: Pick<LibraryView, "waiting" | "waitingUnreadable">, shown?: WaitingItem[]) {
+  const unreadable = !!from?.waitingUnreadable;
+  if (!from?.waiting && !unreadable) return;
+  const sent = from.waiting ?? [],
+    rows = shown ? [...shown, ...sent.filter((w) => !shown.some((x) => x.key === w.key))] : sent;
+  return rows.length || unreadable ? { rows, unreadable } : undefined;
+}
+// What still can be cleared, and as how many things. `codex`: the rows as the open list shows them,
+// `marked`: those that were cleared in it.
+export function clearable(
+  rooms: Room[],
+  results: Ticket[],
+  codex: WaitingItem[],
+  cleared?: Cleared,
+  marked?: Set<string>,
+): Cleared {
+  // The list of results answers a tap at once, the sessions follow a moment later.
+  const open = rooms.filter(
+      (r) => asks(r) && !cleared?.asked.some((q) => q.room === r.id && q.at === r.askedAt),
+    ),
+    fresh = results.filter((t) => t.unread),
+    carried = open.map((r) => askingTicket(r, results)),
+    keys = codex.filter((w) => !w.seen && !marked?.has(w.key)).map((w) => w.key);
+  return {
+    tasks: fresh.map((t) => t.id),
+    asked: open.map((r) => ({ room: r.id, at: r.askedAt ?? 0 })),
+    // One message takes 32. A list sent by a computer has twelve at most.
+    keys: keys.slice(0, 32),
+    count: open.length + fresh.filter((t) => !carried.includes(t)).length + keys.length,
+  };
+}
+// One message for each side, and none for a side that has nothing. `value: false` takes it back.
+export async function clearAll(
+  { tasks, asked, keys }: Cleared,
+  value: boolean,
+  o: { manage: (c: Organize) => Promise<boolean>; saw: (keys: string[], seen: boolean) => Promise<boolean> },
+) {
+  // Codex first: its rows stay in the open list, so a tap can say it again when the other half fails.
+  // The results of OMP leave the list with the answer, and with them the way back.
+  if (keys.length && !(await o.saw(keys, value))) return false;
+  return !(tasks.length || asked.length) || o.manage({ kind: "caughtUp", tasks, asked, value });
 }
 export function ticketVerb(t: Ticket, fast: boolean) {
   if (t.kind !== "finished") return msg("核对");
@@ -80,6 +184,8 @@ export function createInbox(o: {
   inboxLayout: () => void;
   manage: (c: Organize) => Promise<boolean>;
   send: (q: Auxiliary, signal?: AbortSignal) => Promise<any>;
+  seen: ReturnType<typeof seenRows>;
+  note: (text: string) => void;
 }) {
   const sheet = $("centerContent"),
     jobs = $("jobList"),
@@ -100,12 +206,45 @@ export function createInbox(o: {
     hints = emptyHints(),
     generation = 0,
     last = "",
-    cleared: (Clearing & { count: number }) | undefined,
+    cleared: Cleared | undefined,
     attempt: AbortController | undefined;
+  // The rows of Codex as they were when the list was opened, and those cleared in it since.
+  let held: WaitingItem[] | undefined;
+  const marked = new Set<string>();
+  // A tap that did not get through as a whole, as far as this page knows. The next one says its rows of
+  // Codex again, also when the list was drawn anew in between, as it is after a line that broke.
+  let half: Cleared | undefined;
+  // The rows hold still for an owner who taps, scrolls or types here or has just come back, and while
+  // "undo" is on offer. A list that nobody has touched for a minute follows the computer: otherwise one
+  // session would leave a row for each of its replies. `stands`: where the list was last put or left. A
+  // drawing that moves it is no scroll of the owner's.
+  let touched = 0,
+    stands = 0;
+  const touch = () => void (touched = Date.now());
+  const idle = () => !cleared && !half?.keys.length && Date.now() - touched > 60_000;
+  const settle = () => void (stands = sheet.scrollTop);
+  // Keys go to the page itself when the row that had the focus was drawn anew.
+  for (const what of ["pointerdown", "wheel", "keydown"])
+    window.addEventListener(what, touch, { capture: true, passive: true });
+  sheet.addEventListener(
+    "scroll",
+    () => {
+      if (sheet.scrollTop === stands) return;
+      settle();
+      touch();
+    },
+    { passive: true },
+  );
+  const host = activeSite && (siteName(activeSite) || new URL(activeSite).hostname);
   const entitled = () => !!o.catalog().client?.control && o.online() && (o.catalog().version ?? 0) >= 14;
   const permitted = () => entitled() && o.visible();
   const tasks = () => o.catalog().library?.completed ?? [];
+  function renew() {
+    held = undefined;
+    marked.clear();
+  }
   function clean() {
+    renew();
     ++generation;
     attempt?.abort();
     attempt = undefined;
@@ -188,7 +327,24 @@ export function createInbox(o: {
     };
     return btn;
   }
-  function header(parent: HTMLElement, name: string, count: number, id?: string) {
+  function codexRow(w: WaitingItem) {
+    const row = el("button", "jobEntry inboxLine codexRow"),
+      mark = el("i", "inboxIcon"),
+      label = el("span", "jobLabel"),
+      time = el("time", "inboxTime", waited(Date.now() - w.at));
+    row.type = "button";
+    row.dataset.waiting = w.key;
+    row.dataset.kind = w.state === "question" ? "waiting" : w.state;
+    row.dataset.seen = String(w.seen);
+    if (!w.seen && !activeSite) row.dataset.unseen = w.key;
+    time.dataset.since = String(w.at);
+    mark.append(glyph(waitingIcon(w)));
+    label.append(el("strong", "", w.name || "Codex"), time, el("small", "", waitingWords(w)), ...seenWord(w));
+    row.append(mark, label);
+    row.onclick = () => o.note(answerAt(host, w.state));
+    return row;
+  }
+  function header(parent: HTMLElement, name: string, count?: number, id?: string) {
     const h = el("h3", "inboxHead");
     if (id) {
       const button = el("button", "", name);
@@ -200,7 +356,7 @@ export function createInbox(o: {
       };
       h.append(button);
     } else h.append(el("span", "", name));
-    h.append(el("small", "", String(count)));
+    if (count !== undefined) h.append(el("small", "", String(count)));
     parent.append(h);
   }
   function roomButton(r: Room, grouped: boolean) {
@@ -334,17 +490,32 @@ export function createInbox(o: {
   }
   // One tap for everything that only wants to be seen. What OMP waits for has to be answered,
   // so that stays in the list.
-  function clearance(rooms: Room[], results: Ticket[]) {
-    // The list of results answers a tap at once, the sessions follow a moment later.
-    const open = rooms.filter(
-        (r) => asks(r) && !cleared?.asked.some((q) => q.room === r.id && q.at === r.askedAt),
-      ),
-      fresh = results.filter((t) => t.unread),
-      asked = open.map((r) => ({ room: r.id, at: r.askedAt ?? 0 })),
-      carried = open.map((r) => askingTicket(r, results)),
-      count = open.length + fresh.filter((t) => !carried.includes(t)).length;
+  function clearance(rooms: Room[], results: Ticket[], codex: WaitingItem[]) {
+    const known = o.catalog().library;
+    let all = clearable(rooms, results, o.seen.can() ? codex : [], cleared, marked);
     if (!o.demo && (o.catalog().version ?? 0) < able.everyone) return;
-    if (count) cleared = undefined;
+    // Or it did get through, and only an answer was lost: nothing of it is new any more. Then it stands,
+    // and the way back is open for all of it.
+    if (
+      half &&
+      !cleared &&
+      !half.tasks.some((id) => all.tasks.includes(id)) &&
+      !half.asked.some((q) => all.asked.some((x) => x.room === q.room && x.at === q.at)) &&
+      // No row of Codex is new either while the computer cannot read it, or has not looked since it started.
+      (!half.keys.length || (known?.waiting && !known.waitingUnreadable)) &&
+      !known?.waiting?.some((w) => !w.seen && half!.keys.includes(w.key))
+    ) {
+      for (const key of half.keys) marked.add(key);
+      cleared = half;
+      half = undefined;
+      all = clearable(rooms, results, o.seen.can() ? codex : [], cleared, marked);
+    }
+    if (half && !cleared) {
+      const more = half.keys.filter((key) => !all.keys.includes(key));
+      all.keys.push(...more);
+      all.count += more.length;
+    }
+    if (all.count && !(half && cleared)) cleared = undefined;
     else if (!cleared) return;
     const box = el("div", "inboxClear"),
       button = el("button", "", cleared ? msg("撤销") : msg("全部标为已看"));
@@ -355,12 +526,23 @@ export function createInbox(o: {
     button.onclick = async () => {
       if (button.disabled || !permitted()) return;
       button.disabled = true;
-      const change: Clearing = cleared
-        ? { kind: "caughtUp", tasks: cleared.tasks, asked: cleared.asked, value: false }
-        : { kind: "caughtUp", tasks: fresh.map((t) => t.id), asked, value: true };
-      const ok = await o.manage(change);
-      if (ok) cleared = change.value ? { ...change, count } : undefined;
-      else if (button.isConnected) button.disabled = false;
+      const value = !cleared,
+        what = cleared ?? all;
+      const ok = await clearAll(what, value, { manage: o.manage, saw: o.seen.send });
+      half = ok ? undefined : what;
+      if (ok) {
+        for (const key of what.keys) value ? marked.add(key) : marked.delete(key);
+        // They may have turned grey in the meantime: the owner was away from the page and came back. One
+        // that the menu had shown before is seen all the same, and the answer says so.
+        if (!value) {
+          const as = new Map(o.catalog().library?.waiting?.map((w) => [w.key, w.seen]));
+          held = held?.map((w) => (what.keys.includes(w.key) ? { ...w, seen: as.get(w.key) ?? false } : w));
+        }
+        cleared = value ? what : undefined;
+      } else {
+        if (permitted()) o.note(msg("未能保存，请重新连接后核对。"));
+        if (button.isConnected) button.disabled = false;
+      }
       if (ok && permitted()) o.refresh();
     };
     return box;
@@ -370,7 +552,8 @@ export function createInbox(o: {
     askHints();
     const top = sheet.scrollTop,
       focus = document.activeElement as HTMLElement | null;
-    const prior = focus?.dataset.room || focus?.dataset.ticket || focus?.dataset.reviewId;
+    const prior =
+      focus?.dataset.room || focus?.dataset.ticket || focus?.dataset.reviewId || focus?.dataset.waiting;
     jobs.replaceChildren();
     past.replaceChildren();
     events.replaceChildren();
@@ -422,7 +605,10 @@ export function createInbox(o: {
           host.append(...items);
         }
       };
-      const clear = clearance(rooms, results);
+      if (idle()) renew();
+      const codex = codexGroup(o.catalog().library, held);
+      held = codex?.rows;
+      const clear = clearance(rooms, results, codex?.rows ?? []);
       if (clear) jobs.append(clear);
       const asked = new Set(rooms.map((r) => askingTicket(r, results)));
       const open = results.filter((t) => t.unread && !asked.has(t));
@@ -454,6 +640,12 @@ export function createInbox(o: {
           .filter((t) => t.kind === "finished" && !t.count && t.format !== "patch")
           .map((t) => receipt(t, false)),
       );
+      if (codex) {
+        header(past, "Codex", codex.rows.length || undefined);
+        past.append(...codex.rows.map(codexRow));
+        // Below the rows, so that it moves none of them.
+        if (codex.unreadable) past.append(unreadableLine("file-note", host));
+      }
       section(
         events,
         msg("进行中"),
@@ -477,19 +669,25 @@ export function createInbox(o: {
       }
     }
     if (prior)
-      Array.from(sheet.querySelectorAll<HTMLElement>("[data-room],[data-ticket],[data-review-id]"))
+      Array.from(
+        sheet.querySelectorAll<HTMLElement>("[data-room],[data-ticket],[data-review-id],[data-waiting]"),
+      )
         .find(
           (x) =>
-            (focus?.dataset.reviewId ? x.dataset.reviewId : x.dataset.room || x.dataset.ticket) === prior,
+            (focus?.dataset.reviewId
+              ? x.dataset.reviewId
+              : x.dataset.room || x.dataset.ticket || x.dataset.waiting) === prior,
         )
         ?.focus({ preventScroll: true });
     sheet.scrollTop = top;
+    settle();
     o.inboxLayout();
+    o.seen.watch();
   }
   function reset() {
     clean();
     digest.reset();
-    cleared = undefined;
+    cleared = half = undefined;
     mode = "attention";
     number.hidden = quick.hidden = true;
     modes.hidden = true;
@@ -514,11 +712,14 @@ export function createInbox(o: {
     digest.sync(o.catalog(), o.rooms(), o.online());
     if (!entitled()) {
       if (last || hints.questions.length) clean();
+      // The list is drawn anew once the computer is back.
+      renew();
+      o.seen.again();
       modes.hidden = true;
       badge(0);
       return;
     }
-    badge(inboxCount(o.rooms(), tasks()));
+    badge(inboxCount(o.rooms(), tasks(), o.catalog().library?.waiting));
   }
   function present() {
     modes.hidden = !entitled();
@@ -530,6 +731,7 @@ export function createInbox(o: {
     return true;
   }
   function set(which: Section) {
+    if (mode !== which) renew();
     mode = which;
     sheet.scrollTop = 0;
     if (which === "all") clean();
@@ -553,7 +755,23 @@ export function createInbox(o: {
     present,
     reset,
     draw,
+    settle,
+    // The page was out of sight. What it shows next counts as opened again.
+    renew() {
+      renew();
+      touch();
+    },
+    // Asked once a second while the sheet is open. What the computer said within the minute shows when
+    // that is over, also when nothing more comes from there.
+    follow() {
+      if (!held || !idle() || !permitted()) return;
+      if (JSON.stringify(held) !== JSON.stringify(o.catalog().library?.waiting ?? [])) draw();
+    },
     enter(initial: InboxMode = "attention") {
+      renew();
+      touch();
+      o.seen.again();
+      half = undefined;
       mode = initial;
       digest.hideBar();
       last = "";
@@ -561,7 +779,7 @@ export function createInbox(o: {
     leave() {
       clean();
       digest.clear();
-      cleared = undefined;
+      cleared = half = undefined;
       modes.hidden = true;
       $("inboxTry").hidden = true;
     },

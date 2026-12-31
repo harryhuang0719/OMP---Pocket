@@ -96,3 +96,9 @@ export function ran(ms: number) {
   if (isEnglish()) return h ? h + "h " + m + "m" : m + " min";
   return h ? h + " 小时 " + (m ? m + " 分" : "") : m + " 分钟";
 }
+// How long something waits for the owner. In days from a whole one on, as the menu on the Mac says it.
+export function waited(ms: number) {
+  const days = Math.floor(ms / 86400_000);
+  if (days < 1) return ran(ms);
+  return isEnglish() ? days + (days > 1 ? " days" : " day") : days + " 天";
+}
