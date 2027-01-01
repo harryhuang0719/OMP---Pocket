@@ -227,14 +227,16 @@ def native_mode(action):
         print(ui("手机 /new 和 ＋ 仅新建隔离工作区。", "On your phone, /new and + start isolated workspaces only."))
     if action!='status':print(ui("刷新手机页面后生效。已有会话不变。", "Reload on the phone to apply. Existing sessions are unchanged."))
     return 0
-def codex_state():
-    """What the running service says of Codex. None: no service runs. Empty: it does not read Codex yet."""
+def service_part(name):
+    """What the running service says under this name. None: no service runs. Empty: it does not know of it yet."""
     try:
         state=request("/state",{},5)
     except (FileNotFoundError,ConnectionRefusedError):
         return None
-    said=state.get("codex") if isinstance(state,dict) else None
+    said=state.get(name) if isinstance(state,dict) else None
     return said if isinstance(said,dict) else {}
+def codex_state():
+    return service_part("codex")
 def codex_folder():
     """The folder of Codex for this shell, spelled as the disk spells it and without a link on the way. What own() in
     src/codex.ts would refuse is refused here, with a sentence that says what to do."""
@@ -352,6 +354,101 @@ def codex_status():
         print(ui("在等你    ", "Waiting   ")+words)
     if home and (away:=codex_elsewhere(home)):print(away)
     return 0
+def remind_rule(minutes):
+    return ui(f"写完 {minutes} 分钟还没看过的回复，在这台 Mac 上提醒一次，不响",
+              f"A reply that you have not seen {minutes} minutes after it was finished is shown once on this Mac, without a sound")
+def remind_older():
+    return ui("正在运行的服务还不会提醒。请重启 Pocket，还是这样就用 ./omp-pocket update 更新。",
+              "The running service does not remind of anything yet. Restart Pocket. If that does not help, update it with ./omp-pocket update.")
+def remind_shown(menu,on):
+    """The line about system notifications, by what the service knows of the menu bar app. Nothing when it does not say."""
+    if not isinstance(menu,str):return ""
+    words={
+        "allowed":ui("已允许", "Allowed"),
+        # The menu bar app says this of both: with no alert style nothing is shown, although notifications are allowed.
+        "denied":ui("系统设置里没有放行，或者提醒样式选了「无」", "Not allowed in System Settings, or the alert style there is “None”"),
+        "unknown":ui("还没有问过你", "You have not been asked yet"),
+        "old":ui("菜单栏程序是旧的，不会提醒。请更新它，见 docs/RESTORE.md", "The menu bar app is too old to show any. Update it, see docs/INSTALL.en.md"),
+        # Not "it is not running": it asks every 20 seconds, so a service that has just started has not heard of it yet.
+        "none":ui("还没有收到菜单栏程序的消息，没有它不会提醒。Pocket 刚启动的话，过半分钟再看。没开就打开它，没装过的见 docs/RESTORE.md", "Nothing heard from the menu bar app yet, and none is shown without it. If Pocket has just started, look again in half a minute. Otherwise open the app, or see docs/INSTALL.en.md to install it"),
+    }.get(menu) or one_line(menu)  # Of a later version. The word says more than nothing.
+    if on and menu in ("denied","unknown"):
+        # The menu has this entry while reminders are on, and not otherwise.
+        words+=ui("，所以看不到。点菜单栏的 OMP 图标，选「开启系统通知…」", ", so you will not see any. Click the OMP icon in the menu bar and choose “Turn on notifications…”")
+    return ui("系统通知  ", "Notifications  ")+words
+def remind_owner(owner,menu):
+    """The line about where the owner is, which decides whether his phone rings. Nothing when the service does not say."""
+    if not isinstance(owner,str):return ""
+    words={
+        "here":ui("算你在这台 Mac 前。菜单里列出的会话，写完手机先不响，你走开时还没看过的再响", "You count as at this Mac. A finished reply in a session that the menu lists rings your phone once you leave, unless you have seen it by then"),
+        # For some minutes at most. Alerts rest meanwhile, so "as usual" would be untrue.
+        "unknown":ui("还不确定你在不在这台 Mac 前（Pocket 刚启动，或电脑刚唤醒）。这期间菜单里列出的会话写完，手机先不响", "It is not certain yet whether you are at this Mac (Pocket has just started, or the computer has just woken up). Meanwhile a finished reply in a session that the menu lists does not ring your phone yet"),
+        # Without an app that tells of the owner "you are not there" would be a guess.
+        "away":ui("没有菜单栏程序告诉 Pocket 你在不在，手机照常提醒", "No menu bar app tells Pocket whether you are there. Your phone is alerted as usual") if menu in ("old","none")
+            else ui("不算你在这台 Mac 前，手机照常提醒", "You do not count as at this Mac. Your phone is alerted as usual"),
+    }.get(owner) or one_line(owner)  # As in remind_shown().
+    return ui("现在      ", "Now            ")+words
+def remind_status():
+    label=ui("提醒      ", "Reminders      ")
+    said=service_part("remind")
+    if said is None:
+        print(ui("Pocket 服务没有运行。启动用 ./omp-pocket start。", "The Pocket service is not running. Start it with ./omp-pocket start."))
+        print(label+ui("服务启动后才能看到", "Shown once the service runs"));return 0
+    if not said:print(remind_older());return 0
+    minutes,menu=said.get("minutes"),said.get("menu")
+    on=type(minutes) is int and minutes>0
+    # Only null says that they are off. A line that is missing does not.
+    print(label+(ui("已打开。", "On. ")+remind_rule(minutes) if on
+                 else ui("已关闭。要打开就执行 ", "Off. Switch them on with ")+"./omp-pocket remind 15" if minutes is None and "minutes" in said
+                 else ui("看不懂服务的回答，请更新 Pocket", "The answer of the service makes no sense here. Update Pocket")))
+    for line in (remind_shown(menu,on),remind_owner(said.get("owner"),menu)):
+        if line:print(line)
+    return 0
+def remind_mode(args):
+    look=args in ([],['status'])
+    if selfhost.SYSTEM!="darwin":
+        # Whatever was asked for. Only the app that this system does not have could show one, so the service is left alone.
+        print(ui(f"没有可以设的。这种提醒由 Mac 的菜单栏程序显示，这台电脑是 {host_label()}。手机上的提醒和它无关，照常发。",
+                 f"There is nothing to set. These reminders are shown by the menu bar app of a Mac, and this computer runs {host_label()}. Alerts on your phone do not depend on them."))
+        return 0 if look else 1
+    if look:return remind_status()
+    word=args[0] if len(args)==1 else ''
+    if word!='off' and not (re.fullmatch('[1-9][0-9]{0,2}',word) and 5<=int(word)<=120):
+        raise ValueError(ui("使用 ./omp-pocket remind status 查看，remind off 关闭，remind 15 设为 15 分钟（5 到 120 的整数）",
+                            "Use ./omp-pocket remind status to look, remind off to switch off, or remind 15 for 15 minutes (a whole number from 5 to 120)"))
+    minutes=None if word=='off' else int(word)
+    selfhost.private(BASE,stat.S_ISDIR)  # Its own sentence. What is caught below are the words of the service.
+    command="./omp-pocket remind "+word
+    kept=ui("没有改动。", "Nothing was changed. ")
+    unsure=ui("没有收到服务的确认，不知道改成了没有。用 ./omp-pocket remind 看一下。", "The service did not confirm it, so it is not known whether anything was changed. See ./omp-pocket remind.")
+    # Each answer is printed here and not through main(), which cuts an error at 200 characters.
+    try:
+        said=request("/remind",{"minutes":minutes},5)
+    except (FileNotFoundError,ConnectionRefusedError):
+        print(kept+ui(f"Pocket 服务没有运行。启动用 ./omp-pocket start，再执行 {command}。", f"The Pocket service is not running. Start it with ./omp-pocket start, then run {command} again."));return 1
+    except (http.client.HTTPException,socket.timeout,ConnectionError,json.JSONDecodeError,UnicodeDecodeError):
+        # It was asked, and what it did is not known. Other trouble with the socket comes before the question: see main().
+        print(unsure);return 1
+    except ValueError as e:
+        code=str(e)
+        # Only these three are said before anything is changed.
+        if code=="closed":print(kept+remind_older())
+        elif code=="busy":print(kept+ui(f"Pocket 正在停止。停下以后用 ./omp-pocket start 启动，再执行 {command}。", f"Pocket is stopping. Once it has stopped, start it with ./omp-pocket start, then run {command} again."))
+        elif code=="minutes":print(kept+ui("服务没有接受这个数。请更新 Pocket。", "The service did not accept this number. Update Pocket."))
+        else:print(unsure)  # "refused" is what the socket answers when anything fails on the way, also after the change.
+        return 1
+    # It answers what holds now. A missing answer is not "off".
+    if not isinstance(said,dict) or said.get("minutes",0)!=minutes:
+        print(unsure);return 1
+    if minutes is None:
+        print(ui("已关闭，这台 Mac 上不再提醒。手机不受影响，你走开时还没看过的照常响。",
+                 "Off. This Mac no longer reminds you. Your phone is not affected: what you have not seen still rings there once you leave."));return 0
+    print(ui(f"已设为 {minutes} 分钟。", f"Set to {minutes} minutes. ")+remind_rule(minutes)+ui("。改之前就等过了这个时间的不补", ". What had waited longer than that before the change is not shown"))
+    # Set, and still nothing to see when the system or the menu bar app is not ready for it. That is worth a line.
+    try:line=remind_shown((service_part("remind") or {}).get("menu"),True)
+    except (OSError,ValueError,http.client.HTTPException):line=""
+    if line:print(line)
+    return 0
 def project_menu(args):
     import argparse
     parser = argparse.ArgumentParser(prog="./omp-pocket project",
@@ -461,6 +558,8 @@ def main():
             print(ui("              doctor --summary   只显示本机检查摘要，便于反馈", "              doctor --summary   Local check summary for sharing"))
         print(ui("              add [设备名称] | devices | rename <设备ID> <名称> | revoke <设备ID> | native on/off/status | skills [关键词]", "              add [device name] | devices | rename <device ID> <name> | revoke <device ID> | native on/off/status | skills [filter]"))
         print(ui("              codex on/off/status   读 Codex 的会话，看哪些在等你", "              codex on/off/status   Read Codex sessions and see which wait for you"))
+        if selfhost.SYSTEM=="darwin":
+            print(ui("              remind [分钟数 | off | status]   回复多久没看过，就在这台 Mac 上提醒", "              remind [minutes | off | status]   When this Mac reminds you of a reply that you have not seen"))
         print(ui("              project list | project add 目录 [--name 名称] | project remove 名称", "              project list | project add folder [--name name] | project remove name"))
         print(ui("              share | view <编号> | resume <编号> | mac [编号] | menu | autostart on/off/status", "              share | view <id> | resume <id> | mac [id] | menu | autostart on/off/status"))
         return 0
@@ -478,6 +577,7 @@ def main():
         return 0
     if op=='native' and len(args)<=2:return native_mode(args[1] if len(args)==2 else 'status')
     if op=='codex':return codex_mode(args[1:])
+    if op=='remind':return remind_mode(args[1:])
     if op=='mac' and len(args)<=2:return mac_panes(args[1] if len(args)==2 else '')
     if args==['menu-stop'] and selfhost.SYSTEM=='darwin':
         try:return menu_stop()

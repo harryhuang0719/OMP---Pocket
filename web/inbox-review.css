@@ -621,6 +621,11 @@ body.tiny #taskQuick,
 #center .codexRow[data-seen="true"] strong {
   font-weight: 450;
 }
+/* An alert was about this one. */
+#center .codexRow.located {
+  background: color-mix(in srgb, var(--mark) 64%, transparent);
+  border-radius: 12px;
+}
 /* The command that says why Codex cannot be read is not broken at its hyphen. */
 .codexCommand {
   white-space: nowrap;

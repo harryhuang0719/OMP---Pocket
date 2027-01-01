@@ -2,7 +2,7 @@ import { able } from "../src/lifecycle.ts";
 import { diagnostics } from "./diagnostics.ts";
 import { testRoomLabel } from "./system-copy.ts";
 import { localizedLabels, onLanguageChange, quantity, msg, uiLocale } from "./locale.ts";
-import { askingTicket, createInbox, type InboxMode } from "./inbox.ts";
+import { askingTicket, createInbox, destination, type InboxMode } from "./inbox.ts";
 import { resultKind, stateWord, waited, waitsFor, waitWord } from "./brief.ts";
 import { $, el, glyph, hhmm, toast } from "./render.ts";
 import type { Activity, Stage } from "../src/activity.ts";
@@ -27,6 +27,8 @@ export type Peer = {
     failed: boolean;
     detail?: boolean | null;
     lost?: "all" | "important";
+    // A Mac on which a result can wait until its owner has left. Every other host leaves it out.
+    rests?: true;
   };
   // Another device asks to join.
   asking?: { code: string; kind?: import("../src/channel.ts").DeviceKind; full: boolean };
@@ -482,7 +484,7 @@ export function createCenter(o: {
     tick();
     content.scrollTop = held;
   }
-  function select(next: Panel, detail = false, initial?: InboxMode) {
+  function select(next: Panel, detail = false, initial?: InboxMode, row?: string) {
     if (tab === "health" && next !== "health") health.clear();
     if (tab === "get") files.clear();
     if (tab === "tasks" && next !== "tasks") inbox.leave();
@@ -499,7 +501,7 @@ export function createCenter(o: {
     $("centerRefresh").setAttribute("aria-label", next === "health" ? msg("重新检查") : msg("刷新文件"));
     if (tab === "health") health.open(detail);
     if (tab === "tasks") {
-      inbox.enter(initial);
+      inbox.enter(initial, row);
       signature = "";
       draw();
     }
@@ -509,7 +511,8 @@ export function createCenter(o: {
     }
     if (tab === "notify") notification.paint();
   }
-  function open(which: Panel | "resources" = "tasks", initial?: InboxMode) {
+  // `row`: the row of Codex the list is opened for.
+  function open(which: Panel | "resources" = "tasks", initial?: InboxMode, row?: string) {
     o.dismiss();
     if (!panel.open) {
       panel.showModal();
@@ -520,7 +523,7 @@ export function createCenter(o: {
         tick();
       }, 1000);
     }
-    select(which === "resources" ? "health" : which, which === "resources", initial);
+    select(which === "resources" ? "health" : which, which === "resources", initial, row);
   }
   function sync() {
     const supported = !!peer() || o.demo;
@@ -617,15 +620,18 @@ export function createCenter(o: {
     sync,
     open,
     allowed,
-    // A result, an open session, or what a session that is gone finished last.
     link(id: string, fast = false) {
-      const here = o.rooms().some((r) => r.id === id),
-        saved = tickets().find((t) => t.id === id || (!here && t.room === id));
-      if (saved && allowed()) return showResult(saved, fast);
-      if (here) {
+      const to = destination(id, {
+        rooms: o.rooms(),
+        results: tickets(),
+        waiting: o.catalog().library?.waiting,
+        allowed: allowed(),
+      });
+      if (to.result) return showResult(to.result, fast);
+      if (to.room) {
         o.dismiss();
-        visit(id);
-      } else open();
+        visit(to.room);
+      } else open("tasks", undefined, to.row);
     },
     reset() {
       if (panel.open) panel.close();

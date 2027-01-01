@@ -61,6 +61,8 @@ function desk() {
     // The menu is opened.
     look: () => core.look(core.list().map((r) => r.key)),
     marks: () => Object.values((data as any).marks) as { reminded?: number; seen?: number }[],
+    // How many replies this computer should remind of.
+    due: () => core.due().length,
   };
   return d;
 }
@@ -76,12 +78,16 @@ test("an announcement never raises the number, and its result does", async () =>
     const d = await begun();
     d.says(1, words);
     expect(await d.at(1.1)).toEqual([0]);
+    expect(await d.at(7)).toEqual([0]);
     // Listed, seen, and nobody is reminded of it: a quarter of an hour is long over.
-    for (const minutes of [11, 30, 300]) expect(await d.at(minutes)).toEqual([0, words + " (seen)"]);
+    for (const minutes of [11, 30, 300])
+      expect([...(await d.at(minutes)), d.due()]).toEqual([0, words + " (seen)", 0]);
     expect(d.marks()).toHaveLength(1);
-    expect(d.marks()[0]).not.toHaveProperty("reminded");
     d.says(301, "测试全过。");
     expect(await d.at(301.1)).toEqual([1, "测试全过。"]);
+    // Its result is another reply, and that one is worth a reminder.
+    await d.at(316);
+    expect(d.due()).toBe(1);
     d.look();
     expect(await d.at(302)).toEqual([0, "测试全过。 (seen)"]);
   }
@@ -109,8 +115,9 @@ test("an announcement is no result either when the owner stopped what it speaks 
   // He pressed Esc while OMP waited for its work in the background.
   const stopped = { working: false, stopped: true };
   expect(await d.at(2, stopped)).toEqual([0]);
-  for (const minutes of [12, 40]) expect(await d.at(minutes, stopped)).toEqual([0, coming + " (seen)"]);
-  expect(d.marks()[0]).not.toHaveProperty("reminded");
+  expect(await d.at(8, stopped)).toEqual([0]);
+  for (const minutes of [12, 40])
+    expect([...(await d.at(minutes, stopped)), d.due()]).toEqual([0, coming + " (seen)", 0]);
 });
 
 test("a finished reply that only sounds like one counts when a link says that OMP is idle", async () => {

@@ -10,6 +10,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+import { hostLabel } from "./host-label.mjs";
 import { asks, enters } from "./pairing.mjs";
 const cwd = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -258,6 +259,9 @@ try {
         const packet = parse(...from),
           push = packet?.value?.client?.push;
         if (push && sessionStorage.getItem("old host")) delete push.detail;
+        // Whether it lets a result wait is what the test says, not what kind of computer this runs on.
+        if (push && sessionStorage.getItem("rests")) push.rests = true;
+        else if (push) delete push.rests;
         return packet;
       };
     },
@@ -286,7 +290,30 @@ try {
       await p.waitForTimeout(1500);
     },
     toast = (text) => $("toast").filter({ hasText: text }).waitFor({ state: "visible" }),
-    pressed = () => p.locator("#pushContent [aria-pressed=true]").getAttribute("data-detail");
+    pressed = () => p.locator("#pushContent [aria-pressed=true]").getAttribute("data-detail"),
+    // The same page with a computer that lets a result wait until its owner has left it, or not.
+    told = async (rests) => {
+      await $("centerClose").tap();
+      await p.evaluate(
+        (rests) => (rests ? sessionStorage.setItem("rests", "1") : sessionStorage.removeItem("rests")),
+        rests,
+      );
+      await open();
+      await settings();
+      await p.locator("#pushOptions [aria-pressed=true]:not([data-push=off])").waitFor();
+      const line = $("pushDetail");
+      assert(
+        await line.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1),
+      );
+      return line.innerText();
+    },
+    // Only a Mac ever says that alerts rest. The page names the computer it is linked to in every sentence of
+    // its own, so where this test plays that computer on Linux, the sentence names Linux.
+    rule =
+      "你在 Mac 前、菜单栏程序（2.15 或更新）也开着时，完成、失败和以问句结尾的结果先不响，进度也不发。等你离开（Mac 锁屏，或 5 分钟没碰键盘鼠标），没看过的结果合成一条响一次。弹出题目、等你批准、改稿回来和菜单栏里不列的会话，照旧马上响。".replaceAll(
+        "Mac",
+        hostLabel,
+      );
   await p.goto(origin);
   await asks(p);
   await show("binding");
@@ -331,6 +358,12 @@ try {
   assert.doesNotMatch(await $("pushDetail").innerText(), progressHint);
   assert.match(await $("pushDetail").innerText(), /人名、公司名和金额也会照原样显示/);
   console.log("PASS one tap turns the content on, a lost answer keeps the question, the Mac remembers it");
+
+  // Only such a computer has the rule, in front of what the page says anyway.
+  const plain = await $("pushDetail").innerText();
+  assert(!plain.includes("菜单栏"));
+  assert.equal(await told(true), rule + plain);
+  assert.equal(await told(false), plain);
 
   // A change that does not reach the Mac leaves the alerts as they were. The Mac still sends to the
   // subscription it knows, so that one stays. One it never heard of would only mislead.
@@ -408,8 +441,13 @@ try {
   assert(await $("notices").isHidden());
   await settings();
   assert.equal(await pressed(), "off");
+  const status = await $("pushDetail").innerText();
+  assert(/^在 Pocket 里看过的不再推送。锁屏只显示状态/.test(status));
+  assert.equal(await told(true), rule + status);
+  assert.equal(await told(false), status);
   await $("centerClose").tap();
   console.log("PASS turning alerts off forgets the choice, and a no keeps status only for good");
+  console.log("PASS the rule for an owner who is at the Mac stands only where the Mac says that it has one");
 
   // The same page with a host of 2.9.1.
   await p.locator("#input").fill("/notify");
@@ -425,6 +463,7 @@ try {
   await p.locator("[data-push=all][aria-pressed=true]").waitFor();
   assert(await $("pushContent").isHidden());
   assert(await $("pushContentLabel").isHidden());
+  assert.equal(await $("pushDetail").innerText(), status);
   await $("centerClose").tap();
   await p.evaluate(() => sessionStorage.removeItem("old host"));
   await open();

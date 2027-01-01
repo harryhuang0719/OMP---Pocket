@@ -55,7 +55,8 @@ private func stopConfirmation() -> NSAlert {
 @MainActor
 private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private let projects = ProjectMenu(base: root)
-    private let waiting = WaitingMenu(ask: { WaitingClient(folder: control).ask($0) })
+    private let parts = WaitingParts(system: MacSystem(), centre: MacCentre(), ask: { WaitingClient(folder: control).ask($0) }, set: { WaitingClient(folder: control).set($0) })
+    private var waiting: WaitingMenu { parts.waiting }
     private var item: NSStatusItem!
     private var indicator: NSMenuItem!
     private var toggle: NSMenuItem!
@@ -82,6 +83,8 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         button.target=self; menu.addItem(button)
         return button
     }
+    // The answer to a notification that started the app is given to who listens by now.
+    func applicationWillFinishLaunching(_ notification: Notification) { parts.prepare() }
     func applicationDidFinishLaunching(_ notification:Notification) {
         if ProcessInfo.processInfo.arguments.contains("--enable-login") {try? switchLogin(true)}
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
@@ -89,13 +92,30 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         item.button?.toolTip=title
         if let button = item.button { showNumber("", on: button) }
         rebuildMenu()
-        runService("login")
+        parts.login.start = { [weak self] in
+            if let self, !self.busy, self.stage != "已停止" { self.runService("login") }
+        }
+        parts.login.skipped = { [weak self] in
+            guard let self, self.stage == "启动中" else { return }
+            self.stage = "状态未确认"
+            self.item.button?.toolTip = title + " · " + self.visibleStage
+            self.record()
+        }
+        parts.login.began(.launch(byNotification: notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey] != nil))
+        parts.open = { [weak self] in
+            guard let self else { return }
+            openMenu({ self.waiting.openings }, click: { self.item.button?.performClick(nil) },
+                     popUp: { self.item.menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil) })
+        }
+        parts.refused = { [weak self] in self?.showMinutesKept() }
         waiting.changed = { [weak self] in
             if let self, let button = self.item.button { showNumber(self.waiting.number, on: button) }
         }
         waiting.stopped = { [weak self] in ["正在停止", "已停止"].contains(self?.stage) }
-        waiting.start()
+        parts.start()
     }
+    // Nobody is left who would take them away.
+    func applicationWillTerminate(_ notification: Notification) { parts.reminders.clear() }
     private func rebuildMenu() {
         let menu=NSMenu()
         indicator=entry(title,nil,"",menu)
@@ -110,6 +130,7 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         launch=entry(localized("检查并启动服务", "Check and Start Service"),#selector(launchService),"",menu)
         stop=entry(localized("停止 Pocket 服务…", "Stop Pocket Services…"),#selector(stopService),"",menu)
         toggle=entry(localized("登录时自动启动", "Open at Login"),#selector(toggleLogin),"",menu)
+        parts.entries.add(to: menu)
         let chooser = entry(localized("语言", "Language"), nil, "", menu)
         let submenu = NSMenu()
         for language in PocketLanguage.allCases {
@@ -148,7 +169,7 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !busy && stage != "已停止" {runService("login")}
+        parts.login.began(.reopen)
         return true
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -156,8 +177,8 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         if menuItem === launch { return !busy }
         return true
     }
-    // The section comes last: a check mark moves the titles of the other entries, and its rows
-    // start where those do.
+    // The section comes last, with parts.fill(): a check mark moves the titles of the other entries, and its
+    // rows start where those do.
     func menuNeedsUpdate(_ menu: NSMenu) {
         let enabled=loginState()
         toggle.title=enabled=="approval" ? localized("登录时自动启动（待系统允许）", "Open at Login (Approval Needed)"):localized("登录时自动启动", "Open at Login")
@@ -167,7 +188,7 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
             if (stage == "已停止" && socket) || (stage == "运行中" && !socket) { stage = "状态未确认" }
         }
         indicator.title=title+" · "+visibleStage
-        waiting.fill(menu)
+        parts.fill(menu)
     }
     func menuDidClose(_ menu: NSMenu) { waiting.closed() }
     func menuWillOpen(_ menu:NSMenu) {
@@ -209,7 +230,9 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
         record()
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let result = invoke(command)
-            DispatchQueue.main.async { [weak self] in
+            // The result of a stop is a dialog. Opened from the main queue it would keep back what the system
+            // asks the app about notifications.
+            later { [weak self] in
                 guard let self else { return }
                 self.busy = false
                 if stopping {
@@ -219,6 +242,7 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
                 }
                 self.item.button?.toolTip = title + " · " + self.visibleStage
                 self.record()
+                if stopping && result == 0 { self.parts.reminders.clear() }
                 if stopping { self.showStopResult(result) }
             }
         }
@@ -236,6 +260,14 @@ private final class MacCompanion: NSObject, NSApplicationDelegate, NSMenuDelegat
             alert.messageText = localized("无法确认服务已停止", "Couldn’t Confirm That Pocket Stopped")
             alert.informativeText = localized("未强制结束进程。请核对 Mac 上的 Pocket 版本和服务状态。要恢复连接，请选择「检查并启动服务」。", "No service was forced to quit. Check the Pocket version and service status on this Mac. To reconnect, choose Check and Start Service.")
         }
+        alert.addButton(withTitle: localized("好", "OK"))
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+    private func showMinutesKept() {
+        let alert = NSAlert()
+        alert.messageText = localized("提醒时间没有改", "Reminders Weren’t Changed")
+        alert.informativeText = localized("Pocket 服务没有接受，提醒和以前一样。请稍后再试。", "The Pocket service didn’t accept it, so reminders stay as they were. Try again later.")
         alert.addButton(withTitle: localized("好", "OK"))
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()

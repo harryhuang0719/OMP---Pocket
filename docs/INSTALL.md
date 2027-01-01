@@ -27,7 +27,7 @@
 
 如果要用终端解压，可用 `ditto -x -k "/路径/源码包.zip" "/路径/空目录"`，避免中文文件名乱码。
 
-1. 下载本版的 [OMP-Pocket-2.14.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/OMP-Pocket-2.14.1.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/SHA256SUMS) 到「下载」文件夹。如果只看到文件夹、没有 ZIP，说明 Safari 已自动解压。到废纸篓找回原来的 ZIP，放回「下载」再校验。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.14.1.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
+1. 下载本版的 [OMP-Pocket-2.15.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.15.0/OMP-Pocket-2.15.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.15.0/SHA256SUMS) 到「下载」文件夹。如果只看到文件夹、没有 ZIP，说明 Safari 已自动解压。到废纸篓找回原来的 ZIP，放回「下载」再校验。打开「终端」执行 `cd ~/Downloads && shasum -a 256 -c SHA256SUMS`。看到 `OMP-Pocket-2.15.0.zip: OK` 才能继续。失败时请从同一发布页重新下载两个文件。双击 ZIP，打开解压后的文件夹。
 2. 找到包含 `README.md`、`package.json` 和 `omp-pocket` 的文件夹，把这个文件夹重命名为 `omp-pocket`。按 **⌘C** 复制这个文件夹，按 **⇧⌘H** 打开个人主目录，再按 **⌘V** 粘贴。已有同名文件夹时请先看[更新方法](RESTORE.md#更新与回退)，不要覆盖。
 3. 按 **⌘ 空格**，搜索「终端」并打开。下文的代码块在这里逐行粘贴，按回车执行。若报错，先解决这一行再继续。每次新开终端先回到项目目录。
 
@@ -202,7 +202,7 @@ cd ~/omp-pocket
 
 1. 从主屏幕图标进入 Pocket，输入 `/notify`，或点铃铛 →「通知」。
 2. 选「关键节点和进度」或「仅关键节点」，出现系统弹窗时点「允许」。
-3. 点 **「发送测试通知」**，在系统通知中心找 OMP Pocket 的「通知已开启」。这一步可以在前台测试。日常任务的结果，在 Pocket 里看过的不再推送。页面在前台满 3 秒，就算看过。
+3. 点 **「发送测试通知」**，在系统通知中心找 OMP Pocket 的「通知已开启」。这一步可以在前台测试。日常任务的结果，在 Pocket 里看过的不再推送。页面在前台满 3 秒，就算看过。装了可选的菜单栏程序、也[允许列出 Mac 历史](USAGE.md#谁在等我)的，你正用着这台 Mac 时，写完的先不响，[走开再响](USAGE.md#什么时候提醒)。没允许的（新安装默认没允许），OMP 写完马上响。想马上听到一次，在手机上发一个任务，回到主屏幕，再把 Mac 锁屏。
 4. 在「通知里写什么」选一项，每台设备单独选。没选过时按「只写状态」，例如「任务已完成」。选「写明内容」后，会写出会话名、第几步、问题和结果第一句。
 
 已经开了通知、还没选过的设备，页面顶部会问一次「通知里可以写出任务内容了」，点「开启」或「不用」。写明内容时，锁屏上也能看到，人名、公司名和金额照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。

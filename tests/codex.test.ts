@@ -146,7 +146,7 @@ function codex(o: { live?: boolean; name?: string; send?: boolean; settleMs?: nu
   return { config, home, clock, watch, rows };
 }
 
-test("a finished reply is offered with its name, its line and the time it was finished", () => {
+test("a finished reply is offered with its session, its name, its line and the time it was finished", () => {
   const { home, rows } = codex();
   const { thread, turn } = home.ended("三处差异已定位，报告在表里。", { at: now - 5 * minute });
   expect(rows()).toEqual([
@@ -157,6 +157,8 @@ test("a finished reply is offered with its name, its line and the time it was fi
       state: "finished",
       at: now - 5 * minute,
       line: "三处差异已定位，报告在表里。",
+      // It ties an alert to its session, and stays on this computer.
+      session: thread,
     },
   ]);
 });
@@ -203,7 +205,14 @@ test("the newest turn decides, and only one that ended", () => {
   const last = home.turn(failed);
   home.reply(failed, last, null, { at, status: "failed" });
   expect(rows()).toEqual([
-    { key: waitingKey("codex", failed, last), source: "codex", name: "账本对账", state: "failed", at },
+    {
+      key: waitingKey("codex", failed, last),
+      source: "codex",
+      name: "账本对账",
+      state: "failed",
+      at,
+      session: failed,
+    },
   ]);
   // An older turn that never got its end, as a server leaves it that was killed, says nothing.
   const stale = home.thread();
@@ -658,7 +667,8 @@ test("a reply without a text that can be read still waits, without a line", () =
   expect(list.map((c) => c.name).sort()).toEqual(
     ["没有", "空的", "坏的", "缺的", "数字", "空值", "别的"].sort(),
   );
-  for (const c of list) expect(Object.keys(c).sort()).toEqual(["at", "key", "name", "source", "state"]);
+  for (const c of list)
+    expect(Object.keys(c).sort()).toEqual(["at", "key", "name", "session", "source", "state"]);
 });
 
 test("a turn without the time of its end has the best time there is, and settles from the first look", () => {
@@ -836,7 +846,7 @@ test("a latest time of all sessions that is none in milliseconds is a reason, no
   expect(watch.read()).toEqual({ candidates: [] });
 });
 
-test("nothing of a session leaves but its name and what its last reply says", () => {
+test("nothing of a session leaves but its id, its name and what its last reply says", () => {
   const { home, watch } = codex({ send: true });
   const { thread, turn } = home.ended("好了，要发布吗？");
   home.receipt(thread, turn);
@@ -869,10 +879,15 @@ test("nothing of a session leaves but its name and what its last reply says", ()
   };
   const { home: _, ...status } = watch.status();
   held();
-  const out = JSON.stringify([watch.read(), status]);
+  const offer = watch.read();
+  if ("unreadable" in offer) throw Error(offer.unreadable);
+  // The thread is the session of its candidate, for this computer alone, and stands nowhere else.
+  const threads = [thread, queued.thread, failed.thread, named.thread, more];
+  expect(offer.candidates.map((c) => c.session).sort()).toEqual(threads.sort());
+  const out = JSON.stringify([offer.candidates.map(({ session: _, ...rest }) => rest), status]);
   held();
   expect(out).toContain("要发布吗？");
-  for (const inside of [...secrets, "alex", thread, turn, queued.thread, queued.turn, home.home])
+  for (const inside of [...secrets, "alex", ...threads, turn, queued.turn, home.home])
     expect(out).not.toContain(inside);
 });
 

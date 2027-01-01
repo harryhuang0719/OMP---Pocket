@@ -19,6 +19,10 @@ const fields: Record<string, (value: unknown) => boolean> = {
 };
 const report = (data: object) =>
   Object.entries(data).every(([name, value]) => Object.hasOwn(fields, name) && fields[name]!(value));
+// The minutes of the reminders, and nothing else: a whole number from 5 to 120, or null for never.
+const minutes = (data: any) =>
+  Object.keys(data).join() === "minutes" &&
+  (data.minutes === null || (Number.isInteger(data.minutes) && data.minutes >= 5 && data.minutes <= 120));
 
 // How it stands with Codex, for this computer alone: the folder is a full path. The numbers are those
 // of the list, which leaves out what is too old. While Codex is off, and until the first look after it
@@ -72,6 +76,7 @@ export function controlSocket(
         return new Response(null, { status: 403 });
       const path = new URL(req.url).pathname;
       if (req.method === "GET" && path === "/state") {
+        const remind = waiting?.remindState?.();
         return Response.json({
           paired: app.paired(),
           ...devices.state(),
@@ -84,6 +89,7 @@ export function controlSocket(
           ...wakeState(desk.organizer.enabled, desk.organizer.power),
           nativeNew: desk.nativeNew,
           ...codexState(desk),
+          ...(remind ? { remind } : {}),
           relay: desk.relay,
           selected: desk.selected,
           live: app.bridge.snapshot().map((r) => ({
@@ -104,8 +110,11 @@ export function controlSocket(
       srv.timeout(req, 190);
       try {
         const data = (await req.json()) as any;
+        // The command line and the menu say what is wrong with the minutes, so that answer has a reason.
+        const reminding = path === "/remind" && !!waiting?.setMinutes;
+        const unfit = () => Response.json({ error: "minutes" }, { status: 400 });
         if (!data || Array.isArray(data) || typeof data !== "object")
-          return new Response(null, { status: 400 });
+          return reminding ? unfit() : new Response(null, { status: 400 });
         if (!manager && path === "/shutdown/cancel") {
           requireThat(lease && data.token === lease.token, 409, "refused");
           cancelStop();
@@ -144,6 +153,8 @@ export function controlSocket(
           // What is left says something about the owner, and only what was given is passed on.
           const { drawn, shown, ...said } = data;
           waiting.reported?.(said);
+          // Before the answer is made, or it would ask for the very same once more.
+          if (shown?.length) waiting.confirm?.(shown);
           if (drawn?.length) waiting.look(drawn);
           return Response.json({
             items: waiting.list(),
@@ -151,10 +162,15 @@ export function controlSocket(
             // The list ends at twelve. The menu says how many more there are.
             total: waiting.size(),
             minutes: waiting.minutes,
-            remind: [],
+            remind: waiting.remind?.() ?? [],
             notes: waiting.notes(),
+            // The service of 2.14 knows minutes as well. By this the menu knows one that reminds.
+            ...(waiting.remind ? { reminds: true } : {}),
           });
         }
+        // Not inside track() either: it is done before anything else gets a turn.
+        if (reminding)
+          return minutes(data) ? Response.json({ minutes: waiting.setMinutes!(data.minutes) }) : unfit();
         if (path === "/projects") {
           const projects = desk.projects.local(data);
           if (data.action !== "list") app.bridge.change();

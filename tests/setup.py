@@ -265,7 +265,7 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
         self.assertIn("Request device code", self.run_cli("address"))
 
     def test_new_mac(self):
-        self.assertIn("OMP Pocket 2.14.1", self.run_cli("--version"))
+        self.assertIn("OMP Pocket 2.15.0", self.run_cli("--version"))
         self.assertIn("setup", self.run_cli("status", False))
         self.assertIn("setup", self.run_cli("native", False))
         self.assertIn("请直接在终端运行 ./omp-pocket setup，不要用管道传入令牌。", self.run_cli("setup", False))
@@ -323,6 +323,15 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
             # What scripts/live.ts gives the service for Codex. Without it the answer would be that the service does not
             # read Codex yet. The folder here is empty: there is nothing to read, and something to say about it.
             self.assertEqual(self.run_cli("codex"), "读 Codex  没有打开。要打开就执行 ./omp-pocket codex on\n")
+            if sys.platform == "darwin":
+                # Nothing polls here, so nobody tells where the owner is.
+                self.assertIn("提醒      已打开。写完 15 分钟", self.run_cli("remind"))
+                self.assertIn("现在      没有菜单栏程序告诉 Pocket", self.run_cli("remind status"))
+                self.assertIn("系统通知  还没有收到菜单栏程序的消息", self.run_cli("remind 45"))
+                self.assertIn("提醒      已打开。写完 45 分钟", self.run_cli("remind"))
+                self.assertIn("已关闭", self.run_cli("remind off"))
+                self.assertIn("提醒      已关闭", self.run_cli("remind"))
+                self.run_cli("remind 15")
             codex = self.home / ".codex"
             codex.mkdir(mode=0o700)
             self.assertIn(f"已打开。Pocket 会读这个文件夹：{codex}\n", self.run_cli("codex on"))
@@ -330,13 +339,15 @@ while [ "$i" -lt 80 ]; do /bin/sleep 1; i=$((i + 1)); done
             if os.environ.get("POCKET_TEST_MENU") == "1":
                 binary = self.home / "menu-test"
                 subprocess.run(["swiftc", "-parse-as-library", "-warnings-as-errors",
-                    APP / "macos/Language.swift", APP / "macos/Projects.swift", APP / "macos/Waiting.swift", APP / "tests/menu-client.swift",
+                    *(APP / "macos" / name for name in ("Language.swift", "Projects.swift", "Waiting.swift", "Owner.swift", "Reminders.swift", "System.swift")),
+                    APP / "tests/menu-client.swift",
                     "-o", binary], check=True, timeout=90)
                 asked = []
                 menu_service(self.home / "waiting", asked)
                 subprocess.run([binary, APP, self.home], env=self.env,check=True,timeout=60)
                 line = "POST /waiting HTTP/1.1"
-                self.assertEqual(asked, [(line, "pocket.local", {"drawn": ["k1", "k2"]})] + [(line, "pocket.local", {})] * 5)
+                said = {"idle": 2.5, "locked": False, "notify": "unknown", "drawn": ["k1", "k2"], "shown": ["k3"]}
+                self.assertEqual(asked, [(line, "pocket.local", said)] + [(line, "pocket.local", {})] * 5)
                 self.assertIn("尚无目录", self.run_cli("project list"))
             self.assertIn("已关闭", self.run_cli("codex off"))
             self.assertEqual(self.run_cli("codex"), "读 Codex  没有打开。要打开就执行 ./omp-pocket codex on\n")
@@ -1020,6 +1031,329 @@ class CodexCommand(unittest.TestCase):
             r = subprocess.run([COMMAND, "help"], env={**self.env, "OMP_POCKET_LANG": language}, text=True, capture_output=True, timeout=24)
             (line,) = [line for line in r.stdout.splitlines() if words in line]
             self.assertEqual(bool(re.search(r"[\u4e00-\u9fff]", line)), language == "zh", line)
+
+
+# Only a Mac has reminders to set, and tests/linux_cli.py has the other systems. Elsewhere this is no test case at
+# all, not a skipped one: the run on Linux takes a skip that no list names for a failure.
+class RemindCommand(unittest.TestCase if sys.platform == "darwin" else object):
+    """./omp-pocket remind, with a home and a service that are made up. The service alone keeps the minutes."""
+
+    OFFLINE = {"zh": "Pocket 服务没有运行。启动用 ./omp-pocket start", "en": "The Pocket service is not running. Start it with ./omp-pocket start"}
+    OLDER = {
+        "zh": "正在运行的服务还不会提醒。请重启 Pocket，还是这样就用 ./omp-pocket update 更新。\n",
+        "en": "The running service does not remind of anything yet. Restart Pocket. If that does not help, update it with ./omp-pocket update.\n",
+    }
+    RULE = {
+        "zh": "写完 {} 分钟还没看过的回复，在这台 Mac 上提醒一次，不响",
+        "en": "A reply that you have not seen {} minutes after it was finished is shown once on this Mac, without a sound",
+    }
+    OFF = {"zh": "提醒      已关闭。要打开就执行 ./omp-pocket remind 15\n", "en": "Reminders      Off. Switch them on with ./omp-pocket remind 15\n"}
+    # For each thing that the menu bar app may have said: the line, and what it goes on with while reminders are on.
+    # The entry of the menu that these two name is only there while they are on.
+    SHOWN = {
+        "zh": {
+            "allowed": ("系统通知  已允许", ""),
+            "denied": ("系统通知  系统设置里没有放行，或者提醒样式选了「无」", "，所以看不到。点菜单栏的 OMP 图标，选「开启系统通知…」"),
+            "unknown": ("系统通知  还没有问过你", "，所以看不到。点菜单栏的 OMP 图标，选「开启系统通知…」"),
+            "old": ("系统通知  菜单栏程序是旧的，不会提醒。请更新它，见 docs/RESTORE.md", ""),
+            "none": ("系统通知  还没有收到菜单栏程序的消息，没有它不会提醒。Pocket 刚启动的话，过半分钟再看。没开就打开它，没装过的见 docs/RESTORE.md", ""),
+        },
+        "en": {
+            "allowed": ("Notifications  Allowed", ""),
+            "denied": ("Notifications  Not allowed in System Settings, or the alert style there is “None”", ", so you will not see any. Click the OMP icon in the menu bar and choose “Turn on notifications…”"),
+            "unknown": ("Notifications  You have not been asked yet", ", so you will not see any. Click the OMP icon in the menu bar and choose “Turn on notifications…”"),
+            "old": ("Notifications  The menu bar app is too old to show any. Update it, see docs/INSTALL.en.md", ""),
+            "none": ("Notifications  Nothing heard from the menu bar app yet, and none is shown without it. If Pocket has just started, look again in half a minute. Otherwise open the app, or see docs/INSTALL.en.md to install it", ""),
+        },
+    }
+    NOW = {
+        "zh": {
+            "here": "现在      算你在这台 Mac 前。菜单里列出的会话，写完手机先不响，你走开时还没看过的再响\n",
+            "away": "现在      不算你在这台 Mac 前，手机照常提醒\n",
+            "unknown": "现在      还不确定你在不在这台 Mac 前（Pocket 刚启动，或电脑刚唤醒）。这期间菜单里列出的会话写完，手机先不响\n",
+            "untold": "现在      没有菜单栏程序告诉 Pocket 你在不在，手机照常提醒\n",
+        },
+        "en": {
+            "here": "Now            You count as at this Mac. A finished reply in a session that the menu lists rings your phone once you leave, unless you have seen it by then\n",
+            "away": "Now            You do not count as at this Mac. Your phone is alerted as usual\n",
+            "unknown": "Now            It is not certain yet whether you are at this Mac (Pocket has just started, or the computer has just woken up). Meanwhile a finished reply in a session that the menu lists does not ring your phone yet\n",
+            "untold": "Now            No menu bar app tells Pocket whether you are there. Your phone is alerted as usual\n",
+        },
+    }
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir=scratch_root(), prefix="opk-remind-")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.base = self.home / ".config/omp-pocket"
+        self.base.mkdir(parents=True, mode=0o700)
+        (self.base / "settings.json").write_text("{}")
+        (self.base / "settings.json").chmod(0o600)
+        self.env = {"HOME": str(self.home), "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "LANG": "en_US.UTF-8"}
+        self.asked, self.answers = [], {}
+
+    def tearDown(self):
+        # The command writes nothing itself, whatever it was told.
+        names = {str(p.relative_to(self.home)) for p in self.home.rglob("*")}
+        self.assertEqual(names - {".config/omp-pocket/control.sock"}, {".config", ".config/omp-pocket", ".config/omp-pocket/settings.json"})
+        self.assertEqual((self.base / "settings.json").read_text(), "{}")
+
+    def remind(self, *words, code=0, language="zh"):
+        r = subprocess.run([COMMAND, "remind", *words], check=False, cwd=self.home, env={**self.env, "OMP_POCKET_LANG": language},
+                           text=True, timeout=24, capture_output=True, stdin=subprocess.DEVNULL)
+        self.assertEqual((r.returncode, r.stderr), (code, ""), r.stdout)
+        if language == "en":
+            self.assertNotRegex(r.stdout, r"[\u3000-\u9fff\uff00-\uffef]")
+        return r.stdout
+
+    def serve(self):
+        """A made-up service. `answers` has a status and a body for each question, or nothing: then it hangs up. What it
+        does not know it refuses as the real one does. `asked` has the questions with what came along."""
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(str(self.base / "control.sock"))
+        (self.base / "control.sock").chmod(0o600)
+        server.listen()
+        self.addCleanup(server.close)
+
+        def answer():
+            while True:
+                try:
+                    client, _ = server.accept()
+                except OSError:
+                    return
+                with client, client.makefile("rb") as stream:
+                    question = stream.readline().decode().strip().removesuffix(" HTTP/1.1")
+                    headers = http.client.parse_headers(stream)
+                    self.asked.append((question, stream.read(int(headers["Content-Length"] or 0)).decode()))
+                    said = self.answers.get(question, (409, {"error": "closed"}))
+                    if callable(said):
+                        said = said(self.asked[-1][1])
+                    if said:
+                        data = said[1] if isinstance(said[1], bytes) else json.dumps(said[1], ensure_ascii=False).encode()
+                        client.sendall(f"HTTP/1.1 {said[0]} Made up\r\nContent-Length: {len(data)}\r\n\r\n".encode() + data)
+
+        threading.Thread(target=answer, daemon=True).start()
+
+    def state(self, remind):
+        self.answers["GET /state"] = (200, {"version": "2.15.0", "remind": remind})
+
+    def test_state_in_both_languages_for_every_permission(self):
+        self.serve()
+        for minutes in (15, 120, None):
+            for menu in ("allowed", "denied", "unknown", "old", "none"):
+                for owner in ("here", "away", "unknown"):
+                    self.state({"minutes": minutes, "menu": menu, "owner": owner})
+                    for language, on in (("zh", "提醒      已打开。"), ("en", "Reminders      On. ")):
+                        line, more = self.SHOWN[language][menu]
+                        # Without an app that tells of the owner "you are not there" would be a guess.
+                        now = self.NOW[language]["untold" if owner == "away" and menu in ("old", "none") else owner]
+                        with self.subTest(minutes=minutes, menu=menu, owner=owner, language=language):
+                            self.assertEqual(self.remind(language=language),
+                                             (on + self.RULE[language].format(minutes) + "\n" + line + more if minutes else self.OFF[language] + line) + "\n" + now)
+        self.assertEqual(set(self.asked), {("GET /state", "")})
+
+    def test_status_shows_the_state_as_no_word_does(self):
+        # codex, native and autostart take this word too.
+        for language, says in (("zh", self.OFFLINE["zh"] + "。\n提醒      服务启动后才能看到\n"), ("en", self.OFFLINE["en"] + ".\nReminders      Shown once the service runs\n")):
+            self.assertEqual(self.remind("status", language=language), says)
+        self.serve()
+        self.answers["GET /state"] = (200, {"version": "2.14.1"})
+        self.assertEqual(self.remind("status"), self.OLDER["zh"])
+        self.state({"minutes": 15, "menu": "allowed", "owner": "here"})
+        for language, on in (("zh", "提醒      已打开。"), ("en", "Reminders      On. ")):
+            self.assertEqual(self.remind("status", language=language),
+                             on + self.RULE[language].format(15) + "\n" + self.SHOWN[language]["allowed"][0] + "\n" + self.NOW[language]["here"])
+        self.assertEqual(set(self.asked), {("GET /state", "")})
+
+    def test_state_that_this_command_does_not_know(self):
+        self.serve()
+        on = "提醒      已打开。" + self.RULE["zh"].format(15) + "\n"
+        for remind, says in (
+            # A service of a later version. The word says more than nothing, and moves no cursor.
+            ({"minutes": 15, "menu": "novel\x1b[2J\nx", "owner": "away"}, on + "系统通知  novel[2J x\n" + self.NOW["zh"]["away"]),
+            ({"minutes": 15, "menu": "none", "owner": "novel\x1b[2J\nx"}, on + self.SHOWN["zh"]["none"][0] + "\n现在      novel[2J x\n"),
+            ({"minutes": 15, "menu": 7, "owner": 7}, on),
+            ({"minutes": 15, "owner": "away"}, on + self.NOW["zh"]["away"]),
+            # Where the owner is has to be said. Nothing is made of a service that does not say it.
+            *(({"minutes": 15, "menu": "allowed", **odd}, on + "系统通知  已允许\n")
+              for odd in ({}, {"here": True}, {"here": False}, {"owner": None}, {"owner": True}, {"owner": ["here"]})),
+            ({"minutes": 15}, on),
+            # "Off" is what null says, and nothing else says it.
+            *(({**odd, "menu": "allowed", "owner": "away"}, "提醒      看不懂服务的回答，请更新 Pocket\n系统通知  已允许\n" + self.NOW["zh"]["away"])
+              for odd in ({}, {"minutes": "15"}, {"minutes": True}, {"minutes": False}, {"minutes": 0}, {"minutes": 7.5}, {"minutes": [15]})),
+        ):
+            with self.subTest(remind):
+                self.state(remind)
+                self.assertEqual(self.remind(), says)
+        self.state({"minutes": "15", "menu": "unknown"})
+        self.assertEqual(self.remind(language="en"), "Reminders      The answer of the service makes no sense here. Update Pocket\nNotifications  You have not been asked yet\n")
+
+    def test_state_without_a_service(self):
+        says = {"zh": self.OFFLINE["zh"] + "。\n提醒      服务启动后才能看到\n", "en": self.OFFLINE["en"] + ".\nReminders      Shown once the service runs\n"}
+        for language in ("zh", "en"):
+            self.assertEqual(self.remind(language=language), says[language])
+        # A service that was killed leaves its socket behind.
+        with socket.socket(socket.AF_UNIX) as dead:
+            dead.bind(str(self.base / "control.sock"))
+        (self.base / "control.sock").chmod(0o600)
+        self.assertEqual(self.remind(), says["zh"])
+
+    def test_state_of_a_service_that_does_not_remind_yet(self):
+        self.serve()
+        for state in ({"version": "2.14.1"}, {"remind": {}}, {"remind": []}, {"remind": 15}, {"remind": None}, [], None, 7):
+            with self.subTest(state):
+                self.answers["GET /state"] = (200, state)
+                self.assertEqual(self.remind(), self.OLDER["zh"])
+        self.assertEqual(self.remind(language="en"), self.OLDER["en"])
+
+    def test_state_of_a_service_that_does_not_answer(self):
+        self.serve()
+        # Neither "it is not running" nor "it does not remind yet" would be true.
+        for answer, says in ((None, "本机服务暂不可用。"), ((500, None), "操作未完成 local\n")):
+            self.answers["GET /state"] = answer
+            self.assertTrue(self.remind(code=1).startswith(says))
+
+    def allow(self, menu="allowed"):
+        """A service that takes what it is told and answers what holds then."""
+        self.answers["GET /state"] = (200, {"remind": {"minutes": 15, "menu": menu, "owner": "here"}} if menu else {})
+        self.answers["POST /remind"] = lambda body: (200, {"minutes": json.loads(body)["minutes"]})
+
+    def sent(self):
+        """What was sent to change something, and forget it."""
+        sent = [(question, body) for question, body in self.asked if question != "GET /state"]
+        self.asked.clear()
+        return sent
+
+    SET = {"zh": "已设为 {} 分钟。", "en": "Set to {} minutes. "}
+    # A setting never notifies: the service takes what is overdue by the new number as told.
+    LATE = {"zh": "。改之前就等过了这个时间的不补\n", "en": ". What had waited longer than that before the change is not shown\n"}
+    CLOSED = {
+        "zh": "已关闭，这台 Mac 上不再提醒。手机不受影响，你走开时还没看过的照常响。\n",
+        "en": "Off. This Mac no longer reminds you. Your phone is not affected: what you have not seen still rings there once you leave.\n",
+    }
+    KEPT = {"zh": "没有改动。", "en": "Nothing was changed. "}
+    UNSURE = {
+        "zh": "没有收到服务的确认，不知道改成了没有。用 ./omp-pocket remind 看一下。\n",
+        "en": "The service did not confirm it, so it is not known whether anything was changed. See ./omp-pocket remind.\n",
+    }
+
+    def test_a_number_sends_exactly_that(self):
+        self.serve()
+        self.allow()
+        for minutes in (5, 9, 15, 45, 100, 120):
+            for language in ("zh", "en"):
+                with self.subTest(minutes, language=language):
+                    said = self.remind(str(minutes), language=language)
+                    self.assertEqual(said, self.SET[language].format(minutes) + self.RULE[language].format(minutes) + self.LATE[language] + self.SHOWN[language]["allowed"][0] + "\n")
+                    self.assertEqual(self.sent(), [("POST /remind", '{"minutes": %d}' % minutes)])
+
+    def test_off_sends_null(self):
+        self.serve()
+        self.allow()
+        for language in ("zh", "en"):
+            # It is the Mac alone that is quiet then. The phone is told of the same replies as before.
+            self.assertEqual(self.remind("off", language=language), self.CLOSED[language])
+            self.assertEqual(self.asked, [("POST /remind", '{"minutes": null}')])
+            self.asked.clear()
+
+    def test_a_number_says_when_this_mac_cannot_show_it(self):
+        self.serve()
+        for menu in ("denied", "unknown", "old", "none", None):
+            self.allow(menu)
+            for language in ("zh", "en"):
+                with self.subTest(menu, language=language):
+                    line = "".join(self.SHOWN[language][menu]) + "\n" if menu else ""
+                    self.assertEqual(self.remind("30", language=language), self.SET[language].format(30) + self.RULE[language].format(30) + self.LATE[language] + line)
+        # It is set all the same when the second question has no answer.
+        for answer in (None, (500, None), (200, b"{"), (200, b"\xff")):
+            self.answers["GET /state"] = answer
+            self.assertEqual(self.remind("30"), self.SET["zh"].format(30) + self.RULE["zh"].format(30) + self.LATE["zh"])
+
+    def test_bad_words_send_nothing(self):
+        self.serve()
+        self.allow()
+        for words in (["4"], ["121"], ["0"], ["-5"], ["+5"], ["05"], ["7.5"], ["15.0"], ["1e1"], ["1_5"], ["１５"], ["15 "], [" 15"], ["15\n"], [""], ["15m"],
+                      ["99999999999"], ["on"], ["OFF"], ["Off"], ["null"], ["Status"], ["status", "15"], ["15", "status"], ["status", "status"], ["15", "off"], ["off", "off"], ["15", "15"], ["--minutes", "15"]):
+            for language, usage in (
+                ("zh", "操作未完成 使用 ./omp-pocket remind status 查看，remind off 关闭，remind 15 设为 15 分钟（5 到 120 的整数）\n"),
+                ("en", "Action incomplete Use ./omp-pocket remind status to look, remind off to switch off, or remind 15 for 15 minutes (a whole number from 5 to 120)\n"),
+            ):
+                self.assertEqual(self.remind(*words, code=1, language=language), usage, words)
+        self.assertEqual(self.asked, [])
+
+    def test_no_service_changes_nothing(self):
+        for word in ("30", "off"):
+            self.assertEqual(self.remind(word, code=1), f"没有改动。{self.OFFLINE['zh']}，再执行 ./omp-pocket remind {word}。\n")
+            self.assertEqual(self.remind(word, code=1, language="en"), f"Nothing was changed. {self.OFFLINE['en']}, then run ./omp-pocket remind {word} again.\n")
+        with socket.socket(socket.AF_UNIX) as dead:
+            dead.bind(str(self.base / "control.sock"))
+        (self.base / "control.sock").chmod(0o600)
+        self.assertTrue(self.remind("30", code=1).startswith("没有改动。Pocket 服务没有运行。"))
+
+    def test_an_older_service_is_named(self):
+        self.serve()
+        for word in ("30", "off"):
+            for language in ("zh", "en"):
+                self.assertEqual(self.remind(word, code=1, language=language), self.KEPT[language] + self.OLDER[language])
+
+    def test_a_service_that_is_stopping(self):
+        self.serve()
+        self.allow()  # It still answers how it stands.
+        self.answers["POST /remind"] = (409, {"error": "busy"})
+        for word in ("30", "off"):
+            self.assertEqual(self.remind(word, code=1), f"没有改动。Pocket 正在停止。停下以后用 ./omp-pocket start 启动，再执行 ./omp-pocket remind {word}。\n")
+            self.assertEqual(self.remind(word, code=1, language="en"), f"Nothing was changed. Pocket is stopping. Once it has stopped, start it with ./omp-pocket start, then run ./omp-pocket remind {word} again.\n")
+        self.assertEqual(self.remind(), "提醒      已打开。" + self.RULE["zh"].format(15) + "\n系统通知  已允许\n" + self.NOW["zh"]["here"])
+
+    def test_a_service_that_refuses(self):
+        self.serve()
+        self.answers["POST /remind"] = (400, {"error": "minutes"})
+        self.assertEqual(self.remind("30", code=1), "没有改动。服务没有接受这个数。请更新 Pocket。\n")
+        self.assertEqual(self.remind("30", code=1, language="en"), "Nothing was changed. The service did not accept this number. Update Pocket.\n")
+        # The socket says "refused" when anything fails on the way, also after the minutes were set.
+        for status, error in ((409, "refused"), (409, "a\x1b[2J\nb"), (500, "disk"), (409, None)):
+            self.answers["POST /remind"] = (status, {"error": error})
+            with self.subTest(error):
+                self.assertEqual(self.remind("30", code=1), self.UNSURE["zh"])
+                self.assertEqual(self.remind("30", code=1, language="en"), self.UNSURE["en"])
+
+    def test_nothing_is_claimed_without_a_confirmation(self):
+        self.serve()
+        self.allow()
+        for word, answer in (
+            *((word, answer) for word in ("30", "off") for answer in (
+                None, (404, b""), (500, None), (500, b"<html>"), (200, b""), (200, b"{"), (200, b"\xff"), (200, None), (200, []), (200, {}), (200, {"minutes": 31}), (200, {"ok": True}),
+            )),
+            ("30", (200, {"minutes": None})),
+            ("30", (200, {"minutes": "30"})),
+            ("off", (200, {"minutes": 30})),
+            ("off", (200, {"minutes": 0})),
+        ):
+            self.answers["POST /remind"] = answer
+            with self.subTest(word, answer=answer):
+                self.assertEqual(self.remind(word, code=1), self.UNSURE["zh"])
+        self.assertEqual(self.remind("30", code=1, language="en"), self.UNSURE["en"])
+
+    def test_a_service_that_this_user_does_not_own_is_told_nothing(self):
+        self.serve()
+        self.allow()
+        self.base.chmod(0o755)
+        self.assertTrue(self.remind("30", code=1).startswith("操作未完成 请检查文件归属和权限"))
+        self.base.chmod(0o700)
+        (self.base / "control.sock").chmod(0o666)
+        self.assertTrue(self.remind("30", code=1).startswith("本机服务暂不可用。请检查安装和目录权限"))
+        self.assertEqual(self.asked, [])
+
+    def test_help_names_it(self):
+        for language, words in (("zh", "remind [分钟数 | off | status]   "), ("en", "remind [minutes | off | status]   ")):
+            r = subprocess.run([COMMAND, "help"], env={**self.env, "OMP_POCKET_LANG": language}, text=True, capture_output=True, timeout=24)
+            (line,) = [line for line in r.stdout.splitlines() if words in line]
+            self.assertEqual(bool(re.search(r"[\u4e00-\u9fff]", line)), language == "zh", line)
+        # Before setup there is no service that could keep it.
+        (self.base / "settings.json").unlink()
+        for words in ([], ["status"], ["30"], ["off"]):
+            self.assertIn("./omp-pocket setup", self.remind(*words, code=1))
+        (self.base / "settings.json").write_text("{}")
 
 
 class Scratch(unittest.TestCase):

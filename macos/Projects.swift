@@ -92,7 +92,9 @@ final class ProjectMenu {
         let client = self.client
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Result { try client.request(action) }
-            DispatchQueue.main.async { [weak self] in
+            // What comes is a dialog. Opened from the main queue it would keep back what the system asks the app
+            // about notifications.
+            later { [weak self] in
                 guard let self else { return }
                 NSApp.activate(ignoringOtherApps: true)
                 switch result {

@@ -47,8 +47,29 @@ const view: WaitingView = {
   },
 };
 
+// The same list, and it reminds as well. Everything that is asked of it, in that order.
+let asked: unknown[] = [];
+let minutes: number | null = 15;
+let due: string[] = [];
+const reminding: WaitingView = {
+  ...view,
+  get minutes() {
+    return minutes;
+  },
+  list: () => (asked.push("list"), view.list()),
+  look: (keys) => void asked.push(["look", ...keys]),
+  reported: (report) => void asked.push(["reported", report]),
+  confirm(keys) {
+    asked.push(["confirm", ...keys]);
+    due = due.filter((key) => !keys.includes(key));
+  },
+  remind: () => (asked.push("remind"), due),
+  setMinutes: (value) => (asked.push(["minutes", value]), (minutes = value)),
+  remindState: () => ({ minutes, menu: "unknown", owner: "here" }),
+};
+
 let home: string, app: Awaited<ReturnType<typeof createService>>;
-let own: string, bare: string, deaf: string, web: string;
+let own: string, bare: string, deaf: string, full: string, web: string;
 const servers: ReturnType<typeof controlSocket>[] = [];
 beforeAll(async () => {
   home = mkdtempSync(join(scratchRoot(), "opk-waiting-"));
@@ -77,11 +98,16 @@ beforeAll(async () => {
   servers.push(controlSocket(bare, app, devices, () => ({})));
   deaf = join(root, "deaf.sock");
   servers.push(controlSocket(deaf, app, devices, () => ({}), undefined, { ...view, reported: undefined }));
+  full = join(root, "full.sock");
+  servers.push(controlSocket(full, app, devices, () => ({}), undefined, reminding));
 });
 beforeEach(() => {
   looked = [];
   told = [];
   seen.clear();
+  asked = [];
+  minutes = 15;
+  due = [given[1]!.key, given[0]!.key];
 });
 afterAll(async () => {
   for (const server of servers) server.stop(true);
@@ -238,4 +264,121 @@ test("asking does not hold up a stop, and a stopping service says busy", async (
   expect(told).toHaveLength(20);
   expect((await post("/shutdown/cancel", { token })).status).toBe(200);
   expect((await post("/waiting")).status).toBe(200);
+});
+
+// Every other test says for itself whether its computer is a Mac.
+test("a computer can have the menu bar app when it is a Mac", () => {
+  expect(app.desk!.waits.mac).toBe(process.platform === "darwin");
+});
+
+// Reminders on this computer.
+test("the report, what was displayed and what was shown count before the answer is made, in that order", async () => {
+  const [other, shown] = due as [string, string];
+  const res = await post("/waiting", { shown: [shown], drawn: [other], idle: 3, locked: false }, {}, full);
+  expect(await res.json()).toEqual({
+    items: given,
+    count: 2,
+    total: 17,
+    minutes: 15,
+    remind: [other],
+    notes: [{ source: "codex", reason: "schema" }],
+    // The service of 2.14 answers with minutes as well, and never reminds.
+    reminds: true,
+  });
+  expect(asked.slice(0, 3)).toEqual([
+    ["reported", { idle: 3, locked: false }],
+    ["confirm", shown],
+    ["look", other],
+  ]);
+  expect(asked.slice(3).sort()).toEqual(["list", "remind"]);
+  // Nothing was displayed or shown.
+  asked = [];
+  await post("/waiting", { shown: [], drawn: [] }, {}, full);
+  expect(asked.slice(0, 1)).toEqual([["reported", {}]]);
+  expect(asked.slice(1).sort()).toEqual(["list", "remind"]);
+});
+const remind = (body: unknown, headers = {}, unix = full) => post("/remind", body, headers, unix);
+const answer = async (res: Response) => [res.status, await res.text()];
+test("the minutes are set to what was asked for, and the answer is what holds then", async () => {
+  for (const value of [5, 30, null, 120, 15]) {
+    expect(await answer(await remind({ minutes: value }))).toEqual([200, JSON.stringify({ minutes: value })]);
+    expect(minutes).toBe(value);
+  }
+  expect(asked).toEqual([5, 30, null, 120, 15].map((value) => ["minutes", value]));
+});
+test("any other shape is refused with a reason, and nothing is changed", async () => {
+  const bad = [
+    ...[{}, [], null, 15, "off", [{ minutes: 15 }]],
+    ...[{ minutes: 15, more: 1 }, { minute: 15 }, JSON.parse('{"__proto__":{"minutes":15}}')],
+    ...[4, 121, 0, -5, 7.5, 1e9, "15", "", true, false, [15], { minutes: 15 }].map((minutes) => ({
+      minutes,
+    })),
+  ];
+  for (const body of bad)
+    expect([JSON.stringify(body), ...(await answer(await remind(body)))]).toEqual([
+      ...[JSON.stringify(body), 400, '{"error":"minutes"}'],
+    ]);
+  expect(asked).toEqual([]);
+});
+test("only this computer's own programs set the minutes, and only where there is a list that reminds", async () => {
+  for (const headers of [
+    { origin: app.origin },
+    { forwarded: "for=localhost" },
+    { "x-forwarded-for": "10.0.0.1" },
+    { "cf-connecting-ip": "10.0.0.1" },
+    { host: "localhost" },
+  ])
+    expect((await remind({ minutes: 5 }, headers)).status).toBe(403);
+  const asks = { unix: full, headers: { host: "pocket.local" } };
+  expect((await fetch("http://localhost/remind", asks)).status).toBe(404);
+  // As in every version before. The command line takes this word for an older service.
+  for (const unix of [own, bare])
+    expect(await answer(await remind({ minutes: 5 }, {}, unix))).toEqual([409, '{"error":"closed"}']);
+  const outside = {
+    host: new URL(app.origin).host,
+    origin: app.origin,
+    "content-type": "application/jose",
+  };
+  expect((await remind({ minutes: 5 }, outside, web)).status).toBe(404);
+  expect(asked).toEqual([]);
+});
+test("setting the minutes does not hold up a stop, and a stopping service says busy and changes nothing", async () => {
+  // A list that is asked in the middle of this says whether anything was under way.
+  let free: unknown;
+  const check = async () => (free = (await post("/shutdown/check", {}, {}, full)).status);
+  const { setMinutes } = reminding,
+    checks: Promise<unknown>[] = [];
+  reminding.setMinutes = (value) => (checks.push(check()), setMinutes!(value));
+  try {
+    const setting = Array.from({ length: 20 }, () => remind({ minutes: 30 }));
+    const first = await post("/shutdown/check", {}, {}, full);
+    expect(first.status).toBe(200);
+    const { instance } = (await first.json()) as { instance: string };
+    expect((await Promise.all(setting)).map((x) => x.status)).toEqual(Array(20).fill(200));
+    await Promise.all(checks);
+    expect([checks.length, free]).toEqual([20, 200]);
+    const stop = await post("/shutdown/checked", { confirm: true, instance }, {}, full),
+      { token } = (await stop.json()) as { token: string };
+    asked = [];
+    expect(await answer(await remind({ minutes: 60 }))).toEqual([409, '{"error":"busy"}']);
+    expect([minutes, ...asked]).toEqual([30]);
+    expect((await post("/shutdown/cancel", { token }, {}, full)).status).toBe(200);
+    expect((await remind({ minutes: 60 })).status).toBe(200);
+  } finally {
+    reminding.setMinutes = setMinutes;
+  }
+});
+test("the state says how it stands with the reminders where the list can tell", async () => {
+  const state = async (unix: string) =>
+    (await (
+      await fetch("http://localhost/state", { unix, headers: { host: "pocket.local" } })
+    ).json()) as object;
+  minutes = null;
+  expect(await state(full)).toHaveProperty("remind", { minutes: null, menu: "unknown", owner: "here" });
+  for (const unix of [own, bare]) expect(await state(unix)).not.toHaveProperty("remind");
+  // A computer that is no Mac has that list as well.
+  const { remindState } = reminding;
+  reminding.remindState = () => undefined;
+  expect(await state(full)).not.toHaveProperty("remind");
+  reminding.remindState = remindState;
 });

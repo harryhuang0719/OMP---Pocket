@@ -141,6 +141,26 @@ for (const engine of [webkit, chromium]) {
     await codex("reads 账本对账");
     await number(0);
 
+    // The page is opened by a tap on an alert about one of them. What it is told first has the row
+    // already, so the list opens at it, and in front for three seconds it is seen.
+    await codex("asks 样本核对");
+    await number(1);
+    await home(3);
+    const key = await rows.filter({ hasText: "样本核对" }).getAttribute("data-waiting");
+    await p.addInitScript(() =>
+      new MutationObserver(() => {
+        const row = document.querySelector("#pastJobs .located");
+        if (row) globalThis.located = row.dataset.waiting;
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] }),
+    );
+    await p.goto(origin + "#task=" + key);
+    await p.reload();
+    await p.waitForFunction((key) => globalThis.located === key, key);
+    assert(await p.locator("#center").isVisible());
+    await number(0);
+    await p.locator("#centerClose").tap();
+    await p.locator("#center").waitFor({ state: "hidden" });
+
     // One tap for all, and its undo, said to the service and answered by it.
     await codex("asks 样本核对");
     await number(1);

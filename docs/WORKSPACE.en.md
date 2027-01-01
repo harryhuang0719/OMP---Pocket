@@ -68,7 +68,7 @@ A trusted page retries on foreground or network return. After a host restart it 
 
 ## Finished tasks
 
-Tap a finished task or its alert. If the session is open, still ends with that result and there is no file or code change to show, you go straight to the start of that reply. Otherwise the saved result opens.
+Tap a finished task or its alert. An alert about Codex opens **Pending** instead, at the row of that reply. If the session is open, still ends with that result and there is no file or code change to show, you go straight to the start of that reply. Otherwise the saved result opens.
 
 ## Who is waiting for me
 
@@ -80,9 +80,69 @@ With several sessions open, you don't have to go through the windows to find the
 
 The number counts only what you haven't seen and goes away when you have seen everything. It is updated about every 20 seconds. The menu lists up to eight at a time and sums up the rest, such as “3 more”. Any of those that you haven't seen are listed when you open the menu again. Pocket first reads the OMP windows about 20 seconds after it starts, so they join the number a little later. It links them again one after the other, so in the first minute or two the number can be higher by one or a few. It usually falls back by itself.
 
-The menu bar app is [installed and updated](INSTALL.en.md#the-menu-bar-app) separately from Pocket. An older one shows no number.
+While you are using the Mac, a finished reply usually just adds one to this number, and your phone stays quiet. For OMP this takes session discovery. With discovery off, a finished OMP reply rings at once. [When you are alerted](#when-you-are-alerted)
+
+The menu bar app is [installed and updated](INSTALL.en.md#the-menu-bar-app) separately from Pocket. The one of 2.14 has the number but doesn't remind you of anything. An older one shows no number either.
 
 **Which OMP windows are listed.** Session discovery has to be on, and the window has to be connected to this Pocket: with the command from `/attach`, through automatic sharing, or because Pocket opened it. It counts even if you never opened it on your phone. Discovery is off after a fresh install, so the menu shows none from OMP. To turn it on, stop Pocket, run `./omp-pocket setup`, answer `y` to “List live and saved Mac sessions?” and start Pocket again. Paired devices can then also preview the saved sessions of this Mac and resume them with its permissions. An installation for a private network can't change this, so its menu lists Codex only. Sessions in the separate workspace are not in the menu either. Look for them under **To do** on your phone.
+
+### When you are alerted
+
+All of this needs the [menu bar app](INSTALL.en.md#the-menu-bar-app) of 2.15.0 or later, and it has to be running. For OMP sessions, session discovery has to be on too, see **Which OMP windows are listed** above. With discovery off, they ring as soon as they have finished. After a restart of the computer, Pocket and the app come back when you log in only if **Open at Login** is on in the app's menu. Otherwise neither runs, and your phone gets no alerts until you open the app. If you start only Pocket, with `./omp-pocket start`, every finished reply rings at once. Your phone needs [alerts](INSTALL.en.md#8-install-the-web-app-and-pair-once), and so does an iPad or any other device.
+
+**While you are at this Mac, a finished reply doesn't ring your phone.** When OMP is done, has failed or ends its reply with a question, no alert reaches the phone and usually only the number in the menu bar goes up. It is the same for Codex. A turn that you stop with Esc doesn't ring, and no progress alerts are sent.
+
+**What still rings at once.** A question that OMP pops up, an approval, a revision that is back, and a window that was closed while it was working, even if you closed it. A session that isn't in the menu also rings as soon as it has finished. Those are the sessions in the separate workspace and, with session discovery off, all OMP sessions. While the menu says **OMP cannot be read**, OMP rings at once too.
+
+**An OMP window that you never opened on your phone** doesn't ring there, as before. The Mac counts it and reminds you of it.
+
+**When you leave, your phone rings once.** Everything that you haven't seen arrives as one alert. It shows the newest reply and ends with “2 more to see”. Each reply rings only this once, as soon as you leave. The 15 minutes of the next section have nothing to do with it. All of these count as leaving:
+
+- The screen is locked or off. This counts at once.
+- Five minutes without keyboard and mouse. If you sit and read for more than five minutes without touching either, the phone rings as well.
+- You send a message, answer, approve or stop something on your phone after half a minute without touching the Mac. As soon as you touch its keyboard or mouse, you count as being there again.
+- The menu bar app quits or hangs. This takes about a minute and a half.
+
+**What doesn't ring when you leave.** Anything you saw in the menu, answered or read in Codex, and a finished window that you closed yourself. An alert that couldn't be sent because the Mac was offline isn't sent any more either, once you have seen the reply. If you have Pocket open on your phone for three seconds, what was finished before that no longer rings on that phone. The number and the reminder on the Mac stay. If it was that very session that you had open, they go as well. A window that Pocket closed by itself still rings. What hasn't rung for 24 hours doesn't ring any more, but the number stays.
+
+**Lock the screen before you close the lid.** If you just close it, the Mac goes to sleep and Pocket with it. Whatever hasn't rung waits until you open the Mac, and then you are reminded there. To take the Mac with you, lock the screen first and close the lid a few seconds later.
+
+**What Pocket can't tell**
+
+- You read a reply in the OMP terminal and don't answer it. Pocket doesn't know. The Mac reminds you once when the time is up, and the phone rings once when you leave. Open the menu and look at it, and neither happens.
+- A program that clicks or types for you doesn't count as you. UU Remote and the helper of a Logitech mouse (Logi Options+) do. Pocket doesn't know other remote desktops or mouse helpers, so your phone may ring while you work through one.
+- With UU Remote, if this Mac's own screen is off, it counts as locked and the phone rings.
+- Each computer knows only its own keyboard and mouse. While you sit at one, what finishes on another rings at once.
+- For the first 45 seconds after Pocket starts, and for up to five minutes after the Mac wakes up, Pocket may not know whether you are there. A reply finished in that time doesn't ring yet. Touch the keyboard or mouse and it knows. After a wake, sending something from your phone does it too.
+
+**What Pocket missed only adds to the number.** If Pocket was stopped, or couldn't read Codex, for more than five minutes, replies finished in that time usually just add to the number afterwards. It is the same for those that were already waiting when you updated to 2.15.0. The number stays as it was, and neither the phone nor the Mac alerts you to them again. Those of OMP that were to ring did so when they were finished.
+
+### Reminders on the Mac
+
+When you are at the Mac and haven't seen a reply 15 minutes after it was finished, the Mac shows one notification, without a sound. Replies that are due at the same moment share one, such as “3 sessions are waiting for you”. You also get it for a reply that already rang your phone and that you still haven't seen once you are back. Each reply is shown once. Clicking the notification opens the menu. If it is about a single reply, dismissing it counts as seen. Dismissing a shared one doesn't. It goes away by itself once you have seen the replies. If a reply has left the menu because you answered or closed the window, that takes about two minutes. While OMP or Codex can't be read, the notification stays.
+
+**Allow notifications first.** Click the OMP icon in the menu bar, choose **Turn on notifications…** and allow them when macOS asks. macOS asks only once, and the app never brings up that question by itself. If you refused before, the same entry opens System Settings. Allow notifications there and don't set the alert style to “None”. Until then the Mac has only the number, and the entry stays in the menu. With reminders off there is no such entry.
+
+**Change the time.** Click the OMP icon, choose **Reminders**, then **Off** or 5, 15, 30 or 60 minutes. Set any other number in Terminal.
+
+| Command | What it does |
+| --- | --- |
+| `./omp-pocket remind` | Shows whether reminders are on, after how many minutes, whether notifications are allowed and whether you count as being at this Mac now. `remind status` does the same |
+| `./omp-pocket remind 30` | Sets 30 minutes. Any whole number from 5 to 120 works |
+| `./omp-pocket remind off` | Switches them off |
+
+Changing the time never brings up a reminder at once. A reply that had already waited longer than the new time isn't shown on the Mac. It only has the number there. Your phone still rings for it when you leave.
+
+**With reminders off,** only the notification on the Mac is gone. Your phone still rings when you leave. To have the phone ring as soon as a reply is finished, as it did before, quit the menu bar app. Then the number and the reminders are gone too, and Codex rings at once as well, [with one exception](#add-codex). With **Open at Login** on, it is back after the next login and you have to quit it again.
+
+**Known limits**
+
+- The menu lists up to eight at a time. If the reply you were reminded of comes after those, you may not see it there. Look at the first ones, then open the menu again.
+- A reply that was finished in the last minute before you close the lid, and that Pocket had not read yet, only has the number if the Mac then sleeps for more than five minutes. Your phone still rings for OMP when you next leave, but not for Codex.
+- When an OMP window lost its connection to Pocket and comes back, the Mac may remind you once more of an approval you saw or of a turn you stopped yourself.
+- If Pocket was restarted while a reply waited for you to leave, its alert shows only the status, even with **Details**.
+- If two copies of the Pocket menu bar app run on one Mac, each may remind you.
+- If the clock of the computer was set back, then until it has caught up, something you have seen may still ring and Codex may ring late.
 
 ### Add Codex
 
@@ -100,22 +160,28 @@ Pocket reads the short name of a session, its state, whether a message is queued
 
 **Which sessions are listed.** Those that you started with Codex in a terminal and used in the past seven days. Sessions started anywhere else, such as in an editor panel, are left out. So are archived sessions, subagents and sessions run by a program. A session is listed 20 seconds after it finished at the earliest, and not at all if it went on by itself in that time. The menu can take up to about a minute. If you already queued the next message in Codex, it reads **Queued** and isn't in the number.
 
-**On your phone.** On a paired device, Home has a **Codex** group under **All** and **To do**. `/tasks` has it under **Pending**. It holds up to 12 sessions, each with its name, its state, and its question or the start of the reply. It is there only when there is something to show. Tap one and Pocket says **Answer in the Codex window on your computer**, or for one that reads **Queued**: **Queued. Codex gets to it when this session is open on your computer**. You can't answer from the phone, and Codex sends no alerts to it. The Home of another computer that you have allowed shows these sessions too and names this computer when you tap one.
+**On your phone.** On a paired device, Home has a **Codex** group under **All** and **To do**. `/tasks` has it under **Pending**. It holds up to 12 sessions, each with its name, its state, and its question or the start of the reply. It is there only when there is something to show. Tap one and Pocket says **Answer in the Codex window on your computer**, or for one that reads **Queued**: **Queued. Codex gets to it when this session is open on your computer**. You can't answer from the phone. The Home of another computer that you have allowed shows these sessions too and names this computer when you tap one.
 
 Codex sessions that you haven't seen are part of the number at **To do**, up to 12 of them. That number also counts other items and results from OMP that you haven't opened, so it can be higher than the one in the menu bar. Questions and results from OMP stay where they were. The offline demo has the group too, on Home and in `/tasks`.
 
+**Alerts for Codex.** A phone with [alerts](INSTALL.en.md#8-install-the-web-app-and-pair-once) gets one when Codex has finished, asks you something or has failed. It says only **Codex has finished**, or with **Details** also the name of the session and the start of the reply. Like the list, it takes at least 20 seconds after the reply was finished. If you lock the screen and leave within those 20 seconds, it rings a little later, on its own. While you are at the Mac it waits [until you leave](#when-you-are-alerted). If you read the reply in the Codex window itself, it doesn't ring. Tap the alert to open **Pending** at the row of that reply. You still answer in the Codex window on the computer. A session whose next message is queued doesn't ring. When Codex stops halfway for an approval, Pocket can't see that, so nothing rings.
+
+Your phone keeps only the newest alert of a session. While the menu bar app is running, if Codex goes on by itself while you are away and finishes again, the new alert takes the place of the old one, usually without a sound. It rings if Codex now asks you something or has failed. With the menu bar app of 2.14, Codex only has the number and the phone doesn't ring.
+
+**Without the menu bar app.** If it isn't installed or isn't running, or on Linux, your phone rings each time Codex has finished, whether you are there or not. There is one exception: if the Codex window is in front at that moment, the reply counts as read and your phone doesn't ring, even if you have walked away. Before you leave Codex to its work, switch to another window.
+
 ### What counts as seen
 
-This is about the number in the menu bar and the **Codex** group. It also decides when a background window that Pocket opened starts to count as idle, on a computer without the menu bar app too. Looking at an OMP session in the menu changes neither **Pending** on your phone nor its alerts.
+This is about the number in the menu bar, the alerts and the **Codex** group. It also decides when a background window that Pocket opened starts to count as idle, on a computer without the menu bar app too. If you look at an OMP session in the menu, its alert no longer rings your phone if it hasn't yet. **Pending** on your phone stays as it is.
 
-- Anything the menu has shown.
+- Anything the menu has shown. Dismissing a notification on the Mac that is about a single reply counts too.
 - An OMP session that you open on a paired device and keep in front for three seconds. Opening or ticking its latest result counts too. A question that pops up covers the session: it counts once you answer it, or tap **Later** and are back in the session.
-- A Codex session that is in view on your phone for three seconds, or that you read in the Codex window itself.
+- A Codex session that is in view on your phone for three seconds, or that you read in the Codex window itself. A reply that is finished after you have left, with the Codex window still in front, doesn't count as read while the menu bar app is running, and your phone rings. Without the app, Pocket can't tell that you have left: the reply counts as read and your phone doesn't ring.
 - Everything you clear with **Mark all caught up**, including Codex. **Undo** takes that back, except for what you have seen in the menu or in the session itself. If Pocket was restarted in between, those come back as well.
 
-If you only read a reply in the OMP window on the Mac, Pocket doesn't know. The number still counts it until you open the menu, answer in that session or close the window. What you see on another computer's Home doesn't count as seen on this one.
+If you only read a reply in the OMP window on the Mac, Pocket doesn't know. The number still counts it and you are still reminded of it until you open the menu, answer in that session or close the window. What you see on another computer's Home doesn't count as seen on this one.
 
-What you have seen stays in the list until you answer, close the OMP window or 24 hours have passed since it finished. What you haven't seen stays for up to seven days. A background window that Pocket started or restored [closes by itself](STATUS.en.md#can-i-free-memory-from-the-phone), unless its reply ends with a question. Once you have seen the reply, that takes five idle minutes by default. If you haven't, the window stays, and the five minutes start only four hours after the reply was finished. It is like closing the window yourself: the session leaves the menu, seen or not, and its result stays under **To do** on your phone. Everything that was finished when Pocket first looked counts as seen, so there is no number right after an update or right after you add Codex.
+What you have seen stays in the list until you answer, close the OMP window or 24 hours have passed since it finished. What you haven't seen stays for up to seven days. A background window that Pocket started or restored [closes by itself](STATUS.en.md#can-i-free-memory-from-the-phone), unless its reply ends with a question. Once you have seen the reply, that takes five idle minutes by default. If you haven't, the window stays, and the five minutes start only four hours after the reply was finished. It is like closing the window yourself: the session leaves the menu, seen or not, and its result stays under **To do** on your phone. Everything that was finished when Pocket first looked counts as seen, so there is no number right after an update from a version before 2.14.0 or right after you add Codex.
 
 ### When it cannot be read
 
@@ -191,7 +257,7 @@ Only **Transcribe** sends encrypted audio to that computer for offline recogniti
 
 Check `./omp-pocket --version` and `./omp-pocket skills` on the host. In a writable native session, open `/skills` and `/health`. If OMP lists only session commands, Pocket can still show known local executables. A count of zero skills or MCP services says nothing about your access to a separate service.
 
-If `profileUnavailable` persists on 2.14.1, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
+If `profileUnavailable` persists on 2.15.0, confirm that Pocket and OMP run under the same user. Check both `omp render-system --no-project` and `omp render-system --no-project --tool-prompts` locally. Keep the output private. A bug report needs only the versions, exit status and which section is missing.
 
 ## Return to a project
 

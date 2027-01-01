@@ -290,7 +290,8 @@ export class CodexWatch {
   private slow?: { files: string; at: number; rest: number; least: number; found?: Candidate[] };
   // Whether the last look left a turn out that had just ended.
   private early = false;
-  // What the keys of that answer stand for. These ids leave this class only through thread().
+  // What the keys of that answer stand for. A turn leaves this class only through thread(), a thread also
+  // as the session of its candidate. Neither leaves this computer.
   private waiting = new Map<string, { thread: string; turn: string }>();
   // `now` is the time of day. `tick` only measures, in milliseconds, and nobody sets it.
   constructor(
@@ -378,8 +379,10 @@ export class CodexWatch {
       return note;
     };
     // A session that goes on by itself starts its next turn within this time.
-    const settled = (seen: number, at: number) => {
-      const done = now - seen >= this.settleMs || seen - at > this.settleMs;
+    const settled = (note: { seen: number }, at: number) => {
+      const done = now - note.seen >= this.settleMs || note.seen - at > this.settleMs;
+      // That stands, also when the clock is set back: or its alert would be dropped as one that is gone.
+      if (done) note.seen = 0;
       early ||= !done;
       return done;
     };
@@ -442,8 +445,7 @@ export class CodexWatch {
           // One that ends once more, in another way or with another reply, is another one here.
           note = noted(thread, [turn, row.status, reply].join(" "));
         // Without the time of its end it may have ended just now.
-        if (row.status === "completed" && !settled(note.seen, row.completed_at === null ? now : at))
-          return [];
+        if (row.status === "completed" && !settled(note, row.completed_at === null ? now : at)) return [];
         // Read from here on only, used once and kept nowhere.
         const text = parsed(final.get(thread, turn, reply)?.item_json)?.text,
           said = gist(typeof text === "string" ? text : "");
@@ -476,6 +478,7 @@ export class CodexWatch {
             name: outward(name, 24),
             state: failed ? "failed" : waits ? "queued" : asks ? "question" : "finished",
             at,
+            session: thread,
             ...(line ? { line } : {}),
             ...(asks ? { ask: asks } : {}),
             // The terminal notes a reply as read only when its window was in front.

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import IOKit.pwr_mgt
+import UserNotifications
 
 // Says what is wrong and ends, without the crash report of a precondition.
 func check(_ ok: Bool, _ what: String, line: UInt = #line) {
@@ -15,20 +16,35 @@ func same<T: Equatable>(_ got: T, _ want: T, _ what: String, line: UInt = #line)
 // Stands in for the service: keeps every question, and answers when the test says so.
 final class Service: @unchecked Sendable {
     private let lock = NSLock()
-    private var said: [[String]] = [], next: [WaitingPoll] = [.later], held = false, now = 0, most = 0, main = false
+    private var said: [WaitingQuestion] = [], next: [WaitingPoll] = [.later], held = false, now = 0, most = 0, main = false
     private func use<T>(_ work: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return work() }
-    var asked: [[String]] { use { said } }
+    // What was on the screen, question by question.
+    var asked: [[String]] { use { said.map(\.drawn) } }
+    var questions: [WaitingQuestion] { use { said } }
     var crowd: Int { use { most } }
     var onMain: Bool { use { main } }
     func answers(_ items: [WaitingItem], _ count: Int) { says(.answer(WaitingAnswer(items: items, count: count, notes: []))) }
     // One after the other, and the last one from then on.
     func says(_ polls: WaitingPoll...) { use { next = polls } }
     func hold(_ value: Bool) { use { held = value } }
-    func ask(_ drawn: [String]) -> WaitingPoll {
-        use { said.append(drawn); now += 1; most = max(most, now); main = main || Thread.isMainThread }
+    private var minutes: [Int?] = [], reply = MinutesReply.refused
+    var chosen: [Int?] { use { minutes } }
+    func replies(_ value: MinutesReply) { use { reply = value } }
+    func set(_ value: Int?) -> MinutesReply {
+        use {
+            minutes.append(value)
+            main = main || Thread.isMainThread
+            return reply
+        }
+    }
+    func ask(_ question: WaitingQuestion) -> WaitingPoll {
+        use { said.append(question); now += 1; most = max(most, now); main = main || Thread.isMainThread }
         repeat { usleep(2000) } while use { held }
         return use { now -= 1; return next.count > 1 ? next.removeFirst() : next[0] }
     }
+}
+extension WaitingClient {
+    func ask(_ drawn: [String]) -> WaitingPoll { ask(WaitingQuestion(drawn: drawn)) }
 }
 @MainActor
 func wait(_ what: String, mode: RunLoop.Mode = .default, line: UInt = #line, _ done: () -> Bool) {
@@ -46,11 +62,68 @@ func keptAwake() -> [String] {
     let all = given?.takeRetainedValue() as? [NSNumber: [[String: Any]]]
     return (all?[NSNumber(value: getpid())] ?? []).map { $0["AssertType"] as? String ?? "?" }
 }
+// Stands in for the system: the clock, the input and the screen, as the test sets them.
+@MainActor final class Mac: OwnerSystem {
+    var steady: TimeInterval = 10_000
+    var wall: Date { Date(timeIntervalSince1970: 1_800_000_000 + steady) }
+    var counter: Double? = 5000, slots: [InputSlot] = [], locked = false
+    private(set) var heard: [(OwnerEvent) -> Void] = []
+    func listen(_ heard: @escaping @MainActor (OwnerEvent) -> Void) { self.heard.append(heard) }
+    func says(_ event: OwnerEvent) { for heard in heard { heard(event) } }
+    // Somebody types, this long ago.
+    func input(_ name: String = MenuTest.device, ago: Double = 1) {
+        counter = ago
+        slots = [InputSlot(name: name, start: wall - ago + 0.3)]
+    }
+    func pass(_ seconds: Double) {
+        steady += seconds
+        counter = counter.map { $0 + seconds }
+    }
+}
+// Stands in for the notification centre of the system, and answers a moment later as that does.
+@MainActor final class Centre: ReminderCentre {
+    var state = NotifyState.allowed, refuses = false, old: [(id: String, keys: [String])] = []
+    // Called when somebody asks for the state, and before the answer.
+    var looked: () -> Void = {}
+    private(set) var added: [Reminder] = [], removed: [String] = [], cleared = 0, asked = 0, settings = 0
+    private(set) var answered: (ReminderAnswer) -> Void = { _ in }
+    private var held: [() -> Void]?
+    // Until release() it keeps what it would answer to itself.
+    func hold() { held = [] }
+    func release() {
+        let waiting = held ?? []
+        held = nil
+        for answer in waiting { answer() }
+    }
+    private func answer(_ work: @escaping @MainActor () -> Void) {
+        if held != nil { held!.append(work) } else { soon { work() } }
+    }
+    func start(_ answered: @escaping @MainActor (ReminderAnswer) -> Void) { self.answered = answered }
+    func state(_ done: @escaping @MainActor (NotifyState) -> Void) {
+        looked()
+        soon { done(self.state) }
+    }
+    func delivered(_ done: @escaping @MainActor ([(id: String, keys: [String])]) -> Void) { answer { done(self.old) } }
+    func add(_ reminder: Reminder, _ done: @escaping @MainActor (Bool) -> Void) {
+        added.append(reminder)
+        let taken = !refuses
+        answer { done(taken) }
+    }
+    func remove(_ ids: [String]) { removed += ids }
+    func removeAll() { cleared += 1 }
+    func ask(_ done: @escaping @MainActor () -> Void) {
+        asked += 1
+        answer(done)
+    }
+    func openSettings() { settings += 1 }
+}
 // Long enough for a question that must not be asked.
 @MainActor
 func lull() {
-    let end = Date().addingTimeInterval(0.15)
-    while Date() < end { RunLoop.main.run(mode: .default, before: end) }
+    // Every timer of ours that was due before this one has run then, however slow the computer is.
+    var over = false
+    later(0.15) { over = true }
+    while !over { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.15)) }
 }
 
 // The same Process adapter as the menu, with a disposable, disconnected home.
@@ -63,6 +136,7 @@ func lull() {
         precondition(PocketLanguage.resolve(.zh, preferred: "en-US") == .zh)
         precondition(PocketLanguage.resolve(.en, preferred: "zh-CN") == .en)
         answers()
+        questions()
         labels()
         knowledge()
         frames()
@@ -75,9 +149,27 @@ func lull() {
         opening()
         crossing()
         silence()
+        dialog()
+        input()
+        crowded()
+        screen()
+        presence()
+        reminder()
+        permission()
+        request()
+        system()
+        reminding()
+        displaying()
+        kept()
+        front()
+        settled()
+        starting()
+        answering()
+        choices()
+        paces()
         let args = CommandLine.arguments
         // Without a home: only what needs neither a service nor a file.
-        if args.count == 1 { print("PASS who waits: answers, labels, failed polls, rows and the open menu"); return }
+        if args.count == 1 { print("PASS who waits: answers, labels, failed polls, rows and the open menu; reminders: the owner's input, the lock, each reply once, a click and the minutes"); return }
         precondition(args.count == 3)
         let home=URL(fileURLWithPath: args[2])
         precondition(home.path.hasPrefix("/private/tmp/opk-install-") && home.path == ProcessInfo.processInfo.environment["HOME"])
@@ -117,12 +209,44 @@ func lull() {
         same(full, .answer(WaitingAnswer(items: [
             WaitingItem(key: "k1", source: "codex", name: "账本对账", state: "question", at: 1_800_000_000_000, line: "三处差异", ask: "先改哪处？", seen: false),
             WaitingItem(key: "k2", source: "omp", name: "", state: "queued", at: 1_800_000_000_000.5, seen: true),
-        ], count: 1, notes: [WaitingNote(source: "omp", reason: "schema")], total: 17)), "a full answer, with fields of a later version")
-        same(read(200, #"{"items":[],"count":0,"minutes":15,"remind":[],"notes":[]}"#), .answer(WaitingAnswer(items: [], count: 0, notes: [])), "nobody waits")
+        ], count: 1, notes: [WaitingNote(source: "omp", reason: "schema")], total: 17, remind: [])), "a full answer, with fields of a later version")
+        same(read(200, #"{"items":[],"count":0,"minutes":15,"remind":[],"notes":[]}"#), .answer(WaitingAnswer(items: [], count: 0, notes: [], minutes: 15, remind: [])), "nobody waits")
+        // 2.14 sends minutes and an empty list as well, and never reminds.
+        func reminders(_ body: String) -> [String] {
+            guard case let .answer(answer) = read(200, #"{"items":[],"count":0,"notes":[]"# + body + "}") else { return ["strange"] }
+            return [String(answer.reminding), answer.minutes.map(String.init) ?? "off", (answer.remind ?? []).joined(separator: " ")]
+        }
+        same(reminders(#","minutes":15,"remind":[]"#), ["false", "15", ""], "an answer of 2.14 has no reminders")
+        same(reminders(#","minutes":30,"remind":["k1","k2"],"reminds":true"#), ["true", "30", "k1 k2"], "a service that reminds")
+        same([reminders(#","minutes":null,"remind":[],"reminds":true"#), reminders(#","minutes":null,"remind":[]"#)], [["true", "off", ""], ["false", "off", ""]], "off is not the same as not said")
+        same(reminders(#","minutes":15,"remind":[],"reminds":false"#)[0], "false", "a service that says it does not")
         same(read(409, #"{"error":"closed"}"#), .older, "a service from before this feature")
         same(read(409, #"{"error":"busy"}"#), .later, "a service that is stopping is not an older one")
         for (status, body) in [(409, #"{"error":"refused"}"#), (409, "closed"), (400, ""), (403, ""), (404, ""), (500, #"{"error":"closed"}"#), (200, "[]"), (200, #"{"items":[{"key":"k1"}],"count":1,"notes":[]}"#)] {
             same(read(status, body), .strange, "\(status) \(body)")
+        }
+    }
+
+    // What the app says with a question. One wrong field, and the service refuses all of it.
+    static func questions() {
+        func body(_ question: WaitingQuestion) -> String { String(decoding: question.body, as: UTF8.self) }
+        same(body(WaitingQuestion()), "{}", "a report names only what is known")
+        same(body(WaitingQuestion(owner: OwnerReport(idle: 12.5, locked: false, notify: .allowed), drawn: ["k1"], shown: ["k2", "k3"])),
+             #"{"drawn":["k1"],"idle":12.5,"locked":false,"notify":"allowed","shown":["k2","k3"]}"#, "all of it")
+        same(body(WaitingQuestion(owner: OwnerReport(locked: true))), #"{"locked":true}"#, "only the lock")
+        same([NotifyState.allowed, .denied, .unknown].map(\.rawValue), ["allowed", "denied", "unknown"], "the words of the service")
+        // JSON has no such number. The whole question would fail for it, at every poll.
+        for idle in [Double.nan, .infinity, -.infinity, -1] {
+            same(body(WaitingQuestion(owner: OwnerReport(idle: idle, locked: true), shown: ["k"])), #"{"locked":true,"shown":["k"]}"#, "an idle time that is no number is left out: \(idle)")
+        }
+        same(body(WaitingQuestion(owner: OwnerReport(idle: 0))), #"{"idle":0}"#, "input just now")
+
+        // The minutes have a route of their own.
+        same([MinutesReply.body(nil), MinutesReply.body(30)].map { String(decoding: $0, as: UTF8.self) }, [#"{"minutes":null}"#, #"{"minutes":30}"#], "off is said, not left out")
+        func read(_ status: Int, _ body: String) -> MinutesReply { .read(status: status, body: Data(body.utf8)) }
+        same([read(200, #"{"minutes":30}"#), read(200, #"{"minutes":null}"#)], [.holds(30), .holds(nil)], "what holds then")
+        for (status, body) in [(200, "{}"), (200, "[]"), (200, ""), (200, #"{"minutes":"30"}"#), (400, #"{"error":"minutes"}"#), (409, #"{"error":"closed"}"#), (409, #"{"error":"busy"}"#), (404, "")] {
+            same(read(status, body), .refused, "\(status) \(body)")
         }
     }
 
@@ -214,6 +338,22 @@ func lull() {
         same(state.drawn, [], "an older service has no use for them")
         state.drew((0..<40).map(String.init))
         same(state.drawn, (8..<40).map(String.init), "the service refuses more than 32")
+
+        // A reminder that was displayed is told until the service has answered. One that it does not hear of
+        // is due again after the next start of the app.
+        state.showed(["a", "b"])
+        state.showed(["b", "c"])
+        same(state.shown, ["a", "b", "c"], "each key once")
+        for poll in [WaitingPoll.later, .strange, .older] {
+            state.took(poll, sent: [], shown: ["a", "b", "c"], now: start)
+            same(state.shown, ["a", "b", "c"], "told until the service has it, \(poll)")
+        }
+        state.took(.answer(answer), sent: [], shown: ["a", "b"], now: start)
+        same(state.shown, ["c"], "displayed while the question was on its way")
+        state.showed((0..<40).map(String.init))
+        same(state.question.shown, ["c"] + (0..<31).map(String.init), "the service refuses more than 32")
+        state.took(.answer(answer), sent: [], shown: state.question.shown, now: start)
+        same(state.question.shown, (31..<40).map(String.init), "and the others come after them")
     }
 
     static func frames() {
@@ -284,7 +424,8 @@ func lull() {
         check(lowest() <= free, "a question that finds nobody closes its socket")
 
         let row = WaitingItem(key: "k1", source: "codex", name: "账本对账", state: "finished", at: 1_800_000_000_000, line: "三处差异", seen: false)
-        same(client.ask(["k1", "k2"]), .answer(WaitingAnswer(items: [row], count: 1, notes: [])), "an answer that arrives in two parts")
+        let whole = WaitingQuestion(owner: OwnerReport(idle: 2.5, locked: false, notify: .unknown), drawn: ["k1", "k2"], shown: ["k3"])
+        same(client.ask(whole), .answer(WaitingAnswer(items: [row], count: 1, notes: [], minutes: 15, remind: [])), "an answer that arrives in two parts")
         same(client.ask([]), .older, "a service from before this feature")
         same(client.ask([]), .later, "a service that is stopping")
         same(client.ask([]), .later, "a service that ends in the middle")
@@ -299,10 +440,22 @@ func lull() {
         for _ in 0..<2000 { same(client.ask(many), .later, "a service that hangs up") }
         let last = lowest()
         check(last >= 0 && last <= free, "every question closes its socket: \(free) was free, now \(last)")
+        // The minutes go to a route of their own. This one answers a single question.
+        for (n, (minutes, answer, reply)) in [(30, "200 OK|{\"minutes\":30}", .holds(30)), (nil, "200 OK|{\"minutes\":null}", .holds(nil)), (5, "409 Conflict|{\"error\":\"closed\"}", .refused), (60, "", .refused)].enumerated() as EnumeratedSequence<[(Int?, String, MinutesReply)]> {
+            let place = folder.deletingLastPathComponent().appendingPathComponent("waiting-minutes-\(n)")
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let heard = once(place, answer)
+            same(WaitingClient(folder: place).set(minutes), reply, "\(minutes.map(String.init) ?? "off"): \(answer)")
+            let body = "{\"minutes\":\(minutes.map(String.init) ?? "null")}"
+            same(heard(), "POST /remind HTTP/1.1\r\nHost: pocket.local\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: \(body.utf8.count)\r\n\r\n" + body, "what the service hears")
+        }
+        same(WaitingClient(folder: other).set(15), .refused, "nobody there")
+        check(lowest() <= free, "these questions close their sockets too")
         // The real service of this version has the list from its first answer on. Codex was switched on just now,
         // see tests/setup.py, and has an empty folder: the service finds that out within seconds of a question.
         let real = WaitingClient(folder: service), until = Date().addingTimeInterval(20)
-        var said = real.ask([])
+        // It takes all that the app can say, as 2.14 does. One field that it does not know would cost the answer.
+        var said = real.ask(WaitingQuestion(owner: OwnerReport(idle: 2.5, locked: false, notify: .allowed), drawn: [many[0]], shown: [many[0]]))
         while case let .answer(answer) = said, answer.notes.isEmpty, Date() < until {
             usleep(200_000)
             said = real.ask([])
@@ -310,6 +463,43 @@ func lull() {
         guard case let .answer(answer) = said else { return check(false, "the real service: \(said)") }
         same([answer.items.count, answer.count], [0, 0], "nobody waits in this home")
         same(answer.notes.map { $0.source + " " + $0.reason.prefix(8) }, ["codex missing:"], "why the service cannot tell")
+        check(answer.reminding, "this service reminds")
+        same([real.set(30), real.set(nil), real.set(15)], [.holds(30), .holds(nil), .holds(15)], "the minutes, on the real route")
+    }
+
+    // A service for one question. What it returns waits for that question, and says what it was.
+    static func once(_ folder: URL, _ answer: String) -> () -> String {
+        final class Heard: @unchecked Sendable { var text = "" }
+        let heard = Heard(), done = DispatchSemaphore(value: 0)
+        var name = sockaddr_un()
+        name.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &name.sun_path) { $0.copyBytes(from: folder.appendingPathComponent("control.sock").path.utf8) }
+        let door = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        let made = withUnsafePointer(to: &name) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(door, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
+        check(made == 0 && listen(door, 1) == 0, "a service for one question")
+        Thread.detachNewThread {
+            let fd = accept(door, nil, nil)
+            var got = Data(), part = [UInt8](repeating: 0, count: 4096)
+            // The body of this question ends with the only closing brace.
+            while got.last != UInt8(ascii: "}") {
+                let n = recv(fd, &part, part.count, 0)
+                guard n > 0 else { break }
+                got.append(contentsOf: part[..<n])
+            }
+            heard.text = String(decoding: got, as: UTF8.self)
+            let parts = answer.components(separatedBy: "|")
+            if parts.count == 2 {
+                let data = Data("HTTP/1.1 \(parts[0])\r\nContent-Length: \(parts[1].utf8.count)\r\n\r\n\(parts[1])".utf8)
+                _ = data.withUnsafeBytes { send(fd, $0.baseAddress, $0.count, 0) }
+            }
+            Darwin.close(fd)
+            Darwin.close(door)
+            done.signal()
+        }
+        return {
+            check(done.wait(timeout: .now() + 10) == .success, "the question never came")
+            return heard.text
+        }
     }
 
     // The rows start where the titles of the other entries start, and a check mark moves those.
@@ -868,5 +1058,971 @@ func lull() {
         waiting.closed()
         waiting.fill(menu)
         same(texts(menu), rows, "and the menu after it has the rows")
+    }
+    // While a dialog that was opened from the main queue is open, nothing else of that queue runs. An app that says
+    // nothing for 90 seconds counts as gone, and the phone would ring: the answers must not need that queue.
+    @MainActor static func dialog() {
+        let service = Service(), a = item("a"), b = item("b")
+        let waiting = WaitingMenu(every: 0.03, language: { .zh }, ask: { service.ask($0) })
+        service.answers([a], 1)
+        waiting.start()
+        wait("the first answer") { waiting.number == "1" }
+        var closed = false
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                service.answers([a, b], 2)
+                wait("an answer arrives while a dialog is open", mode: .modalPanel) { waiting.number == "2" }
+                let menu = menu(), before = service.asked.count
+                waiting.fill(menu)
+                waiting.opened()
+                wait("the first answer for the menu", mode: .modalPanel) { service.asked.count > before + 1 }
+                show(menu)
+                wait("rows are told while a dialog is open", mode: .modalPanel) { service.asked[before...].contains([a.key, b.key]) }
+                waiting.closed()
+                closed = true
+            }
+        }
+        wait("the end of the dialog") { closed }
+        // A dialog or menu of our own is opened by later(). Given to soon() it would hold back what was
+        // given to soon() in the same moment.
+        var heard = 0, over = false
+        later {
+            wait("what was due together with the dialog", mode: .modalPanel) { heard == 2 }
+            over = true
+        }
+        later { heard += 1 }
+        later { soon { heard += 1 } }
+        wait("the end of the second dialog") { over }
+    }
+
+    static let noon = Date(timeIntervalSince1970: 1_800_000_000)
+    static let device = "com.apple.iohideventsystem.queue.tickle serviceID:100000abc service:AppleUserHIDEventService product:Example Mouse 4 M eventType:17"
+    static func program(_ name: String) -> String { "com.apple.iohideventsystem.queue.tickle.nxevent service:IOHIDSystem pid:812 process:" + name }
+    // What the system says at a moment, after this input. Its entry follows the input by 0.3 s.
+    static func look(_ input: inout OwnerInput, _ events: [(at: Double, name: String)], at now: Double, entry: Bool = true, set: Double = 0) -> Bool {
+        let last = events.last { $0.at <= now }, named = events.last { $0.at + 0.3 <= now }
+        return input.look(counter: last.map { now - $0.at } ?? now + 5000, now: now, wall: noon + now + set) {
+            entry ? named.map { [InputSlot(name: $0.name, start: noon + $0.at + 0.3 + set)] } ?? [] : []
+        }
+    }
+    // Seconds since the owner's own last input. Programs type and click on this Mac too.
+    static func input() {
+        func idle(_ events: [(at: Double, name: String)], _ looks: [Double], entry: Bool = true) -> [Int] {
+            var input = OwnerInput(start: 0)
+            return looks.map { now in
+                _ = look(&input, events, at: now, entry: entry)
+                return Int((input.idle(now) ?? -1).rounded())
+            }
+        }
+        same(idle([], [10, 250, 400]), [10, 250, 400], "nothing of his is known: the start of the app counts")
+        same(idle([(-900, device)], [10]), [10], "input from before the start")
+        same(idle([(100, device)], [99, 101, 103, 400]), [99, 1, 3, 300], "a device is his hand")
+        same(idle([(100, program("made-up-helper"))], [101, 103, 400]), [101, 103, 400], "a program is not")
+        same(idle([(100, program("UURemoteServer")), (200, program("logioptionsplus_agent"))], [101, 201, 203]), [1, 1, 3], "his remote desktop and the helper of his mouse are")
+        same(idle([(100, program("UURemoteServer2")), (200, program("UURemoteServer of made-up-helper"))], [101, 201, 203]), [101, 201, 203], "another name is another program")
+        same(idle([(100, device), (103, program("made-up-helper"))], [102, 104, 106]), [2, 4, 6], "a program after him")
+        same(idle([(100, program("made-up-helper")), (103, device)], [102, 104, 106]), [102, 1, 3], "he after a program")
+        same(idle([(100, program("made-up-helper")), (101, device)], [100.5, 102.5]), [101, 2], "he, a second after a program")
+        // The entry follows the input. At 100.1 it still names the one before, and only the next look can tell.
+        same(idle([(50, device), (100, program("made-up-helper"))], [52, 100.1, 102.1]), [2, 50, 52], "the entry is late, and it was a program")
+        same(idle([(50, program("made-up-helper")), (100, device)], [52, 100.1, 102.1]), [52, 100, 2], "the entry is late, and it was him")
+
+        // Without such an entry, as another system may have it, the counter of the system has to do. Not at
+        // once: the entry of the first input after a pause may still be on its way.
+        same(idle([(100, device), (200, device)], [100.5, 103, 105, 200.5, 203], entry: false), [101, 3, 5, 101, 3], "no entry: the counter")
+        var typing: [(at: Double, name: String)] = []
+        for n in 0..<100 { typing.append((Double(n), device)) }
+        same(idle(typing, [2.5, 4.5, 6.5, 8.5], entry: false), [3, 3, 3, 3], "no entry while he goes on typing: one look late")
+        // The entry is released some time after the display went to sleep.
+        var input = OwnerInput(start: 0)
+        _ = look(&input, [(100, program("made-up-helper"))], at: 101)
+        _ = look(&input, [(100, program("made-up-helper"))], at: 1300, entry: false)
+        _ = look(&input, [(100, program("made-up-helper"))], at: 1302, entry: false)
+        same(input.idle(1302), 1302, "input that was put down to a program stays there when the entry goes")
+        // There is none at first, and the first input after that comes from a program.
+        input = OwnerInput(start: 0)
+        _ = look(&input, [], at: 1100, entry: false)
+        for now in [1101.1, 1102.1, 1104.1] { _ = look(&input, [(1101, program("made-up-helper"))], at: now) }
+        same(input.idle(1104), 1104, "a program that types first after a long pause")
+        // A counter that says nothing sensible, and no entry either: then the app cannot tell.
+        for counter in [nil, Double.nan, .infinity, -1] as [Double?] {
+            var input = OwnerInput(start: 0)
+            _ = input.look(counter: counter, now: 100, wall: noon + 100) { [] }
+            same(input.idle(100), nil, "no counter and no entry: \(counter.map { "\($0)" } ?? "none")")
+            _ = input.look(counter: counter, now: 102, wall: noon + 102) { [InputSlot(name: device, start: noon + 101)] }
+            same(input.idle(102), 1, "the entry alone is enough")
+        }
+
+        // The clock of the Mac is set while nobody touches it, and with the next input.
+        for set in [-3600, 3600] as [Double] {
+            var input = OwnerInput(start: 0)
+            _ = look(&input, [(100, device)], at: 101)
+            _ = look(&input, [(100, device)], at: 400, set: set)
+            _ = input.look(counter: 300, now: 401, wall: noon + 401 + set) { [InputSlot(name: device, start: noon + 100.3)] }
+            same(input.idle(401).map { $0.rounded() }, 301, "the clock was set by \(set) s")
+        }
+
+        // Set back right after his input. The entry is from the future then, and must not keep him there for an hour.
+        var ahead = OwnerInput(start: 0)
+        _ = ahead.look(counter: 5, now: 105, wall: noon + 105 - 3600) { [InputSlot(name: device, start: noon + 100.3)] }
+        same(ahead.idle(500), 400, "an entry from the future")
+
+        // The system is only asked for the entry when there was input since.
+        var reads = 0, quiet = OwnerInput(start: 0)
+        for now in stride(from: 2.0, to: 60, by: 2) {
+            _ = quiet.look(counter: now - 1, now: now, wall: noon + now) { reads += 1; return [InputSlot(name: device, start: noon + 1.3)] }
+        }
+        same(reads, 1, "one input, one reading")
+
+        // He comes back: said once, and only after half a minute without him. Not after less.
+        func back(_ events: [(at: Double, name: String)], _ looks: [Double]) -> [Bool] {
+            var input = OwnerInput(start: 0)
+            return looks.map { look(&input, events, at: $0) }
+        }
+        same(back([(1, device), (400, device), (402, device)], [2, 399, 401, 403]), [false, false, true, false], "he is back after 400 s")
+        same(back([(1, device), (30, device), (60, device), (62, device)], [2, 29, 31, 59, 61, 63]), [false, false, false, false, true, false], "29 s and 30 s without him")
+        same(back([(1, device), (400, program("made-up-helper"))], [2, 399, 401, 403]), [false, false, false, false], "a program is no return")
+
+        // What the power management answers, with what else is in there.
+        let all: [[String: Any]] = [
+            ["AssertType": "UserIsActive", "AssertName": device, "AssertStartWhen": noon],
+            ["AssertType": "UserIsActive", "AssertName": "Wake Up Display", "AssertStartWhen": noon],
+            ["AssertType": "UserIsActive", "AssertName": "com.apple.powermanagement.kernel.useractive", "AssertStartWhen": noon],
+            ["AssertType": "PreventUserIdleSystemSleep", "AssertName": device, "AssertStartWhen": noon],
+            ["AssertType": "UserIsActive", "AssertName": program("made-up-helper")], ["AssertType": 3], [:],
+        ]
+        same(inputSlots(all), [InputSlot(name: device, start: noon)], "only the entries about input, and only with a time")
+    }
+
+    // Programs that type while he is away, and while he works. Both were decided wrongly by a rule that
+    // compared two ages instead of reading the name.
+    static func crowded() {
+        // The same numbers in every run.
+        var seed: UInt64 = 20_270_101
+        func random(_ low: Double, _ high: Double) -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return low + (high - low) * Double(seed >> 33) / Double(UInt64(1) << 31)
+        }
+        func times(_ low: Double, _ high: Double, _ name: String) -> [(at: Double, name: String)] {
+            var at = 0.0, found: [(at: Double, name: String)] = []
+            while at < 10_800 { at += random(low, high); found.append((at, name)) }
+            return found
+        }
+        func longest(_ events: [(at: Double, name: String)], from: Double) -> (least: Double, most: Double) {
+            let events = events.sorted { $0.at < $1.at }
+            var input = OwnerInput(start: 0), least = Double.infinity, most = 0.0, n = 0
+            for now in stride(from: lookPace, to: 10_800, by: lookPace) {
+                while n < events.count, events[n].at <= now { n += 1 }
+                _ = look(&input, Array(events[max(0, n - 12)..<n]), at: now)
+                guard now >= from, let idle = input.idle(now) else { continue }
+                least = min(least, idle)
+                most = max(most, idle)
+            }
+            return (least, most)
+        }
+        for _ in 0..<10 {
+            let alone = longest(times(1.5, 4, program("made-up-helper")), from: 300)
+            check(alone.least >= 300, "nobody is there for three hours, and a program works: idle \(alone.least) s")
+            // One event, a key that goes down and up, half a second of the mouse. A program this busy hides many
+            // single ones, and a look every two seconds finds too few of them.
+            for parts in [[0], [0, 0.08], [0, 0.1, 0.2, 0.3, 0.4]] {
+                let touches = times(5, 25, device).flatMap { touch in parts.map { (at: touch.at + $0, name: touch.name) } }
+                let both = longest(touches + times(0.5, 2, program("made-up-helper")), from: 0)
+                check(both.most < 300, "he reads and a program works: idle \(both.most) s with touches of \(parts.count)")
+            }
+        }
+    }
+
+    static func screen() {
+        func locked(_ session: [String: Any]?, _ asleep: Bool = false) -> Bool { screenLocked(session: session, asleep: asleep) }
+        let open: [String: Any] = ["kCGSSessionOnConsoleKey": 1, "kCGSessionLoginDoneKey": 1]
+        same(locked(open), false, "his session, on the screen and not locked")
+        same(locked(open, true), true, "the display is asleep")
+        same(locked(nil), true, "no session at all")
+        same(locked(open.merging(["CGSSessionScreenIsLocked": 1]) { $1 }), true, "locked")
+        same(locked(open.merging(["CGSSessionScreenIsLocked": 0]) { $1 }), false, "said to be not locked")
+        same(locked(open.merging(["kCGSSessionOnConsoleKey": 0]) { $1 }), true, "another user has the screen")
+        same(locked(["kCGSessionLoginDoneKey": 1]), true, "not known to have the screen")
+    }
+    @MainActor static func presence() {
+        let mac = Mac(), watch = OwnerWatch(system: mac, every: 3600)
+        var asked = 0
+        watch.changed = { asked += 1 }
+        watch.start()
+        func said() -> [String] {
+            let report = watch.report()
+            return [report.idle.map { String(Int($0.rounded())) } ?? "-", report.locked.map(String.init) ?? "-"]
+        }
+        mac.pass(40)
+        same(said(), ["40", "false"], "he started the app, and did nothing since")
+        mac.input()
+        same(said(), ["1", "false"], "each report looks for itself")
+
+        // The screen is locked. What the system answers then may be from a moment before.
+        for (gone, back) in [(OwnerEvent.locked, OwnerEvent.unlocked), (.slept, .woke), (.left, .returned)] {
+            asked = 0
+            mac.says(gone)
+            same([String(asked)] + said(), ["1", "1", "true"], "\(gone): told at once, and by the event itself")
+            same(said()[1], "true", "\(gone): a second question right after it")
+            mac.pass(4)
+            watch.look()
+            same([String(asked), said()[1]], ["1", "true"], "\(gone): and no other")
+            mac.says(back)
+            same([String(asked), said()[1]], ["2", "false"], "\(back): told at once")
+            mac.input()
+            _ = said()
+        }
+        // The word of an event does not hold for ever. The system itself has to say the same.
+        for (locked, later) in [(true, "true"), (false, "false")] {
+            mac.says(.locked)
+            mac.locked = locked
+            mac.pass(11)
+            same(said()[1], later, "the system says \(locked)")
+            mac.locked = false
+            _ = said()
+        }
+        // An event that comes before the system knows, or that never comes.
+        mac.locked = true
+        _ = said()
+        asked = 0
+        mac.says(.unlocked)
+        same([String(asked), said()[1]], ["1", "true"], "unlocked, and the system does not know it yet")
+        watch.look()
+        same(asked, 1, "nothing new")
+        mac.locked = false
+        watch.look()
+        same([String(asked), said()[1]], ["2", "false"], "told as soon as it does")
+        mac.locked = true
+        watch.look()
+        same([String(asked), said()[1]], ["3", "true"], "a lock without an event")
+        mac.locked = false
+        _ = said()
+
+        // Back after half a minute and more: nobody waits for the next question of the timer. He may have
+        // answered on a phone in that time, and that alone counts as away.
+        asked = 0
+        mac.input()
+        watch.look()
+        mac.pass(29)
+        mac.input()
+        watch.look()
+        same(asked, 0, "he was there all the time")
+        mac.pass(30)
+        watch.look()
+        mac.input()
+        watch.look()
+        watch.look()
+        same([String(asked), said()[0]], ["1", "1"], "told at once, after 30 s")
+        asked = 0
+        mac.pass(400)
+        watch.look()
+        mac.input(program("made-up-helper"))
+        watch.look()
+        same([String(asked), said()[0]], ["0", "401"], "a program is no return")
+        mac.pass(2)
+        mac.input()
+        watch.look()
+        watch.look()
+        same([String(asked), said()[0]], ["1", "1"], "told at once, and once")
+        mac.pass(400)
+        _ = said()
+        mac.input()
+        same([said()[0], String(asked)], ["1", "1"], "found by a question: that one tells it already")
+
+        // By itself, also while a menu or a dialog of ours is open.
+        let other = Mac(), often = OwnerWatch(system: other, every: 0.02)
+        var heard = 0
+        often.changed = {
+            heard += 1
+            _ = often.report()
+        }
+        often.start()
+        _ = often.report()
+        for (n, mode) in [RunLoop.Mode.default, .eventTracking, .modalPanel].enumerated() {
+            other.locked.toggle()
+            wait("a look in \(mode.rawValue)", mode: mode) { heard == n + 1 }
+        }
+    }
+
+    // What one notification says, for all that is due at the same moment.
+    static func reminder() {
+        let asks = item("账本对账", "question", line: "三处差异", ask: "先改哪处？", at: 2), hidden = item("行情", "question", ask: "…", source: "omp", at: 3)
+        let failed = item("", "failed", line: "额度用完", at: 1)
+        func says(_ keys: [String], _ items: [WaitingItem]) -> [[String]] {
+            [PocketLanguage.zh, .en].map {
+                let reminder = Reminder(keys, WaitingAnswer(items: items, count: 9, notes: []), $0)
+                return [reminder.title, reminder.body, reminder.about ?? "-"]
+            }
+        }
+        let all = [hidden, asks, failed]
+        same(says([asks.key], all), [["Codex · 账本对账", "先改哪处？", asks.key], ["Codex · 账本对账", "先改哪处？", asks.key]], "one: whose it is and what its row says")
+        same(says([failed.key], all), [["Codex", "失败：额度用完", failed.key], ["Codex", "Failed: 额度用完", failed.key]], "one without a name")
+        same(says([hidden.key], all), [["OMP · 行情", "有问题要问你", hidden.key], ["OMP · 行情", "Has a question for you", hidden.key]], "a hidden question stays hidden")
+        same(says([failed.key, asks.key], all), [["有 2 个会话在等你", "Codex · 账本对账", "-"], ["2 sessions are waiting for you", "Codex · 账本对账", "-"]], "several are one, and the newest is named")
+        // The list ends at twelve rows, and what is due is the oldest.
+        same(says([asks.key, "k13", "k14"], all), [["有 3 个会话在等你", "Codex · 账本对账", "-"], ["3 sessions are waiting for you", "Codex · 账本对账", "-"]], "a due row without words only counts")
+        // It names no reply, so nobody can have seen which one it was.
+        same(says(["k13"], all), [["有 1 个会话在等你", "", "-"], ["1 session is waiting for you", "", "-"]], "one that has no words at all")
+
+        // A notification goes when nothing of it waits any more.
+        func over(_ keys: [String], _ items: [WaitingItem], _ total: Int?) -> Bool {
+            nothingLeft(of: keys, in: WaitingAnswer(items: items, count: 0, notes: [], total: total))
+        }
+        let a = item("a"), b = item("b"), seen = item("b", seen: true)
+        same([over([a.key], [a, b], 2), over([b.key], [a, seen], 2), over([a.key, b.key], [a, seen], 2)], [false, true, false], "seen")
+        same([over(["gone"], [a], 1), over(["gone", b.key], [a, seen], 2), over(["gone", a.key], [a], 1)], [true, true, false], "gone")
+        // Thirteen wait, and the one that is due is the thirteenth. It is not gone.
+        same([over(["gone"], [a], 2), over(["gone"], [a], nil)], [false, false], "not in a list that is not all of it")
+    }
+
+    // `allowed` has to mean that something appears. Otherwise a reminder counts as given and was none.
+    static func permission() {
+        for (status, alert, style, state) in [
+            (.notDetermined, .enabled, .banner, .unknown), (.notDetermined, .disabled, .none, .unknown), (.denied, .enabled, .banner, .denied),
+            (.authorized, .enabled, .banner, .allowed), (.authorized, .enabled, .alert, .allowed), (.authorized, .enabled, .none, .denied),
+            (.authorized, .disabled, .banner, .denied), (.authorized, .notSupported, .banner, .denied), (.provisional, .enabled, .banner, .denied),
+        ] as [(UNAuthorizationStatus, UNNotificationSetting, UNAlertStyle, NotifyState)] {
+            same(notifyState(status, alert: alert, style: style), state, "what the system settings mean: \(status.rawValue) \(alert.rawValue) \(style.rawValue)")
+        }
+    }
+
+    // What the system gets. These are plain objects: the notification centre itself is never asked for here.
+    static func request() {
+        let one = "9dd11dd7-1737-c3c0-2949-3faa440e9d54", two = "00000000-1737-c3c0-2949-3faa440e9d54"
+        let row = WaitingItem(key: one, source: "codex", name: "a", state: "finished", at: 0, line: "三处差异", seen: false)
+        let single = Reminder([one], WaitingAnswer(items: [row], count: 1, notes: []), .zh), several = Reminder([two, one], WaitingAnswer(items: [row], count: 1, notes: []), .zh)
+        for reminder in [single, several] {
+            let request = reminder.request, content = request.content
+            same([request.identifier, content.title, content.body], [reminder.keys[0], reminder.title, reminder.body], "its words, under its newest key")
+            check(request.trigger == nil && content.sound == nil && content.badge == nil && content.subtitle.isEmpty && content.attachments.isEmpty, "at once, without a sound or a badge")
+            // Without the category the system keeps to itself that it was dismissed.
+            same([content.categoryIdentifier, String(Reminder.category.options.contains(.customDismissAction))], [Reminder.category.identifier, "true"], "a dismissal is told")
+            let read = Reminder.keys(content.userInfo)
+            same([read.keys, read.about.map { [$0] } ?? []], [reminder.keys, reminder.about.map { [$0] } ?? []], "after a start of the app the keys are read again")
+        }
+        for odd in [[:], ["keys": "x"], ["keys": [1]], ["keys": ["x", one.uppercased(), one + "0", "", "../" + one]], ["about": "x"]] as [[AnyHashable: Any]] {
+            let read = Reminder.keys(odd)
+            check(read.keys.isEmpty && read.about == nil, "nothing that the service would refuse: \(odd)")
+        }
+    }
+
+    // What the app really asks. It needs no permission and shows nothing. The notification centre itself is
+    // left out: the system ends a program without a bundle that asks for it.
+    @MainActor static func system() {
+        let mac = MacSystem(), before = mac.steady
+        usleep(20_000)
+        check((0.02..<5).contains(mac.steady - before), "a clock in seconds")
+        check(abs(mac.wall.timeIntervalSinceNow) < 1, "the time of day")
+        // The entries as the system really has them. One is of this process, held for this moment only: it is called
+        // as the owner's input and is none, by its type.
+        let called = device + " of test \(getpid())", held = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: called)
+        let all = mac.entries
+        ProcessInfo.processInfo.endActivity(held)
+        var own = all.filter { $0["AssertName"] as? String == called }
+        same([own.count, inputSlots(all).filter { $0.name == called }.count], [1, 0], "what this process does is listed, and is no input")
+        // Had it the type, it would be taken: the fields have the names and the kinds that the choice reads.
+        own[0]["AssertType"] = "UserIsActive"
+        let taken = inputSlots(own)
+        same(taken.map(\.name), [called], "an entry of the system can be read")
+        check(abs(taken[0].start.timeIntervalSince(mac.wall)) < 5, "with the time of its start")
+        // There may be none on a computer that nobody touches.
+        wait("the same entries, chosen") { mac.slots == inputSlots(mac.entries) }
+        check(mac.slots.allSatisfy { $0.start <= mac.wall + 1 }, "the entries about input, if there are any")
+        _ = (mac.counter, mac.locked)
+        // A computer that runs tests may have no screen. The events are only those of this process.
+        var heard: [OwnerEvent] = []
+        mac.listen { heard.append($0) }
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            NSWorkspace.shared.notificationCenter.post(name: name, object: nil)
+        }
+        same(heard, [.slept, .woke, .left, .returned], "the display, and another user")
+        // The lock comes from another program. AppKit keeps such news back for an app that is not in front.
+        let name = "local.pocket.menu-test." + UUID().uuidString, far = MacSystem(lock: [name: .locked]), news = DistributedNotificationCenter.default()
+        heard = []
+        far.listen { heard.append($0) }
+        news.suspended = true
+        news.postNotificationName(Notification.Name(name), object: nil, userInfo: nil, deliverImmediately: false)
+        wait("the lock is heard at once") { heard == [.locked] }
+        news.suspended = false
+        same(["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"].map { MacSystem.lock[$0] }, [.locked, .unlocked], "the names for the lock, which no header has")
+
+        // A method with a wrong name would just never be called.
+        for method in [#selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:)), #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:))] {
+            check(CentreEar.instancesRespond(to: method), "\(method)")
+        }
+        same(CentreEar.presented, [.banner, .list], "displayed also while the app is in front")
+        let key = "9dd11dd7-1737-c3c0-2949-3faa440e9d54"
+        same([UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier, "x"].map { ReminderAnswer(action: $0, ["about": key]) },
+             [ReminderAnswer(act: .click, about: key), ReminderAnswer(act: .dismissal, about: key), ReminderAnswer(act: .other, about: key)], "what he did with it")
+    }
+
+    // The whole of it, put together as in the app.
+    @MainActor final class Bench {
+        let service = Service(), mac = Mac(), centre = Centre()
+        private(set) var parts: WaitingParts!
+        init(every: TimeInterval = 3600, _ state: NotifyState = .allowed, language: PocketLanguage = .zh) {
+            centre.state = state
+            parts = WaitingParts(system: mac, centre: centre, every: every, grace: 0.1, language: { language }, ask: { [service] in service.ask($0) }, set: { [service] in service.set($0) })
+        }
+        // What the service says from now on.
+        func says(_ items: [WaitingItem], due: [String], total: Int? = nil, reminds: Bool? = true) {
+            service.says(.answer(WaitingAnswer(items: items, count: items.count, notes: [], total: total ?? items.count, minutes: 15, remind: due, reminds: reminds)))
+        }
+        // Until nothing follows any more from what was asked and answered. All of it goes through the run loop.
+        func settle() {
+            var quiet = 0
+            while quiet < 10 {
+                if !RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002)) { usleep(1000) }
+                quiet = parts.waiting.asking ? 0 : quiet + 1
+            }
+        }
+        // One more question and its answer, and what follows from it.
+        func poll(line: UInt = #line) {
+            settle()
+            let before = service.questions.count
+            parts.waiting.poll()
+            settle()
+            check(service.questions.count > before, "one more question", line: line)
+        }
+        var told: [[String]] { service.questions.map(\.shown) }
+    }
+    @MainActor static func reminding() {
+        let a = item("a"), b = item("b")
+        // What is said with the first questions of an app that has just started.
+        let bench = Bench()
+        bench.says([a], due: [])
+        bench.parts.start()
+        bench.settle()
+        same(bench.service.questions.map { $0.owner.notify?.rawValue ?? "-" }, ["-", "allowed"], "what is not known is left out, and told as soon as it is")
+        same(bench.service.questions.map(\.owner.locked), [false, false], "the lock")
+        check(bench.service.questions.allSatisfy { $0.owner.idle == 0 }, "the start of the app counts as his input")
+        bench.centre.state = .denied
+        bench.poll()
+        same(bench.service.questions.map { $0.owner.notify?.rawValue ?? "-" }, ["-", "allowed", "allowed", "denied"], "changed in the settings of the system")
+        let before = bench.service.questions.count
+        bench.mac.says(.locked)
+        wait("the lock is told at once") { bench.service.questions.count > before }
+        same(bench.service.questions.last!.owner.locked, true, "and by the event itself")
+        bench.settle()
+        same(bench.centre.added, [], "nothing was due")
+        // Never asked for the permission: nothing would appear.
+        let never = Bench(.unknown)
+        never.says([a], due: [a.key])
+        never.parts.start()
+        never.settle()
+        never.poll()
+        same(never.centre.added, [], "nothing is displayed before the owner has allowed it")
+
+        // A question from before the lock is on its way. Another one follows it.
+        bench.mac.says(.unlocked)
+        bench.settle()
+        let count = bench.service.questions.count
+        bench.service.hold(true)
+        bench.parts.waiting.poll()
+        wait("the question from before") { bench.service.questions.count == count + 1 }
+        bench.mac.says(.locked)
+        bench.service.hold(false)
+        wait("the question after it") { bench.service.questions.count == count + 2 }
+        same(bench.service.questions.suffix(2).map(\.owner.locked), [false, true], "the last word is the lock")
+
+        // 2.14 sends these fields too. It never reminds, and what is in them means nothing.
+        for reminds in [nil, false] as [Bool?] {
+            let old = Bench()
+            old.says([a, b], due: [a.key], reminds: reminds)
+            old.parts.start()
+            old.settle()
+            old.poll()
+            same([old.centre.added.count, old.told.flatMap { $0 }.count], [0, 0], "no notification with a service that does not remind")
+        }
+    }
+    @MainActor static func displaying() {
+        let a = item("a", line: "三处差异"), b = item("b"), c = item("c")
+        let bench = Bench()
+        bench.says([a, b], due: [a.key])
+        bench.parts.start()
+        wait("the reminder") { bench.centre.added.count == 1 }
+        same(bench.centre.added[0], Reminder([a.key], WaitingAnswer(items: [a, b], count: 2, notes: []), .zh), "what it says")
+        bench.settle()
+        // This service goes on offering it. It is told by the timer then, and not in a circle without a pause.
+        let told = bench.told
+        same(told.last, [a.key], "told at once")
+        bench.settle()
+        same(bench.told.count, told.count, "a key offered again after it was displayed waits for the timer")
+        for _ in 0..<3 { bench.poll() }
+        same(bench.centre.added.count, 1, "each key is displayed once")
+        same(bench.told.count, told.count + 3, "one question for each turn of the timer")
+        check(bench.told.suffix(2).allSatisfy { $0 == [a.key] }, "and told again as long as it is offered")
+        // Two more become due. They are one notification, and the one from before is not in it.
+        bench.says([c, a, b], due: [c.key, b.key, a.key])
+        bench.poll()
+        same(bench.centre.added.map(\.keys), [[a.key], [c.key, b.key]], "several are one")
+
+        // Offered again while the system has not taken it yet.
+        let slow = Bench()
+        slow.says([a], due: [])
+        slow.parts.start()
+        slow.settle()
+        slow.centre.hold()
+        slow.says([a], due: [a.key])
+        for _ in 0..<3 { slow.poll() }
+        same([slow.centre.added.count, slow.told.flatMap { $0 }.count], [1, 0], "once, and nothing is told before the system has taken it")
+        slow.centre.release()
+        wait("then it is told") { slow.told.last == [a.key] }
+
+        // The system does not take it. Nothing appeared, so nothing is told, and the next turn tries again.
+        let refused = Bench()
+        refused.centre.refuses = true
+        refused.says([a], due: [])
+        refused.parts.start()
+        refused.settle()
+        refused.says([a], due: [a.key])
+        refused.poll()
+        same([refused.centre.added.count, refused.told.flatMap { $0 }.count], [1, 0], "what the system refuses is not confirmed")
+        refused.centre.refuses = false
+        refused.poll()
+        same(refused.centre.added.count, 2, "tried again")
+        same(refused.told.last, [a.key], "and told")
+        refused.centre.state = .denied
+        refused.poll()
+        refused.says([b], due: [b.key])
+        refused.poll()
+        same(refused.centre.added.count, 2, "nothing is displayed without the permission")
+
+        // Switched off in the settings of the system, or forgotten by it, since the question. It may take a reminder
+        // then all the same, and nothing appears.
+        for state in [NotifyState.denied, .unknown] {
+            let off = Bench()
+            off.says([a], due: [])
+            off.parts.start()
+            off.settle()
+            off.says([a], due: [a.key])
+            let before = off.service.questions.count
+            off.service.hold(true)
+            off.parts.waiting.poll()
+            wait("the question") { off.service.questions.count == before + 1 }
+            // By now the app knows the answer of the system to this question.
+            lull()
+            off.centre.state = state
+            off.service.hold(false)
+            off.settle()
+            same([off.centre.added.count, off.told.flatMap { $0 }.count], [0, 0], "\(state): not displayed, and not told")
+            same(off.service.questions.last?.owner.notify, state, "the service hears that it cannot be")
+            off.centre.state = .allowed
+            off.poll()
+            off.poll()
+            same(off.centre.added.map(\.keys), [[a.key]], "displayed when it is allowed again")
+            same(off.told.last, [a.key], "and told")
+        }
+        // Pocket is stopped from the menu while the system is asked. Nobody would take the reminder away then.
+        let gone = Bench()
+        gone.says([a], due: [])
+        gone.parts.start()
+        gone.settle()
+        gone.centre.looked = { gone.parts.reminders.clear() }
+        gone.says([a], due: [a.key])
+        gone.poll()
+        same([gone.centre.added.count, gone.told.flatMap { $0 }.count], [0, 0], "taken away before the system had it")
+        gone.centre.looked = {}
+        gone.poll()
+        same(gone.centre.added.count, 1, "and displayed when it is still due later")
+    }
+    // The service goes away with a reminder on the screen.
+    @MainActor static func kept() {
+        let a = item("a"), b = item("b"), bench = Bench()
+        bench.says([a], due: [])
+        bench.parts.start()
+        bench.settle()
+        bench.service.says(.answer(WaitingAnswer(items: [a, b], count: 2, notes: [], total: 2, remind: [a.key], reminds: true)), .later)
+        bench.poll()
+        for _ in 0..<2 { bench.poll() }
+        same(bench.told.suffix(3), [[a.key], [a.key], [a.key]], "told until the service has it")
+        same(bench.centre.removed, [], "a service that does not answer is no reason to take a reminder away")
+        bench.says([a, b], due: [])
+        bench.poll()
+        bench.poll()
+        same(bench.told.suffix(2), [[a.key], []], "and not after that")
+
+        // The app starts again. What is displayed already counts, and nothing is displayed before that is known.
+        let again = Bench()
+        again.centre.old = [(id: a.key, keys: [a.key])]
+        again.centre.hold()
+        again.says([a, b], due: [b.key, a.key])
+        again.parts.start()
+        again.settle()
+        again.poll()
+        same([again.centre.added.count, again.told.flatMap { $0 }.count], [0, 0], "nothing before the list is back")
+        again.centre.release()
+        wait("the one that is new") { again.centre.added.count == 1 }
+        same(again.centre.added[0].keys, [b.key], "the other one is there already")
+        again.poll()
+        again.poll()
+        same(Set(again.told.last!), [a.key, b.key], "and the service hears of both")
+    }
+    // What he looks at is no news.
+    @MainActor static func front() {
+        let a = item("a"), b = item("b"), bench = Bench(), menu = menu()
+        bench.says([a, b], due: [])
+        bench.parts.start()
+        bench.settle()
+        bench.says([a, b], due: [b.key, a.key])
+        bench.parts.waiting.fill(menu)
+        let views = menu.items.map(\.view)
+        bench.parts.waiting.opened()
+        bench.settle()
+        same(bench.centre.added, [], "a row in the open menu is not reminded of")
+        check(zip(menu.items, views).allSatisfy { $0.view === $1 }, "an answer that differs only in what is due leaves the rows alone")
+        show(menu)
+        bench.settle()
+        bench.parts.waiting.closed()
+        same(bench.service.asked.last, [a.key, b.key], "seen")
+        // The next answer is from before the service heard of it.
+        let c = item("c")
+        bench.says([c, a, b], due: [])
+        bench.poll()
+        bench.says([c, a, b], due: [c.key])
+        let count = bench.service.questions.count
+        bench.service.hold(true)
+        bench.parts.waiting.poll()
+        wait("a question on its way") { bench.service.questions.count == count + 1 }
+        bench.parts.waiting.fill(menu)
+        bench.parts.waiting.opened()
+        show(menu)
+        bench.parts.waiting.closed()
+        bench.service.says(.answer(WaitingAnswer(items: [c], count: 1, notes: [], total: 1, remind: [c.key], reminds: true)), .answer(WaitingAnswer(items: [], count: 0, notes: [], total: 0, remind: [], reminds: true)))
+        bench.service.hold(false)
+        bench.settle()
+        same([bench.centre.added.count, bench.service.asked.last?.contains(c.key) == true ? 1 : 0], [0, 1], "looked at while the answer was on its way")
+
+        // A menu that was filled and never opened, as AppKit does to look for a key.
+        let idle = Bench(), unopened = MenuTest.menu()
+        idle.says([a], due: [])
+        idle.parts.start()
+        idle.settle()
+        idle.parts.waiting.fill(unopened)
+        idle.says([a], due: [a.key])
+        idle.poll()
+        same(idle.centre.added.count, 1, "a row in a menu that is not open is in front of nobody")
+
+        // A row that the menu has no place for.
+        let crowd = Bench(), rows = (0..<9).map { item("\($0)") }, full = MenuTest.menu()
+        crowd.says(rows, due: [])
+        crowd.parts.start()
+        crowd.settle()
+        crowd.says(rows, due: [rows[8].key, rows[7].key])
+        crowd.parts.waiting.fill(full)
+        crowd.parts.waiting.opened()
+        crowd.settle()
+        same(crowd.centre.added.map(\.keys), [[rows[8].key]], "the ninth is not in the menu")
+        crowd.parts.waiting.closed()
+
+        // While a dialog of ours is open the system may ask the app in vain whether to display anything.
+        let busy = Bench()
+        var dialog = true
+        busy.parts.reminders.dialog = { dialog }
+        busy.says([a], due: [a.key])
+        busy.parts.start()
+        busy.settle()
+        busy.poll()
+        same(busy.centre.added, [], "not while a dialog of ours is open")
+        dialog = false
+        busy.poll()
+        same(busy.centre.added.count, 1, "but after it")
+    }
+    // A notification goes when nobody has to see it any more.
+    @MainActor static func settled() {
+        let a = item("a"), b = item("b"), bench = Bench()
+        bench.centre.old = [(id: "old", keys: [b.key, "z"])]
+        bench.says([a, b], due: [a.key], total: 13)
+        bench.parts.start()
+        wait("the reminder") { bench.centre.added.count == 1 }
+        bench.settle()
+        bench.says([item("b", seen: true)], due: [], total: 13)
+        bench.poll()
+        same(bench.centre.removed, [], "not in the list, and the list is not all of it")
+        bench.service.says(.later)
+        bench.poll()
+        bench.poll()
+        same(bench.centre.removed, [], "the service is silent")
+        bench.says([item("a", seen: true), b], due: [])
+        bench.poll()
+        same(bench.centre.removed, [a.key], "seen")
+        // Two replies in one, and he has seen one of them. Pocket starts again and has looked at Codex only.
+        let pair = Bench()
+        pair.says([a, b], due: [a.key, b.key])
+        pair.parts.start()
+        wait("both in one") { pair.centre.added.count == 1 }
+        pair.settle()
+        pair.says([item("a", seen: true)], due: [])
+        pair.poll()
+        same(pair.centre.removed, [], "one was seen, and the other is only missing")
+        pair.service.says(.answer(WaitingAnswer(items: [item("a", seen: true), item("b", seen: true)], count: 0, notes: [WaitingNote(source: "codex", reason: "failed")], total: 2, remind: [], reminds: true)))
+        pair.poll()
+        same(pair.centre.removed, [a.key], "both were seen, and that another source cannot be read changes nothing")
+        // Pocket starts again: nothing is listed until it has looked. Then OMP cannot be read for a moment.
+        func silent() {
+            bench.service.says(.answer(WaitingAnswer(items: [], count: 0, notes: [WaitingNote(source: "omp", reason: "lsof")], total: 0, remind: [], reminds: true)))
+            bench.poll()
+        }
+        bench.says([], due: [])
+        bench.poll()
+        bench.mac.pass(60)
+        bench.poll()
+        bench.says([b], due: [])
+        bench.poll()
+        bench.mac.pass(100)
+        bench.says([], due: [])
+        bench.poll()
+        for _ in 0..<2 {
+            silent()
+            bench.mac.pass(300)
+        }
+        // The Mac sleeps, or the service is silent, between two answers without the reply.
+        bench.says([], due: [])
+        bench.poll()
+        bench.mac.pass(3600)
+        bench.poll()
+        for _ in 0..<7 {
+            bench.mac.pass(17)
+            bench.poll()
+        }
+        same(bench.centre.removed, [a.key], "missing for a moment, or not known: it stays")
+        bench.mac.pass(1)
+        bench.poll()
+        bench.poll()
+        same(bench.centre.removed, [a.key, "old"], "gone for two minutes, and taken away once")
+
+        // Stopped from the menu, and when the app ends.
+        let c = item("c"), d = item("d")
+        bench.says([c], due: [c.key])
+        bench.poll()
+        same(bench.centre.added.count, 2, "one more")
+        bench.parts.reminders.clear()
+        same(bench.centre.cleared, 1, "all of them")
+        bench.says([], due: [])
+        bench.poll()
+        same(bench.centre.removed.count, 2, "there is none left to take away")
+        // One that the system takes only after that.
+        bench.centre.hold()
+        bench.says([d], due: [d.key])
+        bench.poll()
+        bench.parts.reminders.clear()
+        bench.centre.release()
+        bench.settle()
+        same(bench.centre.removed.last, d.key, "one that came too late goes too")
+
+        // Missing while the system had not taken it yet, which it then refused. That says nothing about the next try.
+        let twice = Bench()
+        twice.says([], due: [])
+        twice.parts.start()
+        twice.settle()
+        twice.centre.hold()
+        twice.centre.refuses = true
+        twice.says([a], due: [a.key])
+        twice.poll()
+        twice.says([], due: [])
+        twice.poll()
+        twice.centre.release()
+        twice.settle()
+        twice.centre.refuses = false
+        twice.mac.pass(600)
+        // Pocket starts again right after it: the next answer has nothing in it.
+        twice.service.says(.answer(WaitingAnswer(items: [a], count: 1, notes: [], total: 1, remind: [a.key], reminds: true)), .answer(WaitingAnswer(items: [], count: 0, notes: [], total: 0, remind: [], reminds: true)))
+        twice.poll()
+        same([twice.centre.added.count, twice.parts.waiting.answer?.items.count], [2, 0], "refused once, and then displayed")
+        same(twice.centre.removed, [], "the two minutes begin anew")
+    }
+
+    // An answer to a notification starts the app, or brings it to the front. That is no wish to start a
+    // service that somebody has stopped.
+    @MainActor static func starting() {
+        func starts(_ cause: StartCause, _ answer: TimeInterval?) -> Bool { startsService(cause, at: 100, answer: answer) }
+        same([starts(.launch(byNotification: false), nil), starts(.reopen, nil)], [true, true], "started or opened again by the owner")
+        same([starts(.launch(byNotification: true), nil), starts(.launch(byNotification: true), 50)], [false, false], "the system says what started the app")
+        for cause in [StartCause.launch(byNotification: false), .reopen] {
+            same([97.9, 98, 99, 100, 101, 102, 102.1].map { starts(cause, $0) }, [true, false, false, false, false, false, true], "an answer within two seconds before or after, \(cause)")
+        }
+
+        func run(_ work: (Bench) -> Void) -> [Int] {
+            let bench = Bench()
+            var started = 0, skipped = 0
+            bench.parts.login.start = { started += 1 }
+            bench.parts.login.skipped = { skipped += 1 }
+            bench.parts.prepare()
+            work(bench)
+            same(started, 0, "not before it is known what it was")
+            lull()
+            return [started, skipped]
+        }
+        let click = ReminderAnswer(act: .click), dismissal = ReminderAnswer(act: .dismissal, about: "k"), other = ReminderAnswer(act: .other)
+        same(run { $0.parts.login.began(.launch(byNotification: false)) }, [1, 0], "the app was started")
+        same(run { $0.parts.login.began(.launch(byNotification: true)) }, [0, 1], "a notification started the app")
+        same(run { $0.parts.login.began(.reopen) }, [1, 0], "opened again")
+        for answer in [click, dismissal, other] {
+            same(run {
+                $0.parts.login.began(.launch(byNotification: false))
+                $0.centre.answered(answer)
+            }, [0, 1], "a launch without a sign, and then \(answer.act)")
+            same(run {
+                $0.parts.login.began(.reopen)
+                $0.centre.answered(answer)
+            }, [0, 0], "opened again by \(answer.act)")
+            same(run {
+                $0.centre.answered(answer)
+                $0.parts.login.began(.reopen)
+            }, [0, 0], "\(answer.act), and then opened again")
+        }
+        same(run {
+            $0.centre.answered(click)
+            $0.mac.pass(3)
+            $0.parts.login.began(.reopen)
+        }, [1, 0], "a click some time ago")
+    }
+    @MainActor static func answering() {
+        let a = item("a"), bench = Bench()
+        var opened: [String] = []
+        bench.parts.open = { opened.append("open") }
+        bench.parts.prepare()
+        bench.says([a], due: [])
+        bench.parts.start()
+        bench.settle()
+        let before = bench.service.questions.count
+        bench.centre.answered(ReminderAnswer(act: .click, about: a.key))
+        same(opened, [], "not while the system waits for the end of its own call")
+        wait("the menu opens") { opened == ["open"] }
+        bench.centre.answered(ReminderAnswer(act: .other, about: a.key))
+        bench.centre.answered(ReminderAnswer(act: .dismissal))
+        bench.settle()
+        same([opened.count, bench.service.questions.count - before], [1, 0], "a click has seen nothing yet, and neither has a dismissal of several")
+        bench.centre.answered(ReminderAnswer(act: .dismissal, about: a.key))
+        wait("a dismissal of one is a look at it") { bench.service.asked.last == [a.key] }
+        same(opened.count, 1, "and opens nothing")
+
+        // A click of the program on the icon may open the menu, now or a moment later, or may not.
+        func open(_ click: @escaping (_ opened: @escaping @MainActor () -> Void) -> Void) -> [Int] {
+            var openings = 7, popped = 0
+            openMenu({ openings }, click: { click { openings += 1 } }, popUp: { popped += 1 })
+            let end = Date().addingTimeInterval(0.5)
+            while Date() < end { RunLoop.main.run(mode: .default, before: end) }
+            return [openings - 7, popped]
+        }
+        same(open { $0() }, [1, 0], "it opens the menu")
+        same(open { opened in later(0.1) { opened() } }, [1, 0], "a moment later")
+        same(open { _ in }, [0, 1], "it does not: the same menu at the pointer")
+
+        // The openings that count are those of a person.
+        let menu = menu()
+        same(bench.parts.waiting.openings, 0, "not opened yet")
+        bench.parts.waiting.opened()
+        bench.parts.waiting.opened()
+        same(bench.parts.waiting.openings, 1, "a program that reads the open menu does not open it")
+        _ = menu
+    }
+    @MainActor static func choices() {
+        same([nil, 5, 15, 30, 60].map(minutesChoices), Array(repeating: [nil, 5, 15, 30, 60], count: 5), "the choices for minutes")
+        same([7, 20, 120].map(minutesChoices), [[nil, 5, 7, 15, 30, 60], [nil, 5, 15, 20, 30, 60], [nil, 5, 15, 30, 60, 120]], "a value from the command line has its own line")
+
+        func answer(_ minutes: Int?, _ reminds: Bool? = true) -> WaitingPoll { .answer(WaitingAnswer(items: [], count: 0, notes: [], total: 0, minutes: minutes, remind: [], reminds: reminds)) }
+        // The entries as somebody finds them who opens the menu after this answer.
+        func entries(_ poll: WaitingPoll, _ state: NotifyState, _ language: PocketLanguage = .zh) -> [String] {
+            let bench = Bench(state, language: language), menu = MenuTest.menu()
+            bench.parts.entries.add(to: menu)
+            bench.service.says(poll)
+            bench.parts.prepare()
+            bench.parts.fill(menu)
+            same(menu.items.filter { !$0.isHidden && $0.view == nil }.count, 2, "nothing of it before the first answer")
+            bench.parts.start()
+            bench.settle()
+            bench.parts.fill(menu)
+            return menu.items.filter { !$0.isHidden && $0.view == nil && !$0.isSeparatorItem }.dropFirst(2).map { entry -> String in
+                guard let options = entry.submenu?.items else { return entry.title }
+                let titles = options.map { ($0.state == .on ? "*" : "") + $0.title }
+                return entry.title + ": " + titles.joined(separator: ", ")
+            }
+        }
+        same(entries(answer(15), .allowed), ["提醒: 关闭, 5 分钟, *15 分钟, 30 分钟, 60 分钟"], "the submenu")
+        same(entries(answer(nil), .allowed, .en), ["Reminders: *Off, 5 minutes, 15 minutes, 30 minutes, 60 minutes"], "off")
+        same(entries(answer(20), .allowed, .en), ["Reminders: Off, 5 minutes, 15 minutes, *20 minutes, 30 minutes, 60 minutes"], "another value")
+        for state in [NotifyState.unknown, .denied] {
+            same(entries(answer(15), state), ["提醒: 关闭, 5 分钟, *15 分钟, 30 分钟, 60 分钟", "开启系统通知…"], "the permission is missing: \(state)")
+            same(entries(answer(nil), state, .en), ["Reminders: *Off, 5 minutes, 15 minutes, 30 minutes, 60 minutes"], "reminders are off: nobody needs the permission")
+        }
+        same(entries(answer(15), .unknown, .en).last, "Turn on notifications…", "in English")
+        for poll in [answer(15, nil), answer(15, false), .later, .older, .strange] { same(entries(poll, .unknown), [], "a service that does not remind, or does not answer") }
+
+        // Chosen, and told to the service on its own route.
+        let bench = Bench(.unknown), menu = menu()
+        bench.parts.entries.add(to: menu)
+        bench.parts.prepare()
+        bench.service.says(answer(15))
+        bench.parts.start()
+        bench.settle()
+        bench.parts.fill(menu)
+        let chooser = menu.items[2], permission = menu.items[3]
+        func press(_ entry: NSMenuItem) { check(NSApp.sendAction(entry.action!, to: entry.target, from: entry), "the entry does something: \(entry.title)") }
+        var refused = 0
+        bench.parts.refused = { refused += 1 }
+        bench.service.replies(.holds(30))
+        bench.service.says(answer(30))
+        press(chooser.submenu!.items[3])
+        wait("the new value is asked for") { bench.parts.waiting.answer?.minutes == 30 }
+        bench.parts.fill(menu)
+        same([chooser.submenu!.items[3].state == .on, refused == 0], [true, true], "and ticked")
+        // The terminal may have changed it since the menu was filled. So the service hears this too.
+        press(chooser.submenu!.items[3])
+        wait("the same value again") { bench.service.chosen == [30, 30] }
+        bench.service.replies(.holds(nil))
+        press(chooser.submenu!.items[0])
+        wait("off") { bench.service.chosen == [30, 30, nil] }
+        bench.service.replies(.refused)
+        press(chooser.submenu!.items[1])
+        wait("the owner hears that nothing was changed") { refused == 1 }
+        same([bench.service.chosen.last, bench.service.onMain ? 1 : 0], [5, 0], "asked, and never on the main thread")
+
+        // The permission: the question of the system, and after a refusal its settings.
+        let before = bench.service.questions.count
+        press(permission)
+        same([bench.centre.asked, bench.centre.settings], [1, 0], "never asked: the system asks")
+        bench.centre.state = .allowed
+        wait("allowed, and told at once") { bench.service.questions.count > before && bench.service.questions.last?.owner.notify == .allowed }
+        bench.parts.fill(menu)
+        same(permission.isHidden, true, "then the entry goes")
+        bench.centre.state = .denied
+        bench.poll()
+        bench.parts.fill(menu)
+        same(permission.isHidden, false, "and comes back")
+        press(permission)
+        same([bench.centre.asked, bench.centre.settings], [1, 1], "refused: the settings of the system")
+
+        // An open menu that another program reads is not changed under the pointer.
+        bench.parts.fill(menu)
+        bench.parts.waiting.opened()
+        bench.centre.state = .allowed
+        bench.poll()
+        let lines = chooser.submenu!.items
+        bench.parts.fill(menu)
+        same([permission.isHidden, zip(lines, chooser.submenu!.items).allSatisfy { $0 === $1 }], [false, true], "an open menu stays as it is")
+        bench.parts.waiting.closed()
+        bench.parts.fill(menu)
+        same(permission.isHidden, true, "the next one is right")
+    }
+    // The paces of the app itself. Every other test brings its own.
+    @MainActor static func paces() {
+        let mac = Mac(), service = Service(), parts = WaitingParts(system: mac, centre: Centre(), ask: { service.ask($0) }, set: { service.set($0) })
+        same([parts.owner.every, parts.waiting.every], [lookPace, questionPace], "the app has these paces")
+        same(lookPace, 1, "a look every second")
+        // The timer may come a tenth late.
+        check(3 * questionPace * 1.1 <= 90, "three questions in the 90 s after which the service counts the app as gone")
+        func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+        var started = 0.0
+        parts.login.start = { started = now() }
+        parts.start()
+        wait("the first questions") { service.questions.count == 2 && !parts.waiting.asking }
+        let began = now()
+        mac.locked = true
+        parts.login.began(.reopen)
+        wait("the look at the lock") { service.questions.last?.owner.locked == true }
+        check(now() - began < 4, "looked at by its own timer")
+        wait("the login") { started > 0 }
+        check(started - began >= 1.9, "an answer to a notification has two seconds to come")
     }
 }

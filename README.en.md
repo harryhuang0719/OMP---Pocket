@@ -8,11 +8,11 @@ You're in the elevator when OMP asks, “Two rows have no dates. Drop them?”
 
 OMP Pocket is a self-hosted mobile companion for [Oh My Pi (OMP)](https://omp.sh/). Tasks run on your Mac, Ubuntu or WSL2 host. Answer from your iPhone, check a file beside the conversation on iPad and pick up the same session at your desk.
 
-**[v2.14.1 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/OMP-Pocket-2.14.1.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.1)
+**[v2.15.0 ZIP](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.15.0/OMP-Pocket-2.15.0.zip)** · [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.15.0/SHA256SUMS) · [Release notes](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.15.0)
 
 ![A dark terminal on an iPhone and a spreadsheet revision on an iPad in OMP Pocket](docs/showcase/cover-en.webp)
 
-**New in v2.14.1.** A background window that Pocket opened no longer closes after five idle minutes while you haven't seen its result. It waits four hours first. Since 2.14.0, with the optional menu bar app on a Mac, a number beside its icon says how many sessions wait for you that you haven't seen yet. Open the menu to see which ones and what they say. OMP sessions are listed when session discovery is on. One command adds Codex sessions from a terminal on the same computer, and your phone shows those too. Since 2.13.0 a search reads your whole history in one go, and a finished reply has a few short answers under it. [How it works](docs/WORKSPACE.en.md#who-is-waiting-for-me) · [All changes](docs/RELEASE.md)
+**New in v2.15.0.** With the optional menu bar app running and session discovery on, a finished OMP reply doesn't ring your phone while you are using your Mac. The number in the menu bar goes up, and after 15 minutes the Mac reminds you once. When you lock the screen or leave, everything you haven't seen arrives on your phone as one alert. Once you have switched Codex on, it alerts your phone too. The menu bar app has to be replaced this time. Since 2.14, the number beside its icon says how many sessions wait for you that you haven't seen yet, the menu shows which ones and what they say, and a background window stays open while you haven't seen its result. OMP sessions are listed when session discovery is on. One command adds Codex sessions from a terminal on the same computer, and your phone shows those too. Since 2.13.0 a search reads your whole history in one go, and a finished reply has a few short answers under it. [How it works](docs/WORKSPACE.en.md#who-is-waiting-for-me) · [All changes](docs/RELEASE.md)
 
 ## Try it in a minute
 
@@ -57,7 +57,7 @@ Your computer hosts Pocket. You don't need to rent a server. Domain registration
 
 ### Install on your computer
 
-Put `OMP-Pocket-2.14.1.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
+Put `OMP-Pocket-2.15.0.zip` and `SHA256SUMS` from the same release in an empty folder. Open a terminal there. Run the command for your platform and look for `OK` before extracting. If verification fails, download both files again. **Just looking around? [Open the demo](#try-it-in-a-minute) after extraction.** Already have Pocket? Follow the [upgrade steps](#update-or-roll-back).
 
 **Apple silicon Mac**
 
@@ -97,7 +97,7 @@ To add another phone or an iPad, sign in on it, compare the code on a device you
 
 ### Test a notification
 
-Enter `/notify` from the Home Screen app. Choose key events or include progress updates, allow notifications and tap **Send test notification**. Alerts show only a status until you choose **Details** on that device. Then they give the session name, the step, the question and the first line of the result, on the Lock Screen too, including names and amounts. You can always check `/tasks`. Tap the session title to [switch languages](docs/INSTALL.en.md#language) or change text size with **A− / A+**. Choose 11–18 px or tap the number to reset to 12 px.
+Enter `/notify` from the Home Screen app. Choose key events or include progress updates, allow notifications and tap **Send test notification**. With the menu bar app and session discovery on, a finished reply waits [until you leave the Mac](docs/WORKSPACE.en.md#when-you-are-alerted) before it rings. Alerts show only a status until you choose **Details** on that device. Then they give the session name, the step, the question and the first line of the result, on the Lock Screen too, including names and amounts. You can always check `/tasks`. Tap the session title to [switch languages](docs/INSTALL.en.md#language) or change text size with **A− / A+**. Choose 11–18 px or tap the number to reset to 12 px.
 
 ### Use your computer’s tools
 

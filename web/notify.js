@@ -26,6 +26,14 @@ const askLabels = ["任务已完成，等你回复", "Task completed, reply need
 // A run that ended because OMP was closed on the Mac.
 const cutLabels = ["任务已中断", "Task interrupted"];
 
+// A reply of Codex. It is read and answered in its own window on the computer, so these words and
+// those below never send the owner to Pocket for them.
+const codexLabels = {
+  asks: ["Codex 写完了，等你回复", "Codex has finished, reply needed"],
+  finished: ["Codex 写完了", "Codex has finished"],
+  failed: ["Codex 失败了", "Codex failed"],
+};
+
 // What went wrong, and what to do about it.
 const reasons = {
   login: ["模型登录失效，请到 Mac 上重新登录", "Model sign-in expired. Sign in again on your Mac"],
@@ -59,7 +67,7 @@ const clock = (at, en) =>
 // Words for a device whose owner chose to see them. The Mac leaves `say` out
 // for every other device and has already filtered it. Plain text only: a
 // locale or a URL is never taken from the payload.
-function details(kind, say, reply, cut, minutes, en) {
+function details(kind, say, reply, cut, minutes, en, codex) {
   const t = (zh, english) => (en ? english : zh);
   const text = (v, max) =>
     typeof v === "string"
@@ -83,6 +91,34 @@ function details(kind, say, reply, cut, minutes, en) {
       ? t("第 " + say.step.n + "/" + say.step.of + " 步", "Step " + say.step.n + "/" + say.step.of) +
         (item ? t("：", ": ") + item : "")
       : "";
+  if (codex) {
+    const [state, ...body] = {
+      finished: asks
+        ? [
+            t("等你回复", "Reply needed"),
+            ask,
+            line,
+            t("请在电脑上的 Codex 窗口里回复。", "Answer in the Codex window on your computer."),
+          ]
+        : [
+            t("已完成", "Done"),
+            line ||
+              t("请到电脑上的 Codex 窗口里看结果。", "See the result in the Codex window on your computer."),
+          ],
+      failed: [
+        t("失败", "Failed"),
+        line ||
+          t(
+            "Codex 没能完成这一轮，请到电脑上的 Codex 窗口里看。",
+            "Codex could not finish this turn. See the Codex window on your computer.",
+          ),
+      ],
+    }[kind];
+    return {
+      title: [state, "Codex", name].filter(Boolean).join(" · "),
+      body: body.filter(Boolean).join("\n"),
+    };
+  }
   const back = say.why === "quota" && Number.isSafeInteger(say.until) && say.until > Date.now();
   const why = back
     ? t(
@@ -193,7 +229,8 @@ self.addEventListener("push", (event) => {
   } catch {}
   const kind = data && Object.hasOwn(labels, data.kind) ? data.kind : "update",
     asks = kind === "finished" && data.asks === true,
-    cut = kind === "stopped" && data.cut === true;
+    cut = kind === "stopped" && data.cut === true,
+    codex = data?.from === "codex" && Object.hasOwn(codexLabels, kind);
   const room = roomId(data?.room),
     tag = "pocket-" + (room || "test"),
     at = Number.isSafeInteger(data?.at) ? data.at : Date.now(),
@@ -204,10 +241,11 @@ self.addEventListener("push", (event) => {
         body = en ? englishLabels[kind] || "Task updated" : labels[kind] || "任务有更新",
         rest = " · ";
       if (asks || cut) body = (cut ? cutLabels : askLabels)[en ? 1 : 0];
+      if (codex) body = codexLabels[asks ? "asks" : kind][en ? 1 : 0];
       if (kind === "progress" && minutes)
         body += en ? " · " + minutes + " min elapsed" : " · 已运行 " + minutes + " 分钟";
       if (data?.say && typeof data.say === "object") {
-        ({ title, body } = details(kind, data.say, asks, cut, minutes, en));
+        ({ title, body } = details(kind, data.say, asks, cut, minutes, en, codex));
         rest = "\n";
       }
       const parts = [];
@@ -222,8 +260,9 @@ self.addEventListener("push", (event) => {
       const newer = shown.find((n) => n.data?.at > at && n.data.at <= Date.now());
       // The same event again, after an answer got lost on its way to the Mac.
       const again = shown.some((n) => n.data?.at === at && n.data.kind === kind);
-      // OMP only added to a result. That rings unless the owner has seen the result: in the
-      // app, which the Mac knows, or in the alert that is still here.
+      // OMP only added to a result, or a Codex session went on by itself. That rings unless the
+      // owner has seen the result before it: in the app, which the Mac knows, or in the alert that
+      // is still here.
       const main = Number.isSafeInteger(data?.main) ? data.main : undefined,
         added = data?.quiet === true || (!!main && shown.some((n) => (n.data?.main ?? n.data?.at) === main)),
         silent = !!newer || kind === "progress" || again || added;

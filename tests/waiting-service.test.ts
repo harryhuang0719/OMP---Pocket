@@ -584,10 +584,11 @@ test("both are looked at again at once after the clock was set back", async () =
   expect(looks()).toEqual({ codex: [81 - 3600], omp: [81 - 3600] });
 });
 
-// Whatever delivers reminders one day must not find a heap of them.
-test("that a reply is worth a reminder is written down in that second, also between two looks", async () => {
+// The menu bar app asks at any second, and the looks are half a minute apart.
+test("a reply is due in the second its minutes are over, also between two looks, and the timer marks none", async () => {
   const lab = await computer(false, withCodex),
-    marks = () => [...(lab.app.desk!.waits as any).all.marks.values()] as { at: number; reminded?: number }[];
+    { all } = lab.app.desk!.waits as any,
+    marks = all.marks as Map<string, { at: number; reminded?: number }>;
   lab.codexOn();
   await lab.pass(minute);
   lab.codexEnds(lab.codexStarts());
@@ -597,9 +598,16 @@ test("that a reply is worth a reminder is written down in that second, also betw
     lab.codexEnds(lab.codexStarts("会话" + n));
   }
   await lab.pass(14 * minute);
-  expect(marks().map((m) => m.reminded)).toEqual(Array(4).fill(undefined));
-  await lab.pass(2 * minute);
-  expect(marks().map((m) => m.reminded! - m.at)).toEqual(Array(4).fill(15 * minute));
+  expect([marks.size, ...all.due()]).toEqual([4]);
+  const ages = new Map<string, number>();
+  for (let n = 0; n < 120; n++) {
+    await lab.pass(second);
+    for (const key of all.due()) if (!ages.has(key)) ages.set(key, lab.now - marks.get(key)!.at);
+  }
+  expect([...ages.values()]).toEqual(Array(4).fill(15 * minute));
+  // Nobody was told, so all of them are due still.
+  expect(all.due()).toHaveLength(4);
+  for (const mark of marks.values()) expect(mark).not.toHaveProperty("reminded");
 });
 
 test("a look that is not over is not begun again, and holds up no stop", async () => {

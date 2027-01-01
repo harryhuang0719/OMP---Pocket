@@ -16,7 +16,14 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { scratchRoot } from "./scratch.mjs";
 import { Waiting, waitingStore, type MarksStore } from "../src/waiting.ts";
-import { waitingKey, type Candidate, type WaitingSource } from "../src/waiting-types.ts";
+import {
+  isWaitingKey,
+  sessionCode,
+  waitingKey,
+  type Candidate,
+  type FreshReply,
+  type WaitingSource,
+} from "../src/waiting-types.ts";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE,
@@ -50,7 +57,13 @@ function reply(session: string, ago = 0, more: Partial<Candidate> = {}, source: 
 function bench(o: { store?: MarksStore; fresh?: boolean | number } = {}) {
   const clock = { now: o.fresh === true ? start : o.fresh || start - 8 * DAY };
   let told = 0;
-  const w = new Waiting({ now: () => clock.now, store: o.store, changed: () => told++ });
+  const fresh: FreshReply[] = [];
+  const w = new Waiting({
+    now: () => clock.now,
+    store: o.store,
+    changed: () => told++,
+    fresh: (reply) => fresh.push(reply),
+  });
   if (!o.fresh) {
     w.offer("omp", { candidates: [] });
     w.offer("codex", { candidates: [] });
@@ -62,7 +75,16 @@ function bench(o: { store?: MarksStore; fresh?: boolean | number } = {}) {
       .list()
       .filter((x) => !x.seen)
       .map((x) => x.name);
-  return { w, clock, names, unseen, told: () => told };
+  return { w, clock, names, unseen, fresh, told: () => told };
+}
+// Pocket looks at a source every four minutes, and there is nothing new.
+function watches(b: ReturnType<typeof bench>, source: WaitingSource, from: number, to: number) {
+  for (let at = from; at < to; at += 4 * MINUTE) {
+    b.clock.now = at;
+    b.w.offer(source, { candidates: [] });
+  }
+  b.clock.now = to;
+  b.w.offer(source, { candidates: [] });
 }
 
 test("the list holds what each source offers, the newest first, and an equal time keeps one order", () => {
@@ -114,7 +136,10 @@ test("a row carries what a list may show, and never the session behind it", () =
       canReply: false,
     },
   ]);
-  expect(JSON.stringify(w.list())).not.toContain("session-1");
+  // A session of Codex is the id of its thread.
+  w.offer("codex", { candidates: [reply("codex", 5, { session: "thread-1" }, "codex")] });
+  expect(w.list("codex")).toHaveLength(1);
+  expect(JSON.stringify(w.list())).not.toMatch(/session-1|thread-1/);
   // What a caller does with its copy stays with the caller.
   w.list()[0].name = "changed";
   expect(w.list()[0].name).toBe("full");
@@ -196,9 +221,11 @@ test("a reply that nobody has seen holds its session for four hours, listed or n
     all = { candidates: [young, old, seen] };
   const holds = (list = w) => ["young", "old", "seen", "other", "codex0"].map((s) => list.holds(s));
   w.offer("omp", all);
-  // Twelve newer ones take the list. A reply of Codex names no session, and has no window of Pocket.
+  // Twelve newer ones take the list. A reply of Codex has no window of Pocket.
   w.offer("codex", {
-    candidates: Array.from({ length: 12 }, (_, n) => reply("codex" + n, 0, {}, "codex")),
+    candidates: Array.from({ length: 12 }, (_, n) =>
+      reply("codex" + n, 0, { session: "codex" + n }, "codex"),
+    ),
   });
   w.look([seen.key]);
   expect(names()).not.toContain("young");
@@ -264,7 +291,7 @@ test("a look can be taken back: the reply counts again, and nobody is reminded o
     gone = reply("gone", 3),
     all = [before, a, late, open];
   w.offer("omp", { candidates: [...all, gone] });
-  w.settle();
+  w.confirm([late.key]);
   w.look([a.key, late.key, gone.key]);
   w.offer("omp", { candidates: all });
   expect(unseen()).toEqual(["open"]);
@@ -276,8 +303,9 @@ test("a look can be taken back: the reply counts again, and nobody is reminded o
   expect(w.count()).toBe(3);
   expect([told() - calls, box.saves - writes]).toEqual([1, 1]);
   expect(mark(a)).toEqual({ source: "omp", at: a.at, first: start, reminded: clock.now, pushed: clock.now });
-  // The times of what was due before stay as they are.
-  expect(mark(late)).toEqual({ source: "omp", at: late.at, first: start, reminded: start, pushed: start });
+  // The time of a reminder that was displayed stays as it is.
+  expect(mark(late)).toMatchObject({ at: late.at, first: start, reminded: start });
+  expect(mark(late).seen).toBeUndefined();
   expect(mark(gone)).toMatchObject({ gone: start, reminded: clock.now, pushed: clock.now });
   expect(mark(gone).seen).toBeUndefined();
   // From before the first look, or never heard of: there is nothing to take back.
@@ -291,7 +319,7 @@ test("a look can be taken back: the reply counts again, and nobody is reminded o
   expect([told() - calls, box.saves - writes]).toEqual([0, 0]);
   w.settle();
   expect(mark(a).reminded).toBe(start + MINUTE);
-  expect(mark(open).reminded).toBe(clock.now);
+  expect(w.due()).toEqual([open.key]);
   const two = bench({ store, fresh: clock.now });
   two.w.offer("omp", { candidates: [...all, gone] });
   expect(two.unseen()).toEqual(["a", "open", "gone", "late"]);
@@ -333,6 +361,13 @@ test("a session that a paired device looked at is seen, also when its reply is o
   const late = reply("a", 1, { session: "session-a" });
   w.offer("omp", { candidates: [late, b] });
   expect(unseen()).toEqual(["b"]);
+  // What a device has in front is a session of OMP, never one of Codex.
+  const codex = { candidates: [reply("codex", 6, { session: "thread-c" }, "codex")] };
+  w.offer("codex", codex);
+  w.sawSession("thread-c");
+  w.offer("codex", codex);
+  expect(unseen()).toEqual(["b", "codex"]);
+  w.offer("codex", { candidates: [] });
   // What is finished after that look is new.
   clock.now += MINUTE;
   const next = reply("a", -0.5, { session: "session-a" });
@@ -830,8 +865,12 @@ test("a store that is lost, broken, of another version or of another shape gives
     two.w.look([key]);
     two.w.settle();
     two.clock.now += 5000;
-    two.w.offer("omp", { candidates: [...old, reply("new", -0.05)] });
+    const next = reply("new", -0.05);
+    two.w.offer("omp", { candidates: [...old, next] });
     expect([n, ...two.unseen()]).toEqual([n, "new"]);
+    // Nobody is reminded of what was there before, and nobody was told of it.
+    two.clock.now += HOUR;
+    expect([n, two.fresh.length, ...two.w.due()]).toEqual([n, 0, next.key]);
   }
 });
 
@@ -934,56 +973,492 @@ test("the minutes are 15 until the owner says otherwise, 5 to 120 or off, and su
   }
 });
 
-// This version reminds of nothing. It only writes down what would be due, so that the version that
-// does remind finds nothing overdue on its first day.
-test("what nobody saw in time is marked as reminded and pushed, once, and stays unseen", () => {
-  const { box, store } = memory();
+// The menu bar app asks every 20 seconds what to remind of, and says what it has displayed.
+test("a reply is due after the minutes, until the app has displayed it, and never after that", () => {
+  const { store } = memory();
   const { w, clock } = bench({ store });
-  const mark = (c: Candidate) => JSON.parse(box.text!).marks[c.key];
-  const a = reply("a", 0),
+  const [a, seen, gone] = ["a", "seen", "gone"].map((name) => reply(name)),
     b = reply("b", -5),
-    seen = reply("seen", 0),
-    gone = reply("gone", 0);
-  w.offer("omp", { candidates: [a, seen, gone] });
-  w.look([seen.key]);
-  clock.now = start + 5 * MINUTE;
-  w.offer("omp", { candidates: [a, b, seen] });
+    codex = reply("codex", -6, {}, "codex");
+  w.offer("omp", { candidates: [a!, seen!, gone!] });
+  w.look([seen!.key]);
+  clock.now = start + 6 * MINUTE;
+  w.offer("omp", { candidates: [a!, b, seen!] });
+  w.offer("codex", { candidates: [codex] });
   clock.now = start + 15 * MINUTE - 1;
-  const before = box.saves;
-  w.settle();
-  expect(box.saves).toBe(before);
+  expect(w.due()).toEqual([]);
   clock.now++;
-  w.settle();
-  expect(mark(a)).toMatchObject({ reminded: clock.now, pushed: clock.now });
-  expect(mark(a).seen).toBeUndefined();
-  for (const other of [b, seen, gone]) {
-    expect(mark(other).reminded).toBeUndefined();
-    expect(mark(other).pushed).toBeUndefined();
+  expect(w.due()).toEqual([a!.key]);
+  // Asked again, it is the same: nobody has said that it was shown.
+  clock.now = start + 21 * MINUTE;
+  expect(w.due()).toEqual([codex.key, b.key, a!.key]);
+  w.confirm([a!.key, waitingKey("omp", "unknown")]);
+  expect(w.due()).toEqual([codex.key, b.key]);
+  // What was shown is known after a start, and what was not shown is still due.
+  const two = bench({ store, fresh: clock.now });
+  two.w.offer("omp", { candidates: [a!, b, seen!] });
+  two.w.offer("codex", { candidates: [codex] });
+  expect(two.w.due()).toEqual([codex.key, b.key]);
+  w.confirm(w.due());
+  for (const later of [0, HOUR, 2 * DAY]) {
+    clock.now += later;
+    expect(w.due()).toEqual([]);
   }
-  expect(w.count()).toBe(2);
-  clock.now += MINUTE;
-  w.settle();
-  expect(box.saves).toBe(before + 1);
-  expect(mark(a).reminded).toBe(start + 15 * MINUTE);
-  // It survives a restart, also as the shape of the store.
-  const two = bench({ store, fresh: true });
-  two.w.offer("omp", { candidates: [a, b, seen] });
-  expect(two.w.count()).toBe(2);
+  // Nobody has looked at them for that.
+  expect(w.count()).toBe(3);
 });
 
-test("a reply that is found late is due by its own time, and `first` says when it was found", () => {
+test("what was displayed keeps the time of the first time", () => {
   const { box, store } = memory();
   const { w, clock } = bench({ store });
-  const mark = (c: Candidate) => JSON.parse(box.text!).marks[c.key];
-  const a = reply("a", 14); // finished while Pocket could not look
+  const a = reply("a");
   w.offer("omp", { candidates: [a] });
-  expect(mark(a)).toEqual({ source: "omp", at: a.at, first: start });
-  clock.now += MINUTE - 1;
-  w.settle();
-  expect(mark(a).reminded).toBeUndefined();
+  clock.now += 15 * MINUTE;
+  w.confirm([a.key]);
+  const before = box.saves;
+  clock.now += MINUTE;
+  w.confirm([a.key]);
+  const reminded = () => JSON.parse(box.text!).marks[a.key].reminded;
+  expect(reminded()).toBe(start + 15 * MINUTE);
+  expect(box.saves).toBe(before);
+  // So does a change of the minutes, and a window that is opened again two hours later.
+  w.setMinutes(5);
+  expect(reminded()).toBe(start + 15 * MINUTE);
+  w.offer("omp", { candidates: [] });
+  clock.now += 2 * HOUR;
+  w.offer("omp", { candidates: [a] });
+  expect(reminded()).toBe(start + 15 * MINUTE);
+});
+
+test("what was displayed is known also when the reply is not on offer at that moment", () => {
+  const { w, clock } = bench();
+  const a = reply("a"),
+    codex = reply("codex", 0, {}, "codex");
+  w.offer("omp", { candidates: [a] });
+  w.offer("codex", { candidates: [codex] });
+  clock.now += 15 * MINUTE;
+  const shown = w.due();
+  expect(shown).toHaveLength(2);
+  // The app says so a moment later: OMP is at work again, and Codex cannot be read.
+  w.offer("omp", { candidates: [] });
+  w.offer("codex", { unreadable: "busy" });
+  w.confirm(shown);
+  w.offer("omp", { candidates: [a] });
+  w.offer("codex", { candidates: [codex] });
+  expect(w.due()).toEqual([]);
+});
+
+test("seen, answered or gone before it is due: nobody is reminded; on offer again soon, it is due", () => {
+  const { w, clock } = bench();
+  const all = ["menu", "phone", "source", "gone"].map((name) => reply(name, 0, { session: name }));
+  w.offer("omp", { candidates: all });
+  w.look([all[0]!.key]);
+  w.sawSession("phone");
+  clock.now += 10 * MINUTE;
+  const still = [all[0]!, all[1]!, { ...all[2]!, seen: true }];
+  w.offer("omp", { candidates: still });
+  clock.now += 5 * MINUTE;
+  expect(w.due()).toEqual([]);
+  // OMP went on by itself for a while and came back to the same reply.
+  w.offer("omp", { candidates: [...still, all[3]!] });
+  expect(w.due()).toEqual([all[3]!.key]);
+  // Seen at last: no longer.
+  w.look([all[3]!.key]);
+  expect(w.due()).toEqual([]);
+  // Taken back by hand it is a bookmark.
+  w.look([all[0]!.key, all[3]!.key], false);
+  expect([w.count(), ...w.due()]).toEqual([2]);
+});
+
+// The oldest are due first, and the list ends with the twelfth.
+test("a reply beyond the twelfth row is due all the same, and 32 at most are named at once", () => {
+  const { w, clock, names } = bench();
+  const old = reply("old"),
+    young = Array.from({ length: 12 }, (_, n) => reply("s" + n, -10 - n / 10));
+  w.offer("omp", { candidates: [old] });
+  clock.now = start + 12 * MINUTE;
+  w.offer("omp", { candidates: [old, ...young] });
+  clock.now = start + 15 * MINUTE;
+  expect(names()).not.toContain("old");
+  expect(w.due()).toEqual([old.key]);
+  const many = Array.from({ length: 40 }, (_, n) => reply("m" + n, -16 - n / 100)).toReversed();
+  clock.now = start + 17 * MINUTE;
+  w.offer("omp", { candidates: many });
+  clock.now = start + 40 * MINUTE;
+  expect(w.due()).toEqual(many.slice(0, 32).map((x) => x.key));
+  w.confirm(w.due());
+  expect(w.due()).toEqual(many.slice(32).map((x) => x.key));
+});
+
+test("what the list shows no longer is not due either", () => {
+  const { w, clock } = bench();
+  const a = reply("a");
+  w.offer("omp", { candidates: [a] });
+  clock.now = start + 7 * DAY;
+  expect([w.count(), ...w.due()]).toEqual([1, a.key]);
   clock.now++;
-  w.settle();
-  expect(mark(a)).toMatchObject({ first: start, reminded: clock.now, pushed: clock.now });
+  expect([w.count(), ...w.due()]).toEqual([0]);
+});
+
+test("that time passes writes nothing down: a reply that is due is so until somebody was told", () => {
+  const { box, store } = memory();
+  const { w, clock } = bench({ store });
+  const a = reply("a");
+  w.offer("omp", { candidates: [a] });
+  const before = box.text;
+  for (let n = 0; n < 40; n++) {
+    clock.now += MINUTE;
+    w.settle();
+  }
+  expect(box.text).toBe(before);
+  expect(JSON.parse(box.text!).marks[a.key]).toEqual({ source: "omp", at: a.at, first: start });
+  expect(w.due()).toEqual([a.key]);
+});
+
+test("whether a reply was seen is what its mark says, and without a mark nobody knows", () => {
+  const { w, clock } = bench({ fresh: true });
+  const before = reply("before", 5),
+    a = reply("a", -1);
+  w.offer("omp", { candidates: [before] });
+  clock.now += 2 * MINUTE;
+  w.offer("omp", { candidates: [before, a] });
+  // The list shows a row of the first look as seen. That is no look of anybody.
+  expect(w.list().map((x) => [x.name, x.seen])).toEqual([
+    ["a", false],
+    ["before", true],
+  ]);
+  const seen = () => [before, a, reply("never")].map((c) => w.seen(c.key));
+  expect(seen()).toEqual([undefined, false, undefined]);
+  w.look([before.key, a.key]);
+  expect(seen()).toEqual([undefined, true, undefined]);
+  // Of a row that is gone, or that cannot be read, it is known as well.
+  w.offer("omp", { candidates: [] });
+  expect(seen()).toEqual([undefined, true, undefined]);
+  w.look([a.key], false);
+  w.offer("omp", { unreadable: "busy" });
+  expect(seen()).toEqual([undefined, false, undefined]);
+});
+
+test("a source that cannot be read changes no mark: nothing of it is due meanwhile, and all of it after that", () => {
+  const { box, store } = memory();
+  const { w, clock } = bench({ store });
+  const a = reply("a", 0, {}, "codex"),
+    b = reply("b", 1);
+  w.offer("codex", { candidates: [a] });
+  w.offer("omp", { candidates: [b] });
+  const before = box.text;
+  w.offer("codex", { unreadable: "schema" });
+  clock.now += 2 * HOUR;
+  w.offer("codex", { unreadable: "schema" });
+  expect(w.due()).toEqual([b.key]);
+  expect(box.text).toBe(before);
+  w.offer("codex", { candidates: [a] });
+  expect(w.due()).toEqual([a.key, b.key]);
+});
+
+test("a reply that is found a while after its end is due by its own time, and `first` says when it was found", () => {
+  const { box, store } = memory();
+  const b = bench({ store }),
+    { w, clock } = b;
+  // Pocket watched until a moment ago, and OMP ended its run only now, long after its first reply.
+  watches(b, "omp", start - 20 * MINUTE, start - MINUTE);
+  clock.now = start;
+  const a = reply("a", 14);
+  w.offer("omp", { candidates: [a] });
+  expect(JSON.parse(box.text!).marks[a.key]).toEqual({ source: "omp", at: a.at, first: start });
+  clock.now += MINUTE - 1;
+  expect(w.due()).toEqual([]);
+  clock.now++;
+  expect(w.due()).toEqual([a.key]);
+});
+
+// What nobody was told of by the time Pocket could look again only counts.
+test("a reply that ended while Pocket did not watch counts, and nobody is told of it", () => {
+  const { box, store } = memory();
+  // Both sources were last read 8 days ago.
+  const { w, clock } = bench({ store });
+  const young = reply("young", 5),
+    old = { ...reply("old", 6), at: start - 5 * MINUTE - 1 };
+  w.offer("omp", { candidates: [young, old] });
+  const mark = (c: Candidate) => JSON.parse(box.text!).marks[c.key];
+  expect(mark(young)).toEqual({ source: "omp", at: young.at, first: start });
+  expect(mark(old)).toEqual({ source: "omp", at: old.at, first: start, reminded: start, pushed: start });
+  expect(w.count()).toBe(2);
+  clock.now += HOUR;
+  expect(w.due()).toEqual([young.key]);
+});
+
+test("a reply that ended while Pocket was started again is news at the first look", () => {
+  for (const [ago, news] of [
+    [2, 1],
+    [5, 1],
+    [5.1, 0],
+  ] as const) {
+    const { store } = memory();
+    bench({ store });
+    const { w, clock, fresh } = bench({ store, fresh: true });
+    w.offer("codex", { candidates: [reply("a", ago, { session: "a" }, "codex")] });
+    clock.now += 15 * MINUTE;
+    expect([ago, w.count(), fresh.length, w.due().length]).toEqual([ago, 1, news, news]);
+  }
+});
+
+// OMP may go on for long after its first reply, and only then is that on offer.
+test("a reply that is found long after its end is worth a reminder when Pocket watched all the while", () => {
+  const found = (o: {
+    looked: number;
+    ago: number;
+    since?: number;
+    unreadable?: number;
+    other?: boolean;
+    restart?: boolean;
+  }) => {
+    const { store } = memory();
+    const one = bench({ store });
+    watches(one, o.other ? "codex" : "omp", start - (o.since ?? 4 * HOUR), start - o.looked);
+    if (o.unreadable !== undefined) {
+      one.clock.now = start - o.unreadable;
+      one.w.offer("omp", { unreadable: "busy" });
+    }
+    one.clock.now = start;
+    const { w } = o.restart ? bench({ store, fresh: start }) : one;
+    const a = { ...reply("a"), at: start - o.ago };
+    w.offer("omp", { candidates: [a] });
+    expect(w.count()).toBe(1);
+    return w.due().length === 1;
+  };
+  expect(found({ looked: 4 * MINUTE, ago: 40 * MINUTE })).toBeTrue();
+  expect(found({ looked: 5 * MINUTE, ago: 2 * HOUR })).toBeTrue();
+  expect(found({ looked: 5 * MINUTE + 1, ago: 40 * MINUTE })).toBeFalse();
+  expect(found({ looked: 6 * MINUTE, ago: 40 * MINUTE })).toBeFalse();
+  expect(found({ looked: 4 * MINUTE, ago: 2 * HOUR + 1 })).toBeFalse();
+  expect(found({ looked: 4 * MINUTE, ago: 3 * HOUR })).toBeFalse();
+  // It ended before Pocket watched without a gap.
+  expect(found({ looked: 4 * MINUTE, ago: 40 * MINUTE, since: 40 * MINUTE })).toBeTrue();
+  expect(found({ looked: 4 * MINUTE, ago: 40 * MINUTE, since: 40 * MINUTE - 1 })).toBeFalse();
+  // A look that could not read is none, and does not make the one before it older.
+  expect(found({ looked: 4 * MINUTE, ago: 40 * MINUTE, unreadable: MINUTE })).toBeTrue();
+  expect(found({ looked: 6 * MINUTE, ago: 40 * MINUTE, unreadable: MINUTE })).toBeFalse();
+  // Nor is one at the other source, or one before Pocket started again.
+  expect(found({ looked: 4 * MINUTE, ago: 40 * MINUTE, other: true })).toBeFalse();
+  expect(found({ looked: 4 * MINUTE, ago: 40 * MINUTE, restart: true })).toBeFalse();
+});
+
+// A link to OMP may come half a minute after a start or a sleep, and calls an approval by another name than
+// before. The owner has seen it: nobody is reminded of it again. Nor of what ended while nobody could look.
+test("an old reply that turns up after a start, a sleep or a failure is no news, however late it comes", () => {
+  for (const gap of ["start", "sleep", "unreadable"] as const)
+    for (const after of [5000, 4 * MINUTE, 5 * MINUTE, HOUR]) {
+      const { store } = memory();
+      let b = bench({ store });
+      watches(b, "omp", start - 3 * HOUR, start - 2 * HOUR);
+      if (gap === "start") b = bench({ store, fresh: start });
+      if (gap === "unreadable")
+        for (let ago = 119; ago > 0; ago--) {
+          b.clock.now = start - ago * MINUTE;
+          b.w.offer("omp", { unreadable: "busy" });
+        }
+      watches(b, "omp", start, start + after);
+      const { w, clock } = b,
+        a = reply("a", 30);
+      w.offer("omp", { candidates: [a] });
+      expect([gap, after, w.count(), ...w.due()]).toEqual([gap, after, 1]);
+      // What ended just now is news at any time.
+      const next = { ...reply("b"), at: clock.now - 1000 };
+      w.offer("omp", { candidates: [a, next] });
+      clock.now += 15 * MINUTE;
+      expect([gap, after, ...w.due()]).toEqual([gap, after, next.key]);
+    }
+});
+
+// What the clock said before and what it says now cannot be compared.
+test("a clock that is set back by more than five minutes ends the watching, as a sleep does", () => {
+  for (const [back, due] of [
+    [5 * MINUTE, 1],
+    [5 * MINUTE + 1, 0],
+    [HOUR, 0],
+  ] as const) {
+    const b = bench();
+    watches(b, "omp", start - 4 * HOUR, start);
+    b.clock.now = start - back;
+    b.w.offer("omp", { candidates: [{ ...reply("a"), at: b.clock.now - 40 * MINUTE }] });
+    expect([back, b.w.count(), b.w.due().length]).toEqual([back, 1, due]);
+  }
+});
+
+// Paired devices hear of a Codex reply through this alone: Codex has no events.
+test("a fresh reply of Codex is told once, when the list has it and the change was told", () => {
+  const { box, store } = memory();
+  const log: string[] = [],
+    replies: FreshReply[] = [];
+  let now = start;
+  const open = () => {
+    const w: Waiting = new Waiting({
+      now: () => now,
+      store,
+      changed: () => log.push("changed " + w.count()),
+      fresh: (reply) => {
+        replies.push(reply);
+        // Whoever is told may ask at once, and a crash from here on tells nobody twice.
+        const known = [
+          w.offers("codex", reply.key),
+          w.seen(reply.key),
+          reply.key in JSON.parse(box.text!).marks,
+        ];
+        log.push(["fresh", w.count(), ...known].join(" "));
+      },
+    });
+    return w;
+  };
+  let w = open();
+  w.offer("codex", { candidates: [] });
+  now += MINUTE;
+  const one = reply(
+      "账本对账",
+      -0.5,
+      { session: "thread-1", state: "question", ask: "先改哪一处？" },
+      "codex",
+    ),
+    bare = reply("月度汇总", -0.6, { session: "thread-2", state: "failed", line: "三处差异。" }, "codex");
+  w.offer("codex", { candidates: [one, bare] });
+  expect(log).toEqual(["changed 2", "fresh 2 true false true", "fresh 2 true false true"]);
+  const code = (thread: string) => sessionCode("codex", thread);
+  expect(replies).toEqual([
+    {
+      code: code("thread-1"),
+      key: one.key,
+      state: "question",
+      at: one.at,
+      name: "账本对账",
+      ask: "先改哪一处？",
+    },
+    {
+      code: code("thread-2"),
+      key: bare.key,
+      state: "failed",
+      at: bare.at,
+      name: "月度汇总",
+      line: "三处差异。",
+    },
+  ]);
+  expect(JSON.stringify(replies)).not.toContain("thread-");
+  // The same again, also when it says more, when it was gone for a moment, and after a start.
+  w.offer("codex", { candidates: [{ ...one, line: "Other." }, bare] });
+  w.offer("codex", { candidates: [] });
+  w.offer("codex", { unreadable: "busy" });
+  w.offer("codex", { candidates: [one, bare] });
+  w = open();
+  w.offer("codex", { candidates: [one, bare] });
+  expect(replies).toHaveLength(2);
+  // The next reply of a session is another one, of the same session. One from ahead of the clock ended now.
+  now += MINUTE;
+  const next = reply("账本对账", -30, { session: "thread-1" }, "codex");
+  w.offer("codex", { candidates: [next, bare] });
+  expect(replies.slice(2)).toEqual([
+    { code: code("thread-1"), key: next.key, state: "finished", at: now, name: "账本对账" },
+  ]);
+});
+
+test("no other reply is told: old, seen, of a first look, of OMP, or of a session without an id", () => {
+  const { w, clock, fresh } = bench({ fresh: true });
+  const of = (name: string, ago: number, more: Partial<Candidate> = {}, source: WaitingSource = "codex") =>
+    reply(name, ago, { session: name, ...more }, source);
+  w.offer("omp", { candidates: [] });
+  // One of them lies ahead of the clock, and has a mark for that.
+  w.offer("codex", { candidates: [of("first", 1), of("ahead", -30)] });
+  clock.now += 10 * MINUTE;
+  w.offer("omp", { candidates: [of("omp", -9, {}, "omp")] });
+  w.offer("codex", {
+    candidates: [
+      of("first", 1),
+      of("ahead", -30),
+      of("old", -4),
+      of("read", -9, { seen: true }),
+      of("queued", -9, { seen: true, state: "queued" }),
+      of("nameless", -9, { session: undefined }),
+      of("before", 0.5),
+    ],
+  });
+  expect(w.count()).toBe(3);
+  expect(fresh).toEqual([]);
+  // Switched on again there is a first look again.
+  w.resetSource("codex");
+  clock.now += MINUTE;
+  w.offer("codex", { candidates: [of("meanwhile", -10.5)] });
+  expect(fresh).toEqual([]);
+  clock.now += MINUTE;
+  w.offer("codex", { candidates: [of("meanwhile", -10.5), of("now", -11.5)] });
+  expect(fresh.map((x) => x.name)).toEqual(["now"]);
+});
+
+test("a reply of Codex that is found long after its end is told too when Pocket watched all the while", () => {
+  const { w, clock, fresh } = bench();
+  for (let ago = 60; ago > 0; ago -= 4) {
+    clock.now = start - ago * MINUTE;
+    w.offer("codex", { candidates: [] });
+  }
+  clock.now = start;
+  w.offer("codex", { candidates: [reply("a", 40, { session: "a" }, "codex")] });
+  expect([fresh.length, w.due().length]).toEqual([1, 1]);
+});
+
+// The owner has written that himself. It is offered as seen, and would be no news without that either.
+test("a message of the owner's own that waits in the queue of Codex counts as before, and nobody is told of it", () => {
+  const { w, clock, unseen, fresh } = bench();
+  const queued = reply("queued", 1, { session: "a", state: "queued" }, "codex"),
+    other = reply("other", 1, { session: "b" }, "codex");
+  w.offer("codex", { candidates: [queued, other] });
+  expect([w.count(), w.seen(queued.key)]).toEqual([2, false]);
+  expect(unseen().toSorted()).toEqual(["other", "queued"]);
+  expect(fresh.map((x) => x.name)).toEqual(["other"]);
+  // He takes it back: the reply is the same one, and he knows it.
+  clock.now += MINUTE;
+  w.offer("codex", { candidates: [{ ...queued, state: "finished" }, other] });
+  expect(fresh).toHaveLength(1);
+});
+
+test("a reply that is seen when the change is told is no news, and who fails to be told keeps no other back", () => {
+  let now = start;
+  const told: string[] = [];
+  const [a, b, c] = ["a", "b", "c"].map((name, n) => reply(name, -1 - n / 10, { session: name }, "codex"));
+  const w: Waiting = new Waiting({
+    now: () => now,
+    // A page that has this row in front.
+    changed: () => w.seen(b!.key) === false && w.look([b!.key]),
+    fresh({ name }) {
+      told.push(name);
+      throw Error("made up");
+    },
+  });
+  w.offer("codex", { candidates: [] });
+  now += 2 * MINUTE;
+  expect(() => w.offer("codex", { candidates: [a!, b!, c!] })).not.toThrow();
+  expect(told).toEqual(["a", "c"]);
+  expect([w.size(), w.count()]).toEqual([3, 2]);
+});
+
+// A window that was closed is opened again. Its last reply still waits, and is no news.
+test("a reply that is on offer again after more than an hour counts, and nobody is reminded of it", () => {
+  for (const source of ["omp", "codex"] as const)
+    for (const [away, due] of [
+      [10 * MINUTE, 1],
+      [HOUR, 1],
+      [HOUR + 1, 0],
+      [DAY, 0],
+    ] as const) {
+      const { box, store } = memory();
+      const { w, clock } = bench({ store });
+      const a = reply("a", 0, {}, source);
+      w.offer(source, { candidates: [a] });
+      clock.now += MINUTE;
+      w.offer(source, { candidates: [] });
+      clock.now += away;
+      w.offer(source, { candidates: [a] });
+      // At its time at the latest.
+      clock.now += 15 * MINUTE;
+      expect([source, away, w.count(), w.due().length]).toEqual([source, away, 1, due]);
+      expect(JSON.parse(box.text!).marks[a.key].reminded).toBe(due ? undefined : start + MINUTE + away);
+    }
 });
 
 test("a reply of the first look that needs a mark of its own is marked as told, too", () => {
@@ -996,22 +1471,286 @@ test("a reply of the first look that needs a mark of its own is marked as told, 
   expect(marks[ahead.key]).toMatchObject({ first: start, seen: start, reminded: start, pushed: start });
 });
 
-test("nothing is marked while reminders are off, and nothing is left to be due when they come on", () => {
+// A setting is no event. Whoever changes it has the menu in front of him, or the command line.
+test("a change of the minutes reminds of nothing: what is older than the new ones counts as told", () => {
+  for (const [from, to] of [
+    [null, 15],
+    [60, 15],
+    [30, 20],
+  ] as const) {
+    const { box, store } = memory();
+    const { w, clock } = bench({ store });
+    const [old, just, young] = [reply("old", 0), reply("just", -5), reply("young", -6)];
+    w.offer("omp", { candidates: [old] });
+    w.setMinutes(from);
+    clock.now = start + 6 * MINUTE;
+    w.offer("omp", { candidates: [old, just, young] });
+    // To the millisecond as old as the new minutes: that would be due now.
+    clock.now = start + (5 + to) * MINUTE;
+    expect(w.due()).toEqual([]);
+    expect(w.setMinutes(to)).toBe(to);
+    expect([from, ...w.due()]).toEqual([from]);
+    const marks = JSON.parse(box.text!).marks;
+    expect([old, just, young].map((c) => marks[c.key].reminded)).toEqual([clock.now, clock.now, undefined]);
+    // The number has not changed, and what is younger has its time still.
+    expect(w.count()).toBe(3);
+    clock.now += MINUTE;
+    expect([from, ...w.due()]).toEqual([from, young.key]);
+  }
+});
+
+test("while reminders are off nothing is due, however long it waits", () => {
+  const { w, clock } = bench();
+  const a = reply("a");
+  w.offer("omp", { candidates: [a] });
+  clock.now += 15 * MINUTE;
+  expect(w.due()).toEqual([a.key]);
+  w.setMinutes(null);
+  for (const later of [0, HOUR, DAY]) {
+    clock.now += later;
+    expect(w.due()).toEqual([]);
+  }
+  w.setMinutes(120);
+  expect(w.due()).toEqual([]);
+  expect(w.count()).toBe(1);
+});
+
+test("with more minutes than before a reply that was due has its time again; the same minutes change nothing", () => {
   const { box, store } = memory();
   const { w, clock } = bench({ store });
-  const a = reply("a", 0);
-  const mark = () => JSON.parse(box.text!).marks[a.key];
+  const a = reply("a");
   w.offer("omp", { candidates: [a] });
-  w.setMinutes(null);
-  clock.now += HOUR;
-  w.settle();
-  expect(mark().reminded).toBeUndefined();
-  w.setMinutes(120);
-  w.settle();
-  expect(mark().reminded).toBeUndefined();
+  clock.now += 20 * MINUTE;
+  const before = box.text;
+  w.setMinutes(15);
+  expect(w.due()).toEqual([a.key]);
+  expect(box.text).toBe(before);
+  w.setMinutes(30);
+  expect(w.due()).toEqual([]);
+  clock.now += 10 * MINUTE;
+  expect(w.due()).toEqual([a.key]);
+  // What the owner has seen needs no mark of a reminder.
+  w.look([a.key]);
+  w.setMinutes(5);
+  expect(JSON.parse(box.text!).marks[a.key]).not.toHaveProperty("reminded");
+});
+
+test("a change of the minutes counts also for what cannot be read at that moment, or was not looked at yet", () => {
+  const { store } = memory();
+  const { w, clock } = bench({ store });
+  const a = reply("a"),
+    codex = reply("codex", 0, {}, "codex");
   w.setMinutes(60);
-  w.settle();
-  expect(mark()).toMatchObject({ reminded: clock.now, pushed: clock.now });
+  w.offer("omp", { candidates: [a] });
+  w.offer("codex", { candidates: [codex] });
+  clock.now += 20 * MINUTE;
+  w.offer("codex", { unreadable: "busy" });
+  // Codex is read at once after a start, OMP only 20 seconds later.
+  const two = bench({ store, fresh: clock.now });
+  for (const list of [w, two.w]) {
+    list.setMinutes(15);
+    list.offer("omp", { candidates: [a] });
+    list.offer("codex", { candidates: [codex] });
+    expect([list.count(), ...list.due()]).toEqual([2]);
+  }
+});
+
+// Its row is missing for that moment only, and a reply of this morning is no news a minute later.
+test("a change of the minutes counts also for a reply whose session is at work at that moment", () => {
+  for (const atWork of [0, 45 * MINUTE]) {
+    const { w, clock } = bench();
+    const a = reply("a");
+    w.setMinutes(null);
+    w.offer("omp", { candidates: [a] });
+    clock.now += 10 * HOUR;
+    w.offer("omp", { candidates: [] });
+    clock.now += atWork;
+    w.setMinutes(15);
+    clock.now += MINUTE;
+    w.offer("omp", { candidates: [a] });
+    expect([atWork, w.count(), ...w.due()]).toEqual([atWork, 1]);
+  }
+});
+
+// How 2.14.1 judges a store, word for word. Whoever goes back to it keeps his marks only if this takes the
+// file of this version: it refuses the whole of it for one field too many inside a mark.
+function accepted2141(data: unknown) {
+  const sources: WaitingSource[] = ["omp", "codex"];
+  const validMinutes = (value: unknown): value is number | null =>
+    value === null || (typeof value === "number" && Number.isInteger(value) && value >= 5 && value <= 120);
+  const record = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === "object" && !Array.isArray(value);
+  const times = ["at", "first", "seen", "reminded", "pushed", "gone"];
+  const time = (value: unknown) => typeof value === "number" && value >= 0;
+  return (
+    record(data) &&
+    data.version === 1 &&
+    validMinutes(data.minutes) &&
+    record(data.since) &&
+    Object.entries(data.since).every(([name, value]) => sources.some((x) => x === name) && time(value)) &&
+    record(data.marks) &&
+    Object.entries(data.marks).every(
+      ([key, mark]) =>
+        isWaitingKey(key) &&
+        record(mark) &&
+        ["source", "at", "first"].every((name) => name in mark) &&
+        Object.entries(mark).every(([name, value]) =>
+          name === "source"
+            ? Object.hasOwn(data.since as object, String(value))
+            : times.includes(name) && time(value),
+        ),
+    )
+  );
+}
+// What 2.14.1 leaves behind: it knows neither the step nor the app, and marks as told what is due.
+function rewritten2141(data: any, now: number) {
+  const { version, minutes, since, marks } = structuredClone(data);
+  for (const mark of Object.values(marks) as any[])
+    if (!("gone" in mark) && !("seen" in mark) && now - mark.at >= minutes * MINUTE)
+      ((mark.reminded ??= now), (mark.pushed ??= now));
+  return { version, minutes, since, marks };
+}
+
+test("the first start of this version on a store of 2.14.1 leaves nothing due and keeps the number", () => {
+  const told = reply("told", 30),
+    young = reply("young", 3, {}, "codex"),
+    seen = reply("seen", 2),
+    gone = reply("gone", 10);
+  const since = { omp: start - 8 * DAY, codex: start - 8 * DAY };
+  const marks = {
+    [told.key]: {
+      source: "omp",
+      at: told.at,
+      first: told.at,
+      reminded: start - 15 * MINUTE,
+      pushed: start - 1,
+    },
+    [young.key]: { source: "codex", at: young.at, first: young.at },
+    [seen.key]: { source: "omp", at: seen.at, first: seen.at, seen: start - MINUTE },
+    [gone.key]: { source: "omp", at: gone.at, first: gone.at, gone: start - MINUTE },
+  };
+  const file = { version: 1, minutes: 15, since, marks };
+  expect(accepted2141(file)).toBeTrue();
+  const { box, store } = memory(JSON.stringify(file));
+  const { w, clock, unseen, fresh } = bench({ store, fresh: true });
+  const offer = () => {
+    w.offer("omp", { candidates: [told, seen, gone] });
+    w.offer("codex", { candidates: [{ ...young, session: "thread" }] });
+  };
+  offer();
+  expect(unseen()).toEqual(["young", "gone", "told"]);
+  for (let n = 0; n < 8; n++) {
+    clock.now += 5 * MINUTE;
+    offer();
+    expect([w.count(), ...w.due()]).toEqual([3]);
+  }
+  expect(fresh).toEqual([]);
+  // The times that stood there stand, and being told is no look.
+  expect(JSON.parse(box.text!)).toEqual({
+    version: 1,
+    step: 2,
+    app: false,
+    minutes: 15,
+    since,
+    marks: {
+      [told.key]: marks[told.key],
+      [young.key]: { ...marks[young.key], reminded: start, pushed: start },
+      [seen.key]: { ...marks[seen.key], reminded: start, pushed: start },
+      [gone.key]: { source: "omp", at: gone.at, first: gone.at, reminded: start, pushed: start },
+    },
+  });
+  // That is written with the first call, whatever it is, so that it happens once.
+  const again = memory(JSON.stringify({ ...file, marks: { [told.key]: marks[told.key] } }));
+  bench({ store: again.store, fresh: true }).w.settle();
+  expect(JSON.parse(again.box.text!).step).toBe(2);
+  // What comes from now on is due in its time, and the next start is no first one.
+  const next = reply("next", -40);
+  w.offer("omp", { candidates: [told, seen, gone, next] });
+  const two = bench({ store, fresh: start + 55 * MINUTE });
+  two.w.offer("omp", { candidates: [told, seen, gone, next] });
+  expect(two.w.due()).toEqual([next.key]);
+});
+
+// Another version has judged by other rules what is worth a reminder.
+test("a store of any other step is one of a first start, and the owner's minutes stay as they were", () => {
+  const { box, store } = memory();
+  const { w } = bench({ store });
+  const a = reply("a");
+  w.offer("omp", { candidates: [a] });
+  w.setMinutes(30);
+  for (const [step, due] of [
+    [2, 1],
+    [1, 0],
+    [3, 0],
+    ["2", 0],
+    [null, 0],
+  ] as const) {
+    const other = memory(JSON.stringify({ ...JSON.parse(box.text!), step }));
+    const two = bench({ store: other.store, fresh: start + 30 * MINUTE });
+    two.w.offer("omp", { candidates: [a] });
+    expect([step, two.w.minutes, two.w.count(), two.w.due().length]).toEqual([step, 30, 1, due]);
+    expect(JSON.parse(other.box.text!).step).toBe(2);
+  }
+});
+
+test("2.14.1 takes the store of this version, and the way forward again is a first start again", () => {
+  const { box, store } = memory();
+  const { w, clock } = bench({ store });
+  const names = ["open", "seen", "shown", "gone"],
+    [open, seen, shown, gone] = names.map((name) => reply(name)),
+    old = reply("old", 30, {}, "codex");
+  w.app = true;
+  w.offer("omp", { candidates: [open!, seen!, shown!, gone!] });
+  w.offer("codex", { candidates: [old] });
+  w.look([seen!.key]);
+  clock.now += 10 * MINUTE;
+  w.offer("omp", { candidates: [open!, seen!, shown!] });
+  w.confirm([shown!.key]);
+  const file = JSON.parse(box.text!);
+  expect([file.step, file.app, Object.keys(file.marks).length]).toEqual([2, true, 5]);
+  expect(accepted2141(file)).toBeTrue();
+  w.setMinutes(null);
+  expect(accepted2141(JSON.parse(box.text!))).toBeTrue();
+  // That it can say no: a field inside a mark is what it does not take.
+  const odd = structuredClone(file);
+  odd.marks[open!.key].told = 1;
+  expect(accepted2141(odd)).toBeFalse();
+  // Two hours with 2.14.1.
+  const back = memory(JSON.stringify(rewritten2141(file, clock.now + HOUR)));
+  const two = bench({ store: back.store, fresh: clock.now + 2 * HOUR });
+  two.w.offer("omp", { candidates: [open!, seen!, shown!, gone!] });
+  two.w.offer("codex", { candidates: [old] });
+  expect([two.w.app, two.w.count(), ...two.w.due()]).toEqual([false, 4]);
+});
+
+// After a start this says whether to wait for a report of the menu bar app.
+test("whether an app reports on the owner survives a start, and is written when it changes", () => {
+  const { box, store } = memory();
+  const { w, clock } = bench({ store });
+  const a = reply("a");
+  w.offer("omp", { candidates: [a] });
+  expect(w.app).toBeFalse();
+  for (const value of [true, false, true]) {
+    const before = box.saves;
+    w.app = value;
+    w.app = value;
+    expect([w.app, box.saves - before]).toEqual([value, 1]);
+    expect(bench({ store, fresh: true }).w.app).toBe(value);
+  }
+  // No change of the list, so nobody is told of it.
+  const two = bench({ store, fresh: clock.now });
+  two.w.app = false;
+  expect(two.told()).toBe(0);
+  // Without a store nobody knows, and what else may stand there costs none of the marks.
+  expect(bench().w.app).toBeFalse();
+  for (const app of ["yes", 1, null, undefined]) {
+    const odd = bench({
+      store: memory(JSON.stringify({ ...JSON.parse(box.text!), app })).store,
+      fresh: true,
+    });
+    odd.w.offer("omp", { candidates: [a] });
+    expect([odd.w.app, odd.w.count()]).toEqual([false, 1]);
+  }
 });
 
 test("a change of the list, the count or the notes is told once, and nothing else is", () => {
@@ -1042,10 +1781,11 @@ test("a change of the list, the count or the notes is told once, and nothing els
   expect(tells(() => w.resetSource("codex"))).toBe(0);
   expect(tells(() => w.setMinutes(30))).toBe(0);
   expect(tells(() => w.settle())).toBe(0);
-  // Marked as reminded: the list looks the same.
+  // Due, and then marked as reminded: the list looks the same.
   expect(tells(() => offer(reply("d", 0)))).toBe(1);
   clock.now += HOUR;
   expect(tells(() => w.settle())).toBe(0);
+  expect(tells(() => w.confirm(w.due()))).toBe(0);
   // Time alone takes a row away.
   w.look([reply("d", 0).key]);
   clock.now += DAY;

@@ -24,7 +24,8 @@ export type Candidate = {
   seen?: boolean;
   // A paired device may send a short message to this session.
   canReply?: boolean;
-  // The id of the OMP session, to match what a paired device has looked at. It never leaves the host.
+  // The id of the session at its source: the OMP session, or the thread of Codex. It matches what a
+  // paired device has looked at, and ties an alert to its session. It never leaves the host.
   session?: string;
 };
 
@@ -70,10 +71,47 @@ export interface WaitingView {
   notes(): { source: WaitingSource; reason: string }[];
   // The menu bar app has just asked, and this is what it said about the owner.
   reported?(report: MenuReport): void;
+  // The menu bar app has displayed reminders for these keys.
+  confirm?(keys: readonly string[]): void;
+  // The keys of the replies this computer should remind of now: at most 32, the newest first.
+  remind?(): string[];
+  // After how many minutes a reply is worth a reminder, null for never. Answers what holds then.
+  setMinutes?(value: number | null): number | null;
+  // For the command line, on macOS only.
+  remindState?(): RemindState | undefined;
 }
 
-// What the menu bar app tells with each question. Nothing of it is used before reminders exist.
+// What the menu bar app tells with each question. Only a body with both `idle` and `locked` is a
+// report about the owner. `idle`: seconds since the owner's last input.
 export type MenuReport = { idle?: number; locked?: boolean; notify?: "allowed" | "denied" | "unknown" };
+
+// Whether the owner sits at this computer, as far as it can tell.
+export type Owner = "here" | "away" | "unknown";
+
+// What becomes of an alert that may rest while the owner is at this computer.
+export type Fate = "hold" | "send" | "drop";
+
+// The reminders, what is known of the menu bar app (none: nothing asks; old: one that tells nothing
+// of the owner), and where the owner is as far as this computer can tell: while that is unknown,
+// alerts rest as if he were here. It never leaves the computer.
+export type RemindState = {
+  minutes: number | null;
+  menu: "none" | "old" | "unknown" | "allowed" | "denied";
+  owner: Owner;
+};
+
+// A reply of Codex that has just come into the list and that nobody has seen. It is told once, so
+// that paired devices can be rung. `code` stands for its session, `key` for this reply.
+export type FreshReply = {
+  code: string;
+  key: string;
+  // Never a message of the owner's own that waits in a queue: nobody has to be told of that.
+  state: Exclude<WaitingState, "queued">;
+  at: number;
+  name: string;
+  line?: string;
+  ask?: string;
+};
 
 const shape = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const isWaitingKey = (value: unknown): value is string =>
@@ -87,3 +125,9 @@ export function waitingKey(source: WaitingSource, ...parts: string[]) {
     .digest("hex");
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-");
 }
+
+// What stands for one session in an alert: as opaque as a key, and the same for every reply of the
+// session. That of an OMP session stays on this computer. That of a Codex thread is also the room of
+// its alerts, so a device and the push service see it: it says nothing without the id of the thread.
+export const sessionCode = (source: WaitingSource, session: string) =>
+  waitingKey(source, source === "omp" ? "session" : "thread", session);

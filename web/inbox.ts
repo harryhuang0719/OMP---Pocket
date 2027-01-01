@@ -40,6 +40,23 @@ export function askingTicket(r: Room, tasks: Ticket[]) {
       (t.room === r.id || (!!ref && t.ref === ref)),
   );
 }
+// Where a tap on an alert leads: to a result, an open session, or what a session that is gone finished
+// last. Anything else leads to the list, and the key of a row of Codex to that row in it.
+export function destination(
+  id: string,
+  o: { rooms: Room[]; results: Ticket[]; waiting?: WaitingItem[]; allowed: boolean },
+): { result?: Ticket; room?: string; row?: string } {
+  const here = o.rooms.some((r) => r.id === id),
+    result = o.results.find((t) => t.id === id || (!here && t.room === id));
+  if (result && o.allowed) return { result };
+  if (here) return { room: id };
+  return { row: o.waiting?.find((w) => w.key === id)?.key };
+}
+type Span = { top: number; height: number };
+// How far a list still has to go until this row stands in its middle. One that is taller than the list
+// begins at its top, where reading begins.
+export const toMiddle = (row: Span, list: Span) =>
+  row.top - list.top - Math.max(0, (list.height - row.height) / 2);
 export function inboxCount(rooms: Room[], tasks: Ticket[], waiting: WaitingItem[] = []) {
   const asked = new Set(rooms.map((r) => askingTicket(r, tasks)));
   return (
@@ -221,17 +238,31 @@ export function createInbox(o: {
   let touched = 0,
     stands = 0;
   const touch = () => void (touched = Date.now());
+  // The row that an alert was about. It may stand below all there is to do for OMP, so the list opens at
+  // it, and it stays in its place until the owner moves something himself: what the next answer puts above
+  // it would push it out of sight. `located`: it is marked for a moment, as a message that was looked up.
+  let sought = "",
+    located = "",
+    locating = 0;
   const idle = () => !cleared && !half?.keys.length && Date.now() - touched > 60_000;
-  const settle = () => void (stands = sheet.scrollTop);
+  const settle = () => {
+    const row = sought && past.querySelector(`[data-waiting="${sought}"]`);
+    if (row) sheet.scrollTop += toMiddle(row.getBoundingClientRect(), sheet.getBoundingClientRect());
+    stands = sheet.scrollTop;
+  };
+  const byHand = () => {
+    touch();
+    sought = "";
+  };
   // Keys go to the page itself when the row that had the focus was drawn anew.
   for (const what of ["pointerdown", "wheel", "keydown"])
-    window.addEventListener(what, touch, { capture: true, passive: true });
+    window.addEventListener(what, byHand, { capture: true, passive: true });
   sheet.addEventListener(
     "scroll",
     () => {
       if (sheet.scrollTop === stands) return;
+      byHand();
       settle();
-      touch();
     },
     { passive: true },
   );
@@ -241,6 +272,7 @@ export function createInbox(o: {
   const tasks = () => o.catalog().library?.completed ?? [];
   function renew() {
     held = undefined;
+    sought = "";
     marked.clear();
   }
   function clean() {
@@ -337,6 +369,7 @@ export function createInbox(o: {
     row.dataset.kind = w.state === "question" ? "waiting" : w.state;
     row.dataset.seen = String(w.seen);
     if (!w.seen && !activeSite) row.dataset.unseen = w.key;
+    row.classList.toggle("located", w.key === located);
     time.dataset.since = String(w.at);
     mark.append(glyph(waitingIcon(w)));
     label.append(el("strong", "", w.name || "Codex"), time, el("small", "", waitingWords(w)), ...seenWord(w));
@@ -767,12 +800,19 @@ export function createInbox(o: {
       if (!held || !idle() || !permitted()) return;
       if (JSON.stringify(held) !== JSON.stringify(o.catalog().library?.waiting ?? [])) draw();
     },
-    enter(initial: InboxMode = "attention") {
+    enter(initial: InboxMode = "attention", row = "") {
       renew();
       touch();
       o.seen.again();
       half = undefined;
       mode = initial;
+      sought = located = row;
+      clearTimeout(locating);
+      if (row)
+        locating = window.setTimeout(() => {
+          located = "";
+          past.querySelector(".located")?.classList.remove("located");
+        }, 1700);
       digest.hideBar();
       last = "";
     },

@@ -18,7 +18,7 @@ import { Exchange } from "./exchange.ts";
 import { dispatchTeam, teamView } from "./team.ts";
 import { Tasks } from "./tasks.ts";
 import { ActivityLog } from "./activity.ts";
-import { PushRegistry } from "./push.ts";
+import { PushRegistry, type Tie } from "./push.ts";
 import type { Desk } from "./desk.ts";
 import type { Devices } from "./devices.ts";
 import { portion, updates, validMarks, validCatalogId, catalogPatch } from "./sync.ts";
@@ -29,11 +29,13 @@ import { chmodSync, readdirSync } from "node:fs";
 import { makeBridge, type Bridge } from "./collab.ts";
 import type { Say } from "./brief.ts";
 import { Fault, requireThat, thisHost, type Session } from "./session.ts";
-import { isWaitingKey } from "./waiting-types.ts";
+import { isWaitingKey, sessionCode } from "./waiting-types.ts";
 import { WindowEnds, type Guest, type Run } from "./window-end.ts";
 import { box, unbox, importKey, secret } from "./channel.ts";
 import { resolve } from "node:path";
 
+// A page sends these only when somebody has written, chosen or pressed something.
+const byHand = ["send", "command", "answer", "queueChange", "dispatchTeam", "project", "projectCreate"];
 const web = resolve(import.meta.dir, "../web");
 const ttl = 60 * 60_000;
 type Device = {
@@ -278,13 +280,31 @@ export async function createService(options: { lab?: boolean; now?: () => number
       () =>
         s && desk ? { ...s.say(event.kind, event.start, event), name: desk.organizer.spokenName(s) } : {},
       revision,
+      // A new link cannot tell who began its first run. Until a person writes here, that says nothing of
+      // what rests: OMP may have gone on by itself.
+      event.kind === "started" && !event.own && s && !s.wrote && event.start >= s.started
+        ? undefined
+        : tie(code(s)),
     );
     finish?.observe(event, taskId);
   }, now);
+  // What stands for this session in an alert, when it can have a row in the menu of this computer.
+  function code(s?: Session) {
+    const id = s && desk?.guest(s)?.id;
+    return id ? sessionCode("omp", id) : undefined;
+  }
+  // Its result may wait as long as the list can tell whether the owner has seen it.
+  const tie = (who?: string): Tie | undefined => (who ? { who, rest: !!desk?.waits.watches() } : undefined);
+  const here = () => desk?.waits.owner === "here";
+  // Windows that let Pocket go while the owner was here.
+  const closing = new WeakSet<Guest>();
   const ends = new WindowEnds(({ at, run, guest, say }, gone) => {
     if (!gone) return;
     desk?.relist();
     if (run) interrupted(run, at, guest, say);
+    // He has closed it himself, so he needs nobody to tell him of its result. One that Pocket closes is not
+    // among these.
+    if (guest && (closing.has(guest) || here())) push?.forget(sessionCode("omp", guest.id));
     if (guest) desk?.onGone?.(guest, at);
   }, now);
   // For the page of this device, which remembers its last session by such an id.
@@ -299,7 +319,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
       taskId = guest && desk?.organizer.interrupted(event, guest.key, guest.id);
     tasks?.event(event, taskId);
     notifyChange();
-    push?.notify({ ...event, target: taskId }, foreground, undefined, () => say, revision);
+    const who = guest && sessionCode("omp", guest.id);
+    push?.notify({ ...event, target: taskId }, foreground, undefined, () => say, revision, tie(who));
   }
   // What a session was at is known only until it closes.
   function leaving(s: Session) {
@@ -310,9 +331,14 @@ export async function createService(options: { lab?: boolean; now?: () => number
     const { id: room, start, steps } = state,
       busy = s.access === "control" && (state.working || state.waiting),
       run = busy ? { room, start, steps } : undefined,
-      name = desk?.organizer.spokenName(s) ?? "";
-    ends.add(s, { at: now(), run, guest: desk?.guest(s), say: { ...s.say("stopped", start), name } });
+      name = desk?.organizer.spokenName(s) ?? "",
+      guest = desk?.guest(s);
+    // He may have locked the screen by the time its process has ended.
+    if (guest && here()) closing.add(guest);
+    ends.add(s, { at: now(), run, guest, say: { ...s.say("stopped", start), name } });
   }
+  // When a person last wrote in a session, as far as the registry was told.
+  const written = new WeakMap<Session, number>();
   let scheduled = false;
   function sample() {
     if (!terminal) return;
@@ -321,6 +347,11 @@ export async function createService(options: { lab?: boolean; now?: () => number
       if (!s.beforeClose) s.beforeClose = () => leaving(s);
       const mark = s.activityMark;
       if (moved.get(s)?.mark !== mark) moved.set(s, { mark, revision });
+      // Whoever writes has read what was there, also under the number of an earlier link.
+      if (s.wrote === (written.get(s) ?? 0)) continue;
+      written.set(s, s.wrote);
+      const who = code(s);
+      if (who) push?.forget(who);
     }
     activity.sample(sessions.map((s) => s.taskState));
     desk?.organizer.sample(now());
@@ -380,6 +411,28 @@ export async function createService(options: { lab?: boolean; now?: () => number
     push.missed = (room, at) => activity.missed(room, at);
     push.stands = (room) => bridge.sessions.get(room)?.asks;
   }
+  if (push && desk) {
+    const { waits } = desk,
+      // The registry has the clock of this service, and the list that of the computer. They are one unless a
+      // test says otherwise.
+      ahead = () => now() - Date.now();
+    push.mac = waits.mac;
+    push.rests = (who, at, target) => waits.fate(who, at - ahead(), target);
+    push.here = here;
+    push.lastHere = () => {
+      const at = waits.lastHere();
+      return at && at + ahead();
+    };
+    // Called once the reply is in the list, so this revision has it. Trouble with it is no trouble of the list,
+    // which goes on without a word. So the log gets one, and nothing of the reply or of the error.
+    desk.onFresh = ({ code: who, key, state, at, name, line, ask }) => {
+      try {
+        push.about({ who, key, state, at: at + ahead() }, foreground, () => ({ name, line, ask }), revision);
+      } catch {
+        console.warn("Pocket: the phones could not be told of a reply of Codex");
+      }
+    };
+  }
   if (desk)
     desk.organizer.onScan = (s, items) => {
       const review = desk.reviews.scan(s, items);
@@ -394,6 +447,7 @@ export async function createService(options: { lab?: boolean; now?: () => number
           line: s.outcome?.line,
         }),
         revision,
+        code(s),
       );
     };
   // Every paired device may act. This number changes when all of them have lost their access.
@@ -498,6 +552,8 @@ export async function createService(options: { lab?: boolean; now?: () => number
     question = open;
   };
   const timer = setInterval(() => {
+    // First of all: what follows asks where the owner is, a stop that is on its way or not.
+    desk?.waits.beat();
     sweep();
     announce();
     voice?.sweep((id, kid) => {
@@ -749,6 +805,9 @@ export async function createService(options: { lab?: boolean; now?: () => number
       if (mutates || controllerRead) requireThat(d.id, 409, "observer");
       if (peer && ["push", "pushTest", "pushDetail", "admit", "waitingSeen"].includes(m?.op))
         throw new Fault(403, "view");
+      // Before the order is carried out: that can take a while. The page of another computer does not say
+      // where its owner sits.
+      if (d.id && !peer && byHand.includes(m?.op)) desk?.waits.acted();
       if (desk && (m?.op === "send" || m?.op === "queueChange" || m?.op === "command")) {
         await desk.verifyText(m.op === "command" ? m.line : m.op === "queueChange" ? m.edit?.text : m.text);
         if (!current(d) || req.signal.aborted) return blank(401);

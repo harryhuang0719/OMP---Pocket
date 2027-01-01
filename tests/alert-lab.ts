@@ -17,12 +17,14 @@ import { runInNewContext } from "node:vm";
 import { COLLAB_PROTO, type HostFrame } from "@oh-my-pi/pi-wire";
 import { AwaitingDevice, call, enterTrial, newIdentity, sleeping, type Keys } from "../src/channel.ts";
 import type { Host } from "../src/collab.ts";
+import { controlSocket } from "../src/console.ts";
 import { Desk } from "../src/desk.ts";
 import { Devices } from "../src/devices.ts";
 import type { WindowEntry } from "../src/mac-windows.ts";
 import { createService } from "../src/service.ts";
 import type { OmpWindow } from "../src/waiting-omp.ts";
 import { Session, type Outbound } from "../src/session.ts";
+import type { MenuReport, WaitingItem } from "../src/waiting-types.ts";
 import { makeCodexHome, type CodexHome } from "./codex-home.ts";
 import { scratchRoot } from "./scratch.mjs";
 
@@ -71,6 +73,8 @@ export class Lab {
   readonly devices = new Devices(this.root);
   private readonly phones: Phone[] = [];
   private omps: Omp[] = [];
+  // By how much the clock that the service is given goes before the one of this computer.
+  ahead = 0;
   private beats: { every: number; due: number; run: () => void }[] = [];
   // Codex on this computer, when it may be looked at. See codexOn().
   codex!: CodexHome;
@@ -79,6 +83,9 @@ export class Lab {
   // Sessions whose OMP is gone, as scripts/open-sessions.ts keeps them.
   private awaited: ReturnType<Desk["awaited"]> = [];
   socket = "";
+  // The menu bar app of this computer, when it has one. And the socket on which that asks.
+  private bar?: Menu;
+  private door?: { path: string; server: ReturnType<typeof controlSocket> };
   private readonly before = { fetch: globalThis.fetch, setInterval: globalThis.setInterval };
   // Apart from the constructor, so that a start that fails can still be closed.
   async open() {
@@ -131,6 +138,8 @@ esac
         discoverMac: true,
         nativeNew: () => true,
         fixture: { binary, env },
+        // Whichever system the test runs on, this computer is a Mac.
+        menu: true,
         ...this.more(root),
       });
     const allow = async () => true,
@@ -144,7 +153,7 @@ esac
         return this.before.setInterval(() => {}, 2 ** 30);
       }) as unknown as typeof setInterval;
     const trial = { socket, host: site, allow, ensureRoom, terminal };
-    this.app = await createService({ now: () => this.now, trial }).finally(
+    this.app = await createService({ now: () => this.now + this.ahead, trial }).finally(
       () => (globalThis.setInterval = this.before.setInterval),
     );
     this.app.desk!.awaited = () => this.awaited;
@@ -174,6 +183,7 @@ esac
           b.due = this.now + b.every;
           b.run();
         }
+      await this.bar?.second();
     }
     await this.app.desk!.macList(); // As every page that is open asks for it.
   }
@@ -187,9 +197,36 @@ esac
     for (const b of this.beats) b.due += ms;
   }
   async restart() {
+    this.shuts();
     this.app.close();
     this.omps = [];
     await this.start();
+  }
+  // What a program on this computer asks of Pocket: the menu bar app, or `./omp-pocket`.
+  async local(route: string, body?: object) {
+    if (!this.door) {
+      const path = join(this.root, randomBytes(4).toString("hex")),
+        { waits } = this.app.desk!;
+      this.door = { path, server: controlSocket(path, this.app, this.devices, () => ({}), undefined, waits) };
+    }
+    const res = await this.before.fetch("http://localhost" + route, {
+      unix: this.door.path,
+      headers: { host: "pocket.local" },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    });
+    if (!res.ok) throw Error(route + " " + res.status);
+    return (await res.json()) as any;
+  }
+  private shuts() {
+    this.door?.server.stop(true);
+    this.door = undefined;
+  }
+  // The menu bar app starts, and the owner is at work on this Mac. `old`: the app of 2.14, which tells
+  // nothing of him.
+  async menu(old = false) {
+    this.bar = new Menu(this, old);
+    await this.bar.asks();
+    return this.bar;
   }
   // A page has asked for access and shows this code. The owner types it in on the Mac.
   pair(code: string) {
@@ -280,13 +317,13 @@ esac
     return omp;
   }
   // Pocket links to that window once more, and OMP sends what it has written down.
-  async relinks(omp: Omp) {
+  async relinks(omp: Omp, linked = true) {
     const lines = readFileSync(omp.file, "utf8").trim().split("\n").slice(1),
       again = await this.again(
         omp,
         lines.map((line) => JSON.parse(line) as object),
       );
-    return this.records(again, true, omp.file);
+    return this.records(again, linked, omp.file);
   }
   // A window that no device has opened.
   async alone(name = "样本核对", called = name) {
@@ -439,6 +476,7 @@ esac
   async close() {
     for (const o of this.omps) o.child?.kill();
     await Promise.all(this.omps.map((o) => o.child?.exited));
+    this.shuts();
     this.app?.close();
     this.codex?.close();
     Object.assign(globalThis, this.before);
@@ -451,6 +489,66 @@ esac
 type Said = [role: string, words: string, at?: number];
 type History = (Said | object)[];
 type Shown = { text: string; tag: string; close(): void };
+// The menu bar app, and the owner in front of it. It asks every 20 seconds, and at once when the screen is
+// locked or unlocked and when he touches the Mac again after half a minute.
+export class Menu {
+  private touched: number;
+  private due = 0;
+  private busy = true;
+  private locked = false;
+  private gone = false;
+  constructor(
+    private readonly lab: Lab,
+    private readonly old: boolean,
+  ) {
+    this.touched = lab.now;
+  }
+  // Called after every second of the service.
+  async second() {
+    if (this.busy) this.touched = this.lab.now;
+    if (!this.gone && this.lab.now >= this.due) await this.asks();
+  }
+  // `more`: the rows it has shown.
+  async asks(more: { drawn?: string[]; shown?: string[] } = {}): Promise<{ items: WaitingItem[] }> {
+    const idle = (this.lab.now - this.touched) / second,
+      report: MenuReport = this.old ? {} : { idle, locked: this.locked, notify: "allowed" };
+    this.due = this.lab.now + 20 * second;
+    return this.lab.local("/waiting", { ...report, ...more });
+  }
+  // The owner opens the menu and sees what it lists.
+  async opens() {
+    await this.touches();
+    const { items } = await this.asks();
+    return this.asks({ drawn: items.map((row) => row.key) });
+  }
+  // He works at the Mac until he does something else.
+  async touches() {
+    const back = this.lab.now - this.touched >= 30 * second;
+    this.touched = this.lab.now;
+    this.busy = true;
+    if (back) await this.asks();
+  }
+  // He only looks, or has gone without locking the screen. The Mac cannot tell.
+  rests() {
+    this.touched = this.lab.now;
+    this.busy = false;
+  }
+  async locks() {
+    this.rests();
+    this.locked = true;
+    await this.asks();
+  }
+  async unlocks() {
+    this.locked = false;
+    this.touched = this.lab.now;
+    this.busy = true;
+    await this.asks();
+  }
+  // The app ends, or does not get through to Pocket any more.
+  quits() {
+    this.gone = true;
+  }
+}
 // A phone with Pocket on its home screen, locked and in a pocket.
 export class Phone {
   private readonly pair = createECDH("prime256v1");
@@ -463,6 +561,8 @@ export class Phone {
   busy = 0;
   // Every message that reached this phone, decrypted.
   readonly letters: string[] = [];
+  // All that Pocket handed to the push service for it, also what that refused, with what it says to that.
+  readonly sent: { at: number; ttl: string; urgency: string; topic: string; text: string }[] = [];
   private online = true;
   private waiting?: { body: Buffer; until: number };
   private shown: Shown[] = [];
@@ -509,11 +609,14 @@ export class Phone {
   async push(init: RequestInit) {
     this.busy++;
     try {
-      const answer = this.answers.shift() ?? 201;
+      const answer = this.answers.shift() ?? 201,
+        headers = new Headers(init.headers),
+        [ttl, urgency, topic] = ["ttl", "urgency", "topic"].map((name) => headers.get(name) ?? ""),
+        body = Buffer.from(init.body as Uint8Array);
+      this.sent.push({ at: this.lab.now, ttl, urgency, topic, text: unseal(body, this.pair, this.auth) });
       if (answer === "no answer") throw new TypeError("fetch failed");
       if (answer !== 201) return new Response(null, { status: answer });
-      const life = Number(new Headers(init.headers).get("ttl")) * second;
-      this.waiting = { body: Buffer.from(init.body as Uint8Array), until: this.lab.now + life };
+      this.waiting = { body, until: this.lab.now + Number(ttl) * second };
       await this.receive();
       return new Response(null, { status: 201 });
     } finally {

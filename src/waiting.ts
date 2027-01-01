@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { Locker } from "./locker.ts";
 import {
   isWaitingKey,
+  sessionCode,
   type Candidate,
+  type FreshReply,
   type Offer,
   type WaitingItem,
   type WaitingSource,
@@ -54,14 +56,21 @@ type Mark = {
   at: number;
   first: number;
   seen?: number;
-  // On this computer, and on the paired devices.
+  // This computer has reminded of it, or never will. `pushed` says the same of the paired devices, for
+  // 2.14: they are rung by what the registry of alerts remembers.
   reminded?: number;
   pushed?: number;
   // Since when it is no longer on offer.
   gone?: number;
 };
+// 2.14 refuses the whole store for a field that it does not know inside a mark, and drops one at the top
+// with its next write. So what is new stands at the top, and `version` stays.
 type Stored = {
   version: 1;
+  // Written by a version that reminds.
+  step?: unknown;
+  // Whether the menu bar app reports on the owner.
+  app?: unknown;
   minutes: number | null;
   since: Partial<Record<WaitingSource, number>>;
   marks: Record<string, Mark>;
@@ -70,10 +79,21 @@ type Row = { item: Omit<WaitingItem, "seen">; session?: string; mark?: Mark };
 const sources: WaitingSource[] = ["omp", "codex"];
 const ROWS = 12,
   KEYS = 64,
+  // As many keys as the menu bar app may confirm at once.
+  DUE = 32,
+  STEP = 2,
   MINUTE = 60000,
   DAY = 86400000,
   // After that a reply is listed no longer, whatever is known of it.
   WEEK = 7 * DAY,
+  // A reply that is found later than this after its end is no news: it ended while Pocket did not watch.
+  NEWS = 5 * MINUTE,
+  // Unless Pocket was watching its source when it ended, and has been ever since: OMP may go on for long
+  // after its first reply, and only then is that on offer. What ended before a start, a sleep or a failure
+  // to read may have been seen already, under another name: a new link counts its requests anew.
+  LONG = 120 * MINUTE,
+  // One that was gone for longer than this is no news either when it is there again.
+  AWAY = 60 * MINUTE,
   // So long a window that Pocket started is not closed for being idle while nobody has seen its reply.
   HOLD = 4 * 60 * MINUTE;
 const latest = ([, a]: [string, Mark], [, b]: [string, Mark]) => (b.gone ?? 0) - (a.gone ?? 0) || b.at - a.at;
@@ -122,26 +142,43 @@ export class Waiting implements WaitingView {
   private meanwhile: Stored["since"] = {};
   // Why a source cannot tell right now.
   private reasons = new Map<WaitingSource, string>();
+  // When each source could be read last, and since when without a gap of more than NEWS. Of this start only.
+  private read: Partial<Record<WaitingSource, { first: number; last: number }>> = {};
   // When a paired device last looked at an OMP session, the latest last.
   private looked = new Map<string, number>();
   private value: number | null = 15;
+  private reports = false;
   // What the store holds, as text.
   private stored: string;
   // What was there to see when `changed` was last called.
   private shown: string;
-  constructor(private o: { now: () => number; store?: MarksStore; changed?: () => void }) {
+  // `fresh`: a reply of Codex has come into the list, and nobody knows of it yet.
+  constructor(
+    private o: {
+      now: () => number;
+      store?: MarksStore;
+      changed?: () => void;
+      fresh?: (reply: FreshReply) => void;
+    },
+  ) {
     let data: unknown;
     try {
       data = o.store?.load();
     } catch {
       /* As without a store: every source gets a new baseline. */
     }
+    let silent = false;
     if (valid(data)) {
       this.value = data.minutes;
+      this.reports = data.app === true;
       this.since = data.since;
       this.marks = new Map(Object.entries(data.marks));
+      // Of a version that reminds of nothing. After it nothing may be overdue at once; the number stays.
+      silent = data.step !== STEP;
+      if (silent) for (const mark of this.marks.values()) this.told(mark);
     }
-    this.stored = JSON.stringify(this.pack());
+    // After such a store the next call writes, also when nothing else has changed.
+    this.stored = silent ? "" : JSON.stringify(this.pack());
     this.shown = this.view();
   }
 
@@ -150,13 +187,32 @@ export class Waiting implements WaitingView {
   offer(source: WaitingSource, offer: Offer, began = 0) {
     this.rows = this.rows.filter((r) => r.item.source !== source);
     this.reasons.delete(source);
+    let fresh: [string, Row][] = [];
     if ("unreadable" in offer) this.reasons.set(source, offer.unreadable);
-    else this.take(source, offer.candidates, began);
+    else fresh = this.take(source, offer.candidates, began);
     this.rows.sort((a, b) => b.item.at - a.item.at || (a.item.key < b.item.key ? -1 : 1));
     this.done();
+    // Only now: who is told asks for the row at once, and the marks are written, so that nobody is told
+    // twice after a crash. Unless the store refused them: then a crash before the next write tells twice.
+    for (const [session, r] of fresh) {
+      const { key, state, at, name, line, ask } = r.item,
+        code = sessionCode(source, session);
+      // A message of the owner's own that waits in the queue is no news to him, whatever its source says.
+      if (state === "queued" || !unseen(r)) continue;
+      try {
+        this.o.fresh?.({ code, key, state, at, name, ...(line ? { line } : {}), ...(ask ? { ask } : {}) });
+      } catch {
+        /* The reply is in the list all the same, and the next one is told. */
+      }
+    }
   }
+  // Answers the replies of Codex that are news, each with its thread. OMP says by itself that a run ended.
   private take(source: WaitingSource, candidates: Candidate[], began: number) {
     const now = this.o.now(),
+      before = this.read[source],
+      // After a gap of more than NEWS watching begins anew, also when the clock was set back or ahead.
+      first = before && Math.abs(now - before.last) <= NEWS ? before.first : now,
+      fresh: [string, Row][] = [],
       from = (this.since[source] ?? 0) > now ? this.meanwhile : this.since,
       baseline = (from[source] ?? Infinity) > now,
       since = (from[source] = baseline ? now : Math.max(from[source]!, began > now ? 0 : began)),
@@ -176,27 +232,39 @@ export class Waiting implements WaitingView {
     }
     for (const c of offered.values()) {
       const { key, name, state, line, ask } = c;
-      let mark = this.marks.get(key);
+      let mark = this.marks.get(key),
+        news = false;
       if (!mark && c.at > since) {
         mark = { source, at: now, first: now };
-        if (baseline) mark.seen = mark.reminded = mark.pushed = now;
+        if (baseline) mark.seen = now;
+        else news = now - c.at <= (c.at >= first ? LONG : NEWS);
+        // What is none counts all the same, and nobody is told of it.
+        if (!news) this.told(mark);
         this.marks.set(key, mark);
       }
       // Nothing is finished in the future. The first look at it says once and for all when it was.
       if (mark) {
         mark.at = Math.min(c.at, mark.first);
+        // Its window was closed and is open again, or OMP was at work in its session for that long.
+        if (mark.gone !== undefined && now - mark.gone > AWAY) mark.reminded ??= now;
         delete mark.gone;
       }
       const at = mark?.at ?? c.at;
       const item: Row["item"] = { key, source, name, state, at, canReply: !!c.canReply };
       if (line) item.line = line;
       if (ask) item.ask = ask;
+      // What a device has in front, and what has a window of Pocket, is a session of OMP.
+      const session = source === "omp" ? c.session : undefined;
       // A device may have opened a finished session before this look at its source.
-      if (c.seen || (c.session && (this.looked.get(c.session) ?? -1) >= at)) this.see(mark);
-      this.rows.push({ item, session: c.session, mark });
+      if (c.seen || (session && (this.looked.get(session) ?? -1) >= at)) this.see(mark);
+      const row = { item, session, mark };
+      this.rows.push(row);
+      if (news && source === "codex" && c.session) fresh.push([c.session, row]);
     }
     const gone = [...this.marks].filter(([, m]) => m.gone !== undefined).sort(latest);
     for (const [key, mark] of gone.slice(KEYS)) this.forget(key, mark);
+    this.read[source] = { first, last: now };
+    return fresh;
   }
   // What was seen stays quiet when it comes back: the baseline covers it. What nobody saw is new
   // again.
@@ -221,28 +289,52 @@ export class Waiting implements WaitingView {
     for (const r of this.rows) if (r.session === session) this.see(r.mark);
     this.done();
   }
-  // Called about once a second. This version delivers no reminder; it writes down which would have
-  // been due, so that a later one starts with nothing overdue.
+  // Called about once a second: a row may have become too old, and a write that was refused is tried again.
   settle() {
-    const now = this.o.now();
-    if (this.value !== null)
-      for (const r of this.rows)
-        if (r.mark && unseen(r) && now - r.mark.at >= this.value * MINUTE) {
-          r.mark.reminded ??= now;
-          r.mark.pushed ??= now;
-        }
     this.done();
   }
+  // The replies this computer should remind of now, the newest first. They stay due until the app says
+  // that it has displayed them. The oldest may have no place among the twelve of the list.
+  due(): string[] {
+    return this.current()
+      .filter((r) => unseen(r) && r.mark!.reminded === undefined && this.overdue(r.mark!))
+      .slice(0, DUE)
+      .map((r) => r.item.key);
+  }
+  private overdue(mark: Mark) {
+    return this.value !== null && this.o.now() - mark.at >= this.value * MINUTE;
+  }
+  // The app has displayed a reminder of these.
+  confirm(keys: readonly string[]) {
+    for (const key of keys) {
+      const mark = this.marks.get(key);
+      if (mark) mark.reminded ??= this.o.now();
+    }
+    this.done();
+  }
+  // A setting reminds of nothing: what nobody has seen and is older than the new minutes counts as told. The
+  // marks are asked and not the rows: after a start, while a source cannot be read or OMP is at work in the
+  // session, a reply that waits has none.
   setMinutes(value: number | null) {
     if (!validMinutes(value)) throw Error("Minutes must be off or 5 to 120");
-    this.value = value;
+    if (value !== this.value) {
+      this.value = value;
+      for (const mark of this.marks.values())
+        if (mark.seen === undefined && this.overdue(mark)) mark.reminded ??= this.o.now();
+    }
     this.done();
+    return this.value;
   }
   look(keys: readonly string[], seen = true) {
     for (const key of keys)
       if (seen) this.see(this.marks.get(key));
       else this.unsee(this.marks.get(key));
     this.done();
+  }
+  // Nobody is to be told of it any more.
+  private told(mark: Mark) {
+    mark.reminded ??= this.o.now();
+    mark.pushed ??= this.o.now();
   }
   private see(mark?: Mark) {
     if (mark) mark.seen ??= this.o.now();
@@ -251,8 +343,7 @@ export class Waiting implements WaitingView {
   private unsee(mark?: Mark) {
     if (!mark) return;
     delete mark.seen;
-    mark.reminded ??= this.o.now();
-    mark.pushed ??= this.o.now();
+    this.told(mark);
     // Or the next offer would take the look at its session for one at this reply.
     const session = this.rows.find((r) => r.mark === mark)?.session;
     if (session !== undefined) this.looked.delete(session);
@@ -269,7 +360,14 @@ export class Waiting implements WaitingView {
     for (const [, m] of marks.splice(KEYS))
       if (m.gone === undefined || m.seen !== undefined)
         since[m.source] = Math.max(since[m.source] ?? 0, m.at);
-    return { version: 1, minutes: this.value, since, marks: Object.fromEntries(marks) };
+    return {
+      version: 1,
+      step: STEP,
+      app: this.reports,
+      minutes: this.value,
+      since,
+      marks: Object.fromEntries(marks),
+    };
   }
   // A page may show the rows of one source alone, and twelve of another must not hide a change there.
   private view() {
@@ -315,6 +413,12 @@ export class Waiting implements WaitingView {
   knows(source: WaitingSource, key: string) {
     return this.marks.get(key)?.source === source;
   }
+  // Whether the owner has seen this reply, on offer or not. Undefined without a mark: it was there at the
+  // first look, or nothing is known of it, and neither is a look of the owner.
+  seen(key: string): boolean | undefined {
+    const mark = this.marks.get(key);
+    return mark && mark.seen !== undefined;
+  }
   // Whether the reply of this OMP session keeps its window open: nobody has seen it, and it was finished
   // less than four hours ago, by the clock and whichever way that was set since. Listed or not.
   holds(session: string) {
@@ -330,6 +434,14 @@ export class Waiting implements WaitingView {
   }
   get minutes() {
     return this.value;
+  }
+  // Whether the menu bar app reports on the owner. A start has to know it before the first report.
+  get app() {
+    return this.reports;
+  }
+  set app(value: boolean) {
+    this.reports = value;
+    this.done();
   }
   notes() {
     return sources.flatMap((source) => {

@@ -4,7 +4,7 @@
 
 **项目工作台**　主机已开启会话发现和原生新建时，可以打开 [`/hub`](HUB.md)，在同一项目里查看材料、会话和成果。只分享一个窗口时继续用 `/attach`。
 
-**v2.14.1 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
+**v2.15.0 稳定版**　Mac、Ubuntu 和 WSL2 使用同一个安装包。只想试界面，可直接在电脑上打开 `OMP-Pocket.html`，无需登录。
 
 校验并解压后，普通用户可用 `./omp-pocket install --terminal` 运行[安装向导](WORKSPACE.md)。已有 VPN 且手机能直达主机时，可选[内网入口](WORKSPACE.md#局域网或已有-vpn)。以下为公网手动流程，先让 OMP 在 Ubuntu 里回答一句话，再用自己的域名、Cloudflare 和邮箱配对。Pocket 和 OMP 需要在同一台主机或同一个 WSL2 发行版里。手机显示 Linux 或 WSL2，命令仍可用 `/mac`。
 
@@ -22,7 +22,8 @@ Ubuntu 的回归测试在 arm64 虚拟机上运行。此前的 v1.9.0 已在 WSL
 - 隔离工作区只有五个文件工具：ls、read、write、edit、grep，没有 bash，不能运行命令。要跑命令，用 /mac 打开原生 OMP 会话。
 - 没有长任务防休眠。/health 里「防止空闲睡眠」一行显示「关闭」，点「长任务保持唤醒」开关提示「此操作不可用。」。
 - 没有菜单栏程序。登记已有目录用 `./omp-pocket project add`，开机自启用 systemd 用户服务（`./omp-pocket autostart on`）。
-- 没有[谁在等我](USAGE.md#谁在等我)的数字，因为它在菜单栏程序里。`./omp-pocket codex on` 在这里也有，用来在手机上列出 Codex 的会话，`./omp-pocket codex` 写着有几个在等你。读 Codex 在 Ubuntu 22.04、24.04 和 26.04 上用按它的格式生成的记录测过：能读，读过之后它的文件夹原样不动。
+- 没有[谁在等我](USAGE.md#谁在等我)的数字，因为它在菜单栏程序里。`./omp-pocket codex on` 在这里也有，用来在手机上列出 Codex 的会话，`./omp-pocket codex` 写着有几个在等你。打开以后，Codex 写完一分钟内，开了通知的手机会响。写完那一刻 Codex 的窗口在最前面的除外：那样算你读过了，哪怕你已经走开。要走开等它，先切到别的窗口。读 Codex 在 Ubuntu 22.04、24.04 和 26.04 上用按它的格式生成的记录测过：能读，读过之后它的文件夹原样不动。
+- Pocket 在这里不知道你在不在电脑前，所以没有「[走开再响](USAGE.md#什么时候提醒)」，OMP 的通知和以前一样，写完就响。`./omp-pocket remind` 也有，只会告诉你没有可以设的。
 - Ubuntu 主机的 umask 常是 002，Codex 新建的文件夹可能因此让同组用户也能改。Pocket 不读这样的，会写明别人能改，让你用 `chmod go-w` 去掉。去掉以后又出现的，按[开始前](#开始前)把 umask 改成 022，再重新打开 Codex。WSL2 一般就是 022。
 - /lab 没有系统沙箱，系统级隔离只在 Mac 上有。
 - `./omp-pocket doctor` 多查几项 Linux 专有的设置，见[排查](#排查)。
@@ -51,12 +52,12 @@ WSL 上先确认下面两件事。
 
 ## 下载并校验
 
-从 [v2.14.1 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.14.1) 的 **Assets** 下载 [OMP-Pocket-2.14.1.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/OMP-Pocket-2.14.1.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.14.1/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
+从 [v2.15.0 发布页](https://github.com/harryhuang0719/OMP---Pocket/releases/tag/v2.15.0) 的 **Assets** 下载 [OMP-Pocket-2.15.0.zip](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.15.0/OMP-Pocket-2.15.0.zip) 和 [SHA256SUMS](https://github.com/harryhuang0719/OMP---Pocket/releases/download/v2.15.0/SHA256SUMS)。两个文件要来自同一仓库的同一版。保留原文件名。已有 `~/omp-pocket` 的用户先看[更新与回退](#更新与回退)。
 
 把文件放进 Linux 主目录。WSL 用户可以从 Windows 的下载目录复制，先把 `example` 换成自己的 Windows 用户名。下载目录里有以前的 `SHA256SUMS` 时，先移走再下载，不然新文件会叫 `SHA256SUMS (1)`。普通 Ubuntu 用户跳过这一步。
 
 ```sh
-cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.14.1.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
+cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.15.0.zip" "/mnt/c/Users/example/Downloads/SHA256SUMS" ~/
 ```
 
 在 Ubuntu 终端里安装解压工具，核对文件。看到 `OK` 和 `No errors detected` 才能继续。校验不通过时请重新下载。
@@ -65,14 +66,14 @@ cp "/mnt/c/Users/example/Downloads/OMP-Pocket-2.14.1.zip" "/mnt/c/Users/example/
 sudo apt update
 sudo apt install unzip
 cd ~
-sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.14.1.zip
+sha256sum -c SHA256SUMS && unzip -tq OMP-Pocket-2.15.0.zip
 ```
 
 **仅限首次安装**　以下命令只在目标目录不存在时解压。若没有列出四个文件名，请先检查目录。
 
 ```sh
 cd ~
-test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.14.1.zip && cd omp-pocket &&
+test ! -e omp-pocket && test ! -L omp-pocket && unzip -nq OMP-Pocket-2.15.0.zip && cd omp-pocket &&
   ls README.md package.json omp-pocket docs/LINUX.md && chmod +x ./omp-pocket
 ```
 
@@ -261,7 +262,7 @@ cd ~/omp-pocket
 
 ### 工具目录无法打开
 
-在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.14.1 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
+在运行 Pocket 的 Ubuntu 用户下执行 `./omp-pocket --version` 和 `./omp-pocket skills`。若 OMP 只列出独立命令，2.15.0 会提示来源未标明，并保留能核实的本机命令。工具名不能用来判断 MCP 服务归属或授权。旧服务更新后，刷新原图标再核对 `/skills` 和 `/health`。
 
 ## 更新与回退
 
@@ -297,7 +298,7 @@ chmod 700 ~/.config/omp-pocket/bin/bun
 
 1. 保留未发的草稿、附件和审批内容，等进行中的任务结束。按[数据位置与备份](#数据位置与备份)保存一份私密备份。继续使用原来的 Ubuntu 用户。
 2. 按[下载并校验](#下载并校验)核对新版。只做校验，先不要执行首次安装的解压命令。
-3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.14.1.zip -d ~/pocket-update-2.14.1`。给旧代码目录改名留作回退，再运行 `mv -T ~/pocket-update-2.14.1/omp-pocket ~/omp-pocket`。提示 `Directory not empty` 时，说明旧目录还没改名。保留原有配置和数据。
+3. 在旧目录运行 `./omp-pocket stop`。把压缩包解到单独的空目录，例如在主目录运行 `unzip -nq OMP-Pocket-2.15.0.zip -d ~/pocket-update-2.15.0`。给旧代码目录改名留作回退，再运行 `mv -T ~/pocket-update-2.15.0/omp-pocket ~/omp-pocket`。提示 `Directory not empty` 时，说明旧目录还没改名。保留原有配置和数据。
 4. 用 Git 安装且跟踪 `main` 的用户可在工作区干净时执行 `git pull --ff-only`。之前使用测试分支的用户请改用上面的 ZIP 步骤。
 5. 在新目录依次执行以下命令。
 

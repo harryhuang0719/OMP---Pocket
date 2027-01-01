@@ -47,6 +47,27 @@ function capability() {
     return msg("通知已被系统关闭。请在系统设置里允许 OMP Pocket 发送通知。");
   return "";
 }
+// What stands below the choices while nothing is in the way of an alert.
+export function alertRules(push: NonNullable<Peer["push"]>) {
+  return [
+    // What an alert says and how often one comes are two choices.
+    push.detail && push.mode === "important" ? msg("工作中的进展要选「关键节点和进度」才会提醒。") : "",
+    push.rests
+      ? msg(
+          "你在 Mac 前、菜单栏程序（2.15 或更新）也开着时，完成、失败和以问句结尾的结果先不响，进度也不发。等你离开（Mac 锁屏，或 5 分钟没碰键盘鼠标），没看过的结果合成一条响一次。弹出题目、等你批准、改稿回来和菜单栏里不列的会话，照旧马上响。",
+        )
+      : "",
+    push.detail
+      ? msg(
+          "在 Pocket 里看过的不再推送。文字由 OMP 或 Codex 写，可能含文件名，人名、公司名和金额也会照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。锁屏时想隐藏，可在 iPhone「设置 → 通知 → OMP Pocket → 显示预览」选「解锁时」。",
+        )
+      : msg(
+          "在 Pocket 里看过的不再推送。锁屏只显示状态、时间和还没看的条数，不含会话名、命令、正文和文件名。",
+        ),
+  ]
+    .filter(Boolean)
+    .join(isEnglish() ? " " : "");
+}
 export function alerts(
   peer: () => Peer | undefined,
   send: (q: Auxiliary) => Promise<any>,
@@ -86,19 +107,7 @@ export function alerts(
       : problem ||
         (current?.failed || current?.lost || blocked
           ? msg("此设备的通知需要重新开启。点选上方通知模式重试。")
-          : detail
-            ? [
-                // What an alert says and how often one comes are two choices.
-                active === "important" ? msg("工作中的进展要选「关键节点和进度」才会提醒。") : "",
-                msg(
-                  "在 Pocket 里看过的不再推送。文字由 OMP 写，可能含文件名，人名、公司名和金额也会照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。锁屏时想隐藏，可在 iPhone「设置 → 通知 → OMP Pocket → 显示预览」选「解锁时」。",
-                ),
-              ]
-                .filter(Boolean)
-                .join(isEnglish() ? " " : "")
-            : msg(
-                "在 Pocket 里看过的不再推送。锁屏只显示状态、时间和还没看的条数，不含会话名、命令、正文和文件名。",
-              ));
+          : alertRules(current!));
   }
   // A device that already gets alerts is asked once, on top of every page. Its alerts stay
   // as they were until its owner answers. The Mac keeps the answer, a no as well as a yes.

@@ -565,6 +565,7 @@ async function onHost(browser, name) {
           },
         );
         host.lost = ui.lost;
+        host.link = ui.taskLink;
         // What the next answer of the computer brings.
         host.poll = () =>
           ui.update(structuredClone(host.rooms ?? []), false, null, {
@@ -907,6 +908,118 @@ async function onHost(browser, name) {
       assert.deepEqual(await sent(), [], list + " stays open");
       assert.deepEqual(await since(list), [parseInt(before) + 3 + " 分钟"], list);
     }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+  {
+    // A tap on an alert about Codex. What OMP has to say fills more than a screen above its rows, so the
+    // list opens at the one that the alert was about.
+    const { p, ctx, errors, seconds, sent, open } = await start({ results: 12 });
+    await p.evaluate(() => {
+      host.look = () => {
+        const list = document.getElementById("centerContent"),
+          view = list.getBoundingClientRect();
+        return {
+          top: list.scrollTop,
+          end: list.scrollTop + list.clientHeight >= list.scrollHeight - 1,
+          results: document.querySelectorAll("#pastJobs .inboxReceipt").length,
+          rows: Array.from(document.querySelectorAll("#pastJobs .codexRow"), (row) => {
+            const box = row.getBoundingClientRect(),
+              [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+            return {
+              key: row.dataset.waiting,
+              // How far its middle is from that of the list.
+              off: y - view.top - view.height / 2,
+              whole: box.top >= view.top - 1 && box.bottom <= view.bottom + 1,
+              front: row.contains(document.elementFromPoint(x, y)),
+              marked: row.classList.contains("located"),
+              colour: getComputedStyle(row).backgroundColor,
+            };
+          }),
+        };
+      };
+    });
+    const look = () => p.evaluate(() => host.look()),
+      row = (found, n) => found.rows.find((r) => r.key === key(n)),
+      marked = (found) => found.rows.filter((r) => r.marked).map((r) => r.key);
+    // What stands there as soon as the tap has done its work, before the mark is over. No row has been
+    // seen by then: the workbench, where they are too, was open until now.
+    const tap = (key) =>
+      p.evaluate(async (key) => {
+        host.library.waiting = host.library.waiting.map((w) => ({ ...w, seen: false }));
+        host.poll();
+        host.sent.splice(0);
+        host.link(key);
+        // This clock is not the one that the test moves.
+        const { port1, port2 } = new MessageChannel();
+        for (let i = 0; i < 200 && !document.querySelector("#pastJobs .located"); i++)
+          await new Promise((done) => {
+            port1.onmessage = done;
+            port2.postMessage(0);
+          });
+        return host.look();
+      }, key);
+    // Opened by hand, the list starts at its top, and nothing of Codex is in sight.
+    await open();
+    let found = await look();
+    assert.deepEqual([found.top, found.results, found.rows.length], [0, 12, 8]);
+    assert(!found.rows.some((r) => r.front || r.marked), "the rows are further down");
+    await p.evaluate(() => document.getElementById("center").close());
+    // The first row has enough below it to stand in the middle. The last one is at the end of the list.
+    for (const [n, last, other] of [
+      [1, false, 8],
+      [8, true, 1],
+    ]) {
+      const at = name + " an alert about row " + n;
+      found = await tap(key(n));
+      const { front, whole, off, colour } = row(found, n);
+      assert.deepEqual([front, whole, found.end], [true, true, last], at);
+      assert(last ? off > 0 : Math.abs(off) <= 1, at + ": " + off);
+      assert.deepEqual(marked(found), [key(n)], at);
+      assert.notEqual(colour, row(found, other).colour, at + " is marked for the eye too");
+      // In front for three seconds: that is how the computer hears of it. The mark is gone by then.
+      await seconds(5);
+      const later = await look();
+      assert.deepEqual(marked(later), [], at + ", later");
+      assert(Math.abs(later.top - found.top) <= 1, at + ", later");
+      const seen = told(await sent());
+      assert.deepEqual([seen.includes(key(n)), seen.includes(key(other))], [true, false], at);
+    }
+    // What the next answer puts above the row does not push it out of sight.
+    const comes = () =>
+      p.evaluate(() => {
+        const [first] = host.library.completed,
+          id = crypto.randomUUID();
+        host.library.completed.unshift({ ...first, id, ref: id, unread: true });
+        host.poll();
+        return host.look();
+      });
+    found = await tap(key(1));
+    let later = await comes();
+    assert.equal(later.results, 13);
+    assert(later.top > found.top + 20, "one more stands above it");
+    assert(Math.abs(row(later, 1).off) <= 1, "the row keeps its place");
+    // Once the owner has moved the list himself, it stays where he put it.
+    await p.locator(lists.pending.scroll).evaluate((e) => (e.scrollTop -= 90));
+    await p.waitForTimeout(100);
+    found = await look();
+    later = await comes();
+    assert.deepEqual([later.results, later.top], [14, found.top], "moved by hand");
+    // An alert about a reply that is gone opens the list as ever: at its top, and nothing is marked.
+    assert(later.top > 0);
+    await p.evaluate((key) => host.link(key), key(99));
+    await p.waitForFunction(() => document.getElementById("centerContent").scrollTop === 0);
+    found = await look();
+    assert.deepEqual([found.rows.length, marked(found)], [8, []], "a reply that is gone");
+    // The list is open and shows the projects, where Codex has no rows.
+    await p.locator("#inboxModes [data-inbox-mode=projects]").tap();
+    await p.waitForFunction(() => !document.querySelector("#pastJobs .codexRow"));
+    found = await tap(key(1));
+    assert.equal(
+      await p.locator("#inboxModes [aria-pressed=true]").getAttribute("data-inbox-mode"),
+      "attention",
+    );
+    assert.deepEqual([row(found, 1)?.front, marked(found)], [true, [key(1)]], "from the projects");
     assert.deepEqual(errors, []);
     await ctx.close();
   }

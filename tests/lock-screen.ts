@@ -36,7 +36,8 @@ export type Card = {
   data: { room: string; at: number; main?: number };
   close(): void;
 };
-export function worker() {
+// `script`: the worker of another version.
+export function worker(script = readFileSync(join(import.meta.dir, "../web/notify.js"), "utf8")) {
   const handlers: Record<string, (e: any) => void> = {};
   const w = {
     handlers,
@@ -67,7 +68,7 @@ export function worker() {
       w.posts.push(data);
     },
   };
-  runInNewContext(readFileSync(join(import.meta.dir, "../web/notify.js"), "utf8"), {
+  runInNewContext(script, {
     URL,
     Date,
     setTimeout,

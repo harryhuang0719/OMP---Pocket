@@ -19,12 +19,23 @@ import type { HubIndex, MaterialTotals } from "./project-hub.ts";
 import { MacCatalog } from "./mac-catalog.ts";
 import { ProfileSummary, summarize } from "./skills.ts";
 import { attachShared } from "./desktop.ts";
-import { hostLabel } from "./platform.ts";
+import { HOST, hostLabel } from "./platform.ts";
 import { CodexWatch } from "./codex.ts";
 import type { CodexHealth } from "./health.ts";
 import { OmpWatch, type Linked } from "./waiting-omp.ts";
 import { Waiting, waitingStore } from "./waiting.ts";
-import type { MenuReport, Offer, WaitingItem, WaitingSource, WaitingView } from "./waiting-types.ts";
+import {
+  sessionCode,
+  type Fate,
+  type FreshReply,
+  type MenuReport,
+  type Offer,
+  type Owner,
+  type RemindState,
+  type WaitingItem,
+  type WaitingSource,
+  type WaitingView,
+} from "./waiting-types.ts";
 
 type Item = { id: string; short: string; alias: string; last: number; journal?: true };
 type Special = {
@@ -50,6 +61,8 @@ type Options = {
   onVerified?: (key: string) => void;
   // Where `./omp-pocket codex on` leaves its mark. Without this nothing of Codex is ever looked for.
   codex?: { config: string };
+  // Whether this computer can have a menu bar app, which tells where its owner is. Left out: on a Mac.
+  menu?: boolean;
 };
 const uuidRx = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 const cleanName = (name: string) => /^[\p{L}\p{N} _·().-]{1,34}$/u.test(name) && name === name.trim();
@@ -72,6 +85,16 @@ const often = 5000,
   // OMP writes a reply down a moment before or after Pocket has the time of its result.
   near = 3000,
   never = -Infinity;
+// Where the owner is. He counts as gone after so many seconds without a touch of this computer,
+const still = 300,
+  // or when he did something on a phone that much later than the last touch.
+  apart = 30_000,
+  // The timer comes every second. After more than this the computer has slept or its clock was set.
+  gap = 60_000,
+  // So long a start waits for the first report, and a wake for one that says that he is here. A computer
+  // that wakes for a moment in the night must not ring.
+  starting = 45_000,
+  waking = 5 * 60_000;
 // What paired devices have done with the results of one OMP session. Each says something of the replies
 // up to its own time and of no later one: a window without a link goes on and makes no other result.
 type Read = {
@@ -94,31 +117,190 @@ class Waits implements WaitingView {
   private marked?: bigint;
   private readonly began = Date.now();
   private looked: Partial<Record<WaitingSource, number>> = {};
-  private menu = -Infinity;
+  // When the menu bar app has asked last, and the last thing it said of the owner.
+  private menu = never;
+  private said?: { at: number; here: boolean };
+  // His last touch of this computer, as far as that app has told since the start.
+  private touched = never;
+  // Whether the app may put up notifications, as it said last.
+  private notify?: MenuReport["notify"];
+  // Whether this computer can have that app.
+  readonly mac: boolean;
+  private where: Owner;
+  // Since when that is unknown, and whether a start or a jump of the clock made it so.
+  private unsure: { at: number; woke: boolean };
+  // The last second in which he was here, and the last act on a phone that only he can have done.
+  private last = 0;
+  private act = never;
+  // When he left last.
+  private left = never;
+  // The time at the last beat.
+  private beaten = this.began;
   private looking = false;
   // The last look at OMP could not read it. Each one starts two programs, so the next takes its time.
   private failing = false;
   private over = false;
   // What each OMP session has on offer, and what was done with its results.
   private offered = new Map<string, { key: string; at: number }>();
+  // The same replies by the code that an alert has for its session, and when the look that brought them began.
+  private codes = new Map<string, string>();
+  private listed = never;
   private reads = new Map<string, Read>();
   // The replies of Codex that the menu has shown. A list that is open on a phone does not tell.
   private drawn = new Set<string>();
   // What Codex had on offer when it could be read last. Undefined until that was once: Pocket has started since.
   private had?: Set<string>;
+  // What it has brought last. A look that fails in passing brings the very same again, and has read nothing.
+  private brought?: Offer;
+  // When the last look at Codex began that says something of now, and whether it could read the stores.
+  private glance?: { at: number; read: boolean };
+  // The sessions of Codex that an alert was asked for, by their codes, the last one last.
+  private threads = new Set<string>();
+  // Who was not looked at since the start.
+  private missing = new Set<WaitingSource>();
   constructor(o: {
     data: string;
     codex?: { config: string };
     omp?: Pick<ConstructorParameters<typeof OmpWatch>[0], "windows" | "linked">;
     changed: () => void;
+    // Codex has written a reply that nobody knows of yet.
+    fresh?: (reply: FreshReply) => void;
+    mac?: boolean;
   }) {
-    const now = () => Date.now();
-    this.all = new Waiting({ now, store: waitingStore(o.data), changed: o.changed });
-    if (o.omp) this.omp = new OmpWatch({ ...o.omp, now });
+    const now = () => Date.now(),
+      // With an app from before that tells nothing of the owner, replies of Codex are counted and ring nobody:
+      // he may sit right here.
+      fresh = (reply: FreshReply) => void (this.polling() !== "old" && o.fresh?.(reply));
+    this.all = new Waiting({ now, store: waitingStore(o.data), changed: o.changed, fresh });
+    this.mac = !!o.mac;
+    this.where = this.reports ? "unknown" : "away";
+    this.unsure = { at: this.began, woke: false };
+    if (o.omp) {
+      this.omp = new OmpWatch({ ...o.omp, now });
+      this.missing.add("omp");
+    }
     if (o.codex) {
+      this.missing.add("codex");
       this.codex = new CodexWatch({ config: o.codex.config, now });
       this.marker = join(o.codex.config, "codex.json");
     }
+  }
+  // Once a second, before anything that may ring a phone. The owner leaves in a beat and at no other time,
+  // so that all that rests goes out in the same second.
+  beat() {
+    const now = Date.now();
+    this.jumped(now);
+    const { at, woke } = this.unsure,
+      silent = now - (this.said?.at ?? at) > asking,
+      elsewhere = !!this.said && !this.said.here;
+    let gone = !this.reports;
+    if (this.where === "here") gone ||= silent || elsewhere;
+    else if (woke) gone ||= silent || (elsewhere && (now - at >= waking || this.act >= at));
+    else gone ||= elsewhere || now - at >= starting;
+    if (gone && this.where !== "away") this.leaves(now);
+    if (this.where === "here") this.last = now;
+    // The app has ended, so after the next sleep nothing would clear up where he is.
+    if (silent) this.said = undefined;
+  }
+  // Once each time he leaves, and before anything asks in this second. The last look at Codex may be older than
+  // what he did there last, so there is one more. It comes first: a reply that only this one finds rests like
+  // all the others, and they ring as one.
+  private leaves(now: number) {
+    this.left = now;
+    if (this.codex) this.readCodex(this.codex);
+    this.where = "away";
+  }
+  // The computer has slept, or somebody has set its clock. What was known of the owner says nothing now.
+  private jumped(now: number) {
+    const before = this.beaten;
+    this.beaten = now;
+    if (now < before) {
+      // Nothing was done later than now, and the looks were before replies with a later time.
+      if (this.act > now) this.act = never;
+      this.last = Math.min(this.last, now);
+      this.touched = Math.min(this.touched, now);
+      this.left = Math.min(this.left, now);
+      this.listed = never;
+      this.glance = undefined;
+    }
+    if (Math.abs(now - before) <= gap) return;
+    // An app that was asking until then is there still, and has not had the time to ask again.
+    if (Math.abs(before - this.menu) <= asking) this.menu = now;
+    if (!this.said && this.where !== "unknown") return;
+    this.said = undefined;
+    this.where = "unknown";
+    this.unsure = { at: now, woke: true };
+    // The list is one from before. He may have answered right before the lid was closed.
+    if (this.omp) this.missing.add("omp");
+    if (this.codex) this.missing.add("codex");
+  }
+  // Where the owner is, as far as the menu bar app tells. Without one he is away, and everything rings as
+  // it always did.
+  get owner() {
+    return this.where;
+  }
+  // Whether there is an app that tells. A start knows it from the last one.
+  get reports() {
+    return this.mac && this.all.app;
+  }
+  // What has asked within the last 90 seconds: nothing, an app from before that tells nothing of the owner,
+  // or one that does.
+  polling(): "none" | "old" | "new" {
+    if (!this.mac || Math.abs(Date.now() - this.menu) > asking) return "none";
+    return this.reports ? "new" : "old";
+  }
+  // When he was last here: now while he is, 0 when not since the start. Undefined where nobody tells, also
+  // once the app has ended: he may sit right here then, and go on with Codex himself.
+  lastHere() {
+    if (!this.reports || (this.where === "away" && !this.said)) return;
+    return this.where === "here" ? Date.now() : this.last;
+  }
+  // A paired device has done what only a person does. It counts with the next report: that tells when he
+  // touched this computer last.
+  acted() {
+    this.act = Date.now();
+  }
+  // Whether the list can tell what the owner has seen of OMP: its windows are watched, and the last look at
+  // them, if there was one, could read them.
+  watches() {
+    return !!this.omp && !this.failing;
+  }
+  // What becomes of an alert that may rest, by the code of its session and the time of its reply. Asked
+  // every second for each of them: nothing is read for it, and nobody is called. `target`: the key of a reply
+  // of Codex.
+  fate(who: string, at: number, target?: string): Fate {
+    if (target && this.ofCodex(who, target)) {
+      const fate = this.judged(target);
+      if (fate) return fate;
+    } else {
+      const key = this.codes.get(who);
+      // Seen on this computer or on any device. A look from before this reply has the one before it.
+      if (key && this.listed >= at + near && this.all.seen(key)) return "drop";
+    }
+    return this.where === "away" ? "send" : "hold";
+  }
+  // Whether this alert is for a reply of Codex. The marks tell. They go when the reading is switched off, so
+  // what was known once stays known. The registry has room for 32 alerts, and asks for all of them each time.
+  private ofCodex(who: string, target: string) {
+    if (!this.threads.delete(who) && !this.all.knows("codex", target) && !this.all.offers("codex", target))
+      return false;
+    this.threads.add(who);
+    if (this.threads.size > 64) this.threads.delete(this.threads.keys().next().value!);
+    return true;
+  }
+  // What the list says of a reply of Codex. Nothing when where the owner is decides alone.
+  private judged(key: string): Fate | undefined {
+    if (!this.codex || this.health?.on === false || this.all.seen(key)) return "drop";
+    // Right after a start nobody has asked yet, and an app of 2.14 that is about to ask tells nothing of the
+    // owner: he may be the one who has just started Pocket. So a reply from before the start waits for that
+    // app, which then has the number for it and no ring, or until it is plain that there is none.
+    if (this.mac && !this.reports && Math.abs(Date.now() - this.began) < starting)
+      return this.polling() === "old" ? "drop" : "hold";
+    const { glance } = this;
+    // What he did in Codex right before he left only a look since then can tell.
+    if (!glance || glance.at < this.left) return "hold";
+    // He has gone on with that session, or put it away.
+    if (glance.read && !this.all.offers("codex", key)) return "drop";
   }
   // Once a second. `near`: a paired device is there to be shown the list.
   tick(near: boolean) {
@@ -126,10 +308,7 @@ class Waits implements WaitingView {
       // The clock may have been set back.
       since = (at = -Infinity) => Math.abs(now - at),
       pace = near || since(this.menu) <= asking ? often : seldom;
-    if (this.codex && since(this.looked.codex) >= pace) {
-      this.looked.codex = now;
-      this.readCodex(this.codex);
-    }
+    if (this.codex && since(this.looked.codex) >= pace) this.readCodex(this.codex);
     const patience = this.failing ? seldom : pace;
     if (this.omp && !this.looking && since(this.began) >= linking && since(this.looked.omp) >= patience) {
       this.looked.omp = now;
@@ -138,11 +317,12 @@ class Waits implements WaitingView {
     this.all.settle();
   }
   private readCodex(codex: CodexWatch) {
+    const began = (this.looked.codex = Date.now());
     // Before the look: what is switched meanwhile counts with the next one.
     this.marked = this.switchedOn();
     this.take(
       () => codex.read(),
-      (offer) => this.takeCodex(offer),
+      (offer) => this.takeCodex(offer, began),
     );
   }
   // What a look brings goes into the list, and one that brings nothing of use has failed. No error may leave
@@ -158,17 +338,32 @@ class Waits implements WaitingView {
       }
     }
   }
-  private takeCodex(offer: Offer) {
+  private takeCodex(offer: Offer, began: number) {
+    // First of all: who is told of a reply asks at once what becomes of it.
+    if (offer !== this.brought) this.glance = { at: began, read: !("unreadable" in offer) };
+    this.brought = offer;
+    this.missing.delete("codex");
     if ("unreadable" in offer && offer.unreadable === "off") {
       this.health = { on: false };
       this.all.resetSource("codex");
       return;
     }
     this.health = { on: true, readable: !("unreadable" in offer) };
-    this.all.offer("codex", offer, Number((this.marked ?? 0n) / 1_000_000n));
+    this.all.offer("codex", this.believed(offer), Number((this.marked ?? 0n) / 1_000_000n));
     if ("unreadable" in offer) return;
     const had = (this.had = new Set(offer.candidates.map((c) => c.key)));
     for (const key of this.drawn) if (!had.has(key)) this.drawn.delete(key);
+  }
+  // Codex notes a reply as read when its window is in front, also when nobody sits there. So that counts only
+  // once the owner has touched this computer after the reply. Where no app tells of him it always counts, and
+  // after a start or a sleep it waits until one has told. A message of his own that waits needs no such proof.
+  private believed(offer: Offer): Offer {
+    if ("unreadable" in offer || (!this.said && this.where !== "unknown")) return offer;
+    return {
+      candidates: offer.candidates.map((c) =>
+        c.seen && c.state !== "queued" && c.at > this.touched ? { ...c, seen: false } : c,
+      ),
+    };
   }
   // When Codex was switched on, in nanoseconds: `codex on` writes a new file, unless this one leads to that
   // folder already. Undefined while it is off.
@@ -186,6 +381,7 @@ class Waits implements WaitingView {
   // Nothing waits for this, a stop least of all. What comes after the end counts no more.
   private async readOmp(omp: OmpWatch) {
     this.looking = true;
+    const began = Date.now();
     let offer: Offer;
     try {
       offer = await omp.read();
@@ -197,13 +393,15 @@ class Waits implements WaitingView {
     if (this.over) return;
     this.take(
       () => offer,
-      (offer) => this.takeOmp(offer),
+      (offer) => this.takeOmp(offer, began),
     );
   }
-  private takeOmp(offer: Offer) {
+  private takeOmp(offer: Offer, began: number) {
+    if (began >= this.unsure.at) this.missing.delete("omp");
     this.failing = "unreadable" in offer;
     // No row is there now that could be changed. What is done meanwhile counts with the next offer.
     this.offered.clear();
+    this.codes.clear();
     this.all.offer("omp", offer);
     if ("unreadable" in offer) return;
     // The clock was set back: a look from ahead of it says nothing of what is finished until then.
@@ -212,7 +410,11 @@ class Waits implements WaitingView {
       if (r.opened > now) r.opened = never;
       if (r.cleared > now) r.cleared = never;
     }
-    for (const { session, key, at } of offer.candidates) this.offered.set(session!, { key, at });
+    for (const { session, key, at } of offer.candidates) {
+      this.offered.set(session!, { key, at });
+      this.codes.set(sessionCode("omp", session!), key);
+    }
+    this.listed = began <= now ? began : never;
     for (const session of this.offered.keys()) this.judge(session);
   }
   // A paired device of this computer had this session in front of the owner, by its id in OMP.
@@ -338,9 +540,51 @@ class Waits implements WaitingView {
   notes() {
     return this.all.notes();
   }
-  // The menu bar app is there and shows the list.
-  reported(_: MenuReport) {
-    this.menu = Date.now();
+  // The menu bar app is there and shows the list. One of this version says what it knows of the owner.
+  reported({ idle, locked, notify }: MenuReport) {
+    const now = Date.now();
+    // This may come before the first beat after a sleep.
+    this.jumped(now);
+    this.menu = now;
+    if (!this.mac) return;
+    const report = typeof idle === "number" && Number.isFinite(idle) && idle >= 0 && locked !== undefined;
+    this.all.app = report;
+    this.said = undefined;
+    this.notify = notify;
+    if (!report) return;
+    this.touched = now - idle * 1000;
+    const here = !locked && idle < still && this.act <= this.touched + apart;
+    this.said = { at: now, here };
+    if (!here) return;
+    const back = this.where !== "here";
+    this.where = "here";
+    this.last = now;
+    // What Codex noted as read while nobody sat here counts from this touch on. The answer to this very
+    // question has to know, or it would remind of a reply that is seen with the next look. The first look after
+    // a start stays with the timer: the registry asks for what rests before it.
+    if (back && this.codex && !this.missing.has("codex")) this.readCodex(this.codex);
+  }
+  // What this computer should remind of now: nothing unless he sits right here and the app can show it. After
+  // a start one look at each source comes first, or what has waited would come in two lots.
+  remind() {
+    if (!this.said?.here || this.notify !== "allowed") return [];
+    return this.missing.size && Math.abs(Date.now() - this.unsure.at) < starting ? [] : this.all.due();
+  }
+  confirm(keys: readonly string[]) {
+    this.all.confirm(keys);
+  }
+  setMinutes(value: number | null) {
+    return this.all.setMinutes(value);
+  }
+  // For the command line. Only a Mac can have the app, so only there is something to tell.
+  remindState(): RemindState | undefined {
+    if (!this.mac) return;
+    const asks = this.polling();
+    return {
+      minutes: this.minutes,
+      menu: asks === "new" ? (this.notify ?? "unknown") : asks,
+      owner: this.where,
+    };
   }
 }
 export class Desk {
@@ -479,6 +723,8 @@ export class Desk {
         ? { omp: { windows: () => desktop.shared(), linked: (id: string) => this.linked(id) } }
         : {}),
       changed: () => bridge.change(),
+      fresh: (reply) => this.onFresh?.(reply),
+      mac: opts.menu ?? HOST === "darwin",
     });
   }
   // What a paired device of this computer has done with results. In the list of who waits a session is
@@ -660,6 +906,8 @@ export class Desk {
   // Set by whoever looks for a session after its OMP has ended.
   onGone?: (guest: Guest, at: number) => void;
   onChange?: () => void;
+  // Set by whoever rings the phones. Codex tells nothing of its runs, so a reply of it is told from the list.
+  onFresh?: (reply: FreshReply) => void;
   waiting() {
     return !!this.desktop && this.bridge.pending() > 0;
   }

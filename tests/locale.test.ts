@@ -105,3 +105,26 @@ test("the rows of Codex speak English on an English page", () => {
     "2 days",
   ]);
 });
+
+test("the alerts page speaks English on an English page", () => {
+  const page = `
+    globalThis.window = globalThis;
+    Object.defineProperty(navigator, "language", { value: "en-US" });
+    const { alertRules } = await import("./web/alerts.ts");
+    const push = { mode: "important", key: "", failed: false, detail: true };
+    console.log(JSON.stringify([alertRules(push), alertRules({ ...push, rests: true })]));`;
+  const run = Bun.spawnSync([process.execPath, "--no-env-file", "-e", page], {
+    cwd: resolve(import.meta.dir, ".."),
+  });
+  expect(run.stderr.toString()).toBe("");
+  const [before, now] = JSON.parse(run.stdout.toString()) as string[],
+    progress = "To hear about work in progress, choose “Events and progress”. ";
+  expect(before).toStartWith(
+    progress + "Anything you have already seen in Pocket is not sent. OMP or Codex writes",
+  );
+  expect(now).toBe(
+    progress +
+      "While you are at your Mac and its menu bar app (2.15 or later) is running, this device stays quiet when a run finishes, fails or ends with a question, and gets no progress alerts. When you leave (Mac locked, or 5 minutes without keyboard and mouse), results you have not looked at ring once, as one alert. Pop-up questions, approvals, revisions and sessions the menu does not list still ring right away. " +
+      before.slice(progress.length),
+  );
+});

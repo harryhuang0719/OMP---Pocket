@@ -546,6 +546,81 @@ class CodexSwitch(unittest.TestCase):
                 self.assertEqual(selfhost.codex_line(pocket.codex_state), "  Codex       " + words)
 
 
+class RemindSwitch(unittest.TestCase):
+    """What tests/setup.py cannot reach from outside. It has the tests of ./omp-pocket remind on a Mac."""
+
+    def setUp(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        self.home, self.root = profile_home(self)
+        (self.root / "settings.json").write_text("{}")
+        for name, value in (("BASE", self.root), ("SOCK", self.root / "control.sock")):
+            patcher = mock.patch.object(pocket, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def main(self, *words, system="linux", language="zh", release="6.8.0-generic"):
+        out = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["pocket.py", *words]),
+            mock.patch.object(selfhost, "SYSTEM", system),
+            mock.patch.object(selfhost, "LANGUAGE", language),
+            mock.patch.object(os, "uname", return_value=mock.Mock(release=release)),
+            contextlib.redirect_stdout(out),
+        ):
+            return pocket.main(), out.getvalue()
+
+    def test_elsewhere_there_is_nothing_to_set_and_nothing_is_asked(self):
+        for release, name in (("6.8.0-generic", "Linux"), ("5.15.167.4-microsoft-standard-WSL2", "WSL2")):
+            for language, says in (
+                ("zh", f"没有可以设的。这种提醒由 Mac 的菜单栏程序显示，这台电脑是 {name}。手机上的提醒和它无关，照常发。\n"),
+                ("en", f"There is nothing to set. These reminders are shown by the menu bar app of a Mac, and this computer runs {name}. Alerts on your phone do not depend on them.\n"),
+            ):
+                # To look is no mistake. What was told to set something and did not must not end as if it had.
+                for words, code in (((), 0), (("status",), 0), (("status", "15"), 1), (("15",), 1), (("off",), 1), (("4",), 1), (("on",), 1), (("15", "off"), 1)):
+                    with self.subTest(words, language=language, name=name), \
+                            mock.patch.object(pocket, "Local", side_effect=AssertionError("the service was asked")):
+                        self.assertEqual(self.main("remind", *words, language=language, release=release), (code, says))
+        self.assertEqual([p.name for p in self.root.iterdir()], ["settings.json"])
+
+    def test_only_a_mac_has_it_in_the_help(self):
+        for language in ("zh", "en"):
+            self.assertNotIn("remind", self.main("help", language=language)[1])
+            self.assertIn("\n              remind [", self.main("help", system="darwin", language=language)[1])
+
+    def test_a_service_that_hangs_does_not_hold_the_command_up(self):
+        rule = "写完 30 分钟还没看过的回复，在这台 Mac 上提醒一次，不响。改之前就等过了这个时间的不补\n"
+        with mock.patch.object(pocket, "Local") as local:
+            # Told, and no answer. Whether it was changed is not known.
+            local.return_value.getresponse.side_effect = socket.timeout
+            self.assertEqual(self.main("remind", "30", system="darwin"), (1, "没有收到服务的确认，不知道改成了没有。用 ./omp-pocket remind 看一下。\n"))
+            local.assert_called_once_with("pocket.local", timeout=5)
+            # Set, and no answer to how it stands.
+            local.reset_mock()
+            set_ = mock.Mock(status=200, read=lambda _: b'{"minutes": 30}')
+            local.return_value.getresponse.side_effect = [set_, socket.timeout]
+            self.assertEqual(self.main("remind", "30", system="darwin"), (0, "已设为 30 分钟。" + rule))
+            self.assertEqual(local.call_args_list, [mock.call("pocket.local", timeout=5)] * 2)
+            # Only asked. main() leaves the words to who calls it.
+            local.return_value.getresponse.side_effect = socket.timeout
+            self.assertRaises(socket.timeout, self.main, "remind", system="darwin")
+
+    def test_a_service_that_goes_away_or_talks_nonsense(self):
+        unsure = (1, "没有收到服务的确认，不知道改成了没有。用 ./omp-pocket remind 看一下。\n")
+        done = (0, "已设为 30 分钟。写完 30 分钟还没看过的回复，在这台 Mac 上提醒一次，不响。改之前就等过了这个时间的不补\n")
+        set_ = mock.Mock(status=200, read=lambda _: b'{"minutes": 30}')
+        with mock.patch.object(pocket, "Local") as local:
+            # Told, then cut off. Each of these is a family of its own.
+            for trouble in (http.client.BadStatusLine("nonsense"), ConnectionResetError(), BrokenPipeError()):
+                with self.subTest(repr(trouble)):
+                    local.return_value.getresponse.side_effect = trouble
+                    self.assertEqual(self.main("remind", "30", system="darwin"), unsure)
+            # Set, and stopped before it was asked how it stands. Or what comes then is no answer.
+            for trouble in (FileNotFoundError(), ConnectionRefusedError(), http.client.BadStatusLine("nonsense")):
+                with self.subTest("second " + repr(trouble)):
+                    local.return_value.getresponse.side_effect = [set_, trouble]
+                    self.assertEqual(self.main("remind", "30", system="darwin"), done)
+
+
 class StartChecks(unittest.TestCase):
     def setUp(self):
         self.home, self.root = profile_home(self)

@@ -2058,8 +2058,10 @@ export const english = {
   "工作中的进展要选「关键节点和进度」才会提醒。":
     "To hear about work in progress, choose “Events and progress”.",
   "以后的通知只写状态。": "Alerts will show only a status.",
-  "在 Pocket 里看过的不再推送。文字由 OMP 写，可能含文件名，人名、公司名和金额也会照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。锁屏时想隐藏，可在 iPhone「设置 → 通知 → OMP Pocket → 显示预览」选「解锁时」。":
-    "Anything you have already seen in Pocket is not sent. OMP writes the text. It can include file names, and names of people, companies and amounts appear as written. Pocket removes links, paths and anything that looks like a key, but it cannot catch everything, so keep passwords and codes out of the chat. To hide details on the Lock Screen, open Settings → Notifications → OMP Pocket → Show Previews on iPhone and pick When Unlocked.",
+  "在 Pocket 里看过的不再推送。文字由 OMP 或 Codex 写，可能含文件名，人名、公司名和金额也会照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。锁屏时想隐藏，可在 iPhone「设置 → 通知 → OMP Pocket → 显示预览」选「解锁时」。":
+    "Anything you have already seen in Pocket is not sent. OMP or Codex writes the text. It can include file names, and names of people, companies and amounts appear as written. Pocket removes links, paths and anything that looks like a key, but it cannot catch everything, so keep passwords and codes out of the chat. To hide details on the Lock Screen, open Settings → Notifications → OMP Pocket → Show Previews on iPhone and pick When Unlocked.",
+  "你在 Mac 前、菜单栏程序（2.15 或更新）也开着时，完成、失败和以问句结尾的结果先不响，进度也不发。等你离开（Mac 锁屏，或 5 分钟没碰键盘鼠标），没看过的结果合成一条响一次。弹出题目、等你批准、改稿回来和菜单栏里不列的会话，照旧马上响。":
+    "While you are at your Mac and its menu bar app (2.15 or later) is running, this device stays quiet when a run finishes, fails or ends with a question, and gets no progress alerts. When you leave (Mac locked, or 5 minutes without keyboard and mouse), results you have not looked at ring once, as one alert. Pop-up questions, approvals, revisions and sessions the menu does not list still ring right away.",
   "OMP 未确认操作，请核对电脑上的记录。": "Unconfirmed. Check the history on your Mac.",
   "未确认送达。请先核对 Mac，会话不会自动重发。":
     "Delivery unconfirmed. Check the Mac first. No automatic resend.",

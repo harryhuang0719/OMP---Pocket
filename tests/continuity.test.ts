@@ -5,12 +5,14 @@ import {
   clearable,
   clearAll,
   codexGroup,
+  destination,
   inboxCount,
   ticketVerb,
+  toMiddle,
   unreadableAt,
   waitingWords,
 } from "../web/inbox.ts";
-import { seenRows } from "../web/alerts.ts";
+import { alertRules, seenRows } from "../web/alerts.ts";
 import { awayCounts, awayLabel, awayText, cutName } from "../web/away.ts";
 import { noteLine, ran, stateWord, waited, waitsFor, whyLine } from "../web/brief.ts";
 import { troubleText } from "../src/brief.ts";
@@ -1094,6 +1096,71 @@ test("rows of Codex that nobody has seen count with what counts today", () => {
   expect(inboxCount([], [ticket], [rows[1]])).toBe(1);
   expect(inboxCount([], [ticket], undefined)).toBe(1);
   expect(inboxCount([], [], [codex(4, { state: "queued", seen: true })])).toBe(0);
+});
+
+test("an alert leads to a result, to a session, or to the list, and there to its row of Codex", () => {
+  const ticket = (id: string, room: string): Ticket => ({
+    ...{ ...event, kind: "finished", count: 0, ref, reply: true },
+    id,
+    room,
+  });
+  const id = (n: number) => "10000000-0000-4000-8000-" + String(n).padStart(12, "0");
+  // The second session is gone. Its last result comes first.
+  const open = { id: id(1) } as Room,
+    results = [ticket(id(11), open.id), ticket(id(12), id(2)), ticket(id(13), id(2))],
+    rows = [codex(1), codex(2, { seen: true }), codex(3, { state: "queued" })];
+  const leads = (to: string, more: { waiting?: WaitingItem[]; allowed?: boolean } = {}) =>
+    destination(to, { rooms: [open], results, waiting: rows, allowed: true, ...more });
+  for (const row of rows) expect(leads(row.key)).toEqual({ row: row.key });
+  // A reply that is gone, a session nobody knows and an alert that names nothing: the list as it is.
+  for (const none of [codex(4).key, id(3), ""]) expect([none, leads(none)]).toEqual([none, {}]);
+  for (const waiting of [[], undefined]) expect(leads(codex(1).key, { waiting })).toEqual({});
+  // Everything of OMP as before, with and without rows of Codex.
+  for (const waiting of [rows, undefined]) {
+    expect(leads(open.id, { waiting })).toEqual({ room: open.id });
+    expect(leads(id(11), { waiting })).toEqual({ result: results[0] });
+    expect(leads(id(2), { waiting })).toEqual({ result: results[1] });
+    // A page that may only watch is not shown a result.
+    expect(leads(id(11), { waiting, allowed: false })).toEqual({});
+    expect(leads(open.id, { waiting, allowed: false })).toEqual({ room: open.id });
+  }
+});
+
+test("the list goes to the row of an alert until that stands in the middle, a tall one at its top", () => {
+  const list = { top: 100, height: 400 };
+  for (const [row, way] of [
+    // Below the list, above it, and there already.
+    [{ top: 900, height: 60 }, 630],
+    [{ top: -200, height: 60 }, -470],
+    [{ top: 270, height: 60 }, 0],
+    // As tall as the list, and taller: a phone on its side with the largest text.
+    [{ top: 900, height: 400 }, 800],
+    [{ top: 900, height: 520 }, 800],
+  ] as const)
+    expect([row, toMiddle(row, list)]).toEqual([row, way]);
+});
+
+test("the alerts page says when a Mac lets an alert wait, and nothing new without that", () => {
+  const push = { mode: "all", key: "", failed: false } as const,
+    rule =
+      "你在 Mac 前、菜单栏程序（2.15 或更新）也开着时，完成、失败和以问句结尾的结果先不响，进度也不发。等你离开（Mac 锁屏，或 5 分钟没碰键盘鼠标），没看过的结果合成一条响一次。弹出题目、等你批准、改稿回来和菜单栏里不列的会话，照旧马上响。",
+    progress = "工作中的进展要选「关键节点和进度」才会提醒。",
+    status =
+      "在 Pocket 里看过的不再推送。锁屏只显示状态、时间和还没看的条数，不含会话名、命令、正文和文件名。",
+    words =
+      "在 Pocket 里看过的不再推送。文字由 OMP 或 Codex 写，可能含文件名，人名、公司名和金额也会照原样显示。Pocket 会去掉链接、路径和像密钥的字符，但认不全，请不要把密码和验证码写进对话。锁屏时想隐藏，可在 iPhone「设置 → 通知 → OMP Pocket → 显示预览」选「解锁时」。";
+  for (const [more, before, after] of [
+    [{}, "", status],
+    [{ detail: null }, "", status],
+    [{ detail: false, mode: "important" }, "", status],
+    [{ detail: false, mode: "off" }, "", status],
+    [{ detail: true }, "", words],
+    [{ detail: true, mode: "important" }, progress, words],
+  ] as const) {
+    // As in 2.14.1, but for the name of Codex, whose replies an alert can show since 2.15.0.
+    expect(alertRules({ ...push, ...more })).toBe(before + after);
+    expect(alertRules({ ...push, ...more, rests: true })).toBe(before + rule + after);
+  }
 });
 
 // The page looks once a second. The test moves the clock.

@@ -6,6 +6,7 @@ import { requireThat } from "./session.ts";
 import type { Activity } from "./activity.ts";
 import type { Devices } from "./devices.ts";
 import { sealed, type Say } from "./brief.ts";
+import { isWaitingKey, type Fate } from "./waiting-types.ts";
 
 type ReviewNotice = { device: string; link: string };
 type Mode = "all" | "important";
@@ -14,6 +15,9 @@ type Listener = { sub: PushSubscription; mode: Mode; detail?: boolean; failed?: 
 type Words = () => Say;
 type Transport = (endpoint: string, init: RequestInit) => Promise<Response>;
 type Foreground = (id: string) => boolean;
+// The session an alert belongs to, by its code (see sessionCode), and whether a result of it may wait
+// while the owner is at this computer: a list there shows it.
+export type Tie = { who: string; rest: boolean };
 const lasting = ["waiting", "finished", "failed", "stopped", "review"] as const;
 // The latest state of one session for one device. It leaves the list once the
 // owner has seen it in the app, a newer state replaces it, or a day has passed.
@@ -36,8 +40,20 @@ type Reminder = {
   until: number;
   // The sync revision that first carried this state to the page.
   mark: number;
+  // The code of its session. That of OMP stays on this computer: neither what is sent nor its headers
+  // carry it. That of Codex is the room as well, so both do.
+  who?: string;
+  // Before it leaves, `rests` is asked. And once the answer was to wait.
+  rest?: boolean;
+  rested?: boolean;
+  // Whose reply it is, unless it is OMP's. And the `at` of the alert whose card it only renews: no sound
+  // while the phone still shows that card.
+  from?: "codex";
+  renews?: number;
   // An open page gets the first chance to show it.
   held?: boolean;
+  // Since when it may leave, after it rested. Its age before that says nothing of the network.
+  freed?: number;
   sent?: boolean;
   // When a restart brought back a question. It may have been answered since.
   doubt?: number;
@@ -48,6 +64,11 @@ type Reminder = {
 // The main result of a request, as this device was told. Kept apart from the list above:
 // an addition may come long after that alert went out.
 type Result = { at: number; mark: number; asks: boolean; target?: string; seen?: boolean };
+// The last alert about a Codex session that a push service took for this device: when it did, and what
+// that alert said. `at` is that of the last one that went out as news and did not only renew the card:
+// by it the phone knows the card. A reply that was only counted in the alert of another session has no
+// card, so it is not noted here.
+type Rang = { taken: number; kind: Reminder["kind"]; asks?: boolean; at: number };
 // Long enough for a night or a flight. After that the app itself tells the story.
 const keep = 24 * 3600_000;
 // Less than this on the screen may have been missed: a short answer, the lock
@@ -99,13 +120,18 @@ export function subscription(value: unknown): PushSubscription {
   return { endpoint: v.endpoint, keys: { auth, p256dh } };
 }
 
-type Answer = { status?: number; after?: string | null; stale?: boolean };
+// `main` is the one that the alert was sent with.
+type Answer = { status?: number; after?: string | null; main?: number; stale?: boolean };
 const taken = (a: Answer) => !!a.status && a.status < 300;
+const place = (r: Pick<Reminder, "device" | "room">) => r.device + ":" + r.room;
+// Everything else needs the owner at once, wherever he is.
+const mayRest = (kind: Reminder["kind"]) => kind === "finished" || kind === "failed";
 
 export class PushRegistry {
   private listeners = new Map<string, Listener>();
   private reminders = new Map<string, Reminder>();
   private results = new Map<string, Result>();
+  private rang = new Map<string, Rang>();
   private key: ReturnType<typeof generateVAPIDKeys>;
   private file: string;
   private lastTest = new Map<string, number>();
@@ -117,6 +143,15 @@ export class PushRegistry {
   stands?: (room: string) => boolean | undefined;
   // No push service took a progress alert.
   missed?: (room: string, at: number) => void;
+  // What becomes of an alert that may rest, asked each time before it would leave: it waits while the
+  // owner is at this computer, and what he has seen there is dropped.
+  rests?: (who: string, at: number, target?: string) => Fate;
+  // The owner is at this computer. And when he last was, as far as an app here tells: this moment while
+  // he is, 0 when he has not been here since the start, undefined when nobody tells of him.
+  here?: () => boolean;
+  lastHere?: () => number | undefined;
+  // This computer can tell where its owner is, so the page may say that alerts can rest.
+  mac?: boolean;
   constructor(
     private devices: Devices,
     private host: string,
@@ -161,8 +196,11 @@ export class PushRegistry {
         lasting.includes(r.kind) &&
         [r.at, r.start, r.until].every(Number.isSafeInteger) &&
         r.until > now
-      )
-        this.reminders.set(r.device + ":" + r.room, {
+      ) {
+        // What ties it to its session may be damaged as well. Then it goes out like any other.
+        const who = isWaitingKey(r.who) ? r.who : undefined,
+          rest = (!!who && r.rest === true && mayRest(r.kind)) || undefined;
+        this.reminders.set(place(r), {
           device: r.device,
           room: r.room,
           kind: r.kind,
@@ -172,12 +210,18 @@ export class PushRegistry {
           asks: (r.kind === "finished" && r.asks === true) || undefined,
           cut: (r.kind === "stopped" && r.cut === true) || undefined,
           until: Math.min(r.until, now + keep),
+          who,
+          rest,
+          rested: (rest && r.rested === true) || undefined,
+          from: r.from === "codex" ? r.from : undefined,
+          renews: Number.isSafeInteger(r.renews) ? r.renews : undefined,
           // Revisions start over with the service: any page that opens now is newer.
           mark: 0,
           tries: [0, 0],
           next: now + holdFor,
           ...(r.kind === "waiting" ? { doubt: now } : {}),
         });
+      }
   }
   private save() {
     const tmp = this.file + "." + randomUUID();
@@ -191,17 +235,24 @@ export class PushRegistry {
     // Only what still has to go out, and never a title, a question or a reply.
     const reminders = [...this.reminders.values()]
       .filter((r) => !r.sent)
-      .map(({ device, room, kind, at, start, target, asks, cut, until }) => ({
-        device,
-        room,
-        kind,
-        at,
-        start,
-        target,
-        asks,
-        cut,
-        until,
-      }));
+      .map(
+        ({ device, room, kind, at, start, target, asks, cut, until, who, rest, rested, from, renews }) => ({
+          device,
+          room,
+          kind,
+          at,
+          start,
+          target,
+          asks,
+          cut,
+          until,
+          who,
+          rest,
+          rested,
+          from,
+          renews,
+        }),
+      );
     try {
       writeFileSync(tmp, JSON.stringify({ key: this.key, host: this.host, list, reminders }), {
         mode: 0o600,
@@ -227,6 +278,7 @@ export class PushRegistry {
       detail: link?.detail ?? null,
       // The push service dropped this device. The page renews it or asks the owner.
       ...(link?.lost ? { lost: link.mode } : {}),
+      ...(this.mac ? { rests: true } : {}),
     };
   }
   configure(id: string, mode: string, sub: unknown) {
@@ -247,7 +299,7 @@ export class PushRegistry {
       else this.listeners.delete(id);
       throw e;
     }
-    if (mode === "off") this.forget(id);
+    if (mode === "off") this.clear(id);
     return this.config(id);
   }
   reveal(id: string, detail: unknown) {
@@ -269,11 +321,12 @@ export class PushRegistry {
         this.listeners.delete(id);
         for (const [k, c] of this.requests) if (k.startsWith(id + ":")) c.abort();
         this.lastTest.delete(id);
-        this.forget(id);
+        this.clear(id);
         dirty = true;
       }
     }
     for (const [key, r] of this.results) if (this.clock() - r.at > keep) this.results.delete(key);
+    for (const [key, r] of this.rang) if (this.clock() - r.taken > keep) this.rang.delete(key);
     if (dirty) this.note();
   }
   private drop(key: string) {
@@ -281,14 +334,30 @@ export class PushRegistry {
     this.requests.delete(key);
     return this.reminders.delete(key);
   }
-  private forget(id: string) {
-    for (const [key, r] of this.reminders) if (r.device === id) this.drop(key);
-    for (const key of this.results.keys()) if (key.startsWith(id + ":")) this.results.delete(key);
+  // What rested for this session, under whatever number: it gets a new one with every link and after a
+  // restart. What never rested is only found under its own, as it always was. A run that `began` before
+  // a result came is no sign that anybody has read it. A result is told a moment late, hence the 3 s.
+  private dropRested(who: string | undefined, device?: string, began = Infinity) {
+    let dirty = false;
+    for (const [key, r] of this.reminders)
+      if (who && r.rested && r.who === who && (!device || r.device === device) && r.at <= began + 3000)
+        dirty = (this.drop(key) && !r.sent) || dirty;
+    return dirty;
   }
-  private unseen(id: string, except = "") {
-    // A question from before a restart may be answered. It counts once it has gone out.
+  // The owner needs no alert of this session any more: he closed its window at this computer himself.
+  forget(who: string) {
+    if (this.dropRested(who)) this.note();
+  }
+  private clear(id: string) {
+    for (const [key, r] of this.reminders) if (r.device === id) this.drop(key);
+    for (const map of [this.results, this.rang])
+      for (const key of map.keys()) if (key.startsWith(id + ":")) map.delete(key);
+  }
+  private unseen(id: string, except = "", group: Reminder[] = []) {
+    // A question from before a restart may be answered. It counts once it has gone out. The same for
+    // what rests: until then the phone knows nothing of it. `group` goes out with this alert.
     return [...this.reminders.values()].filter(
-      (r) => r.device === id && r.room !== except && (r.sent || !r.doubt),
+      (r) => r.device === id && r.room !== except && (r.sent || group.includes(r) || (!r.doubt && !r.rested)),
     ).length;
   }
   // `mark` is the sync revision that already carries this event.
@@ -298,28 +367,38 @@ export class PushRegistry {
     review?: ReviewNotice,
     words?: Words,
     mark = 0,
+    tie?: Tie,
   ) {
     let dirty = false;
-    const progress: ReturnType<PushRegistry["deliver"]>[] = [];
+    const here = !!this.here?.(),
+      progress: ReturnType<PushRegistry["deliver"]>[] = [];
     for (const [id, listener] of this.listeners) {
       if (!this.devices.trusted(id) || listener.lost) continue;
       const key = id + ":" + event.room,
         prior = this.reminders.get(key);
       if (event.kind === "started" || event.kind === "resumed") {
         // Answered or continued elsewhere: this session needs nobody. A result
-        // that is still on its way goes out all the same, unless it asks something.
+        // that is still on its way goes out all the same, unless it asks something
+        // or has rested: then the owner was here, and here he goes on.
         // When OMP goes on by itself, nobody has read or answered anything.
-        if (prior?.kind === "waiting" || (!event.own && (prior?.sent || prior?.asks))) dirty = this.drop(key);
+        if (prior?.kind === "waiting" || (!event.own && (prior?.sent || prior?.asks || prior?.rested)))
+          dirty = this.drop(key) || dirty;
+        if (!event.own) dirty = this.dropRested(tie?.who, id, event.start) || dirty;
         if (event.kind === "started" && !event.own) this.results.delete(key);
       } else if (event.kind === "progress") {
         const open = [...this.reminders.values()].filter((r) => r.device === id);
         // Apple stores one message per app for a phone that is offline. Progress may
         // take the place of a result nobody has opened, so it counts that result and
-        // is kept as long. It never overtakes one that has not left this Mac.
+        // is kept as long. It never overtakes one that has not left this Mac. Whoever is at
+        // this Mac sees it there, as on an open page.
         if (listener.mode !== "all") continue;
-        const until = [...open.map((r) => r.until), ...(event.hold ? [this.clock() + event.hold] : [])];
+        const now = this.clock(),
+          until = [
+            ...open.map((r) => (r.rested ? now + keep : r.until)),
+            ...(event.hold ? [now + event.hold] : []),
+          ];
         progress.push(
-          !foreground(id) && open.every((r) => r.sent)
+          !here && !foreground(id) && open.every((r) => r.sent)
             ? this.deliver(key, listener, {
                 ...event,
                 say: this.words(listener, words),
@@ -340,9 +419,15 @@ export class PushRegistry {
         if (event.kind === "failed" || event.kind === "stopped") this.results.delete(key);
         if (event.kind === "finished" && !adds)
           this.results.set(key, { at: event.at, mark, asks, target: event.target });
+        const kind = link ? "review" : event.kind;
+        // He is here and stopped it himself. A run that was cut short did not end by his hand.
+        if (here && kind === "stopped" && !event.cut) {
+          dirty = this.replace(key, id, tie?.who) || dirty;
+          continue;
+        }
         this.put(id, foreground, {
           room: event.room,
-          kind: link ? "review" : event.kind,
+          kind,
           at: event.at,
           start: event.start,
           // The answer is given in the session, not on the page of the result. An addition
@@ -353,6 +438,8 @@ export class PushRegistry {
           cut: event.cut,
           say: this.words(listener, words),
           mark,
+          who: tie?.who,
+          rest: (tie?.rest && mayRest(kind)) || undefined,
         });
         dirty = true;
       }
@@ -364,7 +451,8 @@ export class PushRegistry {
       });
     this.tick(foreground);
   }
-  ready(room: string, review: ReviewNotice, foreground: Foreground, words?: Words, mark = 0) {
+  // `who`: the session it belongs to, which may have another room than when its result came to rest.
+  ready(room: string, review: ReviewNotice, foreground: Foreground, words?: Words, mark = 0, who?: string) {
     const listener = this.listeners.get(review.device);
     if (!listener || listener.lost || !this.devices.trusted(review.device)) return;
     const now = this.clock();
@@ -376,7 +464,45 @@ export class PushRegistry {
       target: review.link,
       say: this.words(listener, words),
       mark,
+      who,
     });
+    this.note();
+    this.tick(foreground);
+  }
+  // A reply of Codex that has just come into the list, with the words the list has for it. Codex tells
+  // nothing of its runs, so this is all a device hears of it: one card for each session, and a newer
+  // reply takes its place. A tap finds the row by `key`.
+  about(
+    reply: { who: string; key: string; state: "finished" | "failed" | "question"; at: number },
+    foreground: Foreground,
+    words?: Words,
+    mark = 0,
+  ) {
+    const { who, key, state, at } = reply,
+      kind = state === "failed" ? "failed" : "finished",
+      asks = state === "question" || undefined,
+      lastHere = this.lastHere?.() ?? Infinity;
+    for (const [id, listener] of this.listeners) {
+      if (!this.devices.trusted(id) || listener.lost) continue;
+      const rang = this.rang.get(id + ":" + who),
+        // A question or a failure after something else is news.
+        same = state === "finished" || (rang?.kind === kind && rang.asks === asks);
+      this.put(id, foreground, {
+        room: who,
+        kind,
+        at,
+        start: at,
+        target: key,
+        asks,
+        say: this.words(listener, words),
+        mark,
+        who,
+        rest: true,
+        from: "codex",
+        // Nobody was here since this device heard of that session, so it goes on by itself.
+        renews: rang && rang.taken > lastHere && same ? rang.at : undefined,
+      });
+    }
     this.note();
     this.tick(foreground);
   }
@@ -389,18 +515,26 @@ export class PushRegistry {
       // Trouble with the words must never cost the alert itself.
     }
   }
+  // The earlier alert of this session makes way.
+  private replace(key: string, device: string, who?: string) {
+    const gone = this.drop(key);
+    return this.dropRested(who, device) || gone;
+  }
   private put(
     device: string,
     foreground: Foreground,
-    r: Pick<Reminder, "room" | "kind" | "at" | "start" | "target" | "asks" | "adds" | "cut" | "say" | "mark">,
+    r: Omit<Reminder, "device" | "until" | "rested" | "held" | "sent" | "doubt" | "tries" | "next">,
   ) {
     const key = device + ":" + r.room,
       now = this.clock(),
       held = foreground(device);
-    this.drop(key);
-    // One that has been delivered is only counted, so it makes room first.
-    while (this.reminders.size >= 32)
-      this.drop(([...this.reminders].find(([, r]) => r.sent) ?? [...this.reminders][0])[0]);
+    this.replace(key, device, r.who);
+    // One that has been delivered is only counted, so it makes room first. Then the oldest of those
+    // that rest: they ring as one, so the phone only counts one less.
+    while (this.reminders.size >= 32) {
+      const all = [...this.reminders];
+      this.drop((all.find(([, r]) => r.sent) ?? all.find(([, r]) => r.rested) ?? all[0])[0]);
+    }
     const next = now + (held ? holdFor : 0);
     this.reminders.set(key, { ...r, device, until: now + keep, held, tries: [0, 0], next });
   }
@@ -419,30 +553,74 @@ export class PushRegistry {
   }
   // Called every second. Sends what is due, or what an absent page left behind.
   tick(foreground: Foreground) {
-    const now = this.clock();
+    const now = this.clock(),
+      due = (r: Reminder) => r.next <= now || (r.held && !foreground(r.device)),
+      // The owner has written in that session since.
+      answered = (r: Reminder) => r.asks && this.stands?.(r.room) === false,
+      groups = new Map<Listener, Reminder[]>();
+    let dirty = false;
     for (const [key, r] of this.reminders) {
       const listener = this.listeners.get(r.device);
-      if (!listener || r.until <= now || !this.devices.trusted(r.device)) this.drop(key);
-      else if (!r.sent && !this.requests.has(key) && (r.next <= now || (r.held && !foreground(r.device)))) {
-        // The owner has written in that session since.
-        const answered = r.asks && this.stands?.(r.room) === false;
-        if (!answered && (!r.doubt || this.asks?.() !== false)) void this.attempt(key, r, listener);
+      if (!listener || r.until <= now || !this.devices.trusted(r.device)) {
+        this.drop(key);
+        continue;
+      }
+      const fate = r.rest ? this.rests?.(r.who!, r.at, r.target) : undefined;
+      // One that went out counts for the next alert until it was seen, here or on that device. Where
+      // nobody tells of the owner, a result of OMP that never rested is as if nobody had asked: there it
+      // goes its way as it always did.
+      if (fate === "drop" && (r.rested || r.from || this.lastHere?.() !== undefined))
+        dirty = (this.drop(key) && !r.sent) || dirty;
+      else if (fate === "hold" && !r.sent) {
+        r.freed = undefined;
+        if (!r.rested) r.rested = dirty = true;
+        // He is back, so he may go on with that session himself. What comes of it rings.
+        if (r.renews && this.here?.()) {
+          r.renews = undefined;
+          dirty = true;
+        }
+      } else if (fate === "send" && r.rested && !r.sent) {
+        if (answered(r)) dirty = this.drop(key) || dirty;
+        else groups.set(listener, [...(groups.get(listener) ?? []), r]);
+      } else if (!r.sent && !this.requests.has(key) && due(r)) {
+        if (!answered(r) && (!r.doubt || this.asks?.() !== false)) void this.attempt(key, r, listener);
         else if (r.doubt && now - r.doubt < 120_000)
           r.next = now + 5000; // OMP windows are still coming back.
-        else if (this.drop(key)) this.note();
+        else dirty = this.drop(key) || dirty;
       }
     }
+    // What rested together rings once: the newest goes and says how many there are. Until it was taken
+    // none of the others goes, so a phone that could not be reached does not ring for each of them.
+    for (const [listener, group] of groups) {
+      const newest = group.reduce((a, b) => (b.at < a.at ? a : b));
+      if (newest.freed === undefined) {
+        newest.freed = now;
+        // One that was never tried may have its time from a clock that was set back since.
+        if (!newest.tries[0] && !newest.tries[1]) newest.next = Math.min(newest.next, now + holdFor);
+      }
+      if (due(newest) && !group.some((r) => this.requests.has(place(r))))
+        void this.attempt(place(newest), newest, listener, group);
+    }
+    if (dirty) this.note();
   }
-  private async attempt(key: string, r: Reminder, listener: Listener) {
+  private async attempt(key: string, r: Reminder, listener: Listener, group: Reminder[] = []) {
     r.held = false;
-    const answer = await this.deliver(key, listener, r),
+    const since = r.freed ?? r.at,
+      answer = await this.deliver(key, listener, r, group),
       { status, after } = answer;
     // Replaced, seen, revoked or shut down in the meantime.
     if (answer.stale || this.reminders.get(key) !== r) return;
     const now = this.clock();
-    if (taken(answer)) r.sent = true;
-    else {
-      const wait = retryIn(r.tries[status ? 1 : 0]++, now - r.at, now, status, after);
+    if (taken(answer)) {
+      for (const one of [r, ...group]) {
+        one.sent = true;
+        // It was only counted, so no card shows it. A question or a failure after it is news.
+        const rang = one !== r && this.rang.get(place(one));
+        if (rang) Object.assign(rang, { kind: "finished", asks: undefined });
+      }
+      if (r.from) this.rang.set(key, { taken: now, kind: r.kind, asks: r.asks, at: answer.main ?? r.at });
+    } else {
+      const wait = retryIn(r.tries[status ? 1 : 0]++, now - since, now, status, after);
       if (wait === undefined) this.drop(key);
       else return void (r.next = now + wait);
     }
@@ -464,8 +642,12 @@ export class PushRegistry {
       asks?: boolean;
       adds?: boolean;
       cut?: boolean;
+      rested?: boolean;
+      from?: string;
+      renews?: number;
       until?: number;
     },
+    group?: Reminder[],
   ): Promise<Answer> {
     const c = new AbortController(),
       id = key.split(":")[0];
@@ -479,8 +661,11 @@ export class PushRegistry {
     try {
       const now = this.clock(),
         // Progress of a run that OMP began itself takes the place of the result before it.
-        more = r ? this.unseen(id, r.kind === "progress" ? "" : r.room) : 0,
-        main = r?.adds ? this.results.get(key) : undefined;
+        more = r ? this.unseen(id, r.kind === "progress" ? "" : r.room, group) : 0,
+        // One that goes out with this alert may be news where this one alone is not. Then it rings.
+        news = group?.some((g) => g !== r && !g.renews && !(g.adds && this.results.get(place(g))?.seen)),
+        added = r?.adds && !news ? this.results.get(key) : undefined,
+        main = news || added?.seen ? undefined : (added?.at ?? r?.renews);
       const payload = JSON.stringify({
         kind: r?.kind ?? "test",
         room: r?.room ?? "",
@@ -491,10 +676,12 @@ export class PushRegistry {
         more: more || undefined,
         asks: r?.asks || undefined,
         cut: r?.cut || undefined,
+        // Not a word of the reply, so it goes to every device.
+        from: r?.from,
         // Whoever saw the main result in Pocket needs no sound for an addition. Whether the
-        // phone still shows it, only the phone can tell.
-        quiet: main?.seen,
-        main: main && !main.seen ? main.at : undefined,
+        // phone still shows it, or the card that this alert renews, only the phone can tell.
+        quiet: added?.seen,
+        main,
         // The choice may have been withdrawn since. After a restart there are no words.
         say: listener.detail ? (r ? r.say : {}) : undefined,
       });
@@ -502,7 +689,8 @@ export class PushRegistry {
       let token = this.tokens.get(origin);
       if (token && token.until <= now) token = undefined;
       const req = generateRequestDetails(listener.sub, payload, {
-        TTL: r?.until ? Math.ceil((r.until - now) / 1000) : 100,
+        // What is left of its day would tell the push service for how long the owner was at this computer.
+        TTL: r?.rested ? keep / 1000 : r?.until ? Math.ceil((r.until - now) / 1000) : 100,
         urgency: r?.kind === "progress" ? "normal" : "high",
         topic: r?.room.replaceAll("-", "").slice(0, 32) ?? "test",
         // Null skips the signature. The types do not know that.
@@ -526,12 +714,12 @@ export class PushRegistry {
       if (response.status === 401 || response.status === 403) this.tokens.delete(origin);
       if ([404, 410].includes(response.status)) {
         link.lost = true;
-        this.forget(id);
+        this.clear(id);
         this.note();
         return { stale: true };
       }
       link.failed = !response.ok;
-      return { status: response.status, after: response.headers.get("retry-after") };
+      return { status: response.status, after: response.headers.get("retry-after"), main };
     } catch {
       if (c.signal.aborted && !slow) return { stale: true };
       listener.failed = true;
